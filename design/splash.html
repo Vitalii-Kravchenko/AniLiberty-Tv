@@ -88,6 +88,8 @@ function build(mode){
   // 5. логотип сдвигается влево, справа по буквам появляется «AniLiberty», ниже — слоган
   A(logo,[{transform:'translateX(0)'},{transform:`translateX(${shift}px)`}],t(T.shift[0]),t(T.shift[1]-T.shift[0]),E.std);
   A($('glow'),[{transform:'translateX(0)'},{transform:`translateX(${shift}px)`}],t(T.shift[0]),t(T.shift[1]-T.shift[0]),E.std,{composite:'add'});
+  // напис і слоган їдуть разом із логотипом (той самий зсув і крива), тож відстань між ними весь час GAP і букви ніколи не налазять на «L»
+  [wordEl,tag].forEach(el=>A(el,[{transform:`translateX(${-shift}px)`},{transform:'translateX(0)'}],t(T.shift[0]),t(T.shift[1]-T.shift[0]),E.std,{composite:'add'}));
   [...wordEl.children].forEach((s,i)=>A(s,[{opacity:0,transform:'translateX(-14px)'},{opacity:1,transform:'none'}],t(T.letters[0]+i*28),t(260),E.dec));
   A(tag,[{opacity:0,transform:'translateY(10px)'},{opacity:1,transform:'none'}],t(T.tag[0]),t(T.tag[1]-T.tag[0]),E.dec);
   // 6. если сеть медленная: индикатор, затем строка статуса
