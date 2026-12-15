@@ -11,7 +11,9 @@
 | [`PLAN.md`](PLAN.md) | Повний план: дослідження API й сайту, керування пультом, дизайн-система, усі екрани, плеєр, архітектура, акаунт і налаштування, реклама як в оригіналі, чекліст надійності, карта API, етапи розробки, додаткові функції |
 | [`design/`](design) | Макети всіх екранів 1920×1080 (PNG) з реальними даними й постерами з API |
 | [`design/motion.html`](design/motion.html), [`motion-demo.mp4`](design/motion-demo.mp4) | Живі приклади анімацій і відео з ними |
-| [`design/28-resolutions.png`](design/28-resolutions.png) | Як застосунок виглядає в 720p, 1080p, 1440p, 4K і на широких екранах |
+| [`design/31-resolutions.png`](design/31-resolutions.png) | Як застосунок виглядає в 720p, 1080p, 1440p, 4K і на широких екранах |
+| [`design/32-text-size.png`](design/32-text-size.png) | Великий системний текст (130%): що ламається і правила, які це прибирають |
+| [`design/29-tv-home.png`](design/29-tv-home.png) | Як наші картки «Продолжить просмотр» виглядають на головному екрані Google TV |
 | [`design/index.html`](design/index.html) | Усі макети на одній сторінці з поясненнями |
 | [`design/mockup-source.html`](design/mockup-source.html) | Шаблон, з якого збираються макети |
 
