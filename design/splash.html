@@ -6,9 +6,11 @@
 /* Живой пример стартового экрана (§4.1 PLAN.md). Все тайминги — в объекте T ниже, в коде Compose те же значения. */
 @property --sweep{syntax:'<angle>';inherits:false;initial-value:0deg}
 html,body{margin:0;background:#000;height:100%;overflow:hidden;font-family:Inter,sans-serif;color:#fff}
+/* Сцена всегда 1080 «пикселей макета» в высоту (= 540 dp); ширина — по пропорции экрана: 16:9 → 1920, DCI → 2048, 21:9 → 2560 */
 .fit{position:absolute;left:50%;top:50%;width:1920px;height:1080px;transform-origin:0 0}
 .stage{position:absolute;inset:0;background:#0E0E0E;overflow:hidden}
-.home{position:absolute;inset:0;background:url(splash-home.png) left top/1920px auto no-repeat;opacity:0}
+.home{position:absolute;inset:0;background:#0E0E0E left top no-repeat;opacity:0}
+.slot{position:absolute;left:36px;top:54px;width:72px;height:72px;pointer-events:none}
 .glow{position:absolute;left:0;top:0;width:900px;height:900px;margin:-450px 0 0 -450px;border-radius:50%;
   background:radial-gradient(closest-side,rgba(254,54,53,.30),rgba(254,54,53,.08) 55%,transparent);opacity:0}
 .logo{position:absolute;left:0;top:0;width:240px;height:240px;margin:-120px 0 0 -120px}
@@ -32,6 +34,7 @@ body.clean .hud{display:none}
 </style></head><body>
 <div class="fit" id="fit"><div class="stage" id="stage">
  <div class="home" id="home"></div>
+ <div class="slot" id="slot"></div><!-- место логотипа в боковом меню главной: в приложении его координаты берутся из раскладки (onGloballyPositioned) -->
  <div class="glow" id="glow"></div>
  <div class="logo" id="logo">
   <div class="sq" id="sq"></div>
@@ -52,11 +55,14 @@ const T={arc:[0,620],A:[160,560],L:[300,700],glow:[420,1100],shift:[640,1040],le
   statusAfter:3000,   // строка «Подключаемся к зеркалу…»
   exit:520};
 const READY={fast:900,slow:4300,cache:250};   // когда пришли данные (для примера)
-const RAIL={x:72,y:90,size:46};                // логотип в боковом меню главной (центр, размер значка)
+// Куда садится логотип: центр и размер значка бокового меню, измеренные по раскладке, а не заданные числами.
+// Так он попадает на место при любом разрешении, пропорции экрана и «Полях экрана».
+function railTarget(){const st=$('stage').getBoundingClientRect(),r=$('slot').getBoundingClientRect(),k=scale();
+  return {x:(r.left-st.left+r.width/2)/k,y:(r.top-st.top+r.height/2)/k,box:r.width/k,size:46}}
 const E={std:'cubic-bezier(.2,0,0,1)',dec:'cubic-bezier(0,0,0,1)',acc:'cubic-bezier(.3,0,1,1)',emph:'cubic-bezier(.05,.7,.1,1)'};
 const $=id=>document.getElementById(id);
 const word=$('word'); word.innerHTML=[...'AniLiberty'].map(c=>`<span>${c}</span>`).join('');
-const CX=960,CY=540,GAP=52;
+let SW=1920,CX=960;const CY=540,GAP=52;
 let anims=[];
 function A(el,kf,start,dur,easing,extra){const a=el.animate(kf,Object.assign({delay:start,duration:dur,easing:easing||E.std,fill:'both'},extra||{}));anims.push(a);return a}
 function layout(){const ww=word.getBoundingClientRect().width/scale();const total=240+GAP+ww;const lx=CX-total/2+120;
@@ -95,7 +101,9 @@ function build(mode){
   const X=T.exit, lx=CX+shift;
   [wordEl,tag].concat(ready>T.barAfter?[$('bar')]:[]).concat(ready>T.statusAfter?[$('status')]:[]).forEach(el=>A(el,[{opacity:1,transform:'none'},{opacity:0,transform:'translateX(-24px)'}],exitAt,180,E.acc,{fill:'forwards'}));
   A($('glow'),[{opacity:.55},{opacity:0}],exitAt,260,E.acc,{fill:'forwards'});
-  const s=RAIL.size/240;
+  const RAIL=railTarget(), s=RAIL.size/240;
+  // красный квадрат в конце точно равен значку меню: размер и скругление берём из места, а не задаём числом
+  const sq=$('sq'), side=RAIL.box/s; sq.style.width=sq.style.height=side+'px'; sq.style.margin=`${-side/2}px 0 0 ${-side/2}px`; sq.style.borderRadius=(20/s)+'px';
   A(logo,[{transform:`translateX(${shift}px)`},{transform:`translate(${RAIL.x-CX}px,${RAIL.y-CY}px) scale(${s})`}],exitAt,X,E.emph,{fill:'forwards'});
   A($('sq'),[{opacity:0,transform:'scale(.4)'},{opacity:1,transform:'scale(1)'}],exitAt+X*.45,X*.55,E.dec);
   A($('white'),[{opacity:0},{opacity:1}],exitAt+X*.45,X*.4,E.std);
@@ -108,13 +116,25 @@ let raf, t0, end, curMode;
 function run(mode,loop){curMode=mode;const total=build(mode);$('mode').innerHTML={fast:'<b>Быстрый запуск</b> · данные за 0,9 с',slow:'<b>Медленная сеть</b> · данные за 4,3 с',cache:'<b>Повторный запуск</b> · всё из кэша'}[mode];
   t0=performance.now();cancelAnimationFrame(raf);const tick=()=>{const e=performance.now()-t0;$('clock').textContent=(Math.min(e,total)/1000).toFixed(2)+' с';
    if(e<total+1400)raf=requestAnimationFrame(tick);else if(loop)loop()};raf=requestAnimationFrame(tick)}
-function fit(){const s=Math.min(innerWidth/1920,innerHeight/1080);const f=$('fit');f.dataset.s=s;f.style.transform=`scale(${s}) translate(-50%,-50%)`}
-addEventListener('resize',fit);
+function fit(){const s=innerHeight/1080;SW=Math.round(innerWidth/s);CX=SW/2;const f=$('fit');f.dataset.s=s;f.style.width=SW+'px';
+  f.style.transform=`scale(${s}) translate(-50%,-50%)`;
+  // фон главной под пропорцию экрана (снимки в 2x, чтобы на 4K не было мыла)
+  const bg=SW<=1990?['splash-home.jpg',1920]:SW<=2300?['splash-home-dci.jpg',2048]:['splash-home-w219.jpg',2560];
+  $('home').style.backgroundImage=`url(${bg[0]})`;$('home').style.backgroundSize=`${bg[1]}px 1080px`}
+addEventListener('resize',()=>{fit();if(curMode)run(curMode)});
 // ?t=мс&mode=… — стоп-кадр для раскадровки; #video — цикл для записи
 const q=new URLSearchParams(location.search);
 document.fonts.ready.then(()=>{fit();
   if(q.has('t')){document.body.classList.add('clean');build(q.get('mode')||'fast');anims.forEach(a=>{a.pause();a.currentTime=+q.get('t')});document.title='ready';return}
-  if(location.hash==='#video'){const seq=['fast','slow','cache'];let i=0;const next=()=>{if(i<seq.length)run(seq[i++],()=>setTimeout(next,300))};next();return}
+  // #frames — покадровая запись: страница ничего не запускает сама, кадр ставит seek(режим, мс)
+  if(location.hash==='#frames'){const L={fast:'<b>Быстрый запуск</b> · данные за 0,9 с',slow:'<b>Медленная сеть</b> · данные за 4,3 с',cache:'<b>Повторный запуск</b> · всё из кэша'};let cur,tot;
+    window.seek=(m,t)=>{if(m!==cur){cur=m;tot=build(m)}anims.forEach(a=>{a.pause();a.currentTime=t});$('mode').innerHTML=L[m];$('clock').textContent=(Math.min(Math.max(t,0),tot)/1000).toFixed(2)+' с';return tot};
+    document.title='ready';return}
+  if(location.hash==='#video'){const seq=['fast','slow','cache'],L={fast:'<b>Быстрый запуск</b> · данные за 0,9 с',slow:'<b>Медленная сеть</b> · данные за 4,3 с',cache:'<b>Повторный запуск</b> · всё из кэша'};let i=0;
+    // перед каждым сценарием — пустой тёмный экран и счётчик 0,00 с, чтобы анимация была видна с самого начала
+    const next=()=>{if(i>=seq.length)return;const m=seq[i++];build(m);anims.forEach(a=>{a.pause();a.currentTime=0});$('mode').innerHTML=L[m];$('clock').textContent='0.00 с';
+      setTimeout(()=>run(m,next),i===1?1200:800)};
+    next();return}   // перед записью секунда пустого экрана: видео начинается с 0,00 с
   const seq=['fast','slow','cache'];let i=0;const next=()=>{run(seq[i%3],()=>{i++;setTimeout(next,600)})};next();
 });
 </script></body></html>
