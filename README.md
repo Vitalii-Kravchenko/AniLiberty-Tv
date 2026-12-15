@@ -1,0 +1,26 @@
+# AniLiberty для Android TV
+
+Неофіційний клієнт [AniLiberty](https://aniliberty.top) для Android TV, зроблений під **Xiaomi TV Box S (3rd Gen)** з Google TV. Дані й відео беруться з відкритого API AniLiberty (`https://anilibria.top/api/v1`), оформлення повторює стиль сайту. Інтерфейс додатка російською.
+
+## Що зараз у репозиторії
+
+Етап планування, коду ще немає.
+
+| Шлях | Що це |
+|---|---|
+| [`PLAN.md`](PLAN.md) | Повний план: дослідження API й сайту, керування пультом, дизайн-система, усі екрани, плеєр, архітектура, акаунт і налаштування, реклама як в оригіналі, чекліст надійності, карта API, етапи розробки, додаткові функції |
+| [`design/`](design) | Макети всіх екранів 1920×1080 (PNG) з реальними даними й постерами з API |
+| [`design/index.html`](design/index.html) | Усі макети на одній сторінці з поясненнями |
+| [`design/mockup-source.html`](design/mockup-source.html) | Шаблон, з якого збираються макети |
+
+## Стек (план)
+
+Kotlin, Jetpack Compose for TV, Media3 ExoPlayer (HLS, IMA для реклами), Retrofit + OkHttp + kotlinx.serialization, Coil 3, Room, DataStore, WorkManager, Hilt. minSdk 28, targetSdk 35. applicationId `com.anilibertytv.box`.
+
+## Етапи
+
+0. Каркас → 1. Перегляд без акаунта → 1b. Реклама як в оригіналі → 2. Каталог, пошук, розклад → 3. Акаунт → 4. Налаштування акаунта → 5. Налаштування додатка → 6. Полірування → 7. Реліз APK. Детально — `PLAN.md`, §10.
+
+---
+
+Проєкт не пов'язаний з командою AniLiberty. Усі права на контент, назви й логотипи належать їхнім власникам.
