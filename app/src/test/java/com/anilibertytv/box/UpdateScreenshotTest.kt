@@ -1,0 +1,129 @@
+package com.anilibertytv.box
+
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.test.junit4.createComposeRule
+import androidx.compose.ui.test.onRoot
+import androidx.compose.ui.unit.Density
+import androidx.test.ext.junit.runners.AndroidJUnit4
+import com.anilibertytv.box.core.designsystem.AniLibertyTheme
+import com.anilibertytv.box.core.update.UpdateSettings
+import com.anilibertytv.box.core.update.UpdateState
+import com.anilibertytv.box.feature.settings.SettingsContent
+import com.anilibertytv.box.feature.update.UpdateActions
+import com.anilibertytv.box.feature.update.UpdateDialog
+import com.anilibertytv.box.feature.update.UpdatePermissionScreen
+import com.anilibertytv.box.navigation.AppScaffold
+import com.anilibertytv.box.navigation.RailItem
+import com.anilibertytv.shared.update.VersionInfo
+import com.github.takahirom.roborazzi.captureRoboImage
+import org.junit.Rule
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.annotation.Config
+import org.robolectric.annotation.GraphicsMode
+import java.io.File
+
+/** Экраны обновления (макеты 38–41, PLAN §6.9): все состояния, текст 100% и 130%, 720p/4K/21:9. */
+@RunWith(AndroidJUnit4::class)
+@GraphicsMode(GraphicsMode.Mode.NATIVE)
+@Config(sdk = [35], qualifiers = "w960dp-h540dp-land-television-xhdpi")
+class UpdateScreenshotTest {
+
+    @get:Rule val compose = createComposeRule()
+
+    private val info = VersionInfo(
+        versionCode = 500, versionName = "0.5.0", apkUrl = "https://example.test/a.apk",
+        size = 31_457_280, sha256 = "0".repeat(64),
+        notes = listOf(
+            "Пропуск опенинга и эндинга одной кнопкой",
+            "Быстрая прокрутка постеров, если держать кнопку пульта",
+            "Исправлено зависание при смене качества видео на некоторых приставках",
+        ),
+    )
+
+    private val states = listOf(
+        "uptodate" to UpdateState.UpToDate(System.currentTimeMillis() - 3 * 60_000),
+        "available" to UpdateState.Available(info, mandatory = false),
+        "downloading" to UpdateState.Downloading(info, false, 12_000_000, info.size),
+        "ready" to UpdateState.Ready(info, false, File("x.apk")),
+        "nospace" to UpdateState.Failed(UpdateState.Reason.NoSpace, info),
+        "network" to UpdateState.Failed(UpdateState.Reason.Network),
+    )
+
+    @Composable private fun About(state: UpdateState, installable: Boolean = true) =
+        AppScaffold(RailItem.Settings, {}, dotOn = if (state is UpdateState.Ready) RailItem.Settings else null) {
+            SettingsContent(state, UpdateSettings(), installable, UpdateActions(), {}, {}, {})
+        }
+
+    @Test fun aboutAllStates() {
+        for (scale in listOf(1f, 1.3f)) {
+            val sfx = if (scale > 1f) "-font130" else ""
+            for ((name, s) in states) shot("upd-about-$name$sfx", scale) { About(s) }
+            shot("upd-about-debug$sfx", scale) { About(UpdateState.Available(info, false), installable = false) }
+        }
+    }
+
+    @Test fun dialog() {
+        for (scale in listOf(1f, 1.3f)) {
+            val sfx = if (scale > 1f) "-font130" else ""
+            shot("upd-dialog$sfx", scale) {
+                AppScaffold(RailItem.Home, {}) {}
+                UpdateDialog(info, "0.4.0", mandatory = false, {}, {}, {}, {})
+            }
+            shot("upd-dialog-mandatory$sfx", scale) {
+                AppScaffold(RailItem.Home, {}) {}
+                UpdateDialog(info.copy(minSupportedVersionCode = 500), "0.4.0", mandatory = true, {}, {}, {}, {})
+            }
+        }
+    }
+
+    @Test fun permission() {
+        for (scale in listOf(1f, 1.3f)) {
+            shot("upd-permission" + if (scale > 1f) "-font130" else "", scale) { UpdatePermissionScreen("0.5.0", {}, {}) }
+        }
+    }
+
+    @Config(qualifiers = "w960dp-h540dp-land-television-tvdpi")
+    @Test fun screen720p() = resolutions("upd-720p")
+
+    @Config(qualifiers = "w960dp-h540dp-land-television-xxxhdpi")
+    @Test fun screen4k() = resolutions("upd-4k")
+
+    @Config(qualifiers = "w1280dp-h540dp-land-television-xhdpi")
+    @Test fun screenUltraWide() = resolutions("upd-21x9")
+
+    private fun resolutions(name: String) {
+        for (scale in listOf(1f, 1.3f)) {
+            val sfx = if (scale > 1f) "-font130" else ""
+            shot("$name-about$sfx", scale) { About(UpdateState.Ready(info, false, File("x.apk"))) }
+            shot("$name-dialog$sfx", scale) {
+                AppScaffold(RailItem.Home, {}) {}
+                UpdateDialog(info, "0.4.0", mandatory = false, {}, {}, {}, {})
+            }
+            shot("$name-permission$sfx", scale) { UpdatePermissionScreen("0.5.0", {}, {}) }
+        }
+    }
+
+    // setContent — один раз за тест; дальше меняем содержимое через состояние
+    private var current by mutableStateOf<Pair<Float, @Composable () -> Unit>?>(null)
+
+    private fun shot(name: String, fontScale: Float, content: @Composable () -> Unit) {
+        if (current == null) {
+            compose.setContent {
+                current?.let { (fs, body) ->
+                    val d = LocalDensity.current
+                    CompositionLocalProvider(LocalDensity provides Density(d.density, fs)) { AniLibertyTheme { body() } }
+                }
+            }
+        }
+        current = fontScale to content
+        compose.waitForIdle()
+        compose.mainClock.advanceTimeBy(600)
+        compose.onRoot().captureRoboImage("build/outputs/roborazzi/$name.png")
+    }
+}

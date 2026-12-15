@@ -3,6 +3,8 @@
 
     <uses-permission android:name="android.permission.INTERNET" />
     <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
+    <!-- обновление приложения из GitHub Releases (PLAN §6.9) -->
+    <uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES" />
 
     <!-- Приложение для ТВ: сенсорный экран не нужен, Leanback обязателен -->
     <uses-feature android:name="android.software.leanback" android:required="true" />
@@ -28,5 +30,17 @@
                 <category android:name="android.intent.category.LAUNCHER" />
             </intent-filter>
         </activity>
+        <!-- ответ системы об установке обновления -->
+        <receiver
+            android:name=".core.update.InstallResultReceiver"
+            android:exported="false" />
+        <!-- после обновления пробуем сразу открыть новую версию -->
+        <receiver
+            android:name=".core.update.PackageReplacedReceiver"
+            android:exported="false">
+            <intent-filter>
+                <action android:name="android.intent.action.MY_PACKAGE_REPLACED" />
+            </intent-filter>
+        </receiver>
     </application>
 </manifest>

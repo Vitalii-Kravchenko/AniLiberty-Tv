@@ -1,0 +1,33 @@
+package com.anilibertytv.box.core.update
+
+import android.content.Context
+import com.anilibertytv.shared.update.UpdateChecker
+import dagger.Module
+import dagger.Provides
+import dagger.hilt.InstallIn
+import dagger.hilt.android.qualifiers.ApplicationContext
+import dagger.hilt.components.SingletonComponent
+import io.ktor.client.HttpClient
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import okhttp3.OkHttpClient
+import java.io.File
+import javax.inject.Singleton
+
+@Module
+@InstallIn(SingletonComponent::class)
+object UpdateModule {
+    @Provides
+    @Singleton
+    fun updateManager(@ApplicationContext context: Context, http: HttpClient, ok: OkHttpClient): UpdateManager =
+        UpdateManager(
+            checker = UpdateChecker(http),
+            // APK большой: без кэша OkHttp, чтобы не дублировать файл на диске
+            downloader = ApkDownloader(ok.newBuilder().cache(null).build(), File(context.cacheDir, "updates")),
+            verifier = ApkVerifier(context),
+            installer = ApkInstaller(context),
+            prefs = UpdatePrefs(context),
+            scope = CoroutineScope(SupervisorJob() + Dispatchers.Default),
+        )
+}

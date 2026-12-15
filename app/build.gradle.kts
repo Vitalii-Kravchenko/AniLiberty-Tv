@@ -28,8 +28,11 @@ android {
         applicationId = "com.anilibertytv.box"
         minSdk = 26
         targetSdk = 37
-        versionCode = 1
-        versionName = "0.1.0"
+        // версия приходит из тега релиза: ./gradlew -PappVersion=0.4.0 (CI, §6.9); локально — 0.1.0
+        val appVersion = providers.gradleProperty("appVersion").getOrElse("0.1.0")
+        val (major, minor, patch) = appVersion.substringBefore('-').split('.').map { it.toInt() }
+        versionCode = major * 10000 + minor * 100 + patch
+        versionName = appVersion
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
     }
 
@@ -49,10 +52,13 @@ android {
         debug {
             applicationIdSuffix = ".debug"
             versionNameSuffix = "-debug"
+            // отладочную сборку нельзя обновить релизом (другой пакет и подпись): только проверяем
+            buildConfigField("boolean", "UPDATES_INSTALLABLE", "false")
         }
         release {
             isMinifyEnabled = true
             isShrinkResources = true
+            buildConfigField("boolean", "UPDATES_INSTALLABLE", "true")
             proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro")
             // без ключа (например, в форке) релиз подписывается отладочным ключом, чтобы сборка не падала
             signingConfig = if (signingValue("release.store.file") != null) signingConfigs.getByName("release")
@@ -106,8 +112,9 @@ dependencies {
     implementation(libs.androidx.lifecycle.runtime.compose)
     implementation(libs.androidx.lifecycle.viewmodel.compose)
     implementation(libs.androidx.navigation.compose)
-    implementation(libs.androidx.hilt.navigation.compose)
+    implementation(libs.androidx.hilt.lifecycle.viewmodel.compose)
     implementation(libs.androidx.datastore.preferences)
+    implementation(libs.androidx.work.runtime)
     implementation(libs.kotlinx.coroutines.android)
     implementation(libs.kotlinx.serialization.json)
 
@@ -131,4 +138,5 @@ dependencies {
     testImplementation(libs.androidx.compose.ui.test.junit4)
     testImplementation(libs.androidx.test.ext.junit)
     testImplementation(libs.kotlinx.coroutines.test)
+    testImplementation(libs.ktor.client.mock)
 }

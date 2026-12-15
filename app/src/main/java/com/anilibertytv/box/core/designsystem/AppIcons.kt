@@ -23,6 +23,14 @@ object AppIcons {
             }
         }.build()
 
+    /** Залитая иконка (треугольник «Плеер», «Следующий»). */
+    private fun filled(name: String, path: String): ImageVector =
+        ImageVector.Builder(name, 24.dp, 24.dp, 24f, 24f).apply {
+            addPath(pathData = addPathNodes(path), fill = SolidColor(Color.White))
+        }.build()
+
+    private fun circle(cx: Float, cy: Float, r: Float) = "M${cx - r},${cy}a$r,$r 0 1,0 ${2 * r},0a$r,$r 0 1,0 ${-2 * r},0"
+
     val Search: ImageVector by lazy { icon("Search", "M4,11a7,7 0 1,0 14,0a7,7 0 1,0 -14,0", "m21 21-4.3-4.3") }
     val Home: ImageVector by lazy { icon("Home", "M3 10.5 12 3l9 7.5V20a1 1 0 0 1-1 1h-5v-6H9v6H4a1 1 0 0 1-1-1z") }
     val Catalog: ImageVector by lazy { icon("Catalog", "M4.5,3h4a1.5,1.5 0 0 1 1.5,1.5v4a1.5,1.5 0 0 1 -1.5,1.5h-4a1.5,1.5 0 0 1 -1.5,-1.5v-4a1.5,1.5 0 0 1 1.5,-1.5z", "M15.5,3h4a1.5,1.5 0 0 1 1.5,1.5v4a1.5,1.5 0 0 1 -1.5,1.5h-4a1.5,1.5 0 0 1 -1.5,-1.5v-4a1.5,1.5 0 0 1 1.5,-1.5z", "M4.5,14h4a1.5,1.5 0 0 1 1.5,1.5v4a1.5,1.5 0 0 1 -1.5,1.5h-4a1.5,1.5 0 0 1 -1.5,-1.5v-4a1.5,1.5 0 0 1 1.5,-1.5z", "M15.5,14h4a1.5,1.5 0 0 1 1.5,1.5v4a1.5,1.5 0 0 1 -1.5,1.5h-4a1.5,1.5 0 0 1 -1.5,-1.5v-4a1.5,1.5 0 0 1 1.5,-1.5z") }
@@ -34,4 +42,19 @@ object AppIcons {
     val Refresh: ImageVector by lazy { icon("Refresh", "M3 12a9 9 0 0 1 9-9 9.75 9.75 0 0 1 6.74 2.74L21 8", "M21 3v5h-5M21 12a9 9 0 0 1-9 9 9.75 9.75 0 0 1-6.74-2.74L3 16", "M8 16H3v5") }
     val ChevronRight: ImageVector by lazy { icon("ChevronRight", "M9 18l6-6-6-6") }
     val Alert: ImageVector by lazy { icon("Alert", "M10.3 3.9 1.8 18a2 2 0 0 0 1.7 3h17a2 2 0 0 0 1.7-3L13.7 3.9a2 2 0 0 0-3.4 0z", "M12 9v4M12 17h.01") }
+    val Download: ImageVector by lazy { icon("Download", "M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4M7 10l5 5 5-5M12 15V3") }
+    val Check: ImageVector by lazy { icon("Check", "M20 6 9 17l-5-5") }
+    val Close: ImageVector by lazy { icon("Close", "M18 6 6 18M6 6l12 12") }
+    val Key: ImageVector by lazy { icon("Key", circle(7.5f, 15.5f, 5.5f), "m21 2-9.6 9.6M15.5 7.5l3 3L22 7l-3-3") }
+    val Info: ImageVector by lazy { icon("Info", circle(12f, 12f, 10f), "M12 16v-4M12 8h.01") }
+    val Star: ImageVector by lazy { icon("Star", "M12 2l3.09 6.26L22 9.27l-5 4.87 1.18 6.88L12 17.77l-6.18 3.25L7 14.14 2 9.27l6.91-1.01z") }
+    val Play: ImageVector by lazy { filled("Play", "M7 4v16l13-8z") }
+    val Skip: ImageVector by lazy { icon("Skip", "m6 17 5-5-5-5M13 17l5-5-5-5") }
+    val Next: ImageVector by lazy {
+        ImageVector.Builder("Next", 24.dp, 24.dp, 24f, 24f).apply {
+            addPath(pathData = addPathNodes("m5 4 10 8-10 8z"), fill = SolidColor(Color.White))
+            addPath(pathData = addPathNodes("M19 5v14"), stroke = SolidColor(Color.White), strokeLineWidth = 2f, strokeLineCap = StrokeCap.Round)
+        }.build()
+    }
+    val Globe: ImageVector by lazy { icon("Globe", circle(12f, 12f, 10f), "M2 12h20M12 2a15.3 15.3 0 0 1 4 10 15.3 15.3 0 0 1-4 10 15.3 15.3 0 0 1-4-10 15.3 15.3 0 0 1 4-10z") }
 }

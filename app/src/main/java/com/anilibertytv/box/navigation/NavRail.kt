@@ -45,6 +45,7 @@ import com.anilibertytv.box.core.designsystem.AppIcons
 import com.anilibertytv.box.core.designsystem.AppLogoBadge
 import com.anilibertytv.box.core.designsystem.AppType
 import com.anilibertytv.box.core.designsystem.Motion
+import com.anilibertytv.box.core.designsystem.NewDot
 
 /** Пункты бокового меню — как на сайте и в макетах. */
 enum class RailItem(val label: String, val icon: ImageVector, val route: Any) {
@@ -69,6 +70,7 @@ fun NavRail(
     onSelect: (RailItem) -> Unit,
     modifier: Modifier = Modifier,
     forceExpanded: Boolean = false,
+    dotOn: RailItem? = null,
 ) {
     var hasFocus by remember { mutableStateOf(false) }
     val expanded = hasFocus || forceExpanded
@@ -110,6 +112,7 @@ fun NavRail(
                     RailButton(
                         item = item,
                         isSelected = item == selected,
+                        dot = item == dotOn,
                         expanded = expanded,
                         labelAlpha = reveal,
                         onClick = { onSelect(item) },
@@ -125,6 +128,7 @@ fun NavRail(
 private fun RailButton(
     item: RailItem,
     isSelected: Boolean,
+    dot: Boolean,
     expanded: Boolean,
     labelAlpha: Float,
     onClick: () -> Unit,
@@ -159,7 +163,11 @@ private fun RailButton(
             scale = ClickableSurfaceDefaults.scale(focusedScale = 1f),
         ) {
             Row(Modifier.padding(start = 12.dp).fillMaxHeight(), verticalAlignment = Alignment.CenterVertically) {
-                Icon(item.icon, contentDescription = item.label, modifier = Modifier.size(24.dp))
+                Box {
+                    Icon(item.icon, contentDescription = item.label, modifier = Modifier.size(24.dp))
+                    // красная точка: есть обновление приложения (§6.9)
+                    if (dot) NewDot(Modifier.align(Alignment.TopEnd).offset(x = 4.dp, y = (-3).dp))
+                }
                 if (expanded) {
                     Text(
                         item.label,

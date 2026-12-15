@@ -84,16 +84,28 @@ jobs:
           echo "$KEYSTORE_BASE64" | base64 -d > "$RUNNER_TEMP/release.jks"
           echo "RELEASE_STORE_FILE=$RUNNER_TEMP/release.jks" >> "$GITHUB_ENV"
 
-      - name: Release APK
+      - name: Release APK и version.json
         env:
           RELEASE_STORE_PASSWORD: ${{ secrets.STORE_PASSWORD }}
           RELEASE_KEY_ALIAS: ${{ secrets.KEY_ALIAS }}
           RELEASE_KEY_PASSWORD: ${{ secrets.KEY_PASSWORD }}
         run: |
-          ./gradlew :app:assembleRelease --stacktrace
-          cp app/build/outputs/apk/release/app-release.apk "AniLiberty-${GITHUB_REF_NAME}.apk"
+          VERSION="${GITHUB_REF_NAME#v}"
+          ./gradlew :app:assembleRelease -PappVersion="$VERSION" --stacktrace
+          APK="AniLiberty-$VERSION.apk"
+          cp app/build/outputs/apk/release/app-release.apk "$APK"
+          # список изменений — из описания аннотированного тега (строки на русском)
+          git fetch --force origin "refs/tags/$GITHUB_REF_NAME:refs/tags/$GITHUB_REF_NAME"
+          git tag -l --format='%(contents)' "$GITHUB_REF_NAME" > notes.txt
+          python3 .github/scripts/version_json.py "$VERSION" "$APK" notes.txt \
+            "https://github.com/$GITHUB_REPOSITORY/releases/download/$GITHUB_REF_NAME/$APK" > version.json
+          cat version.json
+          echo "APK=$APK" >> "$GITHUB_ENV"
 
+      # тег с дефисом (v0.5.0-beta) — тестовая версия, её видит только канал «Тестовые»
       - name: GitHub Release
         env:
           GH_TOKEN: ${{ github.token }}
-        run: gh release create "$GITHUB_REF_NAME" "AniLiberty-${GITHUB_REF_NAME}.apk" --generate-notes
+        run: |
+          PRE=""; case "$GITHUB_REF_NAME" in *-*) PRE="--prerelease";; esac
+          gh release create "$GITHUB_REF_NAME" "$APK" version.json --notes-file notes.txt $PRE

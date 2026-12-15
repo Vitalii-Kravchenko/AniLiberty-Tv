@@ -20,6 +20,7 @@
 | [`design/33-splash.png`](design/33-splash.png), [`splash.html`](design/splash.html), [`splash-demo.mp4`](design/splash-demo.mp4) | Стартовий екран з анімацією логотипа сайту: розкадровка, живий приклад і відео |
 | [`design/34-screensaver.png`](design/34-screensaver.png) | Заставка телевізора без спойлерів: три стилі, вигляд на різних екранах і правила |
 | [`design/35`](design/35-settings-storage.png)–[`37`](design/37-settings-storage-low.png) | «Память и кэш»: серії заздалегідь, вибір місця під серії, стан «мало місця» |
+| [`design/38`](design/38-settings-about.png)–[`41`](design/41-update-permission.png) | Оновлення застосунку: «О приложении», вікно «Доступно обновление», усі стани, дозвіл на встановлення |
 | [`design/index.html`](design/index.html) | Усі макети на одній сторінці з поясненнями |
 | [`design/mockup-source.html`](design/mockup-source.html) | Шаблон, з якого збираються макети |
 
@@ -41,6 +42,16 @@ Kotlin 2.5, Jetpack Compose for TV, Ktor Client + kotlinx.serialization (у мо
 Найпростіше взяти готовий APK: вкладка **Actions** на GitHub → остання збірка → артефакт `aniliberty-debug-apk`.
 
 **Підписаний реліз.** Ключ і паролі ніколи не потрапляють у репозиторій. Локально — файл `keystore.properties` у корені (`release.store.file`, `release.store.password`, `release.key.alias`, `release.key.password`). У GitHub — секрети `KEYSTORE_BASE64` (вміст `.jks` у base64), `STORE_PASSWORD`, `KEY_ALIAS`, `KEY_PASSWORD`; після цього тег `v0.1.0` сам збирає реліз.
+
+**Перший реліз і оновлення (PLAN §6.9).**
+1. Один раз створити ключ (зберігати поза репозиторієм; втратиш ключ — оновити встановлені копії вже не вийде):
+   `keytool -genkeypair -v -keystore aniliberty.jks -alias aniliberty -keyalg RSA -keysize 4096 -validity 10000`
+2. У GitHub → Settings → Secrets and variables → Actions додати 4 секрети: `KEYSTORE_BASE64` (`base64 -w0 aniliberty.jks`), `STORE_PASSWORD`, `KEY_ALIAS`, `KEY_PASSWORD`.
+3. Випустити версію анотованим тегом; текст тегу (російською, по рядку на пункт) стане списком «Что нового»:
+   `git tag -a v0.2.0 -m "Пропуск опенинга одной кнопкой" && git push origin v0.2.0`
+4. CI збере `AniLiberty-0.2.0.apk` і `version.json` та викладе їх у GitHub Release. Встановлені копії знайдуть оновлення самі (при запуску й раз на 12 год) або кнопкою «Проверить сейчас».
+- Тег із дефісом (`v0.3.0-beta`) — тестовий реліз, його бачить лише канал «Тестовые».
+- Перший раз релізний APK ставлять вручну (через «Downloader» чи флешку); debug-збірку релізом оновити не можна.
 
 ## Як поставити на Xiaomi TV Box S
 

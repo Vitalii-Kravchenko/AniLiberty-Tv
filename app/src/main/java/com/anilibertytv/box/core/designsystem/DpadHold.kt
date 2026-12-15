@@ -1,0 +1,129 @@
+package com.anilibertytv.box.core.designsystem
+
+import android.view.KeyEvent as AndroidKeyEvent
+import androidx.compose.animation.core.AnimationSpec
+import androidx.compose.animation.core.snap
+import androidx.compose.animation.core.tween
+import androidx.compose.foundation.gestures.BringIntoViewSpec
+import androidx.compose.foundation.gestures.LocalBringIntoViewSpec
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.Stable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.setValue
+import androidx.compose.runtime.staticCompositionLocalOf
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.input.key.KeyEventType
+import androidx.compose.ui.input.key.onPreviewKeyEvent
+import androidx.compose.ui.input.key.type
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.unit.Dp
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
+
+/**
+ * Режим быстрой прокрутки (PLAN §3.5, правило 4).
+ * Пока стрелка пульта удерживается (repeatCount > 0):
+ * - повторы ограничены ~12 шагами в секунду, чтобы список успевал;
+ * - фокус и прокрутка перескакивают без анимации;
+ * - новые картинки не грузятся, hero и фон не обновляются.
+ * Через 150 мс после отпускания всё «догоняет».
+ */
+@Stable
+class DpadHoldState internal constructor(private val scope: CoroutineScope) {
+    /** true, пока кнопка удерживается (и ещё 150 мс после отпускания). */
+    var holding by mutableStateOf(false)
+        private set
+
+    private var lastStepAt = Long.MIN_VALUE / 2
+    private var releaseJob: Job? = null
+
+    /** Возвращает true, если событие нужно поглотить (лишний повтор). */
+    fun onKey(keyCode: Int, down: Boolean, repeatCount: Int, eventTime: Long): Boolean {
+        if (keyCode !in Directions) return false
+        if (!down) {
+            releaseJob?.cancel()
+            releaseJob = scope.launch {
+                delay(CATCH_UP_MS)
+                holding = false
+            }
+            return false
+        }
+        if (repeatCount == 0) {
+            // первое нажатие проходит всегда и сразу
+            lastStepAt = eventTime
+            return false
+        }
+        releaseJob?.cancel()
+        holding = true
+        if (eventTime - lastStepAt < MIN_STEP_MS) return true
+        lastStepAt = eventTime
+        return false
+    }
+
+    companion object {
+        /** Для модульных тестов. */
+        fun forTest(scope: CoroutineScope) = DpadHoldState(scope)
+
+        /**
+         * Не чаще ~12 шагов в секунду. Автоповтор Android приходит раз в 50 мс,
+         * поэтому на деле проходит каждый второй повтор — 10 шагов в секунду.
+         */
+        const val MIN_STEP_MS = 83L
+        const val CATCH_UP_MS = 150L
+        private val Directions = setOf(
+            AndroidKeyEvent.KEYCODE_DPAD_LEFT,
+            AndroidKeyEvent.KEYCODE_DPAD_RIGHT,
+            AndroidKeyEvent.KEYCODE_DPAD_UP,
+            AndroidKeyEvent.KEYCODE_DPAD_DOWN,
+        )
+    }
+}
+
+val LocalDpadHold = staticCompositionLocalOf<DpadHoldState?> { null }
+
+@Composable
+fun rememberDpadHoldState(): DpadHoldState {
+    val scope = rememberCoroutineScope()
+    return remember(scope) { DpadHoldState(scope) }
+}
+
+/** Ставится на корень экрана: видит стрелки раньше списков и отсекает лишние повторы. */
+fun Modifier.dpadHold(state: DpadHoldState): Modifier = onPreviewKeyEvent { e ->
+    val native = e.nativeKeyEvent
+    when (e.type) {
+        KeyEventType.KeyDown -> state.onKey(native.keyCode, true, native.repeatCount, native.eventTime)
+        KeyEventType.KeyUp -> state.onKey(native.keyCode, false, 0, native.eventTime)
+        else -> false
+    }
+}
+
+/**
+ * Прокрутка ряда с «пивотом» (PLAN §3.5): карточка в фокусе встаёт на одно и то же место —
+ * к левому краю безопасной зоны, ряд едет под ней. В начале и в конце ряда список
+ * сам не даёт прокрутить дальше края. При удержании кнопки — без анимации.
+ */
+@Composable
+fun PivotRow(pivot: Dp, content: @Composable () -> Unit) {
+    val hold = LocalDpadHold.current
+    val pivotPx = with(LocalDensity.current) { pivot.toPx() }
+    val spec = remember(hold, pivotPx) {
+        object : BringIntoViewSpec {
+            private val smooth: AnimationSpec<Float> = tween(Motion.Medium, easing = Motion.Standard)
+
+            @Suppress("OVERRIDE_DEPRECATION")
+            override val scrollAnimationSpec: AnimationSpec<Float>
+                get() = if (hold?.holding == true) snap() else smooth
+
+            // offset — положение карточки от начала ряда; сдвигаем ряд так, чтобы она встала на пивот
+            override fun calculateScrollDistance(offset: Float, size: Float, containerSize: Float): Float =
+                offset - pivotPx
+        }
+    }
+    CompositionLocalProvider(LocalBringIntoViewSpec provides spec, content = content)
+}

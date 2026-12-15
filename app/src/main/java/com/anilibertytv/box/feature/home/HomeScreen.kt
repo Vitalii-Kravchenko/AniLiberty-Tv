@@ -1,6 +1,17 @@
 package com.anilibertytv.box.feature.home
 
 import androidx.compose.foundation.background
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.Hyphens
+import androidx.compose.ui.text.style.LineBreak
+import com.anilibertytv.box.core.designsystem.LocalDpadHold
+import com.anilibertytv.box.core.designsystem.PivotRow
+import com.anilibertytv.box.core.designsystem.tvFocus
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -29,12 +40,12 @@ import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import androidx.hilt.navigation.compose.hiltViewModel
+import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.tv.material3.Button
+import androidx.tv.material3.ClickableSurfaceDefaults
+import androidx.tv.material3.Surface
 import androidx.tv.material3.ButtonDefaults
-import androidx.tv.material3.Card
-import androidx.tv.material3.CardDefaults
 import androidx.tv.material3.Icon
 import androidx.tv.material3.Text
 import coil3.compose.AsyncImage
@@ -97,7 +108,7 @@ private fun StatusLine(color: androidx.compose.ui.graphics.Color, text: String) 
 @Composable
 private fun ErrorBlock(message: String, onRetry: () -> Unit) {
     val focus = remember { FocusRequester() }
-    LaunchedEffect(Unit) { runCatching { focus.requestFocus() } }
+    LaunchedEffect(Unit) { focus.requestFocus() }
     Column(Modifier.padding(start = AppDimens.SafeH, top = 48.dp).width(560.dp)) {
         Icon(AppIcons.Alert, contentDescription = null, tint = AppColors.Brand, modifier = Modifier.size(40.dp))
         Spacer(Modifier.height(16.dp))
@@ -132,48 +143,52 @@ private fun ErrorBlock(message: String, onRetry: () -> Unit) {
 
 @Composable
 private fun PosterRow(items: List<ReleaseShortDto>) {
-    LazyRow(
-        // запас сверху/снизу, чтобы увеличенная карточка и рамка не обрезались
-        contentPadding = PaddingValues(horizontal = AppDimens.SafeH, vertical = 12.dp),
-        horizontalArrangement = Arrangement.spacedBy(AppDimens.CardGap),
-        modifier = Modifier.fillMaxWidth(),
-    ) {
-        items(items, key = { it.id }) { PosterCard(it) }
+    // пивот: карточка в фокусе встаёт к левому краю безопасной зоны
+    PivotRow(pivot = AppDimens.SafeH) {
+        LazyRow(
+            // запас сверху/снизу, чтобы увеличенная карточка и рамка не обрезались
+            contentPadding = PaddingValues(horizontal = AppDimens.SafeH, vertical = 12.dp),
+            horizontalArrangement = Arrangement.spacedBy(AppDimens.CardGap),
+            modifier = Modifier.fillMaxWidth(),
+        ) {
+            items(items, key = { it.id }) { PosterCard(it) }
+        }
     }
 }
 
 @Composable
 fun PosterCard(release: ReleaseShortDto, onClick: () -> Unit = {}) {
     val shape = RoundedCornerShape(AppDimens.RadiusCard)
+    val interaction = remember { MutableInteractionSource() }
     Column(Modifier.width(AppDimens.PosterW)) {
-        Card(
+        // Surface из tv-material фокусируется в любом режиме ввода; своё увеличение и рамку
+        // рисует tvFocus (без анимации при быстрой прокрутке), поэтому у Surface они выключены
+        Surface(
             onClick = onClick,
-            modifier = Modifier.size(AppDimens.PosterW, AppDimens.PosterH),
-            shape = CardDefaults.shape(shape),
-            scale = CardDefaults.scale(focusedScale = FocusScale.Poster),
-            border = CardDefaults.border(
-                focusedBorder = androidx.tv.material3.Border(
-                    androidx.compose.foundation.BorderStroke(AppDimens.FocusRing, AppColors.Text),
-                    shape = shape,
-                ),
+            interactionSource = interaction,
+            modifier = Modifier
+                .size(AppDimens.PosterW, AppDimens.PosterH)
+                .tvFocus(FocusScale.Poster, shape, interaction = interaction)
+                .semantics { contentDescription = release.name.main },
+            shape = ClickableSurfaceDefaults.shape(shape),
+            scale = ClickableSurfaceDefaults.scale(focusedScale = 1f, pressedScale = 1f),
+            colors = ClickableSurfaceDefaults.colors(
+                containerColor = AppColors.Card,
+                focusedContainerColor = AppColors.Card,
+                pressedContainerColor = AppColors.Card,
             ),
-            colors = CardDefaults.colors(containerColor = AppColors.Card),
+            glow = ClickableSurfaceDefaults.glow(),
         ) {
-            AsyncImage(
-                model = ImageUrlResolver.resolve(release.poster?.best()),
-                contentDescription = release.name.main,
-                contentScale = ContentScale.Crop,
-                modifier = Modifier.fillMaxSize(),
-            )
+            DeferredImage(ImageUrlResolver.resolve(release.poster?.best()), Modifier.fillMaxSize())
         }
         Spacer(Modifier.height(10.dp))
         Text(
             release.name.main,
             // длинные слова переносятся по слогам с дефисом, а не рвутся посередине
             style = AppType.Caption.copy(
-                fontWeight = androidx.compose.ui.text.font.FontWeight.Medium,
-                hyphens = androidx.compose.ui.text.style.Hyphens.Auto,
-                lineBreak = androidx.compose.ui.text.style.LineBreak.Paragraph,
+                fontWeight = FontWeight.Medium,
+                hyphens = Hyphens.Auto,
+                lineBreak = LineBreak.Paragraph,
             ),
             maxLines = 2,
             overflow = TextOverflow.Ellipsis,
@@ -182,5 +197,19 @@ fun PosterCard(release: ReleaseShortDto, onClick: () -> Unit = {}) {
         if (meta.isNotEmpty()) {
             Text(meta, style = AppType.Caption.copy(fontSize = AppType.Overline.fontSize), color = AppColors.Faint, maxLines = 1, overflow = TextOverflow.Ellipsis)
         }
+    }
+}
+
+/**
+ * Картинка, которая не начинает грузиться во время быстрой прокрутки (PLAN §3.5, правило 4):
+ * карточки, пролетевшие под удерживаемой стрелкой, не забивают сеть и декодер.
+ */
+@Composable
+fun DeferredImage(url: String?, modifier: Modifier = Modifier) {
+    val hold = LocalDpadHold.current
+    var allowed by remember { mutableStateOf(hold?.holding != true) }
+    LaunchedEffect(hold?.holding) { if (hold?.holding != true) allowed = true }
+    if (allowed && url != null) {
+        AsyncImage(model = url, contentDescription = null, contentScale = ContentScale.Crop, modifier = modifier)
     }
 }
