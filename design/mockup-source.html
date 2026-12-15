@@ -46,7 +46,7 @@ body{background:#050505;color:var(--text);font-family:Inter,system-ui,sans-serif
 /* rail */
 .rail{position:absolute;left:0;top:0;bottom:0;width:144px;z-index:5;display:flex;flex-direction:column;align-items:center;padding-top:54px;background:linear-gradient(90deg,rgba(8,8,8,.92),rgba(8,8,8,0))}
 .logo{width:72px;height:72px;border-radius:20px;background:var(--brand);display:grid;place-items:center;margin-bottom:56px;box-shadow:0 8px 24px rgba(254,54,53,.35)}
-.logo svg{width:34px;height:34px;fill:#fff;margin-left:4px}
+.logo svg{width:46px;height:46px;fill:#fff}
 .rail .it{width:88px;height:88px;border-radius:22px;display:grid;place-items:center;color:var(--faint);font-size:44px;position:relative;margin:6px 0}
 .rail .it.on{color:#fff}
 .rail .it.on::before{content:"";position:absolute;left:-28px;top:22px;bottom:22px;width:6px;border-radius:6px;background:var(--brand)}
@@ -82,14 +82,14 @@ body{background:#050505;color:var(--text);font-family:Inter,system-ui,sans-serif
 .btn .ico{font-size:38px}
 .btn.icon{width:96px;padding:0;justify-content:center}
 .btn.cta{background:var(--brand)}
-.btn.focus{background:#fff;color:#0E0E0E;transform:scale(1.04);box-shadow:0 18px 40px rgba(0,0,0,.55)}
+.btn.focus{background:#fff;color:#0E0E0E;transform:scale(1.03);box-shadow:0 18px 40px rgba(0,0,0,.55)}
 .btn small{font-weight:500;opacity:.7;font-size:28px}
 .btn.fav .ico{fill:var(--brand);stroke:var(--brand)}
 
 /* chips & badges */
 .chip{height:64px;padding:0 28px;border-radius:999px;background:var(--fill);border:2px solid var(--border);display:inline-flex;align-items:center;gap:12px;font-size:26px;font-weight:500;color:#E9E9E9;white-space:nowrap}
 .chip.sel{background:rgba(254,54,53,.18);border-color:rgba(254,54,53,.65);color:#fff}
-.chip.focus{background:#fff;color:#0E0E0E;border-color:#fff;transform:scale(1.05)}
+.chip.focus{background:#fff;color:#0E0E0E;border-color:#fff;transform:scale(1.03)}
 .tag{height:52px;padding:0 20px;border-radius:12px;background:rgba(255,255,255,.1);display:inline-flex;align-items:center;font-size:24px;font-weight:600;color:#EDEDED}
 .rbadge{position:absolute;top:14px;right:14px;height:44px;padding:0 14px;border-radius:10px;display:flex;align-items:center;gap:6px;font-size:24px;font-weight:700;background:rgba(14,14,14,.85);color:#fff}
 .rbadge .ico{font-size:22px;fill:var(--star);stroke:var(--star)}
@@ -98,12 +98,12 @@ body{background:#050505;color:var(--text);font-family:Inter,system-ui,sans-serif
 .newbadge{position:absolute;left:14px;top:14px;height:40px;padding:0 12px;border-radius:10px;background:var(--brand);font-size:20px;font-weight:700;display:flex;align-items:center;letter-spacing:.04em}
 
 /* poster card */
-.row{display:flex;gap:32px}
+.row{display:flex;gap:40px}
 .pc{width:264px;flex:none;position:relative}
 .pc .img{width:264px;height:380px;border-radius:20px;background-size:cover;background-position:center;position:relative;background-color:#1c1c1c}
 .pc .img .prog{position:absolute;left:0;right:0;bottom:0;height:8px;background:rgba(255,255,255,.18);border-radius:0 0 20px 20px;overflow:hidden}
 .pc .img .prog b{display:block;height:100%;background:var(--brand)}
-.pc.focus{transform:scale(1.08);z-index:3}
+.pc.focus{transform:scale(1.06);z-index:3}
 .pc.focus .img{box-shadow:var(--focus-ring)}
 .pc .cap{margin-top:18px}
 .pc .cap .e{font-size:24px;color:var(--faint);margin-bottom:6px}
@@ -126,7 +126,7 @@ body{background:#050505;color:var(--text);font-family:Inter,system-ui,sans-serif
 .ec .cap{margin-top:16px;font-size:26px}
 .ec .cap b{font-weight:600}
 .ec .cap span{color:var(--faint)}
-.ec.focus{transform:scale(1.06);z-index:3}
+.ec.focus{transform:scale(1.04);z-index:3}
 .ec.focus .img{box-shadow:var(--focus-ring)}
 .ec.future .img{background:#1a1a1a;display:grid;place-items:center;color:#555;font-size:64px;border:2px dashed #2c2c2c}
 
@@ -220,7 +220,10 @@ const L=DATA.latest, T=DATA.top, R=DATA.release;
 const pl=(n,a,b,c)=>{const m=n%10,h=n%100;return m===1&&h!==11?a:(m>=2&&m<=4&&(h<12||h>14)?b:c)};
 const tp=t=>({TV:'ТВ',MOVIE:'Фильм',SPECIAL:'Спешл',DORAMA:'Дорама'}[t]||t);
 const heroOf=id=>(DATA.heroes.find(h=>h.id===id)||DATA.heroes[0]).bg;
-const logo=`<div class="logo"><svg viewBox="0 0 24 24"><path d="M6 3.5v17l14-8.5z"/></svg></div>`;
+// логотип AniLiberty с сайта (cdn.anilibria.top/static/favicon.svg): монограмма «AL» в круге
+const AL_PATHS=`<path d="M698 245c0-7 8-12 14-9l169 77c4 2 6 6 6 9v395c0 6 4 10 10 10h248c6 0 11 6 9 12-25.3 94.2-73.6 180.7-140.7 251.5-67.1 70.9-150.8 123.9-243.5 154.2-92.7 30.4-191.5 37.2-287.5 19.8-96-17.4-186.2-58.5-262.3-119.5-3-3-4-8-2-12l34-58c3-5 10-7 15-3 51.5 43.1 111.1 75.4 175.4 94.9 64.2 19.6 131.7 25.9 198.5 18.7 66.7-7.2 131.4-27.8 190-60.5 58.6-32.8 110-77 151.1-130.1 5-7 1-16-8-16h-93c-4 0-7-2-9-5L699 574l-1-5z"/><path d="M422 240c4-7 14-7 18 0l360 624c4 7-1 15-8 15H628c-4 0-7-2-9-5l-43-75c-2-3-5-5-9-5H373c-7 0-12-8-8-15l65-113c1-3 5-5 8-5h41c7 0 12-8 8-15l-47-83c-4-7-14-7-18 0L211 929v1l-23 39-1 1-10 19c-4 6-12 7-16 2-36-38-67-82-92-128-2-3-2-7 0-10l10-19 2-2v-1z"/><path d="M587 0c83.2.1 165.5 17.8 241.3 52.1 75.8 34.3 143.5 84.2 198.5 146.7 55.1 62.4 96.2 135.8 120.7 215.3s31.8 163.3 21.5 245.9c0 5-4 9-9 9h-67c-6 0-11-6-10-12 20.8-146.3-24-294.3-122.5-404.5C862.1 142.4 720 81.3 572.3 85.6 424.6 90 286.3 159.3 194.5 275 102.7 390.8 66.6 541.2 96 686l-1 7-47 81c-5 7-15 6-18-2C.5 683.8-7.6 589.8 6.4 497.8c14-91.9 49.6-179.2 104.1-254.7 54.4-75.4 126-136.8 208.9-179.1C402.2 21.7 494-.2 587 0z"/>`;
+const alSvg=(st)=>`<svg viewBox="0 0 1174 1174" style="${st}">${AL_PATHS}</svg>`;
+const logo=`<div class="logo">${alSvg('width:46px;height:46px;fill:#fff')}</div>`;
 const RAIL=[['search','Поиск'],['home','Главная'],['grid','Каталог'],['cal','Расписание'],['heart','Моё'],['tag','Жанры'],['sliders','Настройки']];
 function rail(active,wide=false,focusIdx=-1){
   return `<div class="rail ${wide?'wide':''}">${logo}${RAIL.map(([k,l],i)=>`<div class="it ${k===active?'on':''} ${i===focusIdx?'focus':''}">${ic(k)}${wide?`<span>${l}</span>`:''}</div>`).join('')}<div class="sp"></div>${wide?`<div class="avarow"><div class="ava">A</div><div><b>Animeshnik</b><small>Профиль</small></div></div>`:`<div class="ava">A</div>`}</div>`;
@@ -301,15 +304,15 @@ function add(id,title,size,note,html){S.push({id,title,size,note,html})}
  `${rail('home')}
  <div class="abs" style="left:240px;top:56px;right:0">
    <div class="rowt" style="font-size:38px">Вышли новые серии <small>в избранном и «Смотрю»</small></div>
-   <div class="row hr" style="margin-top:22px;gap:28px"><style>.hr .pc{width:204px}.hr .pc .img{width:204px;height:294px}.hr .epbadge{font-size:20px;height:40px}</style>${mine.map((r,i)=>pc(r,{cap:false,ns:true,epb:true,focus:i===1,fav:[0,1,3].includes(i),col:'play'})).join('')}</div>
+   <div class="row hr" style="margin-top:22px;gap:40px"><style>.hr .pc{width:204px}.hr .pc .img{width:204px;height:294px}.hr .epbadge{font-size:20px;height:40px}</style>${mine.map((r,i)=>pc(r,{cap:false,ns:true,epb:true,focus:i===1,fav:[0,1,3].includes(i),col:'play'})).join('')}</div>
  </div>
  <div class="abs" style="left:240px;top:470px;right:0">
    <div class="rowt" style="font-size:38px">${ic('youtube','style="color:#FF4E45;font-size:44px"')}Видео AniLiberty</div>
-   <div class="row" style="margin-top:22px;gap:28px">${DATA.videos.map(v=>`<div class="ec" style="width:400px"><div class="img" style="width:400px;height:225px;background-image:url(${v.img})">${v.ann?'<div class="newbadge" style="background:var(--warning)">АНОНС</div>':''}<div class="dur" style="gap:6px">${ic('youtube','style="font-size:24px"')}YouTube</div></div><div class="cap" style="font-size:24px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis"><b>${esc(v.title)}</b></div><div class="faint" style="font-size:20px;margin-top:4px">${(+v.views).toLocaleString('ru')} ${pl(+v.views,'просмотр','просмотра','просмотров')}</div></div>`).join('')}</div>
+   <div class="row" style="margin-top:22px;gap:40px">${DATA.videos.map(v=>`<div class="ec" style="width:400px"><div class="img" style="width:400px;height:225px;background-image:url(${v.img})">${v.ann?'<div class="newbadge" style="background:var(--warning)">АНОНС</div>':''}<div class="dur" style="gap:6px">${ic('youtube','style="font-size:24px"')}YouTube</div></div><div class="cap" style="font-size:24px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis"><b>${esc(v.title)}</b></div><div class="faint" style="font-size:20px;margin-top:4px">${(+v.views).toLocaleString('ru')} ${pl(+v.views,'просмотр','просмотра','просмотров')}</div></div>`).join('')}</div>
  </div>
  <div class="abs" style="left:240px;top:880px;right:0">
    <div class="rowt" style="font-size:38px">Осень 2026 · онгоинги <small>по рейтингу</small></div>
-   <div class="row hr" style="margin-top:22px;gap:28px">${DATA.season.map(r=>pc(r,{cap:false})).join('')}</div>
+   <div class="row hr" style="margin-top:22px;gap:40px">${DATA.season.map(r=>pc(r,{cap:false})).join('')}</div>
  </div>
  <div class="fade-r" style="top:40px;height:1040px"></div><div class="fade-b" style="left:144px;height:160px"></div>`);
 }
@@ -344,7 +347,7 @@ function add(id,title,size,note,html){S.push({id,title,size,note,html})}
  </div>
  <div class="abs" style="left:240px;top:770px;right:0">
    <div class="rowt" style="font-size:36px">Эпизоды <small>${ep.length} из ${R.total}</small></div>
-   <div class="row" style="margin-top:20px;gap:28px">${ep.map((e,i)=>`<div class="ec m"><div class="img" style="background-image:url(${e.img})">${i<3?`<div class="seen">${ic('check')}</div>`:''}<div class="dur">${Math.round(e.dur/60)} мин</div><div class="prog"><b style="width:${[100,100,100,0,48][i]}%"></b></div></div></div>`).join('')}<div class="ec m future"><div class="img">${ic('clock')}</div></div></div>
+   <div class="row" style="margin-top:20px;gap:40px">${ep.map((e,i)=>`<div class="ec m"><div class="img" style="background-image:url(${e.img})">${i<3?`<div class="seen">${ic('check')}</div>`:''}<div class="dur">${Math.round(e.dur/60)} мин</div><div class="prog"><b style="width:${[100,100,100,0,48][i]}%"></b></div></div></div>`).join('')}<div class="ec m future"><div class="img">${ic('clock')}</div></div></div>
  </div>
  <div class="fade-r" style="top:750px;height:330px"></div>`);
 }
@@ -371,10 +374,10 @@ function add(id,title,size,note,html){S.push({id,title,size,note,html})}
  <div class="abs" style="left:240px;top:56px;display:flex;align-items:center;gap:24px"><div style="width:64px;height:92px;border-radius:10px;background:url(${R.poster}) center/cover"></div><div><div class="mont" style="font-size:40px;font-weight:700">${esc(R.name)}</div><div class="faint" style="font-size:24px">${R.episodes.length} из ${R.total} эпизодов · ${R.genres.join(' · ')}</div></div></div>
  <div class="abs" style="left:240px;top:200px;width:980px">
    <div class="rowt" style="font-size:34px">Команда</div>
-   ${Object.entries(groups).map(([role,ms],gi)=>`<div style="display:flex;align-items:flex-start;gap:12px;margin-top:${gi?12:22}px"><span class="faint" style="font-size:22px;width:310px;flex:none;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;line-height:46px">${role}</span><div style="display:flex;flex-wrap:wrap;gap:10px">${ms.map((m,mi)=>`<span class="chip ${gi===0&&mi===1?'focus':''}" style="height:46px;font-size:22px;padding:0 18px">${esc(m.n)}</span>`).join('')}</div></div>`).join('')}
+   ${Object.entries(groups).map(([role,ms],gi)=>`<div style="display:flex;align-items:flex-start;gap:12px;margin-top:${gi?12:22}px"><span class="faint" style="font-size:22px;width:310px;flex:none;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;line-height:46px">${role}</span><div style="display:flex;flex-wrap:wrap;gap:10px 14px">${ms.map((m,mi)=>`<span class="chip ${gi===0&&mi===1?'focus':''}" style="height:46px;font-size:22px;padding:0 18px">${esc(m.n)}</span>`).join('')}</div></div>`).join('')}
    <div style="margin-top:48px;width:1000px">
    <div class="rowt" style="font-size:34px">Похожие</div>
-   <div class="row hr2" style="margin-top:20px;gap:24px"><style>.hr2 .pc{width:164px}.hr2 .pc .img{width:164px;height:236px}.hr2 .rbadge{font-size:20px;height:38px;padding:0 10px}</style>${DATA.similar.slice(0,5).map(r=>pc(r,{cap:false})).join('')}</div>
+   <div class="row hr2" style="margin-top:20px;gap:36px"><style>.hr2 .pc{width:164px}.hr2 .pc .img{width:164px;height:236px}.hr2 .rbadge{font-size:20px;height:38px;padding:0 10px}</style>${DATA.similar.slice(0,5).map(r=>pc(r,{cap:false})).join('')}</div>
    </div>
  </div>
  <div class="abs" style="left:1280px;top:200px;width:544px;display:flex;flex-direction:column;gap:24px">
@@ -577,7 +580,7 @@ function kbd({lay='ru',w=54,h=64,g=10,focus=null,shift=false,form=false,fs=28}){
    const f=focus&&focus[0]===ri&&focus[1]===ci;
    const isShift=c==='⇧';
    const lbl=isShift?ic('shift','style="font-size:26px"'):(shift&&/[a-zа-яё]/.test(c)?c.toUpperCase():c);
-   const bg=f?'background:#fff;color:#0E0E0E;transform:scale(1.1);box-shadow:0 10px 24px rgba(0,0,0,.5);position:relative;z-index:2':(isShift&&shift?'background:rgba(254,54,53,.22);border:2px solid rgba(254,54,53,.7)':(ri===0?'background:rgba(255,255,255,.045)':'background:rgba(255,255,255,.08)'));
+   const bg=f?'background:#fff;color:#0E0E0E;transform:scale(1.06);box-shadow:0 10px 24px rgba(0,0,0,.5);position:relative;z-index:2':(isShift&&shift?'background:rgba(254,54,53,.22);border:2px solid rgba(254,54,53,.7)':(ri===0?'background:rgba(255,255,255,.045)':'background:rgba(255,255,255,.08)'));
    return `<div style="${keyS(`width:${isShift?w*1.5+g/2:w}px;font-size:${ri===0?fs-4:fs}px;${bg}`)}">${lbl}</div>`};
  const off=lay==='ru'?[0,0,w*.5,w*1]:(lay==='en'?[0,w*.5,w*1,0]:[0,0,0,0]);
  const R=rows.map((r,ri)=>`<div style="display:flex;gap:${g}px;padding-left:${off[ri]}px">${[...r].map((c,ci)=>k(c,ri,ci)).join('')}</div>`).join('');
@@ -645,7 +648,7 @@ function kbd({lay='ru',w=54,h=64,g=10,focus=null,shift=false,form=false,fs=28}){
  <div class="abs" style="left:240px;top:64px;right:96px">
   <div style="display:flex;align-items:center;justify-content:space-between"><div class="mont" style="font-size:56px;font-weight:700">Расписание выхода серий</div><span class="chip">${ic('heart')}Только мои <b style="opacity:.6;font-weight:600">7</b></span></div>
   <div class="faint" style="font-size:26px;margin-top:10px">Новые серии выходят в указанный день ±1 день. Задержки указаны на постере релиза.</div>
-  <div class="dtabs" style="display:flex;gap:12px;margin-top:36px"><style>.dtabs .chip{padding:0 20px;font-size:24px}</style>${days.map((d,i)=>`<span class="chip ${i+1===today?'focus':''}" style="${i+1===today?'':''}">${d}${i+1===today?' · сегодня':''} <b style="opacity:.6;font-weight:600">${(DATA.schedule[i+1]||[]).length||''}</b></span>`).join('')}</div>
+  <div class="dtabs" style="display:flex;gap:16px;margin-top:36px"><style>.dtabs .chip{padding:0 20px;font-size:24px}</style>${days.map((d,i)=>`<span class="chip ${i+1===today?'focus':''}" style="${i+1===today?'':''}">${d}${i+1===today?' · сегодня':''} <b style="opacity:.6;font-weight:600">${(DATA.schedule[i+1]||[]).length||''}</b></span>`).join('')}</div>
   <div style="display:grid;grid-template-columns:repeat(6,236px);gap:44px 30px;margin-top:44px">${items.map((x,i)=>`<div class="pc" style="width:236px"><div class="img" style="width:236px;height:340px;background-image:url(${x.poster})">${rb(x.rating)}${[1,3].includes(i)?`<div class="mark fav">${ic('heart')}</div>`:''}${i===3?`<div class="mark" style="top:120px">${ic('play')}</div>`:''}</div><div class="cap"><div class="e ${x.pub?'hot':''}">${x.pub?x.pub+' эпизод':'Ждём '+(x.next||'?')+'-й'+(x.total?' из '+x.total:'')}</div><div class="n">${esc(x.name)}</div></div></div>`).join('')}</div>
  </div>
  <div class="fade-b" style="left:144px"></div>`);
@@ -837,7 +840,7 @@ function kbd({lay='ru',w=54,h=64,g=10,focus=null,shift=false,form=false,fs=28}){
  const e5=R.episodes[4]||R.episodes[R.episodes.length-1];
  const h2=DATA.heroes[2]||DATA.heroes[0];
  const n2=(L.find(r=>r.id===h2.id)||T.find(r=>r.id===h2.id)||{name:''}).name;
- const badge=`<div style="position:absolute;left:14px;top:14px;width:52px;height:52px;border-radius:12px;background:#0E0E0E;display:grid;place-items:center"><svg viewBox="0 0 24 24" style="width:28px;height:28px;fill:var(--brand)"><path d="M6 3.5v17l14-8.5z"/></svg></div>`;
+ const badge=`<div style="position:absolute;left:14px;top:14px;width:52px;height:52px;border-radius:12px;background:#0E0E0E;display:grid;place-items:center">${alSvg('width:34px;height:34px;fill:var(--brand)')}</div>`;
  const ph=(w,h,extra='')=>`<div style="width:${w}px;height:${h}px;border-radius:16px;background:linear-gradient(135deg,#2a2d33,#1d1f23);flex:none;position:relative;${extra}"><div style="position:absolute;left:14px;top:14px;width:52px;height:52px;border-radius:12px;background:#3a3d44"></div></div>`;
  add('tv-home','11. Главный экран Google TV · «Продолжить просмотр»','схема; рисует система',
  `<b>Этот экран рисует сам Google TV</b>, а не приложение: мы только передаём ему карточки через <code>androidx.tvprovider</code> (Watch Next). Схема упрощена, логотипы системы не показаны. Наши карточки (красная рамка): <b>«Продолжить»</b> (<code>TYPE_CONTINUE</code>) — эпизод, досмотренный меньше чем на 95%, с кадром из эпизода, прогрессом и временем «осталось 13 мин»; <b>«Следующий эпизод»</b> (<code>TYPE_NEXT</code>) — когда эпизод досмотрен, а следующий уже вышел. <b>OK</b> на карточке открывает плеер сразу на нужной секунде (<code>Player(releaseId, episodeId, startMs)</code>), без заставки и главной приложения. Карточка обновляется при каждой паузе и выходе из плеера, удаляется после последнего эпизода. Если пользователь удалил карточку долгим нажатием OK, система присылает <code>WATCH_NEXT_PROGRAM_BROWSABLE_DISABLED</code>, и мы больше не добавляем этот релиз, пока его снова не начнут смотреть. Ниже — баннер приложения 320×180 dp в ряду «Ваши приложения».`,
@@ -856,24 +859,24 @@ function kbd({lay='ru',w=54,h=64,g=10,focus=null,shift=false,form=false,fs=28}){
  </div>
  <div class="abs" style="left:96px;top:400px;display:flex;align-items:baseline;gap:36px;white-space:nowrap"><span style="font-size:30px;font-weight:600;color:#e8eaed">Продолжить просмотр</span><span style="font-size:22px;font-weight:600;color:var(--brand-soft)">красная рамка — карточки AniLiberty</span></div>
  <div class="abs" style="left:78px;top:454px;width:924px;height:440px;border:3px dashed rgba(254,54,53,.75);border-radius:26px"></div>
- <div class="abs" style="left:96px;top:470px;display:flex;gap:28px;align-items:flex-start">
-   <div style="width:448px;flex:none;transform:scale(1.06);transform-origin:left top;z-index:3;position:relative">
-     <div style="width:448px;height:252px;border-radius:16px;background:url(${e5.img}) center/cover;position:relative;box-shadow:0 0 0 5px #fff,0 18px 40px rgba(0,0,0,.6);overflow:hidden">${badge}
+ <div class="abs" style="left:96px;top:470px;display:flex;gap:32px;align-items:flex-start">
+   <div style="width:476px;flex:none;z-index:3;position:relative">
+     <div style="width:476px;height:268px;border-radius:16px;background:url(${e5.img}) center/cover;position:relative;box-shadow:0 0 0 5px #fff,0 18px 40px rgba(0,0,0,.6);overflow:hidden">${badge}
        <div style="position:absolute;left:0;right:0;bottom:0;height:8px;background:rgba(255,255,255,.3)"><b style="display:block;height:100%;width:50%;background:#fff"></b></div></div>
      <div style="margin-top:20px;font-size:20px;color:#9aa0a6">AniLiberty</div>
      <div style="font-size:28px;font-weight:600;color:#fff;margin-top:4px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis">${esc(R.name)}</div>
      <div style="font-size:22px;color:#c8c9cc;margin-top:4px;white-space:nowrap">Эпизод ${e5.o} · Осталось 13 мин</div>
    </div>
-   <div style="width:380px;flex:none;margin-left:6px">
+   <div style="width:380px;flex:none">
      <div style="width:380px;height:214px;border-radius:16px;background:url(${h2.bg}) center/cover;position:relative;overflow:hidden">${badge}
        <div style="position:absolute;right:12px;bottom:12px;height:36px;padding:0 12px;border-radius:8px;background:rgba(14,14,14,.85);font-size:20px;font-weight:600;display:flex;align-items:center;white-space:nowrap">Следующий эпизод</div></div>
    </div>
    ${ph(380,214)}${ph(380,214)}${ph(380,214)}
  </div>
- <div class="abs" style="left:1030px;top:700px;font-size:22px;color:#9aa0a6;white-space:nowrap">Другие приложения</div>
+ <div class="abs" style="left:1018px;top:700px;font-size:22px;color:#9aa0a6;white-space:nowrap">Другие приложения</div>
  <div class="abs" style="left:96px;top:910px;font-size:30px;font-weight:600;color:#e8eaed">Ваши приложения</div>
  <div class="abs" style="left:96px;top:958px;display:flex;gap:24px">
-   <div style="width:320px;height:180px;border-radius:16px;background:#0E0E0E;flex:none;display:flex;align-items:center;justify-content:center;gap:16px;position:relative;overflow:hidden"><div style="position:absolute;inset:0;background:radial-gradient(120% 90% at 0% 0%,rgba(254,54,53,.35),transparent 60%)"></div><div style="width:64px;height:64px;border-radius:16px;background:var(--brand);display:grid;place-items:center;position:relative"><svg viewBox="0 0 24 24" style="width:34px;height:34px;fill:#fff"><path d="M6 3.5v17l14-8.5z"/></svg></div><div class="mont" style="font-size:34px;font-weight:700;position:relative">AniLiberty</div></div>
+   <div style="width:320px;height:180px;border-radius:16px;background:#0E0E0E;flex:none;display:flex;align-items:center;justify-content:center;gap:16px;position:relative;overflow:hidden"><div style="position:absolute;inset:0;background:radial-gradient(120% 90% at 0% 0%,rgba(254,54,53,.35),transparent 60%)"></div><div style="width:64px;height:64px;border-radius:16px;background:var(--brand);display:grid;place-items:center;position:relative">${alSvg('width:44px;height:44px;fill:#fff')}</div><div class="mont" style="font-size:34px;font-weight:700;position:relative">AniLiberty</div></div>
    ${[0,1,2,3].map(()=>ph(320,180)).join('')}
  </div>`);
 }

@@ -49,7 +49,7 @@ body.video .grid{margin-top:0}
 .abs{position:absolute}
 .poster{position:absolute;width:132px;height:190px;border-radius:10px;background:#222 center/cover;transition:transform var(--t-short) var(--e-std)}
 .poster::after{content:"";position:absolute;inset:-5px;border-radius:14px;border:3px solid #fff;box-shadow:0 8px 24px rgba(0,0,0,.6);opacity:0;transition:opacity var(--t-short) var(--e-std)}
-.poster.f{transform:scale(1.08);z-index:2}
+.poster.f{transform:scale(1.06);z-index:2}
 .poster.f::after{opacity:1}
 .nosnap .poster,.nosnap .poster::after,.nosnap .track{transition:none!important}
 .chipx{position:absolute;height:34px;padding:0 14px;border-radius:17px;background:rgba(254,54,53,.18);border:1px solid rgba(254,54,53,.6);color:#fff;font-size:16px;font-weight:600;display:flex;align-items:center;gap:6px;transition:opacity 150ms}
@@ -57,7 +57,7 @@ body.video .grid{margin-top:0}
 .rail i{width:26px;height:26px;border-radius:7px;background:#3a3a3a;display:block}
 .rail i.on{background:var(--brand)}
 .btn{display:inline-flex;align-items:center;gap:10px;height:48px;padding:0 22px;border-radius:8px;background:rgba(255,255,255,.08);font-size:19px;font-weight:600;transition:transform var(--t-short) var(--e-std),background-color var(--t-short) var(--e-std),color var(--t-short) var(--e-std)}
-.btn.f{background:#fff;color:#111;transform:scale(1.04)}
+.btn.f{background:#fff;color:#111;transform:scale(1.03)}
 svg.i{width:24px;height:24px;fill:none;stroke:currentColor;stroke-width:2.2;stroke-linecap:round;stroke-linejoin:round}
 </style>
 </head>
@@ -133,7 +133,7 @@ function tile(title,tag,sub,html,loop){
 const $=(r,s)=>r.querySelector(s), $$=(r,s)=>[...r.querySelectorAll(s)];
 
 /* 1. Фокус на карточке */
-tile('Фокус на карточке','150 мс','scale 1 → 1.08, рамка и тень проявляются; размер карточки не меняется',
+tile('Фокус на карточке','150 мс','scale 1 → 1.06, рамка и тень проявляются; размер карточки не меняется, до соседа остаётся ≥ 12 dp',
  `${P.slice(0,5).map((p,i)=>`<div class="poster" style="left:${118+i*156}px;top:175px;background-image:url(${p})"></div>`).join('')}`,
  async s=>{const c=$$(s,'.poster');for(let i=0;i<c.length;i++){c.forEach((x,j)=>x.classList.toggle('f',j===i));await sleep(900)}for(let i=c.length-2;i>0;i--){c.forEach((x,j)=>x.classList.toggle('f',j===i));await sleep(900)}});
 

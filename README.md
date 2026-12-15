@@ -1,6 +1,6 @@
 # AniLiberty для Android TV
 
-Неофіційний клієнт [AniLiberty](https://aniliberty.top) для Android TV, зроблений під **Xiaomi TV Box S (3rd Gen)** з Google TV. Дані й відео беруться з відкритого API AniLiberty (`https://anilibria.top/api/v1`), оформлення повторює стиль сайту. Інтерфейс додатка російською.
+Неофіційний клієнт [AniLiberty](https://aniliberty.top) для Android TV. Головна ціль — **Xiaomi TV Box S (3rd Gen)** з Google TV, але застосунок працює й на інших Android TV / Google TV (Android 8+). Спільна логіка винесена в мультиплатформний модуль, щоб пізніше можна було зробити версії для LG webOS, Samsung Tizen та інших смарт-ТВ (`PLAN.md`, §1.6). Дані й відео беруться з відкритого API AniLiberty (`https://anilibria.top/api/v1`), оформлення повторює стиль сайту. Інтерфейс додатка російською.
 
 ## Що зараз у репозиторії
 
@@ -14,12 +14,13 @@
 | [`design/31-resolutions.png`](design/31-resolutions.png) | Як застосунок виглядає в 720p, 1080p, 1440p, 4K і на широких екранах |
 | [`design/32-text-size.png`](design/32-text-size.png) | Великий системний текст (130%): що ламається і правила, які це прибирають |
 | [`design/29-tv-home.png`](design/29-tv-home.png) | Як наші картки «Продолжить просмотр» виглядають на головному екрані Google TV |
+| [`design/33-splash.png`](design/33-splash.png), [`splash.html`](design/splash.html), [`splash-demo.mp4`](design/splash-demo.mp4) | Стартовий екран з анімацією логотипа сайту: розкадровка, живий приклад і відео |
 | [`design/index.html`](design/index.html) | Усі макети на одній сторінці з поясненнями |
 | [`design/mockup-source.html`](design/mockup-source.html) | Шаблон, з якого збираються макети |
 
 ## Стек (план)
 
-Kotlin, Jetpack Compose for TV, Media3 ExoPlayer (HLS, IMA для реклами), Retrofit + OkHttp + kotlinx.serialization, Coil 3, Room, DataStore, WorkManager, Hilt. minSdk 28, targetSdk 35. applicationId `com.anilibertytv.box`.
+Kotlin, Jetpack Compose for TV, Media3 ExoPlayer (HLS, IMA для реклами), Ktor Client + kotlinx.serialization (у модулі `shared` на Kotlin Multiplatform), Coil 3, Room, DataStore, WorkManager, Hilt. minSdk 26, targetSdk 35. applicationId `com.anilibertytv.box`.
 
 ## Етапи
 
