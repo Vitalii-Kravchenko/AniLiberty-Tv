@@ -94,7 +94,7 @@ body{background:#050505;color:var(--text);font-family:Inter,system-ui,sans-serif
 .rbadge{position:absolute;top:14px;right:14px;height:44px;padding:0 14px;border-radius:10px;display:flex;align-items:center;gap:6px;font-size:24px;font-weight:700;background:rgba(14,14,14,.85);color:#fff}
 .rbadge .ico{font-size:22px;fill:var(--star);stroke:var(--star)}
 .rbadge.hi{background:var(--brand)} .rbadge.hi .ico{fill:#fff;stroke:#fff}
-.epbadge{position:absolute;left:14px;bottom:14px;height:44px;white-space:nowrap;padding:0 14px;border-radius:10px;background:rgba(14,14,14,.85);font-size:22px;font-weight:600;display:flex;align-items:center}
+.epbadge{position:absolute;left:14px;bottom:14px;height:44px;white-space:nowrap;max-width:calc(100% - 28px);overflow:hidden;text-overflow:ellipsis;padding:0 14px;border-radius:10px;background:rgba(14,14,14,.85);font-size:22px;font-weight:600;display:flex;align-items:center}
 .newbadge{position:absolute;left:14px;top:14px;height:40px;padding:0 12px;border-radius:10px;background:var(--brand);font-size:20px;font-weight:700;display:flex;align-items:center;letter-spacing:.04em}
 
 /* poster card */
@@ -114,7 +114,7 @@ body{background:#050505;color:var(--text);font-family:Inter,system-ui,sans-serif
 .mark{position:absolute;right:14px;top:68px;height:44px;min-width:44px;padding:0 10px;border-radius:22px;background:rgba(14,14,14,.88);display:flex;align-items:center;justify-content:center;gap:6px;font-size:20px;font-weight:600;color:#fff}
 .mark .ico{font-size:24px}
 .mark.fav .ico{fill:var(--brand);stroke:var(--brand)}
-.nsbadge{position:absolute;left:14px;bottom:66px;height:40px;padding:0 12px;border-radius:10px;background:var(--success);font-size:20px;font-weight:700;display:flex;align-items:center;letter-spacing:.03em;color:#fff}
+.nsbadge{position:absolute;left:14px;bottom:66px;height:40px;padding:0 12px;white-space:nowrap;max-width:calc(100% - 28px);overflow:hidden;text-overflow:ellipsis;border-radius:10px;background:var(--success);font-size:20px;font-weight:700;display:flex;align-items:center;letter-spacing:.03em;color:#fff}
 /* episode card */
 .ec{width:448px;flex:none;position:relative}
 .ec .img{width:448px;height:252px;border-radius:20px;background-size:cover;background-position:center;position:relative;background-color:#1c1c1c}
@@ -249,7 +249,7 @@ function add(id,title,size,note,html){S.push({id,title,size,note,html})}
  </div>
  <div class="abs" style="left:240px;top:500px;right:0">
    <div class="rowt">Новые эпизоды <small>свежие серии в озвучке</small></div>
-   <div class="row" style="margin-top:28px">${L.slice(0,8).map((r,i)=>pc(r,{focus:i===0,cap:false,newb:i<3,epb:true,when:['сегодня','сегодня','вчера','вчера','позавчера'][i]||null,fav:i===0||i===2,col:i===0?'play':(i===3?'bookmark':null)})).join('')}</div>
+   <div class="row" style="margin-top:28px">${L.slice(0,8).map((r,i)=>pc(r,{focus:i===0,cap:false,newb:i<3,epb:true,when:['сегодня','сегодня','вчера','вчера','13 дек'][i]||null,fav:i===0||i===2,col:i===0?'play':(i===3?'bookmark':null)})).join('')}</div>
  </div>
  <div class="fade-r" style="top:480px;height:600px"></div>
  <div class="abs" style="left:240px;top:1004px"><div class="rowt" style="opacity:.7">Сегодня в расписании</div></div>
@@ -371,15 +371,17 @@ function add(id,title,size,note,html){S.push({id,title,size,note,html})}
  <div class="abs" style="left:240px;top:56px;display:flex;align-items:center;gap:24px"><div style="width:64px;height:92px;border-radius:10px;background:url(${R.poster}) center/cover"></div><div><div class="mont" style="font-size:40px;font-weight:700">${esc(R.name)}</div><div class="faint" style="font-size:24px">${R.episodes.length} из ${R.total} эпизодов · ${R.genres.join(' · ')}</div></div></div>
  <div class="abs" style="left:240px;top:200px;width:980px">
    <div class="rowt" style="font-size:34px">Команда</div>
-   ${Object.entries(groups).map(([role,ms],gi)=>`<div style="display:flex;align-items:flex-start;gap:12px;margin-top:${gi?12:22}px"><span class="faint" style="font-size:22px;width:250px;flex:none;white-space:nowrap;line-height:46px">${role}</span><div style="display:flex;flex-wrap:wrap;gap:10px">${ms.map((m,mi)=>`<span class="chip ${gi===0&&mi===1?'focus':''}" style="height:46px;font-size:22px;padding:0 18px">${esc(m.n)}</span>`).join('')}</div></div>`).join('')}
+   ${Object.entries(groups).map(([role,ms],gi)=>`<div style="display:flex;align-items:flex-start;gap:12px;margin-top:${gi?12:22}px"><span class="faint" style="font-size:22px;min-width:250px;flex:none;white-space:nowrap;line-height:46px">${role}</span><div style="display:flex;flex-wrap:wrap;gap:10px">${ms.map((m,mi)=>`<span class="chip ${gi===0&&mi===1?'focus':''}" style="height:46px;font-size:22px;padding:0 18px">${esc(m.n)}</span>`).join('')}</div></div>`).join('')}
  </div>
- <div class="abs" style="left:1280px;top:200px;width:544px;background:#171717;border:2px solid var(--hair);border-radius:24px;padding:28px 32px">
+ <div class="abs" style="left:1280px;top:200px;width:544px;display:flex;flex-direction:column;gap:24px">
+ <div style="background:#171717;border:2px solid var(--hair);border-radius:24px;padding:28px 32px">
    <div style="display:flex;align-items:baseline;gap:16px"><div class="mont" style="font-size:56px;font-weight:700">${R.rating.average.toFixed(1)}</div><div class="faint" style="font-size:22px">${R.rating.votes} оценка · Оценки зрителей</div></div>
    <div style="margin-top:16px;display:flex;flex-direction:column;gap:7px">${Object.keys(dist).sort((a,b)=>b-a).map(k=>`<div style="display:flex;align-items:center;gap:12px;font-size:20px"><span style="width:26px;text-align:right" class="faint">${k}</span><div style="flex:1;height:14px;border-radius:7px;background:rgba(255,255,255,.08)"><div style="height:100%;width:${Math.max(1,dist[k]/mx*100)}%;border-radius:7px;background:${k>=8?'var(--brand)':'#666'}"></div></div><span style="width:40px" class="faint">${dist[k]}</span></div>`).join('')}</div>
  </div>
- <div class="abs" style="left:1280px;top:668px;width:544px;background:#171717;border:2px solid var(--hair);border-radius:24px;padding:22px;display:flex;align-items:center;gap:24px">
+ <div style="background:#171717;border:2px solid var(--hair);border-radius:24px;padding:22px;display:flex;align-items:center;gap:24px">
    <div style="width:120px;height:120px;border-radius:12px;background:#fff;padding:8px;flex:none">${DATA.qr}</div>
-   <div><div style="font-size:28px;font-weight:600">Открыть на телефоне</div><div class="faint" style="font-size:20px;margin-top:6px;line-height:1.4">Страница релиза на сайте: комментарии, торренты, поделиться</div></div>
+   <div style="min-width:0"><div style="font-size:28px;font-weight:600">Открыть на телефоне</div><div class="faint" style="font-size:20px;margin-top:6px;line-height:1.4">Страница релиза на сайте: комментарии, торренты, поделиться</div></div>
+ </div>
  </div>
  <div class="abs" style="left:240px;top:664px;width:1000px">
    <div class="rowt" style="font-size:34px">Похожие</div>
@@ -502,13 +504,15 @@ function add(id,title,size,note,html){S.push({id,title,size,note,html})}
  </div>
  <div class="abs" style="left:96px;top:120px;font-size:26px;color:#D6D6D6">Эпизод ${e.o} начнётся сразу после рекламы</div>
  <div class="abs" style="left:96px;right:96px;bottom:200px;height:8px;border-radius:8px;background:rgba(255,255,255,.25)"><div style="width:40%;height:100%;border-radius:8px;background:#FBC02D"></div></div>
- <div class="abs" style="left:96px;bottom:72px;width:1180px">
-   <div style="font-size:24px;color:#E0E0E0;white-space:nowrap">Реклама · ООО «Рекламодатель» · erid: 2VtzqwXXXXX · ИНН: 7700000000</div>
+ <div class="abs" style="left:96px;right:96px;bottom:60px;display:flex;gap:20px;align-items:center">
+  <div style="flex:1;min-width:0;margin-right:20px">
+   <div style="font-size:24px;color:#E0E0E0;line-height:1.35">Реклама · ООО «Рекламодатель» · erid: 2VtzqwXXXXX · ИНН: 7700000000</div>
    <div class="faint" style="font-size:24px;margin-top:10px">Рекламу можно бесплатно отключить в профиле</div>
- </div>
- <div class="abs" style="right:96px;bottom:60px;display:flex;gap:20px;align-items:center">
+  </div>
+  <div style="display:flex;gap:20px;align-items:center;flex:none">
    <div style="display:flex;align-items:center;gap:16px;padding:10px 20px 10px 10px;border-radius:14px;background:rgba(255,255,255,.1)"><div style="width:84px;height:84px;border-radius:8px;background:#fff;padding:6px"><div style="width:100%;height:100%;background:repeating-conic-gradient(#111 0 25%,#fff 0 50%) 0 0/14px 14px"></div></div><span style="font-size:22px;line-height:1.3">Сайт<br>рекламодателя</span></div>
    <div class="btn focus" style="height:88px;font-size:30px">Пропустить рекламу ${ic('next')}</div>
+  </div>
  </div>
  <div class="abs" style="right:96px;top:64px;width:640px;height:360px;border-radius:20px;overflow:hidden;background:#0A0A0A;border:2px solid rgba(255,255,255,.2);box-shadow:0 30px 60px rgba(0,0,0,.6)">
    <div class="abs" style="left:24px;top:18px;font-size:20px;color:var(--faint);letter-spacing:1px">СОСТОЯНИЕ ЗАГРУЗКИ · ЧЕРЕЗ 8 С</div>
@@ -678,7 +682,7 @@ function kbd({lay='ru',w=54,h=64,g=10,focus=null,shift=false,form=false,fs=28}){
    <div style="width:320px;height:320px;margin:0 auto;padding:20px;background:#fff;border-radius:24px">${DATA.qr}</div>
    <div class="faint" style="font-size:24px;margin-top:28px">aniliberty.top/auth/otp/link-device</div>
    <div class="mont" style="font-size:96px;font-weight:800;letter-spacing:8px;margin-top:16px;white-space:nowrap;font-variant-numeric:tabular-nums">482 915</div>
-   <div style="display:flex;align-items:center;justify-content:center;gap:12px;font-size:24px;color:var(--muted);margin-top:6px;white-space:nowrap">${ic('clock','style="font-size:30px;color:var(--brand-soft)"')} Код действует ещё 1:47 · ждём подтверждения…</div>
+   <div style="display:flex;flex-wrap:wrap;align-items:center;justify-content:center;gap:4px 12px;font-size:24px;color:var(--muted);margin-top:6px;line-height:1.35">${ic('clock','style="font-size:30px;color:var(--brand-soft)"')}<span style="white-space:nowrap">Код действует 1:47</span><span style="white-space:nowrap">· ждём подтверждения…</span></div>
    <div class="btn focus" style="margin-top:40px;justify-content:center;width:100%">${ic('key')}Войти по логину и паролю</div>
  </div>`);
 }
@@ -732,9 +736,9 @@ function kbd({lay='ru',w=54,h=64,g=10,focus=null,shift=false,form=false,fs=28}){
  add('account','9b. Настройки · Аккаунт и сессии','',
  `Профиль из <code>/me/profile</code>, действия из настроек аккаунта сайта: смена никнейма, логина и пароля (аватар меняется на сайте через QR, потому что на ТВ нет файлов). Блок <b>«Сессии»</b>: список устройств из <code>fetchUserSessions</code>, текущая отмечена, можно закрыть отдельную сессию или все остальные. Переключатели рекламы из настроек аккаунта синхронизируются между сайтом и всеми приложениями.`,
  `${rail('sliders')}
- <div class="abs" style="left:240px;top:64px;width:740px">
+ <div class="abs" style="left:240px;top:64px;width:760px">
    <div style="display:flex;align-items:center;gap:32px"><div style="width:150px;height:150px;border-radius:50%;background:linear-gradient(135deg,#5b5bd6,#c2416b);display:grid;place-items:center;font-weight:700;font-size:64px;flex:none">A</div><div><div class="mont" style="font-size:52px;font-weight:700">Animeshnik</div><div class="faint" style="font-size:26px;margin-top:6px">@animeshnik_488 · с 2021 года</div></div></div>
-   <div style="display:flex;gap:16px;margin-top:40px">${[['18','Избранное'],['7','Смотрю'],['64','Просмотрено'],['23','Запланировано']].map(([n,t])=>`<div style="flex:1 1 auto;background:#1a1a1a;border:2px solid var(--hair);border-radius:18px;padding:22px 22px"><div class="mont" style="font-size:44px;font-weight:700">${n}</div><div class="faint" style="font-size:22px">${t}</div></div>`).join('')}</div>
+   <div style="display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:14px;margin-top:40px">${[['18','Избранное'],['7','Смотрю'],['64','Просмотрено'],['23','Запланировано']].map(([n,t])=>`<div style="min-width:0;background:#1a1a1a;border:2px solid var(--hair);border-radius:18px;padding:20px 18px"><div class="mont" style="font-size:44px;font-weight:700">${n}</div><div class="faint" style="font-size:21px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis">${t}</div></div>`).join('')}</div>
    <div style="margin-top:36px;display:flex;flex-direction:column;gap:6px">
    ${[['user','Сменить никнейм','Animeshnik'],['key','Сменить логин','animeshnik_488'],['key','Сменить пароль',''],['phone','Сменить аватар','на сайте'],['x','Выйти из аккаунта','']].map(([i,t,v],k)=>`<div class="opt ${k===0?'focus':''}" style="height:96px;font-size:30px${k===4?';color:var(--brand-soft)':''}">${ic(i)}${t}<span class="r">${v}</span></div>`).join('')}</div>
  </div>
@@ -753,17 +757,15 @@ function kbd({lay='ru',w=54,h=64,g=10,focus=null,shift=false,form=false,fs=28}){
  `${rail('home')}
  <div class="abs" style="left:240px;top:80px;right:96px">
    <div class="rowt">Загрузка</div>
-   <div class="row" style="margin-top:28px">${[0,1,2,3,4,5].map(i=>`<div><div style="width:236px;height:340px;border-radius:20px;background:linear-gradient(110deg,#1b1b1b 30%,#262626 50%,#1b1b1b 70%)"></div><div style="width:120px;height:20px;border-radius:6px;background:#1f1f1f;margin-top:18px"></div><div style="width:200px;height:26px;border-radius:6px;background:#1f1f1f;margin-top:10px"></div></div>`).join('')}</div>
+   <div class="row" style="margin-top:28px">${[0,1,2,3,4,5].map(i=>`<div><div style="width:236px;height:300px;border-radius:20px;background:linear-gradient(110deg,#1b1b1b 30%,#262626 50%,#1b1b1b 70%)"></div><div style="width:120px;height:20px;border-radius:6px;background:#1f1f1f;margin-top:18px"></div><div style="width:200px;height:26px;border-radius:6px;background:#1f1f1f;margin-top:10px"></div></div>`).join('')}</div>
  </div>
- <div class="abs" style="left:240px;top:600px;width:800px;height:420px;background:#151515;border-radius:28px;border:2px solid var(--hair);padding:48px;display:flex;flex-direction:column;align-items:flex-start">
-   <div style="font-size:72px;color:var(--brand-soft)">${ic('wifioff')}</div>
-   <div class="mont" style="font-size:40px;font-weight:700;margin-top:16px">Нет соединения с сервером</div>
+ <div class="abs" style="left:240px;bottom:60px;width:800px;min-height:360px;background:#151515;border-radius:28px;border:2px solid var(--hair);padding:48px;display:flex;flex-direction:column;align-items:flex-start">
+   <div style="display:flex;align-items:center;gap:20px"><div style="font-size:56px;color:var(--brand-soft);flex:none;display:flex">${ic('wifioff')}</div><div class="mont" style="font-size:40px;font-weight:700;line-height:1.2">Нет соединения с сервером</div></div>
    <div class="muted" style="font-size:26px;margin-top:10px">Проверьте интернет или попробуйте другое зеркало.</div>
    <div class="btns" style="margin-top:30px;gap:18px"><div class="btn focus" style="height:80px;padding:0 30px;font-size:28px">${ic('refresh')}Повторить</div><div class="btn" style="height:80px;padding:0 30px;font-size:28px">${ic('globe')}Сменить зеркало</div></div>
  </div>
- <div class="abs" style="left:1080px;top:600px;width:744px;height:420px;background:#151515;border-radius:28px;border:2px solid var(--hair);padding:48px;display:flex;flex-direction:column;align-items:flex-start">
-   <div style="font-size:72px;color:var(--faint)">${ic('heart')}</div>
-   <div class="mont" style="font-size:40px;font-weight:700;margin-top:16px">В избранном пока пусто</div>
+ <div class="abs" style="left:1080px;bottom:60px;width:744px;min-height:360px;background:#151515;border-radius:28px;border:2px solid var(--hair);padding:48px;display:flex;flex-direction:column;align-items:flex-start">
+   <div style="display:flex;align-items:center;gap:20px"><div style="font-size:56px;color:var(--faint);flex:none;display:flex">${ic('heart')}</div><div class="mont" style="font-size:40px;font-weight:700;line-height:1.2">В избранном пока пусто</div></div>
    <div class="muted" style="font-size:26px;margin-top:10px;line-height:1.45">Нажмите ♥ на странице релиза или удерживайте OK на карточке, чтобы добавить.</div>
    <div class="btns" style="margin-top:24px"><div class="btn" style="height:80px;padding:0 30px;font-size:28px">${ic('grid')}Открыть каталог</div></div>
  </div>`);
@@ -852,8 +854,7 @@ function kbd({lay='ru',w=54,h=64,g=10,focus=null,shift=false,form=false,fs=28}){
    <div style="position:absolute;left:56px;top:188px;width:360px;height:22px;border-radius:6px;background:#3a3d44"></div>
    <div style="position:absolute;right:48px;bottom:32px;font-size:22px;color:#8a8d94">Рекомендации системы</div>
  </div>
- <div class="abs" style="left:96px;top:418px;font-size:30px;font-weight:600;color:#e8eaed">Продолжить просмотр</div>
- <div class="abs" style="left:480px;top:424px;font-size:22px;font-weight:600;color:var(--brand-soft);white-space:nowrap">красная рамка — карточки AniLiberty</div>
+ <div class="abs" style="left:96px;top:418px;display:flex;align-items:baseline;gap:36px;white-space:nowrap"><span style="font-size:30px;font-weight:600;color:#e8eaed">Продолжить просмотр</span><span style="font-size:22px;font-weight:600;color:var(--brand-soft)">красная рамка — карточки AniLiberty</span></div>
  <div class="abs" style="left:78px;top:454px;width:924px;height:418px;border:3px dashed rgba(254,54,53,.75);border-radius:26px"></div>
  <div class="abs" style="left:96px;top:470px;display:flex;gap:28px;align-items:flex-start">
    <div style="width:448px;flex:none;transform:scale(1.06);transform-origin:left top;z-index:3;position:relative">
