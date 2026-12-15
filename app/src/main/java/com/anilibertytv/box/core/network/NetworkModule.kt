@@ -1,0 +1,54 @@
+package com.anilibertytv.box.core.network
+
+import android.content.Context
+import com.anilibertytv.box.BuildConfig
+import com.anilibertytv.box.core.datastore.DataStoreMirrorStore
+import com.anilibertytv.shared.api.AniLibertyApi
+import com.anilibertytv.shared.api.ApiConfig
+import com.anilibertytv.shared.api.createHttpClient
+import com.anilibertytv.shared.mirror.MirrorManager
+import com.anilibertytv.shared.mirror.MirrorStore
+import dagger.Module
+import dagger.Provides
+import dagger.hilt.InstallIn
+import dagger.hilt.android.qualifiers.ApplicationContext
+import dagger.hilt.components.SingletonComponent
+import io.ktor.client.HttpClient
+import io.ktor.client.engine.okhttp.OkHttp
+import okhttp3.Cache
+import okhttp3.OkHttpClient
+import java.io.File
+import java.util.concurrent.TimeUnit
+import javax.inject.Singleton
+
+/** Сеть (PLAN §6.3): один OkHttpClient на всё приложение — API, картинки, позже видео. */
+@Module
+@InstallIn(SingletonComponent::class)
+object NetworkModule {
+
+    @Provides
+    @Singleton
+    fun okHttp(@ApplicationContext context: Context): OkHttpClient = OkHttpClient.Builder()
+        .connectTimeout(ApiConfig.CONNECT_TIMEOUT_MS, TimeUnit.MILLISECONDS)
+        .readTimeout(ApiConfig.REQUEST_TIMEOUT_MS, TimeUnit.MILLISECONDS)
+        .cache(Cache(File(context.cacheDir, "http"), 50L * 1024 * 1024))
+        .followRedirects(true)
+        .build()
+
+    @Provides
+    @Singleton
+    fun httpClient(okHttp: OkHttpClient): HttpClient =
+        createHttpClient(OkHttp.create { preconfigured = okHttp }, ApiConfig.userAgent(BuildConfig.VERSION_NAME))
+
+    @Provides
+    @Singleton
+    fun mirrorStore(@ApplicationContext context: Context): MirrorStore = DataStoreMirrorStore(context)
+
+    @Provides
+    @Singleton
+    fun mirrors(store: MirrorStore): MirrorManager = MirrorManager(ApiConfig.defaultMirrors, store)
+
+    @Provides
+    @Singleton
+    fun api(client: HttpClient, mirrors: MirrorManager): AniLibertyApi = AniLibertyApi(client, mirrors)
+}

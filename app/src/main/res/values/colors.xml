@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Фон ТВ чуть темнее сайта: на телевизорах «чёрный» часто сереет (PLAN §3.2) -->
+    <color name="bg">#FF0E0E0E</color>
+</resources>

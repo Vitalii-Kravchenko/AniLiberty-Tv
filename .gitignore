@@ -1,18 +1,12 @@
-# Android / Gradle
 .gradle/
 build/
 local.properties
-*.iml
 .idea/
+*.iml
+.DS_Store
 captures/
-.externalNativeBuild/
-.cxx/
-*.apk
-*.aab
+.kotlin/
+# ключ подписи и пароли не храним в репозитории
 *.jks
 *.keystore
 keystore.properties
-
-# Система
-.DS_Store
-Thumbs.db
