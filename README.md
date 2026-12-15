@@ -15,6 +15,7 @@
 | [`design/32-text-size.png`](design/32-text-size.png) | Великий системний текст (130%): що ламається і правила, які це прибирають |
 | [`design/29-tv-home.png`](design/29-tv-home.png) | Як наші картки «Продолжить просмотр» виглядають на головному екрані Google TV |
 | [`design/33-splash.png`](design/33-splash.png), [`splash.html`](design/splash.html), [`splash-demo.mp4`](design/splash-demo.mp4) | Стартовий екран з анімацією логотипа сайту: розкадровка, живий приклад і відео |
+| [`design/34-screensaver.png`](design/34-screensaver.png) | Заставка телевізора без спойлерів: три стилі й правила |
 | [`design/index.html`](design/index.html) | Усі макети на одній сторінці з поясненнями |
 | [`design/mockup-source.html`](design/mockup-source.html) | Шаблон, з якого збираються макети |
 
