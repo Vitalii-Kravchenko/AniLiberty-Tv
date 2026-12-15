@@ -206,6 +206,9 @@ const I = {
  bookmark:'<path d="m19 21-7-4-7 4V5a2 2 0 0 1 2-2h10a2 2 0 0 1 2 2z"/>',
  history:'<path d="M3 12a9 9 0 1 0 9-9 9.75 9.75 0 0 0-6.74 2.74L3 8"/><path d="M3 3v5h5M12 7v5l4 2"/>',
  refresh:'<path d="M3 12a9 9 0 0 1 9-9 9.75 9.75 0 0 1 6.74 2.74L21 8"/><path d="M21 3v5h-5M21 12a9 9 0 0 1-9 9 9.75 9.75 0 0 1-6.74-2.74L3 16"/><path d="M8 16H3v5"/>',
+ micoff:'<path d="M3 3l18 18"/><path d="M9 9v3a3 3 0 0 0 5.1 2.1M15 9.3V5a3 3 0 0 0-5.9-.8"/><path d="M19 11a7 7 0 0 1-1.2 3.9M5 11a7 7 0 0 0 11.1 5.7M12 18v3"/>',
+ kbd:'<rect x="2.5" y="6" width="19" height="12" rx="2"/><path d="M6 10h.01M10 10h.01M14 10h.01M18 10h.01M7 14h10"/>',
+ shift:'<path d="M12 4l8 8h-4.5v7h-7v-7H4z"/>',
  globe:'<circle cx="12" cy="12" r="10"/><path d="M2 12h20M12 2a15.3 15.3 0 0 1 4 10 15.3 15.3 0 0 1-4 10 15.3 15.3 0 0 1-4-10 15.3 15.3 0 0 1 4-10z"/>',
 };
 const ic=(n,extra='')=>`<svg class="ico" viewBox="0 0 24 24" ${extra}>${I[n]}</svg>`;
@@ -556,28 +559,74 @@ function add(id,title,size,note,html){S.push({id,title,size,note,html})}
  <div class="fade-b" style="left:744px"></div>
  <style>.cg{width:196px!important}.cg .img{width:196px!important;height:282px!important}.cg .cap .n{font-size:24px}.cg .cap .e{font-size:20px}</style>`);
 }
+
+/* Экранная клавиатура: ЙЦУКЕН / QWERTY, ряд цифр, служебный ряд. Один компонент для поиска и всех форм */
+const KB={
+ ru:['1234567890-.','йцукенгшщзхъ','фывапролджэ','ячсмитьбюё'],
+ en:['1234567890-.','qwertyuiop','asdfghjkl@','⇧zxcvbnm_'],
+ sym:['1234567890','!?@#$%&*()','-_+=/\\:;,.','"\'<>[]{}~']
+};
+function kbd({lay='ru',w=54,h=64,g=10,focus=null,shift=false,form=false,fs=28}){
+ const rows=KB[lay];
+ const keyS=(extra='')=>`height:${h}px;border-radius:12px;display:grid;place-items:center;font-weight:600;${extra}`;
+ const k=(c,ri,ci)=>{
+   const f=focus&&focus[0]===ri&&focus[1]===ci;
+   const isShift=c==='⇧';
+   const lbl=isShift?ic('shift','style="font-size:26px"'):(shift&&/[a-zа-яё]/.test(c)?c.toUpperCase():c);
+   const bg=f?'background:#fff;color:#0E0E0E;transform:scale(1.1);box-shadow:0 10px 24px rgba(0,0,0,.5);position:relative;z-index:2':(isShift&&shift?'background:rgba(254,54,53,.22);border:2px solid rgba(254,54,53,.7)':(ri===0?'background:rgba(255,255,255,.045)':'background:rgba(255,255,255,.08)'));
+   return `<div style="${keyS(`width:${isShift?w*1.5+g/2:w}px;font-size:${ri===0?fs-4:fs}px;${bg}`)}">${lbl}</div>`};
+ const off=lay==='ru'?[0,0,w*.5,w*1]:(lay==='en'?[0,w*.5,w*1,0]:[0,0,0,0]);
+ const R=rows.map((r,ri)=>`<div style="display:flex;gap:${g}px;padding-left:${off[ri]}px">${[...r].map((c,ci)=>k(c,ri,ci)).join('')}</div>`).join('');
+ const sp=(t,wd,extra='')=>`<div style="${keyS(`width:${wd}px;font-size:22px;background:rgba(255,255,255,.08);${extra}`)}">${t}</div>`;
+ const W=Math.max(...rows.map(r=>r.length))*(w+g)-g;
+ const bottom=form
+  ? `${sp(lay==='ru'?'ABC':'РУС',w*1.6)}${sp('#+=',w*1.3)}${sp('пробел',W-(w*1.6+w*1.3+w*1.2*2+w*2.2)-g*5)}${sp(ic('bksp','style="font-size:30px"'),w*1.2)}${sp(ic('kbd','style="font-size:30px"'),w*1.2)}${sp('Далее',w*2.2,'background:var(--brand);color:#fff')}`
+  : `${sp(lay==='ru'?'ABC':'РУС',w*1.6)}${sp('#+=',w*1.3)}${sp('пробел',W-(w*1.6+w*1.3+w*1.2*3)-g*5)}${sp(ic('bksp','style="font-size:30px"'),w*1.2)}${sp(ic('kbd','style="font-size:30px"'),w*1.2)}${sp(ic('mic','style="font-size:30px"'),w*1.2,'background:var(--brand);color:#fff')}`;
+ return `<div style="display:flex;flex-direction:column;gap:${g}px">${R}<div style="display:flex;gap:${g}px">${bottom}</div></div>`;
+}
 /* ---------- 5. SEARCH ---------- */
 {
- const rows=['абвгдеёжзи','йклмнопрст','уфхцчшщъыь','эюя-.,!?:'];
  add('search','5. Поиск','экранная клавиатура + голос',
- `Слева экранная клавиатура (русский алфавит, переключатель на латиницу и цифры), ⌫, пробел, очистить и <b>🎤 голосовой ввод</b> (кнопка микрофона на пульте тоже работает, пока открыт экран). Поиск «вживую» (<code>/app/search/releases</code>) через 400 мс от 2 символов. Без запроса показываются история поиска и популярное.`,
+ `Слева <b>своя экранная клавиатура</b>: русская раскладка <b>ЙЦУКЕН</b>, сверху ряд цифр; «ABC» переключает на QWERTY, «#+=» — на символы. Внизу пробел, ⌫ (удержание стирает быстрее), <b>⌨ — системная клавиатура</b> (Gboard: можно печатать с телефона через приложение Google TV) и <b>🎤 голосовой ввод</b> (экран 5b). Подсказки под полем — из истории поиска. Поиск «вживую» (<code>/app/search/releases</code>) через 400 мс от 2 символов. Без запроса показываются история поиска и популярное.`,
  `${rail('search')}
  <div class="abs" style="left:240px;top:72px;width:760px">
    <div style="height:112px;border-radius:20px;background:#1b1b1b;border:2px solid var(--border);display:flex;align-items:center;gap:22px;padding:0 32px;font-size:44px;font-weight:600">${ic('search','style="color:var(--faint)"')}магия<span style="width:4px;height:52px;background:var(--brand);border-radius:2px"></span></div>
-   <div style="margin-top:40px;display:flex;flex-direction:column;gap:14px">
-   ${rows.map((r,ri)=>`<div style="display:flex;gap:14px">${[...r].map((c,ci)=>`<div style="width:62px;height:72px;border-radius:14px;display:grid;place-items:center;font-size:32px;font-weight:600;${ri===1&&ci===3?'background:#fff;color:#0E0E0E;transform:scale(1.1)':'background:rgba(255,255,255,.07)'}">${c}</div>`).join('')}</div>`).join('')}
-   <div style="display:flex;gap:14px">
-     <div style="width:174px;height:72px;border-radius:14px;background:rgba(255,255,255,.07);display:grid;place-items:center;font-size:26px;font-weight:600">ABC 123</div>
-     <div style="width:250px;height:72px;border-radius:14px;background:rgba(255,255,255,.07);display:grid;place-items:center;font-size:26px">пробел</div>
-     <div style="width:98px;height:72px;border-radius:14px;background:rgba(255,255,255,.07);display:grid;place-items:center;font-size:34px">${ic('bksp')}</div>
-     <div style="width:98px;height:72px;border-radius:14px;background:var(--brand);display:grid;place-items:center;font-size:34px">${ic('mic')}</div>
-   </div></div>
-   <div style="margin-top:48px;font-size:26px;font-weight:600" class="faint">Недавно искали</div>
+   <div style="margin-top:40px">${kbd({lay:"ru",focus:[3,4]})}</div>
+   <div style="margin-top:44px;font-size:26px;font-weight:600" class="faint">Недавно искали</div>
    <div style="display:flex;gap:14px;margin-top:16px;flex-wrap:wrap"><span class="chip">${ic('history')}Блич</span><span class="chip">${ic('history')}Магическая битва</span><span class="chip">${ic('history')}фрирен</span></div>
  </div>
  <div class="abs" style="left:1080px;top:72px;right:0">
    <div style="font-size:30px;font-weight:600">Результаты <span class="faint">· ${DATA.search.length}</span></div>
    <div style="display:grid;grid-template-columns:repeat(4,176px);gap:40px 28px;margin-top:32px">${DATA.search.map((r,i)=>`<div class="pc" style="width:176px"><div class="img" style="width:176px;height:254px;background-image:url(${r.poster})">${rb(r.rating)}${i===1?`<div class="mark fav">${ic('heart')}</div>`:''}${i===5?`<div class="mark">${ic('eye')}</div>`:''}</div><div class="cap"><div class="e" style="font-size:20px">${r.year} • ${tp(r.type)}</div><div class="n" style="font-size:22px">${esc(r.name)}</div></div></div>`).join('')}</div>
+ </div>`);
+}
+/* ---------- 5b. SEARCH: voice ---------- */
+{
+ add('search-voice','5b. Поиск · голосовой ввод','🎤 на клавиатуре или кнопка поиска',
+ `Голосовой ввод внутри приложения через <code>SpeechRecognizer</code> (как в стандартном поиске Android TV): слушает микрофон пульта, язык «ru-RU», текст появляется по мере речи и сразу ищется. OK — закончить, Back — отмена. Если распознавание на приставке недоступно, открывается системное окно голосового ввода Google (<code>RecognizerIntent</code>), результат вернётся в поле поиска. Без разрешения на микрофон показываем одно объяснение и запрашиваем его при первом нажатии 🎤.`,
+ S.find(s=>s.id==='search').html+`<div class="dim" style="background:rgba(0,0,0,.72)"></div>
+ <div class="abs" style="left:0;right:0;bottom:0;height:420px;z-index:9;background:linear-gradient(0deg,#121212 70%,rgba(18,18,18,0));display:flex;flex-direction:column;align-items:center;justify-content:flex-end;padding-bottom:70px">
+   <div style="position:relative;width:150px;height:150px;display:grid;place-items:center">
+     <div style="position:absolute;inset:-46px;border-radius:50%;background:rgba(254,54,53,.10)"></div>
+     <div style="position:absolute;inset:-22px;border-radius:50%;background:rgba(254,54,53,.20)"></div>
+     <div style="position:absolute;inset:0;border-radius:50%;background:var(--brand);box-shadow:0 20px 60px rgba(254,54,53,.45)"></div>
+     ${ic('mic','style="font-size:64px;position:relative;color:#fff"')}
+   </div>
+   <div style="font-size:44px;font-weight:600;margin-top:60px">ночь дурака<span style="color:var(--faint)"> …</span></div>
+   <div class="faint" style="font-size:26px;margin-top:14px">Говорите · Русский · OK — готово · Back — отмена</div>
+ </div>`);
+}
+/* ---------- 5c. SEARCH: voice unavailable ---------- */
+{
+ add('search-voice-error','5c. Поиск · голос не работает','нет микрофона / ошибка',
+ `Что видит пользователь, если голос не сработал: за 3 с от микрофона не пришло ни звука (у пульта нет микрофона, пульт телевизора по HDMI-CEC, приложение на телефоне), нет разрешения или сервис распознавания недоступен. Фокус сразу на «Повторить»; рядом готовые альтернативы: системный голосовой ввод Google, ввод с телефона через приложение Google TV и обычная клавиатура. После двух таких неудач подряд 🎤 открывает эту панель сразу, без попытки (сбрасывается при следующем запуске приложения или в настройках).`,
+ S.find(s=>s.id==='search').html+`<div class="dim" style="background:rgba(0,0,0,.72)"></div>
+ <div class="abs" style="left:50%;top:50%;transform:translate(-50%,-50%);z-index:9;width:860px;background:#181818;border:2px solid var(--hair);border-radius:32px;padding:52px 56px;box-shadow:0 40px 100px rgba(0,0,0,.6)">
+   <div style="display:flex;align-items:center;gap:28px"><div style="width:104px;height:104px;border-radius:50%;background:#2a2a2a;display:grid;place-items:center;flex:none">${ic('micoff','style="font-size:52px;color:var(--faint)"')}</div>
+   <div><div class="mont" style="font-size:40px;font-weight:700">Не слышно микрофон</div><div class="faint" style="font-size:24px;margin-top:8px;line-height:1.4">Возможно, у пульта нет микрофона или он не подключён</div></div></div>
+   <div style="margin-top:40px;display:flex;flex-direction:column;gap:12px">
+    ${[['refresh','Повторить',''],['mic','Системный голосовой ввод','окно Google'],['phone','Ввести с телефона','приложение Google TV'],['kbd','Набрать на клавиатуре','']].map(([i,t,r],k)=>`<div class="opt ${k===0?'focus':''}" style="height:88px;font-size:30px">${ic(i)}${t}${r?`<span class="r">${r}</span>`:''}</div>`).join('')}
+   </div>
  </div>`);
 }
 /* ---------- 6. SCHEDULE ---------- */
@@ -631,6 +680,25 @@ function add(id,title,size,note,html){S.push({id,title,size,note,html})}
    <div class="mont" style="font-size:96px;font-weight:800;letter-spacing:8px;margin-top:16px;white-space:nowrap;font-variant-numeric:tabular-nums">482 915</div>
    <div style="display:flex;align-items:center;justify-content:center;gap:12px;font-size:24px;color:var(--muted);margin-top:6px;white-space:nowrap">${ic('clock','style="font-size:30px;color:var(--brand-soft)"')} Код действует ещё 1:47 · ждём подтверждения…</div>
    <div class="btn focus" style="margin-top:40px;justify-content:center;width:100%">${ic('key')}Войти по логину и паролю</div>
+ </div>`);
+}
+/* ---------- 8b. LOGIN: password ---------- */
+{
+ add('login-password','8b. Вход по логину и паролю','та же клавиатура, QWERTY',
+ `Запасной вход. Поле в фокусе подсвечено, клавиатура справа открывается сразу в <b>QWERTY</b> (логины и пароли латиницей); ⇧ — заглавные (одно нажатие — одна буква, двойное — Caps), «#+=» — символы, «РУС» — ЙЦУКЕН. Пароль показывается точками, последний символ виден 1 с; «Показать пароль» — переключатель. «Далее» переводит к следующему полю, на последнем — «Войти». <b>⌨</b> открывает системную клавиатуру: так можно ввести логин и пароль с телефона в приложении Google TV. Та же клавиатура используется для смены никнейма, логина и пароля в настройках.`,
+ `<div class="abs" style="inset:0;background:radial-gradient(ellipse at 30% 40%,#1a1a1a,#0E0E0E 70%)"></div>
+ <div class="abs" style="left:160px;top:110px;width:700px">
+   <div class="mont" style="font-size:56px;font-weight:700">Вход по логину</div>
+   <div class="faint" style="font-size:26px;margin-top:12px">Логин или email и пароль от aniliberty.top</div>
+   <div class="faint" style="font-size:22px;font-weight:600;letter-spacing:.06em;text-transform:uppercase;margin-top:52px">Логин или email</div>
+   <div style="height:92px;border-radius:18px;background:#1b1b1b;border:2px solid var(--border);display:flex;align-items:center;padding:0 28px;font-size:34px;margin-top:12px">animeshnik_488</div>
+   <div class="faint" style="font-size:22px;font-weight:600;letter-spacing:.06em;text-transform:uppercase;margin-top:34px">Пароль</div>
+   <div style="height:92px;border-radius:18px;background:#222;border:3px solid #fff;display:flex;align-items:center;gap:6px;padding:0 28px;font-size:34px;margin-top:12px;box-shadow:0 14px 34px rgba(0,0,0,.5)"><span style="letter-spacing:6px">•••••••</span>k<span style="width:3px;height:44px;background:var(--brand);border-radius:2px;margin-left:2px"></span><span style="margin-left:auto;color:var(--faint);display:flex;align-items:center;gap:10px;font-size:24px">${ic('eye','style="font-size:30px"')}Показать</span></div>
+   <div style="display:flex;gap:20px;margin-top:44px"><div class="btn cta" style="height:84px;font-size:30px">Войти</div><div class="btn" style="height:84px;font-size:30px">Забыли пароль?</div></div>
+   <div class="faint" style="font-size:22px;margin-top:40px;line-height:1.5;display:flex;gap:14px;align-items:flex-start">${ic('phone','style="font-size:30px;flex:none;margin-top:2px"')}<span>Удобнее с телефона? Нажмите ⌨ и печатайте в приложении Google TV на телефоне</span></div>
+ </div>
+ <div class="abs" style="left:960px;top:240px;width:864px;background:#151515;border:2px solid var(--hair);border-radius:28px;padding:30px">
+   ${kbd({lay:'en',w:64,h:72,g:10,focus:[2,7],shift:true,form:true,fs:30})}
  </div>`);
 }
 /* ---------- 9. SETTINGS ---------- */
@@ -748,7 +816,7 @@ function add(id,title,size,note,html){S.push({id,title,size,note,html})}
 }
 
 /* ---------- RENDER INDEX ---------- */
-const order=['system','home','home-start','home-hero','home-rows','release','release-collection','release-more','release-member','release-episode','player','player-episodes','player-next','player-ad','player-pause','catalog','search','schedule','my','team','login','settings','account','states'];
+const order=['system','home','home-start','home-hero','home-rows','release','release-collection','release-more','release-member','release-episode','player','player-episodes','player-next','player-ad','player-pause','catalog','search','search-voice','search-voice-error','schedule','my','team','login','login-password','settings','account','states'];
 const app=document.getElementById('app');
 app.innerHTML=`<header><h1>AniLiberty для ТВ · макеты экранов</h1><p>Xiaomi TV Box S (3rd Gen), Google TV, 1920×1080 (960×540 dp). Стиль взят с сайта aniliberty.top, данные на макетах реальные, из API (релизы, постеры, расписание, поиск). Полное описание логики, архитектуры и управления с пульта — в <b>PLAN.md</b>.</p>
 <div class="toc">${order.map(id=>{const s=S.find(x=>x.id===id);return `<a href="#f-${id}">${s.title}</a>`}).join('')}</div></header>`+
