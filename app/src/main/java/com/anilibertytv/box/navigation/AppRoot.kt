@@ -65,6 +65,7 @@ import com.anilibertytv.box.feature.home.HomeScreen
 import com.anilibertytv.box.feature.catalog.CatalogScreen
 import com.anilibertytv.box.feature.search.SearchRequest
 import com.anilibertytv.box.feature.search.SearchScreen
+import com.anilibertytv.box.feature.schedule.ScheduleScreen
 import androidx.compose.ui.input.key.KeyEventType
 import androidx.compose.ui.input.key.type
 import com.anilibertytv.box.feature.release.ReleaseScreen
@@ -223,7 +224,7 @@ fun AppRoot(
                     )
                 }
                 composable<CatalogRoute> { CatalogScreen(onOpenRelease = { nav.navigate(ReleaseRoute(it)) }) }
-                composable<ScheduleRoute> { PlaceholderScreen(stringResource(R.string.rail_schedule), 3) }
+                composable<ScheduleRoute> { ScheduleScreen(onOpenRelease = { nav.navigate(ReleaseRoute(it)) }) }
                 composable<MyRoute> { PlaceholderScreen(stringResource(R.string.rail_my), 4) }
                 composable<GenresRoute> { PlaceholderScreen(stringResource(R.string.rail_genres), 3) }
                 composable<SettingsRoute> { SettingsScreen(onOverscan = { calibrating = true }) }

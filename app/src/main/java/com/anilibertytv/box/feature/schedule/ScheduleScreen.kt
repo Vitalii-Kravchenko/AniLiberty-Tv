@@ -1,0 +1,225 @@
+package com.anilibertytv.box.feature.schedule
+
+import androidx.compose.foundation.focusGroup
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.lazy.LazyRow
+import androidx.compose.foundation.lazy.grid.rememberLazyGridState
+import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.ExperimentalComposeUiApi
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.focus.focusRestorer
+import androidx.compose.ui.focus.onFocusChanged
+import androidx.compose.ui.res.stringArrayResource
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
+import androidx.lifecycle.ViewModel
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.lifecycle.viewModelScope
+import androidx.tv.material3.Icon
+import androidx.tv.material3.Text
+import com.anilibertytv.box.R
+import com.anilibertytv.box.core.designsystem.AppColors
+import com.anilibertytv.box.core.designsystem.AppDimens
+import com.anilibertytv.box.core.designsystem.AppIcons
+import com.anilibertytv.box.core.designsystem.AppType
+import com.anilibertytv.box.core.designsystem.FilterChip
+import com.anilibertytv.box.core.designsystem.GridDimens
+import com.anilibertytv.box.core.designsystem.GridPoster
+import com.anilibertytv.box.core.designsystem.edgeFade
+import com.anilibertytv.box.core.designsystem.requestFocusAfterFrame
+import com.anilibertytv.box.core.designsystem.yearAndType
+import com.anilibertytv.box.core.util.UiState
+import com.anilibertytv.box.feature.common.ErrorState
+import com.anilibertytv.box.feature.common.GridSkeleton
+import com.anilibertytv.box.feature.common.ReleaseGrid
+import com.anilibertytv.box.feature.common.gridMinColumns
+import com.anilibertytv.box.feature.common.routeKey
+import com.anilibertytv.box.navigation.OnPageStart
+import com.anilibertytv.box.navigation.RailItem
+import com.anilibertytv.shared.api.AniLibertyApi
+import com.anilibertytv.shared.image.ImageUrlResolver
+import com.anilibertytv.shared.model.ScheduleItemDto
+import com.anilibertytv.shared.schedule.groupByDay
+import dagger.hilt.android.lifecycle.HiltViewModel
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.launch
+import java.time.LocalDate
+import javax.inject.Inject
+
+/** Неделя расписания: релизы по дням 1 (Пн) … 7 (Вс). */
+typealias Week = Map<Int, List<ScheduleItemDto>>
+
+/** Расписание (§4.9): `/anime/schedule/week`, сгруппированное по дню выхода. */
+@HiltViewModel
+class ScheduleViewModel @Inject constructor(private val api: AniLibertyApi) : ViewModel() {
+    private val _week = MutableStateFlow<UiState<Week>>(UiState.Loading)
+    val week: StateFlow<UiState<Week>> = _week.asStateFlow()
+
+    /** Сегодня: 1 — понедельник … 7 — воскресенье. */
+    val today: Int = LocalDate.now().dayOfWeek.value
+
+    init {
+        load()
+    }
+
+    fun load() {
+        _week.value = UiState.Loading
+        viewModelScope.launch {
+            _week.value = try {
+                UiState.Content(groupByDay(api.scheduleWeek()))
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                UiState.Error(e.message ?: e::class.simpleName.orEmpty())
+            }
+        }
+    }
+}
+
+@Composable
+fun ScheduleScreen(onOpenRelease: (String) -> Unit, viewModel: ScheduleViewModel = hiltViewModel()) {
+    val week by viewModel.week.collectAsStateWithLifecycle()
+    ScheduleContent(week, viewModel.today, onOpenRelease, viewModel::load)
+}
+
+/**
+ * Расписание (макет 19): заголовок с подсказкой «±1 день», вкладки дней со счётчиками (сегодня
+ * подписано, открыт изначально) и сетка постеров с «Ждём 11-й из 24» или «7 эпизод». День
+ * меняется, как только фокус встаёт на вкладку: данные уже загружены, ждать нечего.
+ * «Только мои» появится со входом в аккаунт (этап 3).
+ */
+@OptIn(ExperimentalComposeUiApi::class)
+@Composable
+fun ScheduleContent(week: UiState<Week>, today: Int, onOpen: (String) -> Unit, onRetry: () -> Unit) {
+    var day by rememberSaveable { mutableIntStateOf(today) }
+    var lastFocus by rememberSaveable { mutableStateOf<Int?>(null) }
+    val todayTab = remember { FocusRequester() }
+    val restore = remember { FocusRequester() }
+    val tabs = rememberLazyListState()
+    val grid = rememberLazyGridState()
+    val names = stringArrayResource(R.array.schedule_days)
+
+    LaunchedEffect(Unit) { if (lastFocus != null) restore.requestFocusAfterFrame() }
+    OnPageStart(RailItem.Schedule) {
+        lastFocus = null
+        day = today
+        tabs.scrollToItem(0)
+        grid.scrollToItem(0)
+        todayTab.requestFocusAfterFrame()
+    }
+    LaunchedEffect(day) { grid.scrollToItem(0) }
+
+    Column(Modifier.fillMaxSize().padding(top = AppDimens.SafeV + 8.dp)) {
+        Column(Modifier.padding(start = 40.dp, end = AppDimens.SafeH)) {
+            Text(stringResource(R.string.schedule_title), style = AppType.H1, maxLines = 2, overflow = TextOverflow.Ellipsis)
+            Spacer(Modifier.height(6.dp))
+            Text(stringResource(R.string.schedule_hint), style = AppType.Body, color = AppColors.Muted, maxLines = 2, overflow = TextOverflow.Ellipsis)
+        }
+        Spacer(Modifier.height(14.dp))
+        val data = (week as? UiState.Content)?.data
+        LazyRow(
+            state = tabs,
+            horizontalArrangement = Arrangement.spacedBy(10.dp),
+            contentPadding = PaddingValues(start = 36.dp, end = AppDimens.SafeH, top = 6.dp, bottom = 6.dp),
+            modifier = Modifier.fillMaxWidth().edgeFade(tabs).focusRestorer(todayTab).focusGroup(),
+        ) {
+            items(7) { i ->
+                val d = i + 1
+                val name = if (d == today) stringResource(R.string.schedule_today, names[i]) else names[i]
+                FilterChip(
+                    text = name,
+                    selected = d == day,
+                    onClick = { day = d },
+                    trailingText = data?.get(d)?.size?.toString(),
+                    modifier = Modifier
+                        .then(if (d == today) Modifier.focusRequester(todayTab) else Modifier)
+                        .onFocusChanged { if (it.isFocused) day = d },
+                )
+            }
+        }
+        Spacer(Modifier.height(4.dp))
+        val pad = PaddingValues(start = 28.dp, end = AppDimens.SafeH, top = GridDimens.FocusRoom, bottom = AppDimens.SafeV + 24.dp)
+        val minCols = gridMinColumns(6)
+        when (week) {
+            is UiState.Content -> {
+                val items = week.data[day].orEmpty()
+                if (items.isEmpty()) {
+                    Row(Modifier.padding(start = 40.dp, top = 32.dp)) {
+                        Icon(AppIcons.Schedule, contentDescription = null, tint = AppColors.Faint, modifier = Modifier.size(28.dp))
+                        Spacer(Modifier.width(12.dp))
+                        Text(stringResource(R.string.schedule_empty), style = AppType.BodyL, color = AppColors.Muted)
+                    }
+                } else {
+                    ReleaseGrid(
+                        items = items.map { it.release },
+                        state = grid,
+                        minColumns = minCols,
+                        contentPadding = pad,
+                    ) { r, i, w ->
+                        val item = items[i]
+                        val (meta, accent) = scheduleLabel(item)
+                        val next = item.nextEpisodeNumber
+                        GridPoster(
+                            title = r.name.main,
+                            poster = ImageUrlResolver.resolve(r.poster?.best()),
+                            width = w,
+                            rating = r.rating?.average,
+                            meta = meta ?: r.yearAndType(),
+                            metaAccent = accent,
+                            metaShort = if (!accent && next != null && next > 0) stringResource(R.string.schedule_waiting_open, next) else null,
+                            onClick = { onOpen(r.routeKey) },
+                            modifier = Modifier
+                                .then(if (r.id == lastFocus) Modifier.focusRequester(restore) else Modifier)
+                                .onFocusChanged { if (it.hasFocus) lastFocus = r.id },
+                        )
+                    }
+                }
+            }
+            is UiState.Error -> Box(Modifier.padding(start = 0.dp)) {
+                ErrorState(stringResource(R.string.schedule_error_title), stringResource(R.string.catalog_offline_text), onRetry, details = week.message)
+            }
+            else -> GridSkeleton(minColumns = minCols, contentPadding = pad)
+        }
+    }
+}
+
+/** Подпись под постером: вышедшая на неделе серия (акцент) или какую ждём. */
+@Composable
+private fun scheduleLabel(item: ScheduleItemDto): Pair<String?, Boolean> {
+    val published = item.publishedEpisode?.ordinal?.toInt()
+    val next = item.nextEpisodeNumber
+    val total = item.release.episodesTotal
+    return when {
+        published != null && published > 0 -> stringResource(R.string.schedule_released, published) to true
+        next != null && next > 0 && total != null && total > 0 -> stringResource(R.string.schedule_waiting, next, total) to false
+        next != null && next > 0 -> stringResource(R.string.schedule_waiting_open, next) to false
+        item.fullSeasonReleased -> stringResource(R.string.schedule_complete) to false
+        else -> null to false
+    }
+}

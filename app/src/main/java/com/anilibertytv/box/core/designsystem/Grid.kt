@@ -80,6 +80,8 @@ fun GridPoster(
     label: List<String> = emptyList(),
     isNew: Boolean = false,
     onFocused: () -> Unit = {},
+    metaAccent: Boolean = false,
+    metaShort: String? = null,
 ) {
     val shape = RoundedCornerShape(AppDimens.RadiusCard)
     val interaction = remember { MutableInteractionSource() }
@@ -112,7 +114,13 @@ fun GridPoster(
         }
         Spacer(Modifier.height(10.dp))
         if (!meta.isNullOrEmpty()) {
-            Text(meta, style = AppType.Caption, color = AppColors.Faint, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            // [metaAccent] — новость (в расписании «7 эпизод» вышел), brand-soft и жирнее
+            // [metaShort] — короче, если полная подпись не влезает («Ждём 11-й из 24» → «Ждём 11-й»)
+            FitText(
+                listOfNotNull(meta, metaShort),
+                style = if (metaAccent) AppType.Caption.copy(fontWeight = androidx.compose.ui.text.font.FontWeight.SemiBold) else AppType.Caption,
+                color = if (metaAccent) AppColors.BrandSoft else AppColors.Faint,
+            )
             Spacer(Modifier.height(2.dp))
         }
         // узкая колонка: длинные слова переносим по слогам, а не рвём посреди

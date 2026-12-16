@@ -52,6 +52,10 @@ import kotlinx.coroutines.flow.distinctUntilChanged
 @Composable
 fun gridMinColumns(normal: Int = 5): Int = if (LocalDensity.current.fontScale > 1.15f) normal - 1 else normal
 
+/** Самая узкая карточка: с крупным текстом шире, иначе название под постером рвётся на слоги. */
+@Composable
+fun gridMinCard(): Dp = if (LocalDensity.current.fontScale > 1.15f) 112.dp else GridDimens.MinCard
+
 /** Ключ релиза для маршрута: alias, а если его нет — id. */
 val ReleaseDto.routeKey: String get() = alias.ifEmpty { id.toString() }
 
@@ -78,7 +82,7 @@ fun ReleaseGrid(
     val dir = LocalLayoutDirection.current
     BoxWithConstraints(modifier) {
         val inner = maxWidth - contentPadding.calculateStartPadding(dir) - contentPadding.calculateEndPadding(dir)
-        val (cols, cardW) = gridLayout(inner, minColumns)
+        val (cols, cardW) = gridLayout(inner, minColumns, minCard = gridMinCard())
         LaunchedEffect(state, items.size, cols) {
             snapshotFlow { state.layoutInfo.visibleItemsInfo.lastOrNull()?.index ?: 0 }
                 .distinctUntilChanged()
@@ -146,7 +150,7 @@ fun GridSkeleton(
     rows: Int = 2,
 ) {
     BoxWithConstraints(modifier.padding(contentPadding)) {
-        val (cols, cardW) = gridLayout(maxWidth, minColumns)
+        val (cols, cardW) = gridLayout(maxWidth, minColumns, minCard = gridMinCard())
         Column(verticalArrangement = Arrangement.spacedBy(GridDimens.RowGap)) {
             repeat(rows) {
                 Row(horizontalArrangement = Arrangement.spacedBy(GridDimens.Gap)) {

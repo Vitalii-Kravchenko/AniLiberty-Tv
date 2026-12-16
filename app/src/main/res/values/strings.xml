@@ -371,4 +371,24 @@
     <string name="voice_phone">Ввести с телефона</string>
     <string name="voice_phone_note">приложение Google TV</string>
     <string name="voice_keyboard">Набрать на клавиатуре</string>
+
+    <!-- Расписание (§4.9, макет 19) -->
+    <string name="schedule_title">Расписание выхода серий</string>
+    <string name="schedule_hint">Новые серии выходят в указанный день ±1 день. Задержки указаны на постере релиза.</string>
+    <string-array name="schedule_days">
+        <item>Понедельник</item>
+        <item>Вторник</item>
+        <item>Среда</item>
+        <item>Четверг</item>
+        <item>Пятница</item>
+        <item>Суббота</item>
+        <item>Воскресенье</item>
+    </string-array>
+    <string name="schedule_today">%1$s · сегодня</string>
+    <string name="schedule_waiting">Ждём %1$d-й из %2$d</string>
+    <string name="schedule_waiting_open">Ждём %1$d-й</string>
+    <string name="schedule_released">%1$d эпизод</string>
+    <string name="schedule_complete">Сезон вышел целиком</string>
+    <string name="schedule_empty">В этот день новых серий нет</string>
+    <string name="schedule_error_title">Не удалось загрузить расписание</string>
 </resources>
