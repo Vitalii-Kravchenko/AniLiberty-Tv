@@ -1,6 +1,7 @@
 package com.anilibertytv.shared.api
 
 import com.anilibertytv.shared.mirror.MirrorManager
+import com.anilibertytv.shared.model.AdMarkingDto
 import com.anilibertytv.shared.model.AppStatusDto
 import com.anilibertytv.shared.model.EpisodeDto
 import com.anilibertytv.shared.model.FranchiseDto
@@ -58,4 +59,10 @@ class AniLibertyApi(
 
     /** Франшизы, в которые входит релиз (обычно одна или ни одной). */
     suspend fun franchisesOf(releaseId: Int): List<FranchiseDto> = get("/anime/franchises/release/$releaseId")
+
+    /** Маркировка рекламных объявлений: erid, ИНН и название рекламодателя (§7.6). */
+    suspend fun adMarkings(): List<AdMarkingDto> = get("/media/vasts")
+
+    /** Адрес рекламного манифеста (VAST) на текущем зеркале — как у плеера сайта. */
+    fun adManifestUrl(): String = mirrors.current.value + ApiConfig.API_PREFIX + "/media/manifest.xml"
 }

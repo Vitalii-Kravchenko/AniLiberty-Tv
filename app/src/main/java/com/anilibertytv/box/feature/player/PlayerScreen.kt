@@ -43,6 +43,8 @@ import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.media3.common.util.UnstableApi
 import androidx.media3.ui.compose.ContentFrame
+import com.anilibertytv.box.feature.player.ads.AdActions
+import com.anilibertytv.box.feature.player.ads.AdScreen
 import com.anilibertytv.box.core.designsystem.AppColors
 import com.anilibertytv.shared.model.EpisodeDto
 import com.anilibertytv.shared.player.PlaybackRules
@@ -122,6 +124,21 @@ fun PlayerScreen(onBack: () -> Unit, onOpenRelease: (String) -> Unit) {
         onDispose { lifecycle.removeObserver(obs) }
     }
 
+    // реклама перед эпизодом (§7.6) — вместо плеера, пока не закончится
+    val ad by vm.ad.collectAsStateWithLifecycle()
+    val adPlayer by vm.adPlayer.collectAsStateWithLifecycle()
+    val adActions = remember(vm) { VmAdActions(vm) }
+    val shownAd = ad
+    if (shownAd != null) {
+        AdScreen(
+            ad = shownAd,
+            actions = adActions,
+            onBack = onBack,
+            video = { adPlayer?.let { ContentFrame(player = it, modifier = Modifier.fillMaxSize(), contentScale = ContentScale.Fit) } },
+        )
+        return
+    }
+
     PlayerContent(
         ui = ui,
         tick = tick,
@@ -132,6 +149,14 @@ fun PlayerScreen(onBack: () -> Unit, onOpenRelease: (String) -> Unit) {
             player?.let { ContentFrame(player = it, modifier = Modifier.fillMaxSize(), contentScale = scale) }
         },
     )
+}
+
+private class VmAdActions(private val vm: PlayerViewModel) : AdActions {
+    override fun skip() = vm.adSkip()
+    override fun dismiss() = vm.adDismiss()
+    override fun pause() = vm.adPause()
+    override fun resume() = vm.adResume()
+    override fun togglePause() = vm.adTogglePause()
 }
 
 /**

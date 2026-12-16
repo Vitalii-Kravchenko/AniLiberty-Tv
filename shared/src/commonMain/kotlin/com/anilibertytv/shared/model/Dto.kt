@@ -197,3 +197,13 @@ data class FranchiseReleaseDto(
     @SerialName("release_id") val releaseId: Int = 0,
     val release: ReleaseDto? = null,
 )
+
+/** Маркировка рекламы (`/media/vasts`): по id объявления верхнего уровня из manifest.xml (§7.6). */
+@Serializable
+data class AdMarkingDto(
+    val id: String,
+    val url: String? = null,
+    @SerialName("ad_erid") val erid: String? = null,
+    @SerialName("ad_company_itn") val companyItn: String? = null,
+    @SerialName("ad_company_name") val companyName: String? = null,
+)

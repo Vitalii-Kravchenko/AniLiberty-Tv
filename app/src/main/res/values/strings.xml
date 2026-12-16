@@ -279,4 +279,21 @@
     <string name="update_permission_fallback">Если кнопка не сработала: Настройки → Приложения → Специальный доступ → Установка неизвестных приложений → AniLiberty.</string>
     <string name="update_done">Обновлено до %1$s</string>
     <string name="update_done_text">Что нового — в «Настройки → О приложении»</string>
+
+    <!-- Реклама перед эпизодом (§7.6): тексты плеера сайта -->
+    <string name="ad_loading">Реклама загружается</string>
+    <string name="ad_loading_n">Загружается реклама %1$d из %2$d</string>
+    <string name="ad_title">Реклама</string>
+    <string name="ad_title_n">Реклама %1$d из %2$d</string>
+    <string name="ad_episode_after">Эпизод начнётся сразу после рекламы</string>
+    <string name="ad_taking_long">Дольше обычного — можно продолжить без рекламы</string>
+    <string name="ad_continue_without">Продолжить без рекламы</string>
+    <string name="ad_skip">Пропустить рекламу</string>
+    <string name="ad_skip_in">Пропустить через %1$d</string>
+    <string name="ad_resume">Продолжить</string>
+    <string name="ad_erid">erid: %1$s</string>
+    <string name="ad_itn">ИНН: %1$s</string>
+    <string name="ad_thanks">Спасибо за вашу поддержку!</string>
+    <string name="ad_thanks_text">Мы понимаем, что реклама никому не нравится. Вы можете бесплатно отключить её в настройках профиля</string>
+    <string name="ad_thanks_short">Рекламу можно бесплатно отключить в профиле</string>
 </resources>

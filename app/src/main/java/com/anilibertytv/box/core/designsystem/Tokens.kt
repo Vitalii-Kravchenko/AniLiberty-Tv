@@ -20,6 +20,8 @@ object AppColors {
     val BrandSoft = Color(0xFFFF6F6E)
     val BrandSolid = Color(0xFFD92E2C)
     val Star = Color(0xFFFFC247)
+    /** Шкала рекламного ролика, как на сайте. */
+    val Gold = Color(0xFFFFC247)
     val Success = Color(0xFF4CAF50)
     val Warning = Color(0xFFFB8C00)
     val Info = Color(0xFF64B5F6)

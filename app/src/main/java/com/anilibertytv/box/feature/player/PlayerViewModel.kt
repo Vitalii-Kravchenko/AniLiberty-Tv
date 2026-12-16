@@ -26,7 +26,14 @@ import androidx.media3.exoplayer.hls.HlsMediaSource
 import androidx.media3.session.MediaSession
 import androidx.navigation.toRoute
 import com.anilibertytv.box.BuildConfig
+import com.anilibertytv.box.core.ads.AdsRepository
 import com.anilibertytv.box.core.database.ProgressRepository
+import com.anilibertytv.box.feature.player.ads.ExoAdPlayer
+import com.anilibertytv.shared.ads.AdOutcome
+import com.anilibertytv.shared.ads.AdRules
+import com.anilibertytv.shared.ads.AdSession
+import com.anilibertytv.shared.ads.AdState
+import com.anilibertytv.shared.model.AdMarkingDto
 import com.anilibertytv.box.core.datastore.PlayerSettings
 import com.anilibertytv.box.core.datastore.SkipMode
 import com.anilibertytv.box.core.datastore.UiPrefs
@@ -53,6 +60,7 @@ import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.async
 import okhttp3.OkHttpClient
 import javax.inject.Inject
 
@@ -96,6 +104,12 @@ data class PlayerUi(
     val previous: EpisodeDto? get() = episode?.let { e -> PlaybackRules.previous(episodes, e.id) }?.takeIf { it.hasHls }
 }
 
+/** Реклама перед эпизодом (§7.6): состояние показа и маркировка текущего объявления. */
+data class AdUi(
+    val state: AdState = AdState(active = true, loading = true),
+    val marking: AdMarkingDto? = null,
+)
+
 /** Положение воспроизведения, обновляется 4 раза в секунду. */
 data class Tick(
     val positionMs: Long = 0,
@@ -125,6 +139,7 @@ class PlayerViewModel @Inject constructor(
     private val api: AniLibertyApi,
     private val progress: ProgressRepository,
     private val prefs: UiPrefs,
+    private val ads: AdsRepository,
     okHttp: OkHttpClient,
 ) : ViewModel() {
     private val route = savedState.toRoute<PlayerRoute>()
@@ -139,6 +154,20 @@ class PlayerViewModel @Inject constructor(
     val player: StateFlow<ExoPlayer?> = _player.asStateFlow()
 
     private var session: MediaSession? = null
+
+    private val _ad = MutableStateFlow<AdUi?>(null)
+    /** Идёт реклама: экран показывает её вместо плеера. */
+    val ad: StateFlow<AdUi?> = _ad.asStateFlow()
+
+    private val _adPlayer = MutableStateFlow<ExoPlayer?>(null)
+    val adPlayer: StateFlow<ExoPlayer?> = _adPlayer.asStateFlow()
+
+    private var adSession: AdSession? = null
+    private var adJob: Job? = null
+
+    /** Эпизод ждёт рекламу: что запустить после неё (и заново после сворачивания). */
+    private data class PendingStart(val ep: EpisodeDto, val quality: Quality, val positionMs: Long, val playWhenReady: Boolean)
+    private var pending: PendingStart? = null
 
     // видео не кладём в http-кеш картинок и API: общий пул соединений, но без Cache
     private val dataSource = OkHttpDataSource.Factory(okHttp.newBuilder().cache(null).build())
@@ -210,6 +239,8 @@ class PlayerViewModel @Inject constructor(
     private fun open(ep: EpisodeDto, startSec: Int?, ask: Boolean) {
         val prev = _ui.value.episode
         if (prev != null && prev.id != ep.id) saveNow()
+        adJob?.cancel()
+        pending = null
         skippedSegments.clear()
         nextDismissed = false
         savedWatched = false
@@ -239,7 +270,61 @@ class PlayerViewModel @Inject constructor(
         }
         resumeAfterStartMs = posSec * 1000L
         playAfterStart = !askNow
-        if (!stopped) prepare(ep, quality ?: return, posSec * 1000L, playWhenReady = !askNow)
+        startContent(PendingStart(ep, quality ?: return, posSec * 1000L, playWhenReady = !askNow))
+    }
+
+    /** Эпизод запускается после рекламы, если она положена по правилу сайта (§7.6). */
+    private fun startContent(start: PendingStart) {
+        adJob?.cancel()
+        pending = start
+        // прежний эпизод больше не играет и не пишет таймкод, пока решаем про рекламу
+        _player.value?.let { it.pause(); it.clearMediaItems() }
+        if (stopped) return
+        adJob = viewModelScope.launch {
+            showAdIfNeeded(start.ep)
+            if (pending !== start) return@launch
+            pending = null
+            if (!stopped) prepare(start.ep, start.quality, start.positionMs, start.playWhenReady)
+        }
+    }
+
+    private suspend fun showAdIfNeeded(ep: EpisodeDto): AdOutcome {
+        if (!ads.shouldWatch()) return AdOutcome.None
+        // одновременно работает один декодер: основной плеер освобождаем на время рекламы
+        releasePlayer()
+        _ad.value = AdUi()
+        val marks = viewModelScope.async { ads.markings() }
+        try {
+            val dm = context.resources.displayMetrics
+            val s = ads.newSession(viewModelScope, _ui.value.release?.alias, dm.widthPixels, dm.heightPixels) {
+                ExoAdPlayer(context, dataSource) { p -> _adPlayer.value = p }
+            }
+            adSession = s
+            val follow = viewModelScope.launch {
+                s.state.collect { st ->
+                    if (st.active) {
+                        val m = st.id?.let { id -> if (marks.isCompleted) marks.await()[id] else null }
+                        _ad.value = AdUi(st, m)
+                    }
+                }
+            }
+            // маркировка могла прийти позже начала ролика
+            viewModelScope.launch {
+                val m = marks.await()
+                _ad.update { a -> a?.copy(marking = a.state.id?.let { m[it] }) }
+            }
+            val outcome = try { s.run() } finally { follow.cancel() }
+            if (AdRules.countsAsWatched(outcome)) ads.markWatched()
+            return outcome
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            return AdOutcome.Failed
+        } finally {
+            adSession = null
+            _ad.value = null
+            _adPlayer.value = null
+        }
     }
 
     private fun pickQuality(ep: EpisodeDto): Quality? {
@@ -561,6 +646,16 @@ class PlayerViewModel @Inject constructor(
     }
 
     fun clearToast() = _ui.update { it.copy(toast = null) }
+
+    // ---------- реклама (пульт) ----------
+
+    fun adSkip() { adSession?.skip() }
+    fun adPause() { adSession?.pause() }
+    fun adResume() { adSession?.resume() }
+    fun adTogglePause() { if (_ad.value?.state?.paused == true) adResume() else adPause() }
+
+    /** «Продолжить без рекламы». */
+    fun adDismiss() { adSession?.dismiss() }
     private fun toast(text: String) = _ui.update { it.copy(toast = text) }
 
     // ---------- жизненный цикл (§5.4) ----------
@@ -568,6 +663,8 @@ class PlayerViewModel @Inject constructor(
     fun onStart() {
         if (!stopped) return
         stopped = false
+        // свернули во время рекламы: эпизод ещё не запущен — реклама заново, как на сайте
+        pending?.let { startContent(it); return }
         val ui = _ui.value
         val ep = ui.episode ?: return
         if (ui.problem != null || ui.finished) return
@@ -578,6 +675,7 @@ class PlayerViewModel @Inject constructor(
     fun onStop() {
         if (stopped) return
         stopped = true
+        adJob?.cancel()
         val p = _player.value
         if (p != null) {
             resumeAfterStartMs = p.currentPosition
