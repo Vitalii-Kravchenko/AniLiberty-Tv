@@ -128,6 +128,23 @@ class AccountApiTest {
         )
     }
 
+    @Test fun readsAfterWriteBypassServerCache() = runTest {
+        val versions = mutableListOf<String?>()
+        val a = api { req ->
+            if (req.method == HttpMethod.Get) versions += req.url.parameters["_v"]
+            respond("[1]", HttpStatusCode.OK, json)
+        }
+        a.favoriteIds()
+        a.addFavorite(1)
+        a.favoriteIds()
+        a.favoriteIds()
+        a.removeFavorite(1)
+        a.favoriteIds()
+        assertNull(versions[0])
+        assertTrue(versions[1] != null && versions[1] == versions[2])
+        assertTrue(versions[3] != null && versions[3] != versions[1])
+    }
+
     @Test fun ratingRoundTrip() = runTest {
         val a = api { req ->
             when (req.method) {

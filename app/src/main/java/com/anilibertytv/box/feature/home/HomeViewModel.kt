@@ -4,6 +4,9 @@ import androidx.annotation.StringRes
 import com.anilibertytv.box.R
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import com.anilibertytv.box.core.account.Session
+import com.anilibertytv.box.core.account.SessionRepository
+import com.anilibertytv.box.core.account.SyncRepository
 import com.anilibertytv.box.core.database.ProgressRepository
 import com.anilibertytv.box.core.datastore.UiPrefs
 import com.anilibertytv.box.core.util.UiState
@@ -26,6 +29,7 @@ import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 import javax.inject.Inject
@@ -64,7 +68,19 @@ class HomeViewModel @Inject constructor(
     private val api: AniLibertyApi,
     progress: ProgressRepository,
     private val prefs: UiPrefs,
+    session: SessionRepository,
+    private val sync: SyncRepository,
 ) : ViewModel() {
+
+    /** Вошёл ли зритель: подсказка о входе и подпись «на этом устройстве» — только гостю (§3.8). */
+    val signedIn: StateFlow<Boolean> = session.session.map { it.isUser }
+        .stateIn(viewModelScope, SharingStarted.Eagerly, false)
+
+    /** Последние просмотры аккаунта в «Продолжить просмотр» (в фоне, экран читает Room). */
+    fun refreshAccount() {
+        viewModelScope.launch { runCatching { sync.pullRecent(force = false) } }
+    }
+
 
     private val _state = MutableStateFlow<UiState<HomeData>>(UiState.Loading)
     val state: StateFlow<UiState<HomeData>> = _state.asStateFlow()
@@ -76,7 +92,9 @@ class HomeViewModel @Inject constructor(
     private val launch = MutableStateFlow(0)
 
     /** Подсказка о входе: гостю, со второго запуска, пока не скрыта (§3.8). */
-    val loginHint: StateFlow<Boolean> = combine(launch, prefs.loginHintHidden) { n, hidden -> n >= 2 && !hidden }
+    val loginHint: StateFlow<Boolean> = combine(launch, prefs.loginHintHidden, session.session) { n, hidden, s ->
+        n >= 2 && !hidden && s is Session.Guest
+    }
         .stateIn(viewModelScope, SharingStarted.Eagerly, false)
 
     init {

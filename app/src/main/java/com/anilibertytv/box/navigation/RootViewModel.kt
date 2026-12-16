@@ -2,6 +2,8 @@ package com.anilibertytv.box.navigation
 
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import com.anilibertytv.box.core.account.Session
+import com.anilibertytv.box.core.account.SessionRepository
 import com.anilibertytv.box.core.datastore.Overscan
 import com.anilibertytv.box.core.designsystem.AnimationMode
 import com.anilibertytv.box.core.designsystem.AnimationSettings
@@ -9,6 +11,7 @@ import com.anilibertytv.box.core.designsystem.AppMotion
 import com.anilibertytv.box.core.datastore.UiPrefs
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.SharedFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -19,7 +22,18 @@ import javax.inject.Inject
 
 /** Состояние корня: «Поля экрана» и вопрос первого запуска (PLAN §3.7 п.7, §3.8). */
 @HiltViewModel
-class RootViewModel @Inject constructor(private val prefs: UiPrefs, private val motion: AppMotion) : ViewModel() {
+class RootViewModel @Inject constructor(
+    private val prefs: UiPrefs,
+    private val motion: AppMotion,
+    account: SessionRepository,
+) : ViewModel() {
+
+    /** Гость или вошедший зритель: меню показывает «Войти» или аватар (§4.2). */
+    val session: StateFlow<Session> = account.session
+
+    /** Сервер закрыл сессию — подсказка «Войдите снова». */
+    val expired: SharedFlow<Unit> = account.expired
+
 
     /** «Анимации» для настроек (§3.5 п.10). */
     val animations: StateFlow<AnimationSettings> = combine(motion.choice, motion.systemScale, motion.auto) { c, s, a ->

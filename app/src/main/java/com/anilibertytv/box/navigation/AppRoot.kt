@@ -78,6 +78,10 @@ import androidx.compose.ui.input.key.type
 import com.anilibertytv.box.feature.release.ReleaseScreen
 import com.anilibertytv.box.feature.player.PlayerScreen
 import com.anilibertytv.box.feature.placeholder.PlaceholderScreen
+import com.anilibertytv.box.feature.login.LoginScreen
+import com.anilibertytv.box.feature.profile.ProfileAvatar
+import com.anilibertytv.box.feature.profile.ProfileScreen
+import com.anilibertytv.box.core.account.Session
 import com.anilibertytv.box.feature.settings.SettingsScreen
 import com.anilibertytv.box.feature.update.UpdateDialog
 import com.anilibertytv.box.feature.update.UpdatePermissionScreen
@@ -126,6 +130,11 @@ fun AppRoot(
     if (topLevel != null) lastTop = topLevel
     val selected = topLevel ?: lastTop
     val fullScreen = entry?.destination?.hasRoute(PlayerRoute::class) == true
+    // вход — во весь экран без меню (макеты 22, 23), но с «Полями экрана»
+    val loginScreen = entry?.destination?.hasRoute(LoginRoute::class) == true
+    val session by root.session.collectAsStateWithLifecycle()
+    val user = session as? Session.User
+    var welcome by remember { mutableStateOf<String?>(null) }
     val overscan by root.overscan.collectAsStateWithLifecycle()
     val askOverscan by root.askOverscan.collectAsStateWithLifecycle()
     var calibrating by rememberSaveable { mutableStateOf(false) }
@@ -173,6 +182,10 @@ fun AppRoot(
             onSelect = { item ->
                 // экран вкладки сам поставит фокус на свой первый элемент (OnPageStart)
                 pageStart.request(item)
+                if (item == RailItem.Account && !session.isUser) {
+                    nav.navigate(LoginRoute) { launchSingleTop = true }
+                    return@AppScaffold
+                }
                 nav.navigate(item.route) {
                     popUpTo(nav.graph.findStartDestination().id) { saveState = true }
                     launchSingleTop = true
@@ -180,7 +193,13 @@ fun AppRoot(
                 }
             },
             dotOn = if (update.hasNewVersion) RailItem.Settings else null,
-            showRail = !fullScreen,
+            showRail = !fullScreen && !loginScreen,
+            edgeToEdge = fullScreen,
+            account = RailAccount(
+                signedIn = user != null,
+                name = user?.profile?.displayName.orEmpty(),
+                avatar = if (user != null) { size -> ProfileAvatar(user.profile, size) } else null,
+            ),
             overscan = overscan.fraction,
             onLogoPlaced = { railLogo = it },
             // пока летит логотип заставки, настоящий значок скрыт — иначе видно два логотипа
@@ -207,7 +226,25 @@ fun AppRoot(
                         holdContent = splashIntro,
                     )
                 }
-                composable<LoginRoute> { PlaceholderScreen(stringResource(R.string.screen_login), 3) }
+                composable<LoginRoute> {
+                    LoginScreen(
+                        onDone = {
+                            welcome = ""
+                            nav.popBackStack()
+                        },
+                        onBack = { nav.popBackStack() },
+                    )
+                }
+                composable<ProfileRoute> {
+                    ProfileScreen(
+                        onSignedOut = {
+                            nav.navigate(HomeRoute) {
+                                popUpTo(nav.graph.findStartDestination().id) { inclusive = false }
+                                launchSingleTop = true
+                            }
+                        },
+                    )
+                }
                 composable<ReleaseRoute> {
                     ReleaseScreen(
                         onPlay = { nav.navigate(it) },
@@ -251,6 +288,29 @@ fun AppRoot(
         }
       }
         UpdatedToast(justUpdated, m::consumeJustUpdated, Modifier.align(Alignment.BottomEnd))
+        // «Вы вошли»: ник появляется, когда профиль загрузится
+        val name = user?.profile?.displayName.orEmpty()
+        HintToast(
+            shown = welcome != null && !loginScreen,
+            title = stringResource(R.string.login_welcome_title),
+            text = if (name.isNotEmpty()) stringResource(R.string.login_welcome_named, name) else stringResource(R.string.login_welcome_text),
+            icon = AppIcons.Check,
+            tint = AppColors.Success,
+            onDone = { welcome = null },
+            modifier = Modifier.align(Alignment.BottomEnd),
+        )
+        // сервер закрыл сессию (выход на сайте, «Закрыть все сессии»)
+        var expired by remember { mutableStateOf(false) }
+        LaunchedEffect(Unit) { root.expired.collect { expired = true } }
+        HintToast(
+            shown = expired && !fullScreen,
+            title = stringResource(R.string.login_expired_title),
+            text = stringResource(R.string.login_expired_text),
+            icon = AppIcons.Info,
+            tint = AppColors.Warning,
+            onDone = { expired = false },
+            modifier = Modifier.align(Alignment.BottomEnd),
+        )
         // «Анимации: Авто» стали «Упрощёнными»: приставка не успевала (§3.5 п.10)
         val slowNotice by root.slowNotice.collectAsStateWithLifecycle()
         HintToast(
@@ -318,6 +378,8 @@ fun AppScaffold(
     overscan: Float = 0f,
     onLogoPlaced: (Rect) -> Unit = {},
     logoHidden: Boolean = false,
+    account: RailAccount = RailAccount(signedIn = false),
+    edgeToEdge: Boolean = !showRail,
     content: @Composable () -> Unit,
 ) {
     val hold = rememberDpadHoldState()
@@ -341,8 +403,8 @@ fun AppScaffold(
         // «Поля экрана» (§3.7 п.7): обычные экраны целиком отодвигаются от краёв,
         // полноэкранные (плеер) рисуют кадр до краёв и сдвигают только свой оверлей
         val os = DpSize(maxWidth * overscan, maxHeight * overscan)
-        val pad = if (showRail) os else DpSize(0.dp, 0.dp)
-        CompositionLocalProvider(LocalDpadHold provides hold, LocalOverscanPadding provides (if (showRail) DpSize(0.dp, 0.dp) else os)) {
+        val pad = if (!edgeToEdge) os else DpSize(0.dp, 0.dp)
+        CompositionLocalProvider(LocalDpadHold provides hold, LocalOverscanPadding provides (if (!edgeToEdge) DpSize(0.dp, 0.dp) else os)) {
             Box(Modifier.fillMaxSize().padding(horizontal = pad.width, vertical = pad.height).dpadHold(hold)) {
                 Box(
                     Modifier
@@ -350,7 +412,7 @@ fun AppScaffold(
                         .padding(start = if (showRail) AppDimens.RailCollapsed else 0.dp)
                         .focusRequester(contentFocus),
                 ) { content() }
-                if (showRail) NavRail(selected = selected, onSelect = select, modifier = Modifier.onFocusChanged { railFocused = it.hasFocus; if (!it.hasFocus) leftRail = true }, forceExpanded = forceExpanded, dotOn = dotOn, onLogoPlaced = onLogoPlaced, logoHidden = logoHidden)
+                if (showRail) NavRail(selected = selected, onSelect = select, modifier = Modifier.onFocusChanged { railFocused = it.hasFocus; if (!it.hasFocus) leftRail = true }, forceExpanded = forceExpanded, dotOn = dotOn, onLogoPlaced = onLogoPlaced, logoHidden = logoHidden, account = account)
             }
         }
     }

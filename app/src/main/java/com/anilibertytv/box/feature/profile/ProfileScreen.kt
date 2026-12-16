@@ -1,0 +1,234 @@
+package com.anilibertytv.box.feature.profile
+
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.Immutable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.dp
+import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
+import androidx.lifecycle.ViewModel
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.lifecycle.viewModelScope
+import androidx.tv.material3.Icon
+import androidx.tv.material3.Text
+import coil3.compose.AsyncImage
+import com.anilibertytv.box.R
+import com.anilibertytv.box.core.account.LibraryRepository
+import com.anilibertytv.box.core.account.Session
+import com.anilibertytv.box.core.account.SessionRepository
+import com.anilibertytv.box.core.account.SyncRepository
+import com.anilibertytv.box.core.designsystem.AppColors
+import com.anilibertytv.box.core.designsystem.AppDimens
+import com.anilibertytv.box.core.designsystem.AppIcons
+import com.anilibertytv.box.core.designsystem.AppType
+import com.anilibertytv.box.core.designsystem.InitialAvatar
+import com.anilibertytv.box.core.designsystem.RowTrailing
+import com.anilibertytv.box.core.designsystem.SettingsRow
+import com.anilibertytv.box.core.designsystem.rememberImageRequest
+import com.anilibertytv.box.core.designsystem.requestFocusAfterFrame
+import com.anilibertytv.box.core.qr.QrCode
+import com.anilibertytv.box.feature.common.ConfirmDialog
+import com.anilibertytv.shared.account.CollectionType
+import com.anilibertytv.shared.account.ProfileDto
+import com.anilibertytv.shared.image.ImageUrlResolver
+import dagger.hilt.android.lifecycle.HiltViewModel
+import kotlinx.coroutines.flow.SharingStarted
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.stateIn
+import kotlinx.coroutines.launch
+import javax.inject.Inject
+
+/** Счётчики профиля (макет 25): из ID в памяти, без запросов. */
+@Immutable
+data class ProfileStats(val favorites: Int = 0, val watching: Int = 0, val watched: Int = 0, val planned: Int = 0)
+
+@HiltViewModel
+class ProfileViewModel @Inject constructor(
+    private val session: SessionRepository,
+    private val sync: SyncRepository,
+    library: LibraryRepository,
+) : ViewModel() {
+    val state: StateFlow<Session> = session.session
+
+    val stats: StateFlow<ProfileStats> = combine(library.favorites, library.collections) { f, c ->
+        val byType = c.values.groupingBy { it }.eachCount()
+        ProfileStats(
+            favorites = f.size,
+            watching = byType[CollectionType.Watching] ?: 0,
+            watched = byType[CollectionType.Watched] ?: 0,
+            planned = byType[CollectionType.Planned] ?: 0,
+        )
+    }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), ProfileStats())
+
+    init { viewModelScope.launch { session.refreshProfile() } }
+
+    /** Перед выходом отправляем несохранённый прогресс, чтобы он не остался только на устройстве. */
+    fun signOut(onDone: () -> Unit) {
+        viewModelScope.launch {
+            runCatching { sync.flush() }
+            session.signOut()
+            onDone()
+        }
+    }
+}
+
+@Composable
+fun ProfileScreen(onSignedOut: () -> Unit, viewModel: ProfileViewModel = hiltViewModel()) {
+    val s by viewModel.state.collectAsStateWithLifecycle()
+    val stats by viewModel.stats.collectAsStateWithLifecycle()
+    LaunchedEffect(s) { if (s is Session.Guest) onSignedOut() }
+    ProfileContent((s as? Session.User)?.profile, stats, onSignOut = { viewModel.signOut(onSignedOut) })
+}
+
+/**
+ * Профиль (макет 25, §7.2): аватар, ник, логин и год регистрации, счётчики, «Выйти».
+ * Никнейм, логин, пароль, сессии и реклама — этап 4; пока на их месте QR на настройки сайта.
+ */
+@Composable
+fun ProfileContent(profile: ProfileDto?, stats: ProfileStats, onSignOut: () -> Unit) {
+    var confirm by remember { mutableStateOf(false) }
+    val first = remember { FocusRequester() }
+    LaunchedEffect(Unit) { first.requestFocusAfterFrame() }
+    Row(
+        Modifier.fillMaxSize().padding(start = 40.dp, end = AppDimens.SafeH, top = AppDimens.SafeV + 16.dp, bottom = AppDimens.SafeV),
+        horizontalArrangement = Arrangement.spacedBy(40.dp),
+    ) {
+        Column(Modifier.weight(1f).verticalScroll(rememberScrollState())) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                ProfileAvatar(profile, 84.dp)
+                Spacer(Modifier.width(20.dp))
+                Column(Modifier.weight(1f)) {
+                    Text(
+                        profile?.displayName?.takeIf { it.isNotEmpty() } ?: stringResource(R.string.profile_loading),
+                        style = AppType.Display,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                    val login = profile?.login
+                    val year = profile?.createdAt?.take(4)?.toIntOrNull()
+                    if (login != null) {
+                        Text(
+                            if (year != null) stringResource(R.string.profile_since, login, year) else stringResource(R.string.profile_login, login),
+                            style = AppType.BodyL,
+                            color = AppColors.Muted,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                    }
+                    if (profile?.isBanned == true) {
+                        Text(stringResource(R.string.profile_banned), style = AppType.Body, color = AppColors.BrandSoft)
+                    }
+                }
+            }
+            Spacer(Modifier.height(24.dp))
+            Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                StatTile(stats.favorites, stringResource(R.string.my_favorites), Modifier.weight(1f))
+                StatTile(stats.watching, stringResource(R.string.collection_watching), Modifier.weight(1f))
+            }
+            Spacer(Modifier.height(12.dp))
+            Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                StatTile(stats.watched, stringResource(R.string.collection_watched), Modifier.weight(1f))
+                StatTile(stats.planned, stringResource(R.string.collection_planned), Modifier.weight(1f))
+            }
+            Spacer(Modifier.height(20.dp))
+            SettingsRow(
+                title = stringResource(R.string.profile_logout),
+                subtitle = null,
+                trailing = RowTrailing.None,
+                onClick = { confirm = true },
+                modifier = Modifier.focusRequester(first),
+            )
+        }
+        Column(Modifier.widthIn(max = 400.dp).weight(0.8f)) {
+            Text(stringResource(R.string.profile_site_title).uppercase(), style = AppType.Overline, color = AppColors.Muted)
+            Spacer(Modifier.height(10.dp))
+            Text(stringResource(R.string.profile_site_text), style = AppType.Body, color = AppColors.Muted)
+            Spacer(Modifier.height(16.dp))
+            QrCode("https://aniliberty.top/me/profile", 140.dp)
+            Spacer(Modifier.height(8.dp))
+            Text(stringResource(R.string.profile_site_link), style = AppType.Caption, color = AppColors.Faint)
+        }
+    }
+    if (confirm) {
+        ConfirmDialog(
+            title = stringResource(R.string.profile_logout_title),
+            text = stringResource(R.string.profile_logout_text),
+            confirm = stringResource(R.string.profile_logout),
+            dismiss = stringResource(R.string.profile_logout_stay),
+            onConfirm = { confirm = false; onSignOut() },
+            onDismiss = { confirm = false },
+        )
+    }
+}
+
+@Composable
+private fun StatTile(value: Int, label: String, modifier: Modifier) {
+    val shape = RoundedCornerShape(AppDimens.RadiusCard)
+    Row(
+        modifier
+            .heightIn(min = 56.dp)
+            .clip(shape)
+            .background(AppColors.Surface)
+            .border(1.dp, AppColors.Border, shape)
+            .padding(horizontal = 16.dp, vertical = 10.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Text(value.toString(), style = AppType.H1, maxLines = 1)
+        Spacer(Modifier.width(10.dp))
+        Text(label, style = AppType.Body, color = AppColors.Muted, maxLines = 1, overflow = TextOverflow.Ellipsis)
+    }
+}
+
+/** Аватар с сайта, а если его нет — круг с инициалом (как у команды). */
+@Composable
+fun ProfileAvatar(profile: ProfileDto?, size: Dp, modifier: Modifier = Modifier) {
+    val url = ImageUrlResolver.resolve(profile?.avatar?.best())
+    val name = profile?.displayName.orEmpty()
+    Box(modifier.size(size).clip(CircleShape), contentAlignment = Alignment.Center) {
+        if (name.isNotEmpty()) InitialAvatar(name, size)
+        else Box(Modifier.size(size).background(AppColors.Elevated), contentAlignment = Alignment.Center) {
+            Icon(AppIcons.User, contentDescription = null, tint = AppColors.Muted, modifier = Modifier.size(size * 0.45f))
+        }
+        if (url != null) {
+            AsyncImage(
+                model = rememberImageRequest(url),
+                contentDescription = null,
+                contentScale = ContentScale.Crop,
+                modifier = Modifier.size(size).clip(CircleShape),
+            )
+        }
+    }
+}

@@ -86,6 +86,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Dialog
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
+import androidx.lifecycle.compose.LifecycleResumeEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.tv.material3.Icon
 import androidx.tv.material3.Text
@@ -155,6 +156,12 @@ fun HomeScreen(
     }
     val cont by viewModel.continueWatching.collectAsStateWithLifecycle()
     val hint by viewModel.loginHint.collectAsStateWithLifecycle()
+    val signedIn by viewModel.signedIn.collectAsStateWithLifecycle()
+    // вернулись на главную (из плеера, с сайта) — свежий «Продолжить просмотр» аккаунта, не чаще раза в 2 мин
+    LifecycleResumeEffect(Unit) {
+        viewModel.refreshAccount()
+        onPauseOrDispose { }
+    }
     // пока идёт вступление заставки, главная под ней не собирается: данные грузятся,
     // а тяжёлая первая сборка экрана ждёт паузы после вступления
     if (holdContent) {
@@ -164,6 +171,7 @@ fun HomeScreen(
             state = state,
             continueItems = cont,
             loginHint = hint,
+            deviceOnly = !signedIn,
             onRetry = viewModel::load,
             onOpenRelease = onOpenRelease,
             onPlay = onPlay,
@@ -193,6 +201,7 @@ fun HomeContent(
     continueItems: List<ContinueItem>,
     loginHint: Boolean,
     onRetry: () -> Unit,
+    deviceOnly: Boolean = true,
     onOpenRelease: (String) -> Unit = {},
     onPlay: (PlayerRoute) -> Unit = {},
     onLogin: () -> Unit = {},
@@ -209,7 +218,7 @@ fun HomeContent(
             onRetry,
             details = state.message,
         )
-        is UiState.Content -> HomeLoaded(state.data, continueItems, loginHint, onOpenRelease, onPlay, onLogin, onHideHint, onPromoShown, onPromoOpened)
+        is UiState.Content -> HomeLoaded(state.data, continueItems, loginHint, deviceOnly, onOpenRelease, onPlay, onLogin, onHideHint, onPromoShown, onPromoOpened)
     }
 }
 
@@ -218,6 +227,7 @@ private fun HomeLoaded(
     data: HomeData,
     continueItems: List<ContinueItem>,
     loginHint: Boolean,
+    deviceOnly: Boolean,
     onOpenRelease: (String) -> Unit,
     onPlay: (PlayerRoute) -> Unit,
     onLogin: () -> Unit,
@@ -359,7 +369,7 @@ private fun HomeLoaded(
                     }
                 }
                 if (continueItems.isNotEmpty()) {
-                    row("continue", res.getString(R.string.home_row_continue), res.getString(R.string.home_row_continue_hint), ::bringRow) { entry ->
+                    row("continue", res.getString(R.string.home_row_continue), if (deviceOnly) res.getString(R.string.home_row_continue_hint) else null, ::bringRow) { entry ->
                         itemsIndexed(continueItems, key = { _, c -> c.episodeId }) { i, c ->
                             ContinueCard(c, onPlay, entry.item(i).then(focusMod("c:${c.episodeId}") { cardInfo = c.heroInfo(res) }))
                         }

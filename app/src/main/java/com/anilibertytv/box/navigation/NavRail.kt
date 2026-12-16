@@ -9,6 +9,7 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.focusGroup
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -18,7 +19,9 @@ import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -62,7 +65,14 @@ enum class RailItem(@StringRes val label: Int, val icon: ImageVector, val route:
     My(R.string.rail_my, AppIcons.Heart, MyRoute),
     Genres(R.string.rail_genres, AppIcons.Genres, GenresRoute),
     Settings(R.string.rail_settings, AppIcons.Settings, SettingsRoute),
+
+    /** Внизу меню: у гостя «Войти», у вошедшего — аватар и профиль (§4.2). Маршрут выбирает AppRoot. */
+    Account(R.string.screen_profile, AppIcons.User, ProfileRoute),
 }
+
+/** Что показать внизу меню: «Войти» или аватар с ником. */
+@androidx.compose.runtime.Immutable
+data class RailAccount(val signedIn: Boolean, val name: String = "", val avatar: (@Composable (androidx.compose.ui.unit.Dp) -> Unit)? = null)
 
 /**
  * Боковое меню (PLAN §3.3): свёрнуто — 72 dp с иконками; когда фокус в меню, панель 240 dp
@@ -79,6 +89,7 @@ fun NavRail(
     dotOn: RailItem? = null,
     onLogoPlaced: (Rect) -> Unit = {},
     logoHidden: Boolean = false,
+    account: RailAccount = RailAccount(signedIn = false),
 ) {
     var hasFocus by remember { mutableStateOf(false) }
     val expanded = hasFocus || forceExpanded
@@ -102,6 +113,14 @@ fun NavRail(
                 ),
         )
 
+        BoxWithConstraints(Modifier.fillMaxHeight()) {
+        // семь пунктов, логотип и аватар внизу должны поместиться и при «Полях экрана» 5%:
+        // если высоты мало, отступы и высота пунктов уменьшаются (не меньше 40 dp)
+        val free = maxHeight - AppDimens.SafeV * 2 - 36.dp - AccountH - 8.dp
+        val compact = free < 40.dp + 48.dp * 7 + 6.dp * 6
+        val topGap = if (compact) 16.dp else 40.dp
+        val gap = if (compact) 4.dp else 6.dp
+        val itemH = if (compact) ((free - topGap - gap * 6) / 7).coerceIn(40.dp, 48.dp) else 48.dp
         Column(
             Modifier
                 .fillMaxHeight()
@@ -109,15 +128,16 @@ fun NavRail(
         ) {
             // границы значка нужны заставке: логотип приземляется точно на него (§4.1 п.9)
             AppLogoBadge(size = 36.dp, modifier = Modifier.padding(start = 18.dp).onGloballyPositioned { onLogoPlaced(it.boundsInRoot()) }.alpha(if (logoHidden) 0f else 1f))
-            Spacer(Modifier.height(40.dp))
+            Spacer(Modifier.height(topGap))
             Column(
                 Modifier
+                    .weight(1f)
                     .onFocusChanged { hasFocus = it.hasFocus }
                     .focusRestorer(selectedRequester)
                     .focusGroup(),
-                verticalArrangement = Arrangement.spacedBy(6.dp),
+                verticalArrangement = Arrangement.spacedBy(gap),
             ) {
-                RailItem.entries.forEach { item ->
+                RailItem.entries.filter { it != RailItem.Account }.forEach { item ->
                     RailButton(
                         item = item,
                         isSelected = item == selected,
@@ -125,13 +145,27 @@ fun NavRail(
                         expanded = expanded,
                         labelAlpha = reveal,
                         onClick = { onSelect(item) },
+                        height = itemH,
                         modifier = if (item == (selected ?: RailItem.Home)) Modifier.focusRequester(selectedRequester) else Modifier,
                     )
                 }
+                Spacer(Modifier.weight(1f))
+                AccountButton(
+                    account = account,
+                    isSelected = selected == RailItem.Account,
+                    expanded = expanded,
+                    labelAlpha = reveal,
+                    onClick = { onSelect(RailItem.Account) },
+                    modifier = if (selected == RailItem.Account) Modifier.focusRequester(selectedRequester) else Modifier,
+                )
             }
+        }
         }
     }
 }
+
+/** Высота нижнего пункта «Войти» / аватар. */
+private val AccountH = 48.dp
 
 @Composable
 private fun RailButton(
@@ -141,9 +175,10 @@ private fun RailButton(
     expanded: Boolean,
     labelAlpha: Float,
     onClick: () -> Unit,
+    height: androidx.compose.ui.unit.Dp = 48.dp,
     modifier: Modifier = Modifier,
 ) {
-    Box(modifier.height(48.dp)) {
+    Box(modifier.height(height)) {
         // красная метка текущего раздела у левого края
         if (isSelected) {
             Box(
@@ -161,7 +196,7 @@ private fun RailButton(
             modifier = Modifier
                 .padding(start = 12.dp)
                 .width(if (expanded) AppDimens.RailExpanded - 24.dp else 48.dp)
-                .height(48.dp),
+                .height(height),
             shape = ClickableSurfaceDefaults.shape(RoundedCornerShape(12.dp)),
             colors = ClickableSurfaceDefaults.colors(
                 containerColor = Color.Transparent,
@@ -184,6 +219,77 @@ private fun RailButton(
                         maxLines = 1,
                         modifier = Modifier.padding(start = 20.dp).alpha(labelAlpha),
                     )
+                }
+            }
+        }
+    }
+}
+
+/**
+ * Нижний пункт меню (макеты 01, 25, 43): у гостя круглый значок профиля и «Войти · код с телефона
+ * или пароль», у вошедшего — аватар и ник. Размер не меняется при фокусе — только подсветка.
+ */
+@Composable
+private fun AccountButton(
+    account: RailAccount,
+    isSelected: Boolean,
+    expanded: Boolean,
+    labelAlpha: Float,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val title = if (account.signedIn) account.name.ifEmpty { stringResource(R.string.screen_profile) } else stringResource(R.string.rail_login)
+    Box(modifier.height(AccountH)) {
+        if (isSelected) {
+            Box(
+                Modifier
+                    .width(4.dp)
+                    .height(32.dp)
+                    .align(Alignment.CenterStart)
+                    .clip(RoundedCornerShape(topEnd = 2.dp, bottomEnd = 2.dp))
+                    .background(AppColors.Brand),
+            )
+        }
+        Surface(
+            onClick = onClick,
+            modifier = Modifier
+                .padding(start = 8.dp)
+                .width(if (expanded) AppDimens.RailExpanded - 16.dp else 56.dp)
+                .height(AccountH),
+            shape = ClickableSurfaceDefaults.shape(RoundedCornerShape(24.dp)),
+            colors = ClickableSurfaceDefaults.colors(
+                containerColor = Color.Transparent,
+                contentColor = if (isSelected) AppColors.Text else AppColors.Faint,
+                focusedContainerColor = Color.White,
+                focusedContentColor = AppColors.Bg,
+            ),
+            scale = ClickableSurfaceDefaults.scale(focusedScale = 1f),
+        ) {
+            Row(Modifier.padding(start = 6.dp).fillMaxHeight(), verticalAlignment = Alignment.CenterVertically) {
+                val avatar = account.avatar
+                if (account.signedIn && avatar != null) {
+                    avatar(40.dp)
+                } else {
+                    Box(
+                        Modifier.size(40.dp).clip(CircleShape).background(AppColors.Elevated),
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        Icon(AppIcons.User, contentDescription = title, tint = AppColors.Text, modifier = Modifier.size(22.dp))
+                    }
+                }
+                if (expanded) {
+                    Column(Modifier.padding(start = 12.dp, end = 12.dp).alpha(labelAlpha)) {
+                        Text(title, style = AppType.Label.copy(fontSize = AppType.BodyL.fontSize), maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        if (!account.signedIn) {
+                            Text(
+                                stringResource(R.string.rail_login_sub),
+                                style = AppType.Caption,
+                                color = androidx.tv.material3.LocalContentColor.current.copy(alpha = 0.7f),
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                            )
+                        }
+                    }
                 }
             }
         }

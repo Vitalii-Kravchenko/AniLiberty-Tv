@@ -408,7 +408,7 @@ private fun QueryField(
  * на каждый кадр. При выключенных анимациях бесконечная анимация остановилась бы на «невидим».
  */
 @Composable
-private fun Caret() {
+internal fun Caret(height: androidx.compose.ui.unit.Dp = 28.dp) {
     val shown = remember { mutableStateOf(true) }
     LaunchedEffect(Unit) {
         while (true) {
@@ -418,7 +418,7 @@ private fun Caret() {
     }
     Box(
         Modifier
-            .size(2.5.dp, 28.dp)
+            .size(2.5.dp, height)
             .graphicsLayer { alpha = if (shown.value) 1f else 0f }
             .background(AppColors.Brand),
     )

@@ -10,6 +10,8 @@ import androidx.room.Query
 import androidx.room.Room
 import androidx.room.RoomDatabase
 import androidx.room.Upsert
+import androidx.room.migration.Migration
+import androidx.sqlite.db.SupportSQLiteDatabase
 import com.anilibertytv.shared.progress.LocalTimecode
 import kotlinx.coroutines.flow.Flow
 
@@ -67,14 +69,73 @@ interface TimecodeDao {
 
     @Query("DELETE FROM timecodes WHERE releaseId = :releaseId")
     suspend fun deleteRelease(releaseId: Int)
+
+    @Query("SELECT episodeId FROM timecodes WHERE releaseId = :releaseId")
+    suspend fun episodeIds(releaseId: Int): List<String>
+
+    @Query("SELECT * FROM timecodes")
+    suspend fun all(): List<TimecodeEntity>
+
+    @Query("SELECT * FROM timecodes WHERE episodeId IN (:ids)")
+    suspend fun getAll(ids: List<String>): List<TimecodeEntity>
 }
 
-@Database(entities = [TimecodeEntity::class], version = 1, exportSchema = false)
+/**
+ * Таймкод, который ждёт отправки в аккаунт (§5.3): переживает перезапуск и отсутствие сети.
+ * Один эпизод — одна строка: новая запись заменяет старую.
+ */
+@Entity(tableName = "pending_timecodes")
+data class PendingTimecodeEntity(
+    @PrimaryKey val episodeId: String,
+    val time: Int,
+    val watched: Boolean,
+    val queuedAt: Long,
+)
+
+@Dao
+interface PendingDao {
+    @Upsert
+    suspend fun upsert(items: List<PendingTimecodeEntity>)
+
+    @Query("SELECT * FROM pending_timecodes ORDER BY queuedAt")
+    suspend fun all(): List<PendingTimecodeEntity>
+
+    @Query("SELECT COUNT(*) FROM pending_timecodes")
+    suspend fun count(): Int
+
+    @Query("SELECT episodeId FROM pending_timecodes")
+    suspend fun ids(): List<String>
+
+    /** Удаляет отправленное, но не то, что плеер успел записать заново во время отправки. */
+    @Query("DELETE FROM pending_timecodes WHERE episodeId IN (:ids) AND queuedAt <= :sentAt")
+    suspend fun deleteSent(ids: List<String>, sentAt: Long)
+
+    @Query("DELETE FROM pending_timecodes WHERE episodeId IN (:ids)")
+    suspend fun delete(ids: List<String>)
+
+    @Query("DELETE FROM pending_timecodes")
+    suspend fun clear()
+}
+
+@Database(entities = [TimecodeEntity::class, PendingTimecodeEntity::class], version = 2, exportSchema = false)
 abstract class ProgressDatabase : RoomDatabase() {
     abstract fun timecodes(): TimecodeDao
+    abstract fun pending(): PendingDao
 
     companion object {
+        /** Этап 3: очередь отправки таймкодов. Прогресс гостя сохраняется. */
+        val MIGRATION_1_2 = object : Migration(1, 2) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL(
+                    "CREATE TABLE IF NOT EXISTS `pending_timecodes` (`episodeId` TEXT NOT NULL, `time` INTEGER NOT NULL, " +
+                        "`watched` INTEGER NOT NULL, `queuedAt` INTEGER NOT NULL, PRIMARY KEY(`episodeId`))",
+                )
+            }
+        }
+
         fun create(context: Context): ProgressDatabase =
-            Room.databaseBuilder(context, ProgressDatabase::class.java, "progress.db").build()
+            Room.databaseBuilder(context, ProgressDatabase::class.java, "progress.db")
+                .addMigrations(MIGRATION_1_2)
+                .build()
     }
 }

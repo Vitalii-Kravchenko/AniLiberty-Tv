@@ -11,6 +11,7 @@ import kotlinx.serialization.Serializable
 @Serializable data object GenresRoute
 @Serializable data object SettingsRoute
 @Serializable data object LoginRoute
+@Serializable data object ProfileRoute
 
 /** Страница релиза: id или alias из ссылки сайта. */
 @Serializable data class ReleaseRoute(val idOrAlias: String)

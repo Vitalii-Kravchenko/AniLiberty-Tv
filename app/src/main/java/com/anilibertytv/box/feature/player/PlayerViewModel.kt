@@ -28,6 +28,7 @@ import androidx.media3.session.MediaSession
 import androidx.navigation.toRoute
 import com.anilibertytv.box.BuildConfig
 import com.anilibertytv.box.core.ads.AdsRepository
+import com.anilibertytv.box.core.account.SyncRepository
 import com.anilibertytv.box.core.database.ProgressRepository
 import com.anilibertytv.box.feature.player.ads.ExoAdPlayer
 import com.anilibertytv.shared.ads.AdOutcome
@@ -141,6 +142,7 @@ class PlayerViewModel @Inject constructor(
     private val progress: ProgressRepository,
     private val prefs: UiPrefs,
     private val ads: AdsRepository,
+    private val sync: SyncRepository,
     okHttp: OkHttpClient,
 ) : ViewModel() {
     private val route = savedState.toRoute<PlayerRoute>()
@@ -239,7 +241,7 @@ class PlayerViewModel @Inject constructor(
      */
     private fun open(ep: EpisodeDto, startSec: Int?, ask: Boolean) {
         val prev = _ui.value.episode
-        if (prev != null && prev.id != ep.id) saveNow()
+        if (prev != null && prev.id != ep.id) { saveNow(); sync.flushSoon() }
         adJob?.cancel()
         pending = null
         skippedSegments.clear()
@@ -405,6 +407,8 @@ class PlayerViewModel @Inject constructor(
                 retries = 0
             } else {
                 saveNow()
+                // пауза: прогресс сразу уходит в аккаунт (§5.3)
+                sync.flushSoon()
             }
         }
 
@@ -707,6 +711,7 @@ class PlayerViewModel @Inject constructor(
 
     override fun onCleared() {
         saveNow()
+        sync.flushSoon()
         releasePlayer()
         super.onCleared()
     }

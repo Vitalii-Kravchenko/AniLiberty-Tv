@@ -10,15 +10,18 @@ import io.ktor.client.call.body
 import io.ktor.client.plugins.ClientRequestException
 import io.ktor.client.request.HttpRequestBuilder
 import io.ktor.client.request.bearerAuth
+import io.ktor.client.request.header
 import io.ktor.client.request.parameter
 import io.ktor.client.request.request
 import io.ktor.client.request.setBody
 import io.ktor.client.statement.HttpResponse
 import io.ktor.http.ContentType
+import io.ktor.http.HttpHeaders
 import io.ktor.http.HttpMethod
 import io.ktor.http.HttpStatusCode
 import io.ktor.http.contentType
 import kotlinx.serialization.json.JsonArray
+import kotlin.random.Random
 
 /** Токена нет: действие доступно только после входа. */
 class NotLoggedInException : Exception("Нужен вход в аккаунт")
@@ -71,7 +74,11 @@ class AccountApi(
             mirrors.execute { base ->
                 client.request(base + ApiConfig.API_PREFIX + path) {
                     this.method = method
-                    if (token != null) bearerAuth(token)
+                    if (token != null) {
+                        bearerAuth(token)
+                        // ответы аккаунта личные: дисковый кэш HTTP их не хранит
+                        header(HttpHeaders.CacheControl, "no-store")
+                    }
                     block()
                 }
             }
@@ -84,14 +91,26 @@ class AccountApi(
         }
     }
 
+    /**
+     * Сервер кэширует ответы аккаунта по адресу запроса (проверено 16.12.2026): сразу после
+     * «♥», оценки или коллекции GET ещё минуту-другую отдаёт старое. Заголовки no-cache он
+     * не слушает, поэтому после каждого изменения к чтениям добавляется метка `_v` — новый адрес,
+     * свежий ответ. Без изменений метки нет и кэш сервера работает как обычно.
+     */
+    private val session = Random.nextInt(1, Int.MAX_VALUE)
+    private var writes = 0
+
     private suspend inline fun <reified T> authGet(path: String, noinline block: HttpRequestBuilder.() -> Unit = {}): T =
-        call(HttpMethod.Get, path, auth = true, block).body()
+        call(HttpMethod.Get, path, auth = true) {
+            block()
+            if (writes > 0) parameter("_v", "$session-$writes")
+        }.body()
 
     private suspend fun authJson(method: HttpMethod, path: String, body: Any): HttpResponse =
         call(method, path, auth = true) {
             contentType(ContentType.Application.Json)
             setBody(body)
-        }
+        }.also { writes++ }
 
     // ── Вход и выход ──
 
@@ -238,5 +257,6 @@ class AccountApi(
 
     suspend fun removeRating(releaseId: Int) {
         call(HttpMethod.Delete, "/anime/releases/$releaseId/rating", auth = true)
+        writes++
     }
 }

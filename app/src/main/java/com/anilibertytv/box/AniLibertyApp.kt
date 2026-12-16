@@ -11,6 +11,8 @@ import coil3.network.okhttp.OkHttpNetworkFetcherFactory
 import coil3.request.crossfade
 import coil3.request.allowRgb565
 import coil3.bitmapFactoryMaxParallelism
+import com.anilibertytv.box.core.account.LibraryRepository
+import com.anilibertytv.box.core.account.SyncRepository
 import com.anilibertytv.box.core.util.DeviceProfile
 import com.anilibertytv.box.core.update.UpdateManager
 import com.anilibertytv.box.core.update.UpdateWorker
@@ -25,6 +27,9 @@ class AniLibertyApp : Application(), SingletonImageLoader.Factory {
 
     @Inject lateinit var okHttp: OkHttpClient
     @Inject lateinit var updates: UpdateManager
+    // создаются при запуске: слушают вход и изменения прогресса (PLAN §5.3, §7.3)
+    @Inject lateinit var sync: SyncRepository
+    @Inject lateinit var library: LibraryRepository
 
     override fun attachBaseContext(base: Context) = super.attachBaseContext(AppLocale.wrap(base))
 

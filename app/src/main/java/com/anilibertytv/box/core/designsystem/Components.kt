@@ -146,7 +146,8 @@ fun SettingsRow(
         ),
     ) {
         Row(
-            Modifier.padding(horizontal = 16.dp, vertical = 6.dp),
+            // строка без подписи тоже 48 dp: текст по центру, а не прижат к верху
+            Modifier.heightIn(min = 48.dp).padding(horizontal = 16.dp, vertical = 6.dp),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(12.dp),
         ) {

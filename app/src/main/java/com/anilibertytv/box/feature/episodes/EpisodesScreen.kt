@@ -126,7 +126,7 @@ class EpisodesViewModel @Inject constructor(
     }
 
     /**
-     * «Отметить все просмотренными» — только на этом устройстве (синхронизация с аккаунтом — этап 3).
+     * «Отметить все просмотренными»: на устройстве сразу, в аккаунт — одним пакетом (§5.3).
      * Время сохранения растёт по порядку, чтобы «Продолжить просмотр» видел последним последний эпизод.
      */
     fun markAllWatched() {
@@ -134,10 +134,10 @@ class EpisodesViewModel @Inject constructor(
         viewModelScope.launch {
             val now = System.currentTimeMillis()
             val eps = r.episodes
-            eps.forEachIndexed { i, ep ->
-                val dur = ep.duration ?: 0
-                val next = eps.getOrNull(i + 1)
-                progress.save(
+            progress.saveAll(
+                eps.mapIndexed { i, ep ->
+                    val dur = ep.duration ?: 0
+                    val next = eps.getOrNull(i + 1)
                     LocalTimecode(
                         episodeId = ep.id,
                         releaseId = r.id,
@@ -153,13 +153,13 @@ class EpisodesViewModel @Inject constructor(
                         updatedAtMs = now - (eps.size - i),
                         nextEpisodeId = next?.id,
                         nextEpisodeNumber = next?.number,
-                    ),
-                )
-            }
+                    )
+                },
+            )
         }
     }
 
-    /** «Снять отметки»: прогресс релиза на устройстве сбрасывается целиком. */
+    /** «Снять отметки»: прогресс релиза сбрасывается целиком — на устройстве и в аккаунте. */
     fun resetProgress() {
         val r = (_state.value as? UiState.Content)?.data ?: return
         viewModelScope.launch { progress.resetRelease(r.id) }
