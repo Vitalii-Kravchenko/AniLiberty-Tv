@@ -79,4 +79,35 @@ class HomeRowsTest {
         compose.mainClock.advanceTimeBy(1000)
         compose.onRoot().captureRoboImage("build/outputs/roborazzi/home-rows-under-text.png")
     }
+
+    /** Ряды этапа 2 (макет 04): «Видео AniLiberty» с «АНОНС» и «Осень 2026 · онгоинги». */
+    private fun stageTwoRows(name: String, fontScale: Float = 1f) {
+        compose.setContent {
+            val d = androidx.compose.ui.platform.LocalDensity.current
+            androidx.compose.runtime.CompositionLocalProvider(androidx.compose.ui.platform.LocalDensity provides androidx.compose.ui.unit.Density(d.density, fontScale)) {
+                AniLibertyTheme {
+                    com.anilibertytv.box.navigation.AppScaffold(com.anilibertytv.box.navigation.RailItem.Home, {}) {
+                        HomeContent(UiState.Content(Samples.homeFull), emptyList(), false, {})
+                    }
+                }
+            }
+        }
+        compose.waitForIdle()
+        press(Key.DirectionDown, 3)
+        assert(focused().startsWith("Как АниЛибрия")) { focused() }
+        compose.mainClock.advanceTimeBy(1000)
+        compose.onRoot().captureRoboImage("build/outputs/roborazzi/$name.png")
+        press(Key.DirectionDown)
+        assert(focused().startsWith(Samples.homeFull.season[0].name.main)) { focused() }
+    }
+
+    @Test fun videosAndSeason() {
+        stageTwoRows("home-videos")
+        compose.onNode(androidx.compose.ui.test.hasText("Осень 2026 · онгоинги")).assertExists()
+    }
+
+    @Test fun videosAndSeasonFont130() = stageTwoRows("home-videos-font130", 1.3f)
+
+    @Config(qualifiers = "ru-w960dp-h540dp-land-television-tvdpi")
+    @Test fun videosAndSeason720p() = stageTwoRows("home-videos-720p")
 }

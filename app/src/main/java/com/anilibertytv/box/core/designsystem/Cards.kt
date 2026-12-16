@@ -293,3 +293,74 @@ fun AllTile(title: String, subtitle: String?, icon: androidx.compose.ui.graphics
         }
     }
 }
+
+val VideoCardW = 200.dp
+val VideoCardH = 112.dp
+
+/**
+ * Ролик «Видео AniLiberty» (макет 04): кадр 16:9, «АНОНС» слева вверху, «▶ YouTube» справа внизу,
+ * под карточкой название и просмотры.
+ */
+@Composable
+fun VideoCard(
+    title: String,
+    preview: String?,
+    views: String,
+    announce: Boolean,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val shape = RoundedCornerShape(AppDimens.RadiusCard)
+    val interaction = remember { MutableInteractionSource() }
+    Column(modifier.width(VideoCardW)) {
+        Surface(
+            onClick = onClick,
+            interactionSource = interaction,
+            modifier = Modifier
+                .size(VideoCardW, VideoCardH)
+                .tvFocus(FocusScale.Poster, shape, interaction = interaction)
+                .semantics { contentDescription = "$title, $views" },
+            shape = ClickableSurfaceDefaults.shape(shape),
+            scale = ClickableSurfaceDefaults.scale(focusedScale = 1f, pressedScale = 1f),
+            colors = ClickableSurfaceDefaults.colors(
+                containerColor = AppColors.Card,
+                focusedContainerColor = AppColors.Card,
+                pressedContainerColor = AppColors.Card,
+            ),
+        ) {
+            Box(Modifier.fillMaxSize()) {
+                DeferredImage(preview, Modifier.fillMaxSize())
+                if (announce) {
+                    Text(
+                        stringResource(R.string.video_announce),
+                        style = AppType.Label.copy(fontWeight = FontWeight.Bold),
+                        color = Color.White,
+                        maxLines = 1,
+                        modifier = Modifier
+                            .align(Alignment.TopStart)
+                            .padding(6.dp)
+                            .clip(RoundedCornerShape(6.dp))
+                            .background(AppColors.Warning)
+                            .padding(horizontal = 8.dp, vertical = 2.dp),
+                    )
+                }
+                Row(
+                    Modifier
+                        .align(Alignment.BottomEnd)
+                        .padding(6.dp)
+                        .clip(RoundedCornerShape(6.dp))
+                        .background(Color.Black.copy(alpha = 0.72f))
+                        .padding(horizontal = 6.dp, vertical = 2.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Icon(AppIcons.Video, contentDescription = null, tint = Color.White, modifier = Modifier.size(14.dp))
+                    Spacer(Modifier.width(4.dp))
+                    Text("YouTube", style = AppType.Caption, color = Color.White, maxLines = 1)
+                }
+            }
+        }
+        Spacer(Modifier.height(8.dp))
+        Text(title, style = AppType.BodyStrong, maxLines = 1, overflow = TextOverflow.Ellipsis)
+        Text(views, style = AppType.Caption, color = AppColors.Faint, maxLines = 1, overflow = TextOverflow.Ellipsis)
+    }
+}

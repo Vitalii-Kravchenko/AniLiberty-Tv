@@ -12,6 +12,10 @@ import com.anilibertytv.shared.api.AniLibertyApi
 import com.anilibertytv.shared.model.PromotionDto
 import com.anilibertytv.shared.model.ReleaseDto
 import com.anilibertytv.shared.model.ScheduleItemDto
+import com.anilibertytv.shared.model.VideoDto
+import com.anilibertytv.shared.catalog.AnimeSeason
+import com.anilibertytv.shared.catalog.seasonOngoingFilter
+import java.time.LocalDate
 import com.anilibertytv.shared.progress.ContinueItem
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.CancellationException
@@ -46,7 +50,14 @@ data class HomeData(
     val latest: List<ReleaseDto>,
     val today: List<ScheduleItemDto>,
     val recommended: List<ReleaseDto>,
+    val videos: List<VideoDto> = emptyList(),
+    /** «Аниме сезона»: онгоинги текущего сезона по рейтингу (§13 №2). */
+    val season: List<ReleaseDto> = emptyList(),
+    val seasonKey: SeasonKey? = null,
 )
+
+/** Сезон ряда «Аниме сезона»: [index] 0 — зима … 3 — осень. */
+data class SeasonKey(val index: Int, val year: Int)
 
 @HiltViewModel
 class HomeViewModel @Inject constructor(
@@ -88,8 +99,18 @@ class HomeViewModel @Inject constructor(
                     val latest = async { api.latestReleases(20) }
                     val today = async { runCatching { api.scheduleNow().today }.getOrDefault(emptyList()) }
                     val rec = async { runCatching { api.recommended(limit = 14) }.getOrDefault(emptyList()) }
+                    val videos = async { runCatching { api.videos(12) }.getOrDefault(emptyList()) }
+                    val now = LocalDate.now()
+                    val season = async {
+                        runCatching { api.catalog(seasonOngoingFilter(now.year, now.monthValue), page = 1, limit = 20).data }.getOrDefault(emptyList())
+                    }
                     val l = latest.await()
-                    HomeData(slides(promo.await(), l, account = AdAccount()), l, today.await(), rec.await())
+                    HomeData(
+                        slides(promo.await(), l, account = AdAccount()), l, today.await(), rec.await(),
+                        videos = videos.await(),
+                        season = season.await(),
+                        seasonKey = SeasonKey(AnimeSeason.ofMonth(now.monthValue).ordinal, now.year),
+                    )
                 }
                 if (data.latest.isEmpty() && data.slides.isEmpty()) UiState.Empty else UiState.Content(data)
             } catch (e: CancellationException) {

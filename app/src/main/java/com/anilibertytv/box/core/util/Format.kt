@@ -57,6 +57,9 @@ object Format {
     /** «5 эпизодов». */
     fun episodes(res: Resources, n: Int): String = res.getQuantityString(R.plurals.fmt_episodes, n, n)
 
+    /** «30 154 просмотра». */
+    fun views(res: Resources, n: Int): String = res.getQuantityString(R.plurals.fmt_views, n, thousands(n))
+
     /** «3 части» — части франшизы. */
     fun parts(res: Resources, n: Int): String = res.getQuantityString(R.plurals.fmt_parts, n, n)
 

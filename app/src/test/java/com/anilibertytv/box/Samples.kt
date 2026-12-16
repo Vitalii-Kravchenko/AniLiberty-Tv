@@ -65,6 +65,18 @@ object Samples {
         recommended = others.reversed(),
     )
 
+    /** Главная со всеми рядами этапа 2: «Видео AniLiberty» и «Аниме сезона». */
+    val homeFull = home.copy(
+        videos = listOf(
+            "Как АниЛибрия пишет озвучку аниме — большой выпуск о студии" to 30_154,
+            "АНИМЕ ЗИМА 2027" to 180_188,
+            "Закулисье AniLiberty" to 2_432,
+            "Закулисье AniLiberty (Расширенная версия)" to 0,
+        ).mapIndexed { i, (t, v) -> com.anilibertytv.shared.model.VideoDto(id = i + 1, title = t, views = v, videoId = "v$i", isAnnounce = i == 1) },
+        season = others.shuffled(kotlin.random.Random(3)),
+        seasonKey = com.anilibertytv.box.feature.home.SeasonKey(3, 2026),
+    )
+
     val continueItems = listOf(
         ContinueItem(1, "fool-night", "Ночь дурака", null, "ep5", "5", "Ункария клювовидная", null, 751, 1_579, false, 3),
         ContinueItem(10, "r0", "Магическая битва", null, "x4", "4", null, null, 0, 0, true, 2),

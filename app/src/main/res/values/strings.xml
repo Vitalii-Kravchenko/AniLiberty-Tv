@@ -81,6 +81,12 @@
         <item quantity="many">%1$d релизов</item>
         <item quantity="other">%1$d релиза</item>
     </plurals>
+    <plurals name="fmt_views">
+        <item quantity="one">%1$s просмотр</item>
+        <item quantity="few">%1$s просмотра</item>
+        <item quantity="many">%1$s просмотров</item>
+        <item quantity="other">%1$s просмотра</item>
+    </plurals>
     <plurals name="fmt_votes">
         <item quantity="one">%1$d оценка зрителей</item>
         <item quantity="few">%1$d оценки зрителей</item>
@@ -417,4 +423,18 @@
     <string name="genres_error_title">Не удалось загрузить</string>
     <string name="genres_empty">Здесь пока пусто</string>
     <string name="fmt_episodes_short">%1$d эп.</string>
+    <string name="video_announce">АНОНС</string>
+    <string name="home_row_videos">Видео AniLiberty</string>
+    <string name="home_over_video">ВИДЕО ANILIBERTY</string>
+    <string name="home_row_season">%1$s %2$d · онгоинги</string>
+    <string name="home_row_season_hint">по рейтингу</string>
+    <string name="home_over_season">АНИМЕ СЕЗОНА</string>
+    <string-array name="seasons">
+        <item>Зима</item>
+        <item>Весна</item>
+        <item>Лето</item>
+        <item>Осень</item>
+    </string-array>
+    <string name="video_qr_title">Откройте ролик на телефоне</string>
+    <string name="video_qr_text">На этом устройстве нет приложения YouTube и браузера.</string>
 </resources>

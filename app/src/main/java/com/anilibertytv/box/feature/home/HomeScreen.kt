@@ -1,5 +1,11 @@
 package com.anilibertytv.box.feature.home
 
+import com.anilibertytv.shared.model.VideoDto
+
+import com.anilibertytv.box.core.designsystem.VideoCard
+
+import androidx.compose.ui.graphics.vector.ImageVector
+
 import com.anilibertytv.box.core.designsystem.prefetchBackdrop
 import androidx.compose.ui.platform.LocalWindowInfo
 import androidx.compose.ui.platform.LocalContext
@@ -278,6 +284,7 @@ private fun HomeLoaded(
     val promoOnScreen = current?.promo?.takeIf { slideShown }
     LaunchedEffect(promoOnScreen?.id) { promoOnScreen?.let(onPromoShown) }
     var promoDialog by remember { mutableStateOf<PromotionDto?>(null) }
+    var videoDialog by remember { mutableStateOf<VideoDto?>(null) }
 
     var infoHeight by remember { mutableIntStateOf(0) }
     val infoHeightDp = with(density) { infoHeight.toDp() }
@@ -372,6 +379,47 @@ private fun HomeLoaded(
                         }
                     }
                 }
+                if (data.videos.isNotEmpty()) {
+                    row("videos", res.getString(R.string.home_row_videos), null, ::bringRow, icon = AppIcons.Video) { entry ->
+                        itemsIndexed(data.videos, key = { _, v -> v.id }) { i, v ->
+                            val views = Format.views(res, v.views)
+                            VideoCard(
+                                title = v.title,
+                                preview = ImageUrlResolver.resolve(v.image?.best()),
+                                views = views,
+                                announce = v.isAnnounce,
+                                onClick = { if (!openVideo(context, v)) videoDialog = v },
+                                modifier = entry.item(i).then(
+                                    focusMod("v:${v.id}") {
+                                        cardInfo = HeroInfo(
+                                            overline = res.getString(R.string.home_over_video),
+                                            title = v.title,
+                                            meta = AnnotatedString(views),
+                                            genres = "",
+                                            description = null,
+                                            backdrop = v.image?.best(),
+                                        )
+                                    },
+                                ),
+                            )
+                        }
+                    }
+                }
+                val seasonKey = data.seasonKey
+                if (data.season.isNotEmpty() && seasonKey != null) {
+                    val seasonName = res.getStringArray(R.array.seasons)[seasonKey.index]
+                    row("season", res.getString(R.string.home_row_season, seasonName, seasonKey.year), res.getString(R.string.home_row_season_hint), ::bringRow) { entry ->
+                        itemsIndexed(data.season, key = { _, r -> r.id }) { i, r ->
+                            PosterCard(
+                                title = r.name.main,
+                                poster = ImageUrlResolver.resolve(r.poster?.best()),
+                                rating = r.rating?.average,
+                                onClick = { onOpenRelease(r.alias.ifEmpty { r.id.toString() }) },
+                                modifier = entry.item(i).then(focusMod("s:${r.id}") { cardInfo = heroOf(res, r, res.getString(R.string.home_over_season), HomeViewModel.backdropOf(r)) }),
+                            )
+                        }
+                    }
+                }
                 if (data.recommended.isNotEmpty()) {
                     row("recommended", res.getString(R.string.home_row_recommended), null, ::bringRow) { entry ->
                         itemsIndexed(data.recommended, key = { _, r -> r.id }) { i, r ->
@@ -390,6 +438,7 @@ private fun HomeLoaded(
         if (info != null) HeroText(info, Modifier.onSizeChanged { infoHeight = it.height })
     }
     promoDialog?.let { p -> PromoDialog(p, onClose = { promoDialog = null }) }
+    videoDialog?.let { v -> VideoQrDialog(v, onClose = { videoDialog = null }) }
 }
 
 /** Ряд: заголовок и горизонтальный список с пивотом. */
@@ -398,12 +447,13 @@ private fun LazyListScope.row(
     title: String,
     subtitle: String?,
     bring: (String) -> Unit,
+    icon: ImageVector? = null,
     content: LazyListScope.(RowEntry) -> Unit,
 ) {
     item(key = key) {
         val entry = rememberRowEntry()
         Column(Modifier.onFocusChanged { if (it.hasFocus) bring(key) }) {
-            RowHeader(title, subtitle)
+            RowHeader(title, subtitle, icon)
             Spacer(Modifier.height(4.dp))
             PivotRow(pivot = AppDimens.SafeH) {
                 LazyRow(
@@ -420,8 +470,12 @@ private fun LazyListScope.row(
 }
 
 @Composable
-fun RowHeader(title: String, subtitle: String?) {
+fun RowHeader(title: String, subtitle: String?, icon: ImageVector? = null) {
     Row(Modifier.padding(horizontal = AppDimens.SafeH), verticalAlignment = Alignment.Bottom) {
+        if (icon != null) {
+            Icon(icon, contentDescription = null, tint = AppColors.Brand, modifier = Modifier.size(28.dp).padding(bottom = 2.dp))
+            Spacer(Modifier.width(10.dp))
+        }
         Text(title, style = AppType.RowTitle, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f, fill = false))
         if (subtitle != null) {
             Spacer(Modifier.width(10.dp))
