@@ -149,7 +149,10 @@ data class ReleaseDto(
 /** Старое имя краткого релиза — тот же класс. */
 typealias ReleaseShortDto = ReleaseDto
 
-/** Промо-слайд главной (`/media/promotions`). Рекламные (`is_ad`) в hero не берём (§4.3, §7.6). */
+/**
+ * Промо-слайд главной (`/media/promotions`), §4.3: с релизом, объявление проекта (YouTube, Telegram,
+ * новости) или реклама (`is_ad`, с пометкой «Реклама» и erid, §7.6). Картинка — баннер 2496×700.
+ */
 @Serializable
 data class PromotionDto(
     val id: String,
@@ -157,7 +160,18 @@ data class PromotionDto(
     val description: String? = null,
     val image: ImageSetDto? = null,
     @SerialName("is_ad") val isAd: Boolean = false,
+    val url: String? = null,
+    @SerialName("url_label") val urlLabel: String? = null,
+    @SerialName("ad_erid") val adErid: String? = null,
+    @SerialName("ad_origin") val adOrigin: String? = null,
     val release: ReleaseDto? = null,
+)
+
+/** Событие рекламной статистики сайта (`POST /ads/statistics/events/register`). */
+@Serializable
+data class AdEventDto(
+    @SerialName("event_type") val eventType: String,
+    @SerialName("media_promotion_id") val mediaPromotionId: String? = null,
 )
 
 /** Элемент расписания (`/anime/schedule/now`, `/anime/schedule/week`). */

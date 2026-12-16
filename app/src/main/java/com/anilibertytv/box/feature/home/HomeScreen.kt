@@ -72,6 +72,7 @@ import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.AnnotatedString
+import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.withStyle
@@ -105,6 +106,7 @@ import com.anilibertytv.box.feature.common.ConfirmDialog
 import com.anilibertytv.box.feature.common.ErrorState
 import com.anilibertytv.box.navigation.PlayerRoute
 import com.anilibertytv.shared.image.ImageUrlResolver
+import com.anilibertytv.shared.model.PromotionDto
 import com.anilibertytv.shared.model.ReleaseDto
 import com.anilibertytv.shared.model.ScheduleItemDto
 import com.anilibertytv.shared.progress.ContinueItem
@@ -120,6 +122,8 @@ data class HeroInfo(
     val genres: String,
     val description: String?,
     val backdrop: String?,
+    /** Промо без релиза (объявление проекта или реклама): вместо текста — баннер (§4.3, §7.6). */
+    val promo: PromotionDto? = null,
 )
 
 @Composable
@@ -159,6 +163,8 @@ fun HomeScreen(
             onPlay = onPlay,
             onLogin = onLogin,
             onHideHint = viewModel::hideLoginHint,
+            onPromoShown = viewModel::promoShown,
+            onPromoOpened = viewModel::promoOpened,
         )
     }
     // Назад на главной — «Выйти?» (§2.1, §4.3)
@@ -185,6 +191,8 @@ fun HomeContent(
     onPlay: (PlayerRoute) -> Unit = {},
     onLogin: () -> Unit = {},
     onHideHint: () -> Unit = {},
+    onPromoShown: (PromotionDto) -> Unit = {},
+    onPromoOpened: (PromotionDto) -> Unit = {},
 ) {
     when (state) {
         UiState.Loading -> HomeSkeleton()
@@ -195,7 +203,7 @@ fun HomeContent(
             onRetry,
             details = state.message,
         )
-        is UiState.Content -> HomeLoaded(state.data, continueItems, loginHint, onOpenRelease, onPlay, onLogin, onHideHint)
+        is UiState.Content -> HomeLoaded(state.data, continueItems, loginHint, onOpenRelease, onPlay, onLogin, onHideHint, onPromoShown, onPromoOpened)
     }
 }
 
@@ -208,6 +216,8 @@ private fun HomeLoaded(
     onPlay: (PlayerRoute) -> Unit,
     onLogin: () -> Unit,
     onHideHint: () -> Unit,
+    onPromoShown: (PromotionDto) -> Unit,
+    onPromoOpened: (PromotionDto) -> Unit,
 ) {
     val hold = LocalDpadHold.current
     val density = LocalDensity.current
@@ -262,7 +272,12 @@ private fun HomeLoaded(
 
     val res = LocalResources.current
     val current = slides.getOrNull(slide)
-    val info = if (heroFocused || shownCard == null) current?.let { heroOf(res, it.release, stringResource(it.overline), it.backdrop) } else shownCard
+    val slideShown = heroFocused || shownCard == null
+    val info = if (slideShown) current?.let { s -> s.release?.let { heroOf(res, it, stringResource(s.overline), s.backdrop) } ?: promoInfo(s) } else shownCard
+    // рекламный слайд на экране — показ засчитываем (один раз за запуск, как сайт)
+    val promoOnScreen = current?.promo?.takeIf { slideShown }
+    LaunchedEffect(promoOnScreen?.id) { promoOnScreen?.let(onPromoShown) }
+    var promoDialog by remember { mutableStateOf<PromotionDto?>(null) }
 
     var infoHeight by remember { mutableIntStateOf(0) }
     val infoHeightDp = with(density) { infoHeight.toDp() }
@@ -315,8 +330,15 @@ private fun HomeLoaded(
                             if (it.hasFocus) scope.launch { listState.animateScrollToItem(0) }
                         },
                         focusMod = ::focusMod,
-                        onWatch = { current?.let { onPlay(PlayerRoute(it.release.alias.ifEmpty { it.release.id.toString() })) } },
-                        onDetails = { current?.let { onOpenRelease(it.release.alias.ifEmpty { it.release.id.toString() }) } },
+                        promo = current?.promo,
+                        onWatch = { current?.releaseKey?.let { onPlay(PlayerRoute(it)) } },
+                        onDetails = { current?.releaseKey?.let(onOpenRelease) },
+                        onPromo = {
+                            current?.promo?.let { p ->
+                                if (p.url != null) onPromoOpened(p)
+                                promoDialog = p
+                            }
+                        },
                     )
                 }
                 if (loginHint) {
@@ -367,6 +389,7 @@ private fun HomeLoaded(
         }
         if (info != null) HeroText(info, Modifier.onSizeChanged { infoHeight = it.height })
     }
+    promoDialog?.let { p -> PromoDialog(p, onClose = { promoDialog = null }) }
 }
 
 /** Ряд: заголовок и горизонтальный список с пивотом. */
@@ -414,12 +437,27 @@ fun RowHeader(title: String, subtitle: String?) {
  */
 @Composable
 private fun HeroText(info: HeroInfo, modifier: Modifier = Modifier) {
+    val m = modifier
+        .padding(start = AppDimens.SafeH, end = AppDimens.SafeH, top = AppDimens.SafeV + 20.dp)
+        .widthIn(max = 640.dp)
+    val promo = info.promo
+    if (promo == null) {
+        HeroLines(info, m)
+    } else {
+        // высота та же, что у текста релиза (невидимая заготовка), — ряды ниже не прыгают
+        Box(m.fillMaxWidth()) {
+            HeroLines(PromoPlaceholder, Modifier.graphicsLayer { alpha = 0f }.clearAndSetSemantics { })
+            PromoBlock(promo, Modifier.matchParentSize())
+        }
+    }
+}
+
+private val PromoPlaceholder = HeroInfo("A", "A", AnnotatedString("A"), "A", "A", null)
+
+@Composable
+private fun HeroLines(info: HeroInfo, modifier: Modifier) {
     val large = LocalDensity.current.fontScale > 1.15f
-    Column(
-        modifier
-            .padding(start = AppDimens.SafeH, end = AppDimens.SafeH, top = AppDimens.SafeV + 20.dp)
-            .widthIn(max = 640.dp),
-    ) {
+    Column(modifier) {
         Text(info.overline, style = AppType.Overline, color = AppColors.BrandSoft, maxLines = 1, overflow = TextOverflow.Ellipsis)
         Spacer(Modifier.height(6.dp))
         Text(info.title, style = AppType.Display, maxLines = 1, overflow = TextOverflow.Ellipsis)
@@ -446,19 +484,32 @@ private fun HeroActions(
     watchRequester: FocusRequester,
     modifier: Modifier,
     focusMod: (String, () -> Unit) -> Modifier,
+    promo: PromotionDto?,
     onWatch: () -> Unit,
     onDetails: () -> Unit,
+    onPromo: () -> Unit,
 ) {
     Column(modifier.padding(horizontal = AppDimens.SafeH)) {
         Row(horizontalArrangement = Arrangement.spacedBy(12.dp), modifier = Modifier.focusRestorer(watchRequester)) {
-            AppButton(
-                stringResource(R.string.action_watch),
-                onClick = onWatch,
-                icon = AppIcons.Play,
-                primary = true,
-                modifier = Modifier.focusRequester(watchRequester).then(focusMod("hero:watch") {}),
-            )
-            AppButton(stringResource(R.string.action_details), onClick = onDetails, icon = AppIcons.Info, modifier = focusMod("hero:details") {})
+            if (promo != null) {
+                // промо без релиза: ссылка (на ТВ — QR в окне) или текст объявления
+                AppButton(
+                    if (promo.url != null) promo.urlLabel?.takeIf { it.isNotBlank() } ?: stringResource(R.string.promo_open) else stringResource(R.string.action_details),
+                    onClick = onPromo,
+                    icon = if (promo.url != null) AppIcons.ChevronRight else AppIcons.Info,
+                    primary = true,
+                    modifier = Modifier.focusRequester(watchRequester).then(focusMod("hero:watch") {}),
+                )
+            } else {
+                AppButton(
+                    stringResource(R.string.action_watch),
+                    onClick = onWatch,
+                    icon = AppIcons.Play,
+                    primary = true,
+                    modifier = Modifier.focusRequester(watchRequester).then(focusMod("hero:watch") {}),
+                )
+                AppButton(stringResource(R.string.action_details), onClick = onDetails, icon = AppIcons.Info, modifier = focusMod("hero:details") {})
+            }
         }
         if (slides > 1) {
             Spacer(Modifier.height(16.dp))

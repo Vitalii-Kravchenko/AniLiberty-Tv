@@ -1,6 +1,7 @@
 package com.anilibertytv.shared.api
 
 import com.anilibertytv.shared.mirror.MirrorManager
+import com.anilibertytv.shared.model.AdEventDto
 import com.anilibertytv.shared.model.AdMarkingDto
 import com.anilibertytv.shared.model.AppStatusDto
 import com.anilibertytv.shared.model.EpisodeDto
@@ -13,6 +14,10 @@ import io.ktor.client.call.body
 import io.ktor.client.request.HttpRequestBuilder
 import io.ktor.client.request.get
 import io.ktor.client.request.parameter
+import io.ktor.client.request.post
+import io.ktor.client.request.setBody
+import io.ktor.http.ContentType
+import io.ktor.http.contentType
 
 /**
  * Клиент API AniLiberty. Каждый запрос идёт через [MirrorManager],
@@ -65,4 +70,22 @@ class AniLibertyApi(
 
     /** Адрес рекламного манифеста (VAST) на текущем зеркале — как у плеера сайта. */
     fun adManifestUrl(): String = mirrors.current.value + ApiConfig.API_PREFIX + "/media/manifest.xml"
+
+    /**
+     * Показ или переход по рекламному промо-слайду — как на сайте: `MEDIA_PROMOTION_VIEW`
+     * (один раз за запуск) и `MEDIA_PROMOTION_CLICK`.
+     */
+    suspend fun registerPromotionEvent(eventType: String, promotionId: String) {
+        mirrors.execute { base ->
+            client.post(base + ApiConfig.API_PREFIX + "/ads/statistics/events/register") {
+                contentType(ContentType.Application.Json)
+                setBody(AdEventDto(eventType, promotionId))
+            }
+        }
+    }
+
+    companion object {
+        const val PROMOTION_VIEW = "MEDIA_PROMOTION_VIEW"
+        const val PROMOTION_CLICK = "MEDIA_PROMOTION_CLICK"
+    }
 }

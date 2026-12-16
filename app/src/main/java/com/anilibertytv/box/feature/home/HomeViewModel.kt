@@ -7,7 +7,9 @@ import androidx.lifecycle.viewModelScope
 import com.anilibertytv.box.core.database.ProgressRepository
 import com.anilibertytv.box.core.datastore.UiPrefs
 import com.anilibertytv.box.core.util.UiState
+import com.anilibertytv.shared.ads.AdAccount
 import com.anilibertytv.shared.api.AniLibertyApi
+import com.anilibertytv.shared.model.PromotionDto
 import com.anilibertytv.shared.model.ReleaseDto
 import com.anilibertytv.shared.model.ScheduleItemDto
 import com.anilibertytv.shared.progress.ContinueItem
@@ -24,8 +26,19 @@ import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 import javax.inject.Inject
 
-/** Слайд hero: релиз из промо или из «Новых эпизодов» и его фон. */
-data class HeroSlide(val release: ReleaseDto, @StringRes val overline: Int, val backdrop: String?)
+/**
+ * Слайд hero: релиз из промо или из «Новых эпизодов» и его фон, либо промо без релиза —
+ * объявление проекта или реклама ([promo]), как в карусели сайта (§4.3, §7.6).
+ */
+data class HeroSlide(
+    val release: ReleaseDto?,
+    @StringRes val overline: Int,
+    val backdrop: String?,
+    val promo: PromotionDto? = null,
+) {
+    /** id для «Смотреть» и «Подробнее»; у промо без релиза — null. */
+    val releaseKey: String? get() = release?.let { r -> r.alias.ifEmpty { r.id.toString() } }
+}
 
 /** Данные главной из сети (§4.3). Ряды, которым нужен аккаунт, появятся на этапе 3. */
 data class HomeData(
@@ -76,7 +89,7 @@ class HomeViewModel @Inject constructor(
                     val today = async { runCatching { api.scheduleNow().today }.getOrDefault(emptyList()) }
                     val rec = async { runCatching { api.recommended(limit = 14) }.getOrDefault(emptyList()) }
                     val l = latest.await()
-                    HomeData(slides(promo.await().mapNotNull { p -> p.release.takeIf { !p.isAd }?.let { it to p.image?.best() } }, l), l, today.await(), rec.await())
+                    HomeData(slides(promo.await(), l, account = AdAccount()), l, today.await(), rec.await())
                 }
                 if (data.latest.isEmpty() && data.slides.isEmpty()) UiState.Empty else UiState.Content(data)
             } catch (e: CancellationException) {
@@ -87,16 +100,39 @@ class HomeViewModel @Inject constructor(
         }
     }
 
+    /** Рекламный слайд на экране: показ отмечаем один раз за запуск, как сайт (§7.6). */
+    fun promoShown(p: PromotionDto) {
+        if (!p.isAd || !reportedViews.add(p.id)) return
+        viewModelScope.launch { runCatching { api.registerPromotionEvent(AniLibertyApi.PROMOTION_VIEW, p.id) } }
+    }
+
+    /** Открыли ссылку рекламного слайда (QR). */
+    fun promoOpened(p: PromotionDto) {
+        if (!p.isAd) return
+        viewModelScope.launch { runCatching { api.registerPromotionEvent(AniLibertyApi.PROMOTION_CLICK, p.id) } }
+    }
+
     companion object {
+        private val reportedViews = mutableSetOf<String>()
+
         /**
-         * Слайды hero: промо с релизом (рекламные `is_ad` не берём, §7.6), затем свежие эпизоды —
-         * всего до 6, без повторов.
+         * Слайды hero — все промо в порядке сайта: с релизом, объявления проекта и реклама. Реклама —
+         * если её разрешает аккаунт (`is_with_content_ads`; гостю — всегда), §7.6. Если промо меньше 6,
+         * добавляем свежие эпизоды. Без повторов релизов.
          */
-        fun slides(promo: List<Pair<ReleaseDto, String?>>, latest: List<ReleaseDto>): List<HeroSlide> {
-            val out = LinkedHashMap<Int, HeroSlide>()
-            promo.forEach { (r, img) -> out.putIfAbsent(r.id, HeroSlide(r, R.string.home_over_recommended, img ?: backdropOf(r))) }
-            latest.forEach { r -> if (out.size < 6) out.putIfAbsent(r.id, HeroSlide(r, R.string.home_over_new_episode, backdropOf(r))) }
-            return out.values.take(6)
+        fun slides(promo: List<PromotionDto>, latest: List<ReleaseDto>, account: AdAccount = AdAccount()): List<HeroSlide> {
+            val out = mutableListOf<HeroSlide>()
+            val ids = mutableSetOf<Int>()
+            promo.forEach { p ->
+                val r = p.release
+                when {
+                    r != null -> if (ids.add(r.id)) out += HeroSlide(r, R.string.home_over_recommended, p.image?.best() ?: backdropOf(r))
+                    p.isAd && !account.withContentAds -> Unit
+                    p.image?.best() != null -> out += HeroSlide(null, if (p.isAd) R.string.ad_title else R.string.home_over_project, p.image?.best(), p)
+                }
+            }
+            latest.forEach { r -> if (out.size < 6 && ids.add(r.id)) out += HeroSlide(r, R.string.home_over_new_episode, backdropOf(r)) }
+            return out
         }
 
         /** Фон: кадр последнего эпизода, иначе растянутая миниатюра постера (§4.3, §8). */

@@ -7,6 +7,8 @@ data class AdAccount(
     val withVideoAds: Boolean = true,
     /** «Показывать рекламу перед каждым эпизодом». */
     val withVideoAdsAlways: Boolean = false,
+    /** «Баннеры и промо»: рекламные слайды на главной. Гостю — да, как на сайте. */
+    val withContentAds: Boolean = true,
 )
 
 /** Чем закончился показ (как у плеера сайта). */

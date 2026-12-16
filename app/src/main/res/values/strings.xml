@@ -96,6 +96,9 @@
     <string name="home_over_recommended">РЕКОМЕНДУЕМ</string>
     <string name="home_over_new_episode">НОВЫЙ ЭПИЗОД</string>
     <string name="home_over_continue">ПРОДОЛЖИТЬ ПРОСМОТР</string>
+    <string name="home_over_project">ANILIBERTY</string>
+    <string name="promo_open">Перейти</string>
+    <string name="promo_qr_hint">Наведите камеру телефона на код</string>
     <string name="home_login_hint">Войдите, чтобы сохранять прогресс на сайте и отключить рекламу</string>
     <string name="home_login_hint_restore">Скрытую подсказку можно вернуть: Настройки → Главная страница</string>
     <string name="home_next_episode">Следующий эпизод</string>
