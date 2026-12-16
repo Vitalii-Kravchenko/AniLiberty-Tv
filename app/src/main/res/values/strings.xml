@@ -253,6 +253,8 @@
     <string name="anim_slow_title">Анимации упрощены</string>
     <string name="anim_slow_text">Приставка не успевала за полными. Вернуть: Настройки → Интерфейс</string>
     <string name="anim_system_off">В настройках Android анимации выключены — здесь они тоже выключены</string>
+    <string name="settings_watch_next_title">«Продолжить просмотр» в Google TV</string>
+    <string name="settings_watch_next_text">Недосмотренные серии на главном экране телевизора</string>
     <string name="settings_interface_later">Остальные настройки раздела появятся на этапе 5</string>
     <string name="about_title">AniLiberty для Android TV</string>
     <string name="about_version">Версия %1$s · неофициальный клиент aniliberty.top</string>

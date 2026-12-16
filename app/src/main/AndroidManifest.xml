@@ -72,6 +72,15 @@
                 <data android:scheme="anilibertytv" android:host="release" />
             </intent-filter>
         </activity>
+        <!-- Google TV: зритель убрал карточку «Продолжить просмотр» или система просит заполнить ряд (§6.6) -->
+        <receiver
+            android:name=".core.tvhome.WatchNextReceiver"
+            android:exported="true">
+            <intent-filter>
+                <action android:name="android.media.tv.action.WATCH_NEXT_PROGRAM_BROWSABLE_DISABLED" />
+                <action android:name="android.media.tv.action.INITIALIZE_PROGRAMS" />
+            </intent-filter>
+        </receiver>
         <!-- ответ системы об установке обновления -->
         <receiver
             android:name=".core.update.InstallResultReceiver"

@@ -190,7 +190,8 @@ fun SettingsRow(
             horizontalArrangement = Arrangement.spacedBy(12.dp),
         ) {
             Column(Modifier.weight(1f)) {
-                Text(title, style = AppType.BodyStrong, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                // длинный заголовок (крупный текст) переносится на вторую строку
+                Text(title, style = AppType.BodyStrong, maxLines = 2, overflow = TextOverflow.Ellipsis)
                 if (subtitle != null) {
                     Text(
                         subtitle,

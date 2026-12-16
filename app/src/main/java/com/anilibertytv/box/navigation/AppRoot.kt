@@ -35,6 +35,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.navigation.toRoute
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.unit.DpSize
@@ -117,7 +118,7 @@ fun AppRoot(
     LaunchedEffect(link) {
         when (link) {
             is LinkTarget.Release -> nav.navigate(ReleaseRoute(link.alias))
-            is LinkTarget.Player -> nav.navigate(PlayerRoute(link.alias, link.episodeId, startSec = link.startSec))
+            is LinkTarget.Player -> nav.navigate(PlayerRoute(link.alias, link.episodeId, startSec = link.startSec, exitOnBack = link.fromTvHome))
             is LinkTarget.Search -> openSearch(SearchRequest(link.query, link.voice))
             null -> return@LaunchedEffect
         }
@@ -264,9 +265,16 @@ fun AppRoot(
                 composable<EpisodesRoute> { EpisodesScreen(onPlay = { nav.navigate(it) }) }
                 composable<GenreRoute> { GenreScreen(onOpenRelease = { nav.navigate(ReleaseRoute(it)) }) }
                 composable<FranchiseRoute> { FranchiseScreen(onOpenRelease = { nav.navigate(ReleaseRoute(it)) }) }
-                composable<PlayerRoute> {
+                composable<PlayerRoute> { entry ->
+                    val exitOnBack = remember(entry) { entry.toRoute<PlayerRoute>().exitOnBack }
                     PlayerScreen(
-                        onBack = { if (!nav.popBackStack()) activity?.finish() },
+                        onBack = {
+                            if (exitOnBack) {
+                                // пришли с карточки Google TV — туда и возвращаемся; главная останется под плеером
+                                nav.popBackStack()
+                                activity?.moveTaskToBack(true)
+                            } else if (!nav.popBackStack()) activity?.finish()
+                        },
                         onOpenRelease = { alias ->
                             nav.navigate(ReleaseRoute(alias)) { popUpTo<PlayerRoute> { inclusive = true } }
                         },

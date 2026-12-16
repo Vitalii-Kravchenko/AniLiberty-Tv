@@ -13,6 +13,7 @@ import coil3.request.allowRgb565
 import coil3.bitmapFactoryMaxParallelism
 import com.anilibertytv.box.core.account.LibraryRepository
 import com.anilibertytv.box.core.account.SyncRepository
+import com.anilibertytv.box.core.tvhome.WatchNextPublisher
 import com.anilibertytv.box.core.util.DeviceProfile
 import com.anilibertytv.box.core.update.UpdateManager
 import com.anilibertytv.box.core.update.UpdateWorker
@@ -30,6 +31,8 @@ class AniLibertyApp : Application(), SingletonImageLoader.Factory {
     // создаются при запуске: слушают вход и изменения прогресса (PLAN §5.3, §7.3)
     @Inject lateinit var sync: SyncRepository
     @Inject lateinit var library: LibraryRepository
+    // «Продолжить просмотр» на главном экране Google TV (§6.6): слушает прогресс
+    @Inject lateinit var watchNext: WatchNextPublisher
 
     override fun attachBaseContext(base: Context) = super.attachBaseContext(AppLocale.wrap(base))
 

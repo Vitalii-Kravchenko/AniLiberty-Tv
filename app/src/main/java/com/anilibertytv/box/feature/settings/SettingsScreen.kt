@@ -90,6 +90,7 @@ enum class SettingsSection(@StringRes val title: Int, val icon: ImageVector, val
 fun SettingsScreen(onOverscan: () -> Unit = {}, onTeam: () -> Unit = {}, vm: UpdateViewModel = hiltViewModel(), root: RootViewModel = hiltViewModel()) {
     val overscan by root.saved.collectAsStateWithLifecycle()
     val animations by root.animations.collectAsStateWithLifecycle()
+    val watchNext by root.watchNext.collectAsStateWithLifecycle()
     val state by vm.state.collectAsStateWithLifecycle()
     val settings by vm.settings.collectAsStateWithLifecycle()
     val m = vm.manager
@@ -109,6 +110,8 @@ fun SettingsScreen(onOverscan: () -> Unit = {}, onTeam: () -> Unit = {}, vm: Upd
         onTeam = onTeam,
         animations = animations,
         onAnimations = root::setAnimations,
+        watchNext = watchNext,
+        onWatchNext = root::setWatchNext,
     )
 }
 
@@ -127,6 +130,8 @@ fun SettingsContent(
     onTeam: () -> Unit = {},
     animations: AnimationSettings = AnimationSettings(),
     onAnimations: (AnimationMode?) -> Unit = {},
+    watchNext: Boolean? = null,
+    onWatchNext: (Boolean) -> Unit = {},
 ) {
     var section by rememberSaveable { mutableStateOf(initial) }
     var showNotes by rememberSaveable { mutableStateOf(false) }
@@ -155,7 +160,7 @@ fun SettingsContent(
             if (section == SettingsSection.About) {
                 AboutPane(update, settings, installable, actions.copyWith(showNotes = { showNotes = true }), onAutoCheck, onAutoDownload, onChannel, onTeam)
             } else if (section == SettingsSection.Interface) {
-                InterfacePane(overscan, onOverscan, animations, onAnimations)
+                InterfacePane(overscan, onOverscan, animations, onAnimations, watchNext, onWatchNext)
             } else {
                 Column {
                     Text(stringResource(section.title), style = AppType.H2)
@@ -198,9 +203,16 @@ private fun SectionItem(s: SettingsSection, selected: Boolean, dot: Boolean, mod
     }
 }
 
-/** «Интерфейс» (макет 27): «Анимации» и «Поля экрана», остальное — на этапе 5. */
+/** «Интерфейс» (макет 27): «Анимации», «Поля экрана» и «Продолжить просмотр» в Google TV», остальное — на этапе 5. */
 @Composable
-private fun InterfacePane(overscan: Overscan, onOverscan: () -> Unit, animations: AnimationSettings, onAnimations: (AnimationMode?) -> Unit) {
+private fun InterfacePane(
+    overscan: Overscan,
+    onOverscan: () -> Unit,
+    animations: AnimationSettings,
+    onAnimations: (AnimationMode?) -> Unit,
+    watchNext: Boolean?,
+    onWatchNext: (Boolean) -> Unit,
+) {
     var pick by rememberSaveable { mutableStateOf(false) }
     Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(bottom = AppDimens.SafeV)) {
         Text(stringResource(R.string.settings_interface), style = AppType.H2)
@@ -222,6 +234,15 @@ private fun InterfacePane(overscan: Overscan, onOverscan: () -> Unit, animations
             RowTrailing.Value(stringResource(R.string.settings_value_percent, stringResource(overscan.label), overscan.percent)),
             onOverscan,
         )
+        // только где есть системный ряд Watch Next (§1.6 п.3)
+        if (watchNext != null) {
+            SettingsRow(
+                stringResource(R.string.settings_watch_next_title),
+                stringResource(R.string.settings_watch_next_text),
+                RowTrailing.Toggle(watchNext),
+                { onWatchNext(!watchNext) },
+            )
+        }
         Spacer(Modifier.height(12.dp))
         Text(stringResource(R.string.settings_interface_later), style = AppType.Body, color = AppColors.Muted)
     }

@@ -27,7 +27,16 @@ class RootViewModel @Inject constructor(
     private val motion: AppMotion,
     account: SessionRepository,
     library: com.anilibertytv.box.core.account.LibraryRepository,
+    tvHome: com.anilibertytv.box.core.tvhome.WatchNextPublisher,
 ) : ViewModel() {
+
+    /** «Продолжить просмотр» в Google TV» (§6.6): null — на устройстве нет TvProvider, строки нет. */
+    val watchNext: StateFlow<Boolean?> = if (!tvHome.supported) kotlinx.coroutines.flow.MutableStateFlow(null)
+    else prefs.watchNext.stateIn(viewModelScope, SharingStarted.Eagerly, true)
+
+    fun setWatchNext(on: Boolean) {
+        viewModelScope.launch { prefs.setWatchNext(on) }
+    }
 
     /** ♥ и коллекции для значков на постерах (§4.3). */
     val favorites = library.favorites

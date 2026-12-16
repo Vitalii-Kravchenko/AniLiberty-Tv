@@ -22,6 +22,16 @@ class DeepLinksTest {
         assertEquals(LinkTarget.Player("fool-night", "e1"), DeepLinks.parse("anilibertytv://release/fool-night?episode=e1"))
     }
 
+    /** Карточка «Продолжить просмотр» Google TV: Назад из плеера — обратно на главный экран ТВ. */
+    @Test
+    fun tvHomeCard() {
+        assertEquals(
+            LinkTarget.Player("fool-night", "e5", 751, fromTvHome = true),
+            DeepLinks.parse("anilibertytv://release/fool-night?episode=e5&t=751&src=tvhome"),
+        )
+        assertEquals(LinkTarget.Player("fool-night", "e6", fromTvHome = true), DeepLinks.parse("anilibertytv://release/fool-night?episode=e6&src=tvhome"))
+    }
+
     @Test
     fun rejectsOthers() {
         assertNull(DeepLinks.parse(null))

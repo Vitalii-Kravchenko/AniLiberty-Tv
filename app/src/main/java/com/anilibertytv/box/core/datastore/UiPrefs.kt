@@ -9,6 +9,7 @@ import androidx.datastore.preferences.core.edit
 import androidx.datastore.preferences.core.floatPreferencesKey
 import androidx.datastore.preferences.core.intPreferencesKey
 import androidx.datastore.preferences.core.stringPreferencesKey
+import androidx.datastore.preferences.core.stringSetPreferencesKey
 import com.anilibertytv.box.core.designsystem.AnimationMode
 import com.anilibertytv.shared.input.SearchHistory
 import com.anilibertytv.shared.player.Quality
@@ -47,6 +48,8 @@ class UiPrefs(private val context: Context) {
         val launches = intPreferencesKey("ui_launches")
         val loginHintHidden = booleanPreferencesKey("ui_login_hint_hidden")
         val scheduleMine = booleanPreferencesKey("ui_schedule_mine")
+        val watchNext = booleanPreferencesKey("ui_watch_next")
+        val watchNextHidden = stringSetPreferencesKey("ui_watch_next_hidden")
         val quality = stringPreferencesKey("pl_quality")
         val speed = floatPreferencesKey("pl_speed")
         val autoNext = booleanPreferencesKey("pl_auto_next")
@@ -93,6 +96,29 @@ class UiPrefs(private val context: Context) {
     /** Чип «Только мои» в расписании (§4.9): состояние запоминается. */
     val scheduleMineOnly: Flow<Boolean> = context.appPrefs.data.map { it[K.scheduleMine] == true }
     suspend fun setScheduleMineOnly(v: Boolean) = edit { it[K.scheduleMine] = v }
+
+    /** «Продолжить просмотр» в Google TV» (§6.6, §7.5): по умолчанию включено. */
+    val watchNext: Flow<Boolean> = context.appPrefs.data.map { it[K.watchNext] != false }
+    suspend fun setWatchNext(v: Boolean) = edit { it[K.watchNext] = v }
+
+    /**
+     * Релизы, чьи карточки зритель убрал с главного экрана Google TV (или вышел из аккаунта):
+     * id релиза → когда. Карточка вернётся, только если релиз снова начнут смотреть.
+     */
+    val watchNextHidden: Flow<Map<Int, Long>> = context.appPrefs.data.map { p ->
+        p[K.watchNextHidden].orEmpty().mapNotNull { e ->
+            val id = e.substringBefore(':').toIntOrNull() ?: return@mapNotNull null
+            val at = e.substringAfter(':').toLongOrNull() ?: return@mapNotNull null
+            id to at
+        }.toMap()
+    }
+
+    suspend fun hideWatchNext(releaseIds: Collection<Int>, atMs: Long) = edit { p ->
+        val old = p[K.watchNextHidden].orEmpty().associateBy { it.substringBefore(':') }
+        // храним последние 200 релизов: старые записи уже не нужны, а набор не растёт без конца
+        val merged = old + releaseIds.associate { it.toString() to "$it:$atMs" }
+        p[K.watchNextHidden] = merged.values.sortedByDescending { it.substringAfter(':').toLongOrNull() ?: 0 }.take(200).toSet()
+    }
 
     val player: Flow<PlayerSettings> = context.appPrefs.data.map { p ->
         PlayerSettings(

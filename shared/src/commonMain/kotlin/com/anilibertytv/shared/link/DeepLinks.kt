@@ -3,7 +3,8 @@ package com.anilibertytv.shared.link
 /** Куда ведёт ссылка (PLAN §6.5, «Открытие ссылок»). */
 sealed interface LinkTarget {
     data class Release(val alias: String) : LinkTarget
-    data class Player(val alias: String, val episodeId: String, val startSec: Int = -1) : LinkTarget
+    /** [fromTvHome] — карточка «Продолжить просмотр» Google TV: Назад из плеера возвращает туда же. */
+    data class Player(val alias: String, val episodeId: String, val startSec: Int = -1, val fromTvHome: Boolean = false) : LinkTarget
     /** Поиск: запрос от Google Assistant («найди … в AniLiberty») или кнопка поиска пульта ([voice] — сразу слушать). */
     data class Search(val query: String? = null, val voice: Boolean = false) : LinkTarget
 }
@@ -11,7 +12,8 @@ sealed interface LinkTarget {
 /**
  * Разбор ссылок:
  * - `https://aniliberty.top/anime/releases/release/{alias}` (и `anilibria.top`, `www.`) → страница релиза;
- * - `anilibertytv://release/{alias}` → страница релиза, с `?episode={id}` — сразу плеер, `&t={сек}` — с этого места.
+ * - `anilibertytv://release/{alias}` → страница релиза, с `?episode={id}` — сразу плеер, `&t={сек}` — с этого места,
+ *   `&src=tvhome` — открыли с главного экрана Google TV (Watch Next).
  * Всё остальное — null (откроется главная).
  */
 object DeepLinks {
@@ -48,7 +50,7 @@ object DeepLinks {
         if (!aliasRe.matches(alias)) return null
         val episode = query["episode"]?.takeIf { aliasRe.matches(it) }
         val t = query["t"]?.toIntOrNull()?.takeIf { it >= 0 } ?: -1
-        return if (episode != null) LinkTarget.Player(alias, episode, t) else LinkTarget.Release(alias)
+        return if (episode != null) LinkTarget.Player(alias, episode, t, fromTvHome = query["src"] == "tvhome") else LinkTarget.Release(alias)
     }
 
     private fun query(q: String): Map<String, String> {
