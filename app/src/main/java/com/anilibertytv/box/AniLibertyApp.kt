@@ -1,6 +1,7 @@
 package com.anilibertytv.box
 
 import android.app.Application
+import android.content.Context
 import coil3.ImageLoader
 import coil3.PlatformContext
 import coil3.SingletonImageLoader
@@ -10,6 +11,7 @@ import coil3.network.okhttp.OkHttpNetworkFetcherFactory
 import coil3.request.crossfade
 import com.anilibertytv.box.core.update.UpdateManager
 import com.anilibertytv.box.core.update.UpdateWorker
+import com.anilibertytv.box.core.util.AppLocale
 import dagger.hilt.android.HiltAndroidApp
 import okhttp3.OkHttpClient
 import okio.Path.Companion.toOkioPath
@@ -20,6 +22,8 @@ class AniLibertyApp : Application(), SingletonImageLoader.Factory {
 
     @Inject lateinit var okHttp: OkHttpClient
     @Inject lateinit var updates: UpdateManager
+
+    override fun attachBaseContext(base: Context) = super.attachBaseContext(AppLocale.wrap(base))
 
     override fun onCreate() {
         super.onCreate()

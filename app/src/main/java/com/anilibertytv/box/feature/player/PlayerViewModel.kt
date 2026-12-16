@@ -1,5 +1,8 @@
 package com.anilibertytv.box.feature.player
 
+import android.content.res.Resources
+import androidx.annotation.StringRes
+import com.anilibertytv.box.R
 import android.content.Context
 import android.net.ConnectivityManager
 import android.net.NetworkCapabilities
@@ -54,7 +57,7 @@ import okhttp3.OkHttpClient
 import javax.inject.Inject
 
 /** Формат кадра (§5.2). */
-enum class FrameMode(val label: String) { Fit("Вписать"), Fill("Заполнить экран"), Stretch("Растянуть") }
+enum class FrameMode(@StringRes val label: Int) { Fit(R.string.frame_fit), Fill(R.string.frame_fill), Stretch(R.string.frame_stretch) }
 
 /** Скорости, как на сайте (§5.2). */
 val Speeds = listOf(0.5f, 0.75f, 1f, 1.25f, 1.5f, 2f)
@@ -182,7 +185,7 @@ class PlayerViewModel @Inject constructor(
                     ?: episodes.firstOrNull { it.hasHls }
                     ?: episodes.firstOrNull()
                 if (ep == null) {
-                    _ui.update { it.copy(problem = Problem.Load("У релиза пока нет эпизодов")) }
+                    _ui.update { it.copy(problem = Problem.Load(context.getString(R.string.player_no_episodes))) }
                     return@launch
                 }
                 val start = when {
@@ -289,7 +292,7 @@ class PlayerViewModel @Inject constructor(
             .setMediaMetadata(
                 MediaMetadata.Builder()
                     .setTitle(r?.name?.main)
-                    .setSubtitle(episodeTitle(ep))
+                    .setSubtitle(episodeTitle(context.resources, ep))
                     .setArtworkUri(ImageUrlResolver.resolve(ep.preview?.best() ?: r?.poster?.best())?.let(android.net.Uri::parse))
                     .build(),
             )
@@ -352,10 +355,10 @@ class PlayerViewModel @Inject constructor(
         val lower = ui.qualities.firstOrNull { q -> ui.playing != null && q.height < ui.playing.height }
         if (ui.quality == null && lower != null) {
             switchTo(ep, lower)
-            toast("Качество снижено до ${lower.label}: медленное соединение")
+            toast(context.getString(R.string.player_quality_lowered, lower.label))
         } else if (!slowHintShown && lower != null) {
             slowHintShown = true
-            toast("Видео подгружается медленно — можно выбрать качество ниже")
+            toast(context.getString(R.string.player_slow_hint))
         }
     }
 
@@ -638,7 +641,8 @@ class PlayerViewModel @Inject constructor(
     }
 
     companion object {
-        fun episodeTitle(ep: EpisodeDto): String =
-            listOfNotNull("Эпизод ${ep.number}", ep.name?.takeIf { it.isNotBlank() }).joinToString(" · ")
+        /** «Эпизод 5 · Название». */
+        fun episodeTitle(res: Resources, ep: EpisodeDto): String =
+            listOfNotNull(res.getString(R.string.episode_n, ep.number), ep.name?.takeIf { it.isNotBlank() }).joinToString(" · ")
     }
 }

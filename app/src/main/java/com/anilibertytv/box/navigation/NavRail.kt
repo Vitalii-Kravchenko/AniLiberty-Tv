@@ -1,5 +1,8 @@
 package com.anilibertytv.box.navigation
 
+import androidx.annotation.StringRes
+import com.anilibertytv.box.R
+import androidx.compose.ui.res.stringResource
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
@@ -51,14 +54,14 @@ import com.anilibertytv.box.core.designsystem.Motion
 import com.anilibertytv.box.core.designsystem.NewDot
 
 /** Пункты бокового меню — как на сайте и в макетах. */
-enum class RailItem(val label: String, val icon: ImageVector, val route: Any) {
-    Search("Поиск", AppIcons.Search, SearchRoute),
-    Home("Главная", AppIcons.Home, HomeRoute),
-    Catalog("Каталог", AppIcons.Catalog, CatalogRoute),
-    Schedule("Расписание", AppIcons.Schedule, ScheduleRoute),
-    My("Моё", AppIcons.Heart, MyRoute),
-    Genres("Жанры", AppIcons.Genres, GenresRoute),
-    Settings("Настройки", AppIcons.Settings, SettingsRoute),
+enum class RailItem(@StringRes val label: Int, val icon: ImageVector, val route: Any) {
+    Search(R.string.rail_search, AppIcons.Search, SearchRoute),
+    Home(R.string.rail_home, AppIcons.Home, HomeRoute),
+    Catalog(R.string.rail_catalog, AppIcons.Catalog, CatalogRoute),
+    Schedule(R.string.rail_schedule, AppIcons.Schedule, ScheduleRoute),
+    My(R.string.rail_my, AppIcons.Heart, MyRoute),
+    Genres(R.string.rail_genres, AppIcons.Genres, GenresRoute),
+    Settings(R.string.rail_settings, AppIcons.Settings, SettingsRoute),
 }
 
 /**
@@ -170,13 +173,13 @@ private fun RailButton(
         ) {
             Row(Modifier.padding(start = 12.dp).fillMaxHeight(), verticalAlignment = Alignment.CenterVertically) {
                 Box {
-                    Icon(item.icon, contentDescription = item.label, modifier = Modifier.size(24.dp))
+                    Icon(item.icon, contentDescription = stringResource(item.label), modifier = Modifier.size(24.dp))
                     // красная точка: есть обновление приложения (§6.9)
                     if (dot) NewDot(Modifier.align(Alignment.TopEnd).offset(x = 4.dp, y = (-3).dp))
                 }
                 if (expanded) {
                     Text(
-                        item.label,
+                        stringResource(item.label),
                         style = AppType.Label.copy(fontSize = AppType.BodyL.fontSize),
                         maxLines = 1,
                         modifier = Modifier.padding(start = 20.dp).alpha(labelAlpha),

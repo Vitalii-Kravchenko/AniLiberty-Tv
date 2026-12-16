@@ -1,5 +1,8 @@
 package com.anilibertytv.box.feature.update
 
+import androidx.compose.ui.platform.LocalResources
+import com.anilibertytv.box.R
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.graphics.BlendMode
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
@@ -76,57 +79,58 @@ class UpdateActions(
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun UpdateCard(state: UpdateState, channel: UpdateChannel, installable: Boolean, actions: UpdateActions, modifier: Modifier = Modifier) {
-    val channelName = if (channel == UpdateChannel.Stable) "«Стабильные»" else "«Тестовые»"
+    val channelName = stringResource(if (channel == UpdateChannel.Stable) R.string.update_channel_stable else R.string.update_channel_beta)
+    val res = LocalResources.current
     when (state) {
         UpdateState.Idle -> Card(modifier, null) {
-            Title(AppIcons.Refresh, AppColors.Muted, "Обновления", "Ещё не проверяли · канал $channelName")
-            Buttons { AppButton("Проверить сейчас", actions.check, icon = AppIcons.Refresh) }
+            Title(AppIcons.Refresh, AppColors.Muted, stringResource(R.string.update_title), stringResource(R.string.update_never_checked, channelName))
+            Buttons { AppButton(stringResource(R.string.update_check_now), actions.check, icon = AppIcons.Refresh) }
         }
         UpdateState.Checking -> Card(modifier, null) {
-            Title(AppIcons.Refresh, AppColors.Muted, "Проверяем обновления…", "Ищем новую версию в релизах GitHub")
+            Title(AppIcons.Refresh, AppColors.Muted, stringResource(R.string.update_checking), stringResource(R.string.update_checking_text))
             Spacer(Modifier.height(12.dp))
             Bar(null)
         }
         is UpdateState.UpToDate -> Card(modifier, null) {
-            Title(AppIcons.Check, AppColors.Success, "Установлена последняя версия", "Проверено ${Format.ago(state.checkedAt)} · канал $channelName")
-            Buttons { AppButton("Проверить сейчас", actions.check, icon = AppIcons.Refresh) }
+            Title(AppIcons.Check, AppColors.Success, stringResource(R.string.update_latest), stringResource(R.string.update_checked, Format.ago(res, state.checkedAt), channelName))
+            Buttons { AppButton(stringResource(R.string.update_check_now), actions.check, icon = AppIcons.Refresh) }
         }
         is UpdateState.Available -> Card(modifier, AppColors.Brand) {
-            Title(AppIcons.Download, AppColors.Brand, "Доступна версия ${state.info.versionName}", "${Format.megabytes(state.info.size)} · ещё не загружено")
+            Title(AppIcons.Download, AppColors.Brand, stringResource(R.string.update_available, state.info.versionName), stringResource(R.string.update_not_downloaded, Format.megabytes(res, state.info.size)))
             if (installable) Buttons {
-                AppButton("Скачать и установить", actions.download, icon = AppIcons.Download)
-                AppButton("Что нового", actions.showNotes)
-                if (!state.mandatory) AppButton("Пропустить", actions.skip)
+                AppButton(stringResource(R.string.update_download_install), actions.download, icon = AppIcons.Download)
+                AppButton(stringResource(R.string.update_whats_new), actions.showNotes)
+                if (!state.mandatory) AppButton(stringResource(R.string.action_skip), actions.skip)
             } else DebugNote()
         }
         is UpdateState.Downloading -> Card(modifier, null) {
-            Title(AppIcons.Download, AppColors.Muted, "Загружаем версию ${state.info.versionName}", "Можно продолжать смотреть — установка начнётся только после вашего подтверждения")
+            Title(AppIcons.Download, AppColors.Muted, stringResource(R.string.update_downloading, state.info.versionName), stringResource(R.string.update_downloading_text))
             Spacer(Modifier.height(12.dp))
             val p = if (state.total > 0) state.bytes.toFloat() / state.total else 0f
             Bar(p)
             Row(Modifier.fillMaxWidth().padding(top = 6.dp)) {
-                Text("${Format.megabytes(state.bytes).removeSuffix(" МБ")} из ${Format.megabytes(state.total)}", style = AppType.Caption, color = AppColors.Muted, modifier = Modifier.weight(1f))
+                Text(stringResource(R.string.update_progress, Format.megabytesNumber(state.bytes), Format.megabytes(res, state.total)), style = AppType.Caption, color = AppColors.Muted, modifier = Modifier.weight(1f))
                 Text("${(p * 100).toInt()}%", style = AppType.Caption, color = AppColors.Muted)
             }
-            Buttons { AppButton("Отменить", actions.cancel, icon = AppIcons.Close) }
+            Buttons { AppButton(stringResource(R.string.update_cancel), actions.cancel, icon = AppIcons.Close) }
         }
         is UpdateState.Ready -> Card(modifier, AppColors.Brand) {
-            Title(AppIcons.Download, AppColors.Brand, "Доступна версия ${state.info.versionName}", "${Format.megabytes(state.info.size)} · загружено, готово к установке")
+            Title(AppIcons.Download, AppColors.Brand, stringResource(R.string.update_available, state.info.versionName), stringResource(R.string.update_ready, Format.megabytes(res, state.info.size)))
             Buttons {
-                AppButton("Установить", actions.install, icon = AppIcons.Download)
-                AppButton("Что нового", actions.showNotes)
-                if (!state.mandatory) AppButton("Пропустить", actions.skip)
+                AppButton(stringResource(R.string.action_install), actions.install, icon = AppIcons.Download)
+                AppButton(stringResource(R.string.update_whats_new), actions.showNotes)
+                if (!state.mandatory) AppButton(stringResource(R.string.action_skip), actions.skip)
             }
         }
         is UpdateState.Installing -> Card(modifier, null) {
-            Title(AppIcons.Download, AppColors.Muted, "Устанавливаем ${state.info.versionName}…", "Подтвердите установку в окне системы")
+            Title(AppIcons.Download, AppColors.Muted, stringResource(R.string.update_installing, state.info.versionName), stringResource(R.string.update_installing_text))
         }
         is UpdateState.Failed -> Card(modifier, Warn) {
             val (t, d, b) = when (state.reason) {
-                UpdateState.Reason.Network -> Triple("Не удалось проверить обновления", "Нет связи с GitHub. Приложение работает как обычно, проверим ещё раз позже.", "Повторить")
-                UpdateState.Reason.BadFile -> Triple("Файл обновления повреждён", "Контрольная сумма или подпись не совпали — файл удалён, ничего не установлено.", "Загрузить заново")
-                UpdateState.Reason.NoSpace -> Triple("Мало места для обновления", "Освободите место: нужно примерно ${Format.megabytes((state.info?.size ?: 0) * 2)} сверх запаса системы.", "Повторить")
-                UpdateState.Reason.InstallFailed -> Triple("Обновление не установлено", "Система отменила установку. Попробуйте ещё раз.", "Повторить")
+                UpdateState.Reason.Network -> Triple(stringResource(R.string.update_err_network), stringResource(R.string.update_err_network_text), stringResource(R.string.action_retry))
+                UpdateState.Reason.BadFile -> Triple(stringResource(R.string.update_err_file), stringResource(R.string.update_err_file_text), stringResource(R.string.update_download_again))
+                UpdateState.Reason.NoSpace -> Triple(stringResource(R.string.update_err_space), stringResource(R.string.update_err_space_text, Format.megabytes(res, (state.info?.size ?: 0) * 2)), stringResource(R.string.action_retry))
+                UpdateState.Reason.InstallFailed -> Triple(stringResource(R.string.update_err_install), stringResource(R.string.update_err_install_text), stringResource(R.string.action_retry))
             }
             Title(AppIcons.Alert, Warn, t, d)
             Buttons {
@@ -139,7 +143,7 @@ fun UpdateCard(state: UpdateState, channel: UpdateChannel, installable: Boolean,
 @Composable
 private fun DebugNote() {
     Text(
-        "Это отладочная сборка: её нельзя обновить релизом. Установите релизную версию со страницы GitHub.",
+        stringResource(R.string.update_debug_build),
         style = AppType.Caption,
         color = AppColors.Muted,
         modifier = Modifier.padding(top = 10.dp),
@@ -227,24 +231,24 @@ fun UpdateDialog(
                 AppLogoBadge(size = 42.dp)
                 Spacer(Modifier.width(12.dp))
                 Column {
-                    Text(if (mandatory) "Нужно обновление" else "Доступно обновление", style = AppType.H2, maxLines = 1)
-                    Text("$currentVersion → ${info.versionName} · ${Format.megabytes(info.size)} · уже загружено", style = AppType.Caption, color = AppColors.Muted, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    Text(stringResource(if (mandatory) R.string.update_required else R.string.update_offer), style = AppType.H2, maxLines = 1)
+                    Text(stringResource(R.string.update_offer_text, currentVersion, info.versionName, Format.megabytes(LocalResources.current, info.size)), style = AppType.Caption, color = AppColors.Muted, maxLines = 1, overflow = TextOverflow.Ellipsis)
                 }
             }
             if (mandatory) {
-                Text("Эта версия больше не работает с сайтом. Установите новую, чтобы продолжить.", style = AppType.Body, modifier = Modifier.padding(top = 14.dp))
+                Text(stringResource(R.string.update_required_text), style = AppType.Body, modifier = Modifier.padding(top = 14.dp))
             }
             NotesList(info.notes, Modifier.padding(top = 14.dp).weight(1f, fill = false))
             Buttons {
-                AppButton("Установить", onInstall, Modifier.focusRequester(focus), icon = AppIcons.Download)
+                AppButton(stringResource(R.string.action_install), onInstall, Modifier.focusRequester(focus), icon = AppIcons.Download)
                 if (mandatory) {
-                    AppButton("Выйти", onExit)
+                    AppButton(stringResource(R.string.action_exit), onExit)
                 } else {
-                    AppButton("Позже", onLater)
-                    AppButton("Пропустить версию", onSkip)
+                    AppButton(stringResource(R.string.update_later), onLater)
+                    AppButton(stringResource(R.string.update_skip_version), onSkip)
                 }
             }
-            Text("Просмотр и прогресс сохранятся.", style = AppType.Overline.copy(fontWeight = FontWeight.Normal, letterSpacing = AppType.Caption.letterSpacing), color = AppColors.Faint, modifier = Modifier.padding(top = 12.dp))
+            Text(stringResource(R.string.update_progress_kept), style = AppType.Overline.copy(fontWeight = FontWeight.Normal, letterSpacing = AppType.Caption.letterSpacing), color = AppColors.Faint, modifier = Modifier.padding(top = 12.dp))
         }
     }
 }
@@ -253,7 +257,7 @@ fun UpdateDialog(
 @Composable
 fun NotesList(notes: List<String>, modifier: Modifier = Modifier) {
     Column(modifier) {
-        Text("ЧТО НОВОГО", style = AppType.Overline, color = AppColors.Faint)
+        Text(stringResource(R.string.update_notes_overline), style = AppType.Overline, color = AppColors.Faint)
         Spacer(Modifier.height(6.dp))
         val scroll = rememberScrollState()
         Column(
@@ -274,7 +278,7 @@ fun NotesList(notes: List<String>, modifier: Modifier = Modifier) {
                 }
                 .verticalScroll(scroll),
         ) {
-            (notes.ifEmpty { listOf("Исправления и улучшения") }).forEach {
+            (notes.ifEmpty { listOf(stringResource(R.string.update_notes_default)) }).forEach {
                 Row(Modifier.padding(vertical = 2.dp)) {
                     Text("•", style = AppType.Body, modifier = Modifier.width(16.dp))
                     Text(it, style = AppType.Body, color = Color(0xFFE0E0E0))
@@ -298,16 +302,16 @@ fun UpdatePermissionScreen(versionName: String?, onOpenSettings: () -> Unit, onN
     ) {
         Icon(AppIcons.Key, contentDescription = null, tint = AppColors.Brand, modifier = Modifier.size(32.dp))
         Spacer(Modifier.height(12.dp))
-        Text("Разрешите установку обновлений", style = AppType.H1)
+        Text(stringResource(R.string.update_permission_title), style = AppType.H1)
         Spacer(Modifier.height(8.dp))
         Text(
-            "Версия ${versionName ?: ""} уже загружена. Чтобы AniLiberty мог её установить, Android просит один раз разрешить ему установку приложений.",
+            stringResource(R.string.update_permission_text, versionName.orEmpty()),
             style = AppType.BodyL,
             color = AppColors.Muted,
             modifier = Modifier.widthIn(max = 560.dp),
         )
         Spacer(Modifier.height(16.dp))
-        listOf("Нажмите «Открыть настройки»", "Включите переключатель у AniLiberty", "Нажмите «Назад» — установка продолжится сама")
+        listOf(stringResource(R.string.update_permission_step1), stringResource(R.string.update_permission_step2), stringResource(R.string.update_permission_step3))
             .forEachIndexed { i, t ->
                 Row(Modifier.padding(vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
                     Box(Modifier.size(26.dp).clip(CircleShape).background(Color.White.copy(alpha = 0.1f)), contentAlignment = Alignment.Center) {
@@ -318,11 +322,11 @@ fun UpdatePermissionScreen(versionName: String?, onOpenSettings: () -> Unit, onN
                 }
             }
         Row(Modifier.padding(top = 20.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            AppButton("Открыть настройки", onOpenSettings, Modifier.focusRequester(focus), icon = AppIcons.Settings)
-            AppButton("Не сейчас", onNotNow)
+            AppButton(stringResource(R.string.update_open_settings), onOpenSettings, Modifier.focusRequester(focus), icon = AppIcons.Settings)
+            AppButton(stringResource(R.string.update_not_now), onNotNow)
         }
         Text(
-            "Если кнопка не сработала: Настройки → Приложения → Специальный доступ → Установка неизвестных приложений → AniLiberty.",
+            stringResource(R.string.update_permission_fallback),
             style = AppType.Caption,
             color = AppColors.Faint,
             modifier = Modifier.padding(top = 14.dp).widthIn(max = 560.dp),
@@ -352,8 +356,8 @@ fun UpdatedToast(version: String?, onDone: () -> Unit, modifier: Modifier = Modi
             Icon(AppIcons.Check, contentDescription = null, tint = AppColors.Success, modifier = Modifier.size(20.dp))
             Spacer(Modifier.width(10.dp))
             Column {
-                Text("Обновлено до ${version ?: ""}", style = AppType.BodyStrong)
-                Text("Что нового — в «Настройки → О приложении»", style = AppType.Caption, color = AppColors.Muted)
+                Text(stringResource(R.string.update_done, version.orEmpty()), style = AppType.BodyStrong)
+                Text(stringResource(R.string.update_done_text), style = AppType.Caption, color = AppColors.Muted)
             }
         }
     }

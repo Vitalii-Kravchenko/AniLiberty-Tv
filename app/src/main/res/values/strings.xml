@@ -1,4 +1,281 @@
 <?xml version="1.0" encoding="utf-8"?>
+<!--
+  Все тексты интерфейса (PLAN.md, §3.4). Приложение только на русском:
+  язык закреплён в AppLocale, поэтому множественное число и даты всегда русские,
+  даже если на приставке выбран другой язык.
+-->
 <resources>
     <string name="app_name">AniLiberty</string>
+
+    <!-- Общее -->
+    <string name="action_retry">Повторить</string>
+    <string name="action_close">Закрыть</string>
+    <string name="action_back">Назад</string>
+    <string name="action_cancel">Отмена</string>
+    <string name="action_watch">Смотреть</string>
+    <string name="action_details">Подробнее</string>
+    <string name="action_about_release">О релизе</string>
+    <string name="action_login">Войти</string>
+    <string name="action_hide">Скрыть</string>
+    <string name="action_exit">Выйти</string>
+    <string name="action_stay">Остаться</string>
+    <string name="action_install">Установить</string>
+    <string name="action_skip">Пропустить</string>
+    <string name="cd_watched">Просмотрено</string>
+    <string name="cd_selected">Выбрано</string>
+    <string name="cd_qr">QR-код: %1$s</string>
+    <string name="badge_new">НОВОЕ</string>
+    <string name="stage_placeholder">Раздел появится на этапе %1$d</string>
+
+    <!-- Боковое меню -->
+    <string name="rail_search">Поиск</string>
+    <string name="rail_home">Главная</string>
+    <string name="rail_catalog">Каталог</string>
+    <string name="rail_schedule">Расписание</string>
+    <string name="rail_my">Моё</string>
+    <string name="rail_genres">Жанры</string>
+    <string name="rail_settings">Настройки</string>
+    <string name="screen_login">Вход</string>
+
+    <!-- Форматирование -->
+    <string name="fmt_megabytes">%1$.1f МБ</string>
+    <string name="fmt_minutes">%1$d мин</string>
+    <string name="fmt_of">%1$s из %2$s</string>
+    <string name="fmt_just_now">только что</string>
+    <plurals name="fmt_minutes_ago">
+        <item quantity="one">%1$d минуту назад</item>
+        <item quantity="few">%1$d минуты назад</item>
+        <item quantity="many">%1$d минут назад</item>
+        <item quantity="other">%1$d минуты назад</item>
+    </plurals>
+    <plurals name="fmt_hours_ago">
+        <item quantity="one">%1$d час назад</item>
+        <item quantity="few">%1$d часа назад</item>
+        <item quantity="many">%1$d часов назад</item>
+        <item quantity="other">%1$d часа назад</item>
+    </plurals>
+    <plurals name="fmt_days_ago">
+        <item quantity="one">%1$d день назад</item>
+        <item quantity="few">%1$d дня назад</item>
+        <item quantity="many">%1$d дней назад</item>
+        <item quantity="other">%1$d дня назад</item>
+    </plurals>
+    <string name="fmt_today">сегодня</string>
+    <string name="fmt_yesterday">вчера</string>
+    <string name="fmt_day_before">позавчера</string>
+    <plurals name="fmt_episodes">
+        <item quantity="one">%1$d эпизод</item>
+        <item quantity="few">%1$d эпизода</item>
+        <item quantity="many">%1$d эпизодов</item>
+        <item quantity="other">%1$d эпизода</item>
+    </plurals>
+    <plurals name="fmt_votes">
+        <item quantity="one">%1$d оценка зрителей</item>
+        <item quantity="few">%1$d оценки зрителей</item>
+        <item quantity="many">%1$d оценок зрителей</item>
+        <item quantity="other">%1$d оценки зрителей</item>
+    </plurals>
+    <string name="episode_n">Эпизод %1$s</string>
+    <string name="episode_n_lower">эпизод %1$s</string>
+    <string name="episode_short">Э%1$s</string>
+    <string name="episode_abbr">Эп. %1$s</string>
+
+    <!-- Главная -->
+    <string name="home_exit_title">Выйти из AniLiberty?</string>
+    <string name="home_empty_title">Пока пусто</string>
+    <string name="home_empty_text">Сервер ответил, но список релизов пуст. Попробуйте позже.</string>
+    <string name="home_offline_title">Нет соединения с сервером</string>
+    <string name="home_offline_text">Сайт и все зеркала недоступны. Проверьте интернет и попробуйте ещё раз.</string>
+    <string name="home_row_continue">Продолжить просмотр</string>
+    <string name="home_row_continue_hint">на этом устройстве</string>
+    <string name="home_row_latest">Новые эпизоды</string>
+    <string name="home_row_latest_hint">свежие серии в озвучке</string>
+    <string name="home_row_today">Сегодня в расписании</string>
+    <string name="home_row_recommended">Рекомендуемые</string>
+    <string name="home_over_today">СЕГОДНЯ В РАСПИСАНИИ</string>
+    <string name="home_over_recommended">РЕКОМЕНДУЕМ</string>
+    <string name="home_over_new_episode">НОВЫЙ ЭПИЗОД</string>
+    <string name="home_over_continue">ПРОДОЛЖИТЬ ПРОСМОТР</string>
+    <string name="home_login_hint">Войдите, чтобы сохранять прогресс на сайте и отключить рекламу</string>
+    <string name="home_login_hint_restore">Скрытую подсказку можно вернуть: Настройки → Главная страница</string>
+    <string name="home_next_episode">Следующий эпизод</string>
+    <string name="home_next_short">Далее</string>
+    <string name="home_min_left">%1$d мин осталось</string>
+    <string name="home_min_short">%1$d мин</string>
+    <string name="home_latest_label">%1$s эпизод · %2$s</string>
+    <string name="home_latest_label_short">Эп. %1$s · %2$s</string>
+    <string name="home_published_label">%1$s эпизод вышел</string>
+    <string name="home_published_label_short">Эп. %1$s вышел</string>
+    <string name="home_waiting_of">Ждём %1$d-й из %2$d</string>
+    <string name="home_waiting">Ждём %1$d-й</string>
+    <string name="home_meta_next">Эпизод %1$s · следующий</string>
+    <string name="home_meta_left">Эпизод %1$s · осталось %2$d мин</string>
+
+    <!-- Страница релиза -->
+    <string name="release_error_title">Не удалось открыть релиз</string>
+    <string name="release_error_text">Проверьте интернет и попробуйте ещё раз.</string>
+    <string name="release_minutes_approx">~%1$d мин</string>
+    <string name="release_geo_blocked">Недоступно в вашем регионе</string>
+    <string name="release_copyright_blocked">Недоступно по требованию правообладателя</string>
+    <string name="release_continue">Продолжить · Э%1$s · %2$s</string>
+    <string name="release_watch_episode">Смотреть Э%1$s</string>
+    <string name="release_episodes">Эпизоды</string>
+    <string name="release_external_only">Этот релиз доступен только во внешнем плеере — откройте его на сайте по QR-коду ниже</string>
+    <string name="release_ongoing">В озвучке</string>
+    <string name="release_finished">Завершён</string>
+    <string name="release_shikimori">Шикимори</string>
+    <string name="release_franchise">Франшиза</string>
+    <string name="release_similar">Похожие</string>
+    <string name="release_qr_title">Открыть на телефоне</string>
+    <string name="release_qr_text">Страница релиза на сайте: комментарии, торренты, поделиться</string>
+
+    <!-- Плеер -->
+    <string name="player_episodes">Эпизоды</string>
+    <string name="player_prev">Предыдущий эпизод</string>
+    <string name="player_next">Следующий эпизод</string>
+    <string name="player_rewind">Назад на 10 секунд</string>
+    <string name="player_forward">Вперёд на 10 секунд</string>
+    <string name="player_pause">Пауза</string>
+    <string name="player_play">Смотреть</string>
+    <string name="player_auto">Авто</string>
+    <string name="player_auto_with">Авто · %1$s</string>
+    <string name="player_frame">Формат кадра</string>
+    <string name="player_seek_commit">OK — перейти</string>
+    <string name="player_opening">опенинг</string>
+    <string name="player_ending">эндинг</string>
+    <string name="player_skip_countdown">Пропуск %1$s · %2$d с</string>
+    <string name="player_skip">Пропустить %1$s</string>
+    <string name="player_next_in">Далее · через %1$d с</string>
+    <string name="player_next_chip">Далее</string>
+    <string name="player_watch_now">Смотреть сейчас</string>
+    <string name="player_resume_title">Продолжить просмотр?</string>
+    <string name="player_resume_stopped">Остановились на %1$s из %2$s</string>
+    <string name="player_resume_from">Продолжить с %1$s</string>
+    <string name="player_from_start">Сначала</string>
+    <string name="player_now">● Сейчас · %1$s</string>
+    <string name="player_external_only">Только во внешнем плеере</string>
+    <string name="player_not_released">Ещё не вышел</string>
+    <string name="player_quality">Качество</string>
+    <string name="player_speed">Скорость</string>
+    <string name="player_speed_normal">%1$s · обычная</string>
+    <string name="player_quality_note">Одна для всех эпизодов</string>
+    <string name="player_load_title">Не удалось открыть эпизод</string>
+    <string name="player_load_text">Проверьте соединение и попробуйте ещё раз.</string>
+    <string name="player_playback_title">Эпизод временно недоступен</string>
+    <string name="player_playback_text">Не получилось загрузить видео. Можно повторить, выбрать качество ниже или перейти к следующему эпизоду.</string>
+    <string name="player_external_title">Этот эпизод доступен только во внешнем плеере</string>
+    <string name="player_external_text">Откройте страницу релиза на телефоне или компьютере по QR-коду.</string>
+    <string name="player_other_quality">Другое качество</string>
+    <string name="player_all_aired_watched">ВСЕ ВЫШЕДШИЕ ЭПИЗОДЫ ПРОСМОТРЕНЫ</string>
+    <string name="player_season_watched">СЕЗОН ПРОСМОТРЕН</string>
+    <string name="player_ongoing_note">Новые эпизоды выходят по мере готовности — они появятся в «Продолжить просмотр».</string>
+    <string name="player_thanks">Спасибо, что смотрите с AniLiberty.</string>
+    <string name="player_restart">Смотреть с начала</string>
+    <string name="player_similar">Похожие</string>
+    <string name="player_paused">ПАУЗА</string>
+    <string name="player_saver_hint">нажмите любую кнопку, чтобы продолжить</string>
+    <string name="player_no_episodes">У релиза пока нет эпизодов</string>
+    <string name="player_quality_lowered">Качество снижено до %1$s: медленное соединение</string>
+    <string name="player_slow_hint">Видео подгружается медленно — можно выбрать качество ниже</string>
+    <string name="frame_fit">Вписать</string>
+    <string name="frame_fill">Заполнить экран</string>
+    <string name="frame_stretch">Растянуть</string>
+
+    <!-- Поля экрана -->
+    <string name="overscan_none">Нет</string>
+    <string name="overscan_small">Небольшие</string>
+    <string name="overscan_large">Большие</string>
+    <string name="overscan_question">Видны все четыре красных уголка?</string>
+    <string name="overscan_question_text">Некоторые телевизоры обрезают края картинки. Если какой-то уголок виден не целиком, отодвинем интерфейс от краёв, чтобы ничего не пропало.</string>
+    <string name="overscan_all_visible">Все уголки видны</string>
+    <string name="overscan_cropped">Края обрезаются</string>
+    <string name="overscan_change_later">Это можно изменить в любой момент: Настройки → Интерфейс → Поля экрана</string>
+    <string name="overscan_title">Поля экрана</string>
+    <string name="overscan_calibration_text">Подгоните рамку так, чтобы все четыре красных уголка были видны целиком.</string>
+    <string name="overscan_keys">"← → выбрать     OK сохранить     Назад отменить"</string>
+    <string name="overscan_hatch_note">Штриховка по краям — зона, которую телевизор может обрезать.</string>
+
+    <!-- Заставка -->
+    <string name="splash_tagline">так звучит аниме!</string>
+    <string name="splash_connecting">Подключаемся к зеркалу…</string>
+
+    <!-- Настройки -->
+    <string name="settings_title">Настройки</string>
+    <string name="settings_account">Аккаунт</string>
+    <string name="settings_ads">Реклама</string>
+    <string name="settings_player">Плеер</string>
+    <string name="settings_skips">Опенинги и эндинги</string>
+    <string name="settings_autoplay">Автовоспроизведение</string>
+    <string name="settings_home">Главная страница</string>
+    <string name="settings_interface">Интерфейс</string>
+    <string name="settings_network">Сеть и зеркала</string>
+    <string name="settings_storage">Память и кэш</string>
+    <string name="settings_about">О приложении</string>
+    <string name="settings_overscan_text">Если телевизор обрезает края картинки, отодвиньте интерфейс от краёв</string>
+    <string name="settings_value_percent">%1$s · %2$s</string>
+    <string name="settings_interface_later">Остальные настройки раздела появятся на этапе 5</string>
+    <string name="about_title">AniLiberty для Android TV</string>
+    <string name="about_version">Версия %1$s · неофициальный клиент aniliberty.top</string>
+    <string name="about_updates">Обновления</string>
+    <string name="about_auto_check">Проверять автоматически</string>
+    <string name="about_auto_check_text">При запуске и раз в 12 часов, если есть интернет</string>
+    <string name="about_auto_download">Скачивать автоматически</string>
+    <string name="about_auto_download_text">Заранее, в фоне; установка — только с вашего согласия</string>
+    <string name="about_channel">Канал обновлений</string>
+    <string name="about_channel_stable_text">Стабильные — проверенные версии</string>
+    <string name="about_channel_beta_text">Тестовые — новые функции раньше, возможны ошибки</string>
+    <string name="about_channel_stable">Стабильные</string>
+    <string name="about_channel_beta">Тестовые</string>
+    <string name="about_notes_title">Версия %1$s</string>
+
+    <!-- Обновление приложения -->
+    <string name="update_channel_stable">«Стабильные»</string>
+    <string name="update_channel_beta">«Тестовые»</string>
+    <string name="update_title">Обновления</string>
+    <string name="update_never_checked">Ещё не проверяли · канал %1$s</string>
+    <string name="update_check_now">Проверить сейчас</string>
+    <string name="update_checking">Проверяем обновления…</string>
+    <string name="update_checking_text">Ищем новую версию в релизах GitHub</string>
+    <string name="update_latest">Установлена последняя версия</string>
+    <string name="update_checked">Проверено %1$s · канал %2$s</string>
+    <string name="update_available">Доступна версия %1$s</string>
+    <string name="update_not_downloaded">%1$s · ещё не загружено</string>
+    <string name="update_download_install">Скачать и установить</string>
+    <string name="update_whats_new">Что нового</string>
+    <string name="update_downloading">Загружаем версию %1$s</string>
+    <string name="update_downloading_text">Можно продолжать смотреть — установка начнётся только после вашего подтверждения</string>
+    <string name="update_progress">%1$s из %2$s</string>
+    <string name="update_cancel">Отменить</string>
+    <string name="update_ready">%1$s · загружено, готово к установке</string>
+    <string name="update_installing">Устанавливаем %1$s…</string>
+    <string name="update_installing_text">Подтвердите установку в окне системы</string>
+    <string name="update_err_network">Не удалось проверить обновления</string>
+    <string name="update_err_network_text">Нет связи с GitHub. Приложение работает как обычно, проверим ещё раз позже.</string>
+    <string name="update_err_file">Файл обновления повреждён</string>
+    <string name="update_err_file_text">Контрольная сумма или подпись не совпали — файл удалён, ничего не установлено.</string>
+    <string name="update_download_again">Загрузить заново</string>
+    <string name="update_err_space">Мало места для обновления</string>
+    <string name="update_err_space_text">Освободите место: нужно примерно %1$s сверх запаса системы.</string>
+    <string name="update_err_install">Обновление не установлено</string>
+    <string name="update_err_install_text">Система отменила установку. Попробуйте ещё раз.</string>
+    <string name="update_debug_build">Это отладочная сборка: её нельзя обновить релизом. Установите релизную версию со страницы GitHub.</string>
+    <string name="update_required">Нужно обновление</string>
+    <string name="update_offer">Доступно обновление</string>
+    <string name="update_offer_text">%1$s → %2$s · %3$s · уже загружено</string>
+    <string name="update_required_text">Эта версия больше не работает с сайтом. Установите новую, чтобы продолжить.</string>
+    <string name="update_later">Позже</string>
+    <string name="update_skip_version">Пропустить версию</string>
+    <string name="update_progress_kept">Просмотр и прогресс сохранятся.</string>
+    <string name="update_notes_overline">ЧТО НОВОГО</string>
+    <string name="update_notes_default">Исправления и улучшения</string>
+    <string name="update_permission_title">Разрешите установку обновлений</string>
+    <string name="update_permission_text">Версия %1$s уже загружена. Чтобы AniLiberty мог её установить, Android просит один раз разрешить ему установку приложений.</string>
+    <string name="update_permission_step1">Нажмите «Открыть настройки»</string>
+    <string name="update_permission_step2">Включите переключатель у AniLiberty</string>
+    <string name="update_permission_step3">Нажмите «Назад» — установка продолжится сама</string>
+    <string name="update_open_settings">Открыть настройки</string>
+    <string name="update_not_now">Не сейчас</string>
+    <string name="update_permission_fallback">Если кнопка не сработала: Настройки → Приложения → Специальный доступ → Установка неизвестных приложений → AniLiberty.</string>
+    <string name="update_done">Обновлено до %1$s</string>
+    <string name="update_done_text">Что нового — в «Настройки → О приложении»</string>
 </resources>

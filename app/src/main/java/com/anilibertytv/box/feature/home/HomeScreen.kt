@@ -1,5 +1,10 @@
 package com.anilibertytv.box.feature.home
 
+import com.anilibertytv.box.core.util.AppLocale
+import android.content.res.Resources
+import androidx.compose.ui.platform.LocalResources
+import com.anilibertytv.box.R
+import androidx.compose.ui.res.stringResource
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.ExperimentalFoundationApi
@@ -135,9 +140,9 @@ fun HomeScreen(
     BackHandler { askExit = true }
     if (askExit) {
         ConfirmDialog(
-            title = "Выйти из AniLiberty?",
-            confirm = "Выйти",
-            dismiss = "Остаться",
+            title = stringResource(R.string.home_exit_title),
+            confirm = stringResource(R.string.action_exit),
+            dismiss = stringResource(R.string.action_stay),
             onConfirm = onExit,
             onDismiss = { askExit = false },
         )
@@ -157,10 +162,10 @@ fun HomeContent(
 ) {
     when (state) {
         UiState.Loading -> HomeSkeleton()
-        UiState.Empty -> ErrorState("Пока пусто", "Сервер ответил, но список релизов пуст. Попробуйте позже.", onRetry)
+        UiState.Empty -> ErrorState(stringResource(R.string.home_empty_title), stringResource(R.string.home_empty_text), onRetry)
         is UiState.Error -> ErrorState(
-            "Нет соединения с сервером",
-            "Сайт и все зеркала недоступны. Проверьте интернет и попробуйте ещё раз.",
+            stringResource(R.string.home_offline_title),
+            stringResource(R.string.home_offline_text),
             onRetry,
             details = state.message,
         )
@@ -213,8 +218,9 @@ private fun HomeLoaded(
         if (!ok) runCatching { watch.requestFocus() }
     }
 
+    val res = LocalResources.current
     val current = slides.getOrNull(slide)
-    val info = if (heroFocused || shownCard == null) current?.let { heroOf(it.release, it.overline, it.backdrop) } else shownCard
+    val info = if (heroFocused || shownCard == null) current?.let { heroOf(res, it.release, stringResource(it.overline), it.backdrop) } else shownCard
 
     var infoHeight by remember { mutableIntStateOf(0) }
     val infoHeightDp = with(density) { infoHeight.toDp() }
@@ -276,35 +282,35 @@ private fun HomeLoaded(
                     }
                 }
                 if (continueItems.isNotEmpty()) {
-                    row("continue", "Продолжить просмотр", "на этом устройстве", ::bringRow) {
+                    row("continue", res.getString(R.string.home_row_continue), res.getString(R.string.home_row_continue_hint), ::bringRow) {
                         items(continueItems, key = { it.episodeId }) { c ->
-                            ContinueCard(c, onPlay, focusMod("c:${c.episodeId}") { cardInfo = c.heroInfo() })
+                            ContinueCard(c, onPlay, focusMod("c:${c.episodeId}") { cardInfo = c.heroInfo(res) })
                         }
                     }
                 }
                 if (data.latest.isNotEmpty()) {
-                    row("latest", "Новые эпизоды", "свежие серии в озвучке", ::bringRow) {
+                    row("latest", res.getString(R.string.home_row_latest), res.getString(R.string.home_row_latest_hint), ::bringRow) {
                         items(data.latest, key = { it.id }) { r ->
-                            LatestCard(r, onOpenRelease, focusMod("l:${r.id}") { cardInfo = r.latestInfo() })
+                            LatestCard(r, onOpenRelease, focusMod("l:${r.id}") { cardInfo = r.latestInfo(res) })
                         }
                     }
                 }
                 if (data.today.isNotEmpty()) {
-                    row("today", "Сегодня в расписании", null, ::bringRow) {
+                    row("today", res.getString(R.string.home_row_today), null, ::bringRow) {
                         items(data.today, key = { it.release.id }) { s ->
-                            ScheduleCard(s, onOpenRelease, focusMod("t:${s.release.id}") { cardInfo = heroOf(s.release, "СЕГОДНЯ В РАСПИСАНИИ", HomeViewModel.backdropOf(s.release)) })
+                            ScheduleCard(s, onOpenRelease, focusMod("t:${s.release.id}") { cardInfo = heroOf(res, s.release, res.getString(R.string.home_over_today), HomeViewModel.backdropOf(s.release)) })
                         }
                     }
                 }
                 if (data.recommended.isNotEmpty()) {
-                    row("recommended", "Рекомендуемые", null, ::bringRow) {
+                    row("recommended", res.getString(R.string.home_row_recommended), null, ::bringRow) {
                         items(data.recommended, key = { it.id }) { r ->
                             PosterCard(
                                 title = r.name.main,
                                 poster = ImageUrlResolver.resolve(r.poster?.best()),
                                 rating = r.rating?.average,
                                 onClick = { onOpenRelease(r.alias.ifEmpty { r.id.toString() }) },
-                                modifier = focusMod("r:${r.id}") { cardInfo = heroOf(r, "РЕКОМЕНДУЕМ", HomeViewModel.backdropOf(r)) },
+                                modifier = focusMod("r:${r.id}") { cardInfo = heroOf(res, r, res.getString(R.string.home_over_recommended), HomeViewModel.backdropOf(r)) },
                             )
                         }
                     }
@@ -396,13 +402,13 @@ private fun HeroActions(
     Column(modifier.padding(horizontal = AppDimens.SafeH)) {
         Row(horizontalArrangement = Arrangement.spacedBy(12.dp), modifier = Modifier.focusRestorer(watchRequester)) {
             AppButton(
-                "Смотреть",
+                stringResource(R.string.action_watch),
                 onClick = onWatch,
                 icon = AppIcons.Play,
                 primary = true,
                 modifier = Modifier.focusRequester(watchRequester).then(focusMod("hero:watch") {}),
             )
-            AppButton("Подробнее", onClick = onDetails, icon = AppIcons.Info, modifier = focusMod("hero:details") {})
+            AppButton(stringResource(R.string.action_details), onClick = onDetails, icon = AppIcons.Info, modifier = focusMod("hero:details") {})
         }
         if (slides > 1) {
             Spacer(Modifier.height(16.dp))
@@ -440,13 +446,13 @@ private fun LoginHintBanner(onLogin: () -> Unit, onHide: () -> Unit, modifier: M
         }
         Spacer(Modifier.width(14.dp))
         Column(Modifier.weight(1f)) {
-            Text("Войдите, чтобы сохранять прогресс на сайте и отключить рекламу", style = AppType.BodyStrong, maxLines = 2, overflow = TextOverflow.Ellipsis)
-            Text("Скрытую подсказку можно вернуть: Настройки → Главная страница", style = AppType.Caption, color = AppColors.Faint, maxLines = 2, overflow = TextOverflow.Ellipsis)
+            Text(stringResource(R.string.home_login_hint), style = AppType.BodyStrong, maxLines = 2, overflow = TextOverflow.Ellipsis)
+            Text(stringResource(R.string.home_login_hint_restore), style = AppType.Caption, color = AppColors.Faint, maxLines = 2, overflow = TextOverflow.Ellipsis)
         }
         Spacer(Modifier.width(12.dp))
-        AppButton("Войти", onClick = onLogin, modifier = focusMod("hint:login") {})
+        AppButton(stringResource(R.string.action_login), onClick = onLogin, modifier = focusMod("hint:login") {})
         Spacer(Modifier.width(8.dp))
-        AppButton("Скрыть", onClick = onHide, modifier = focusMod("hint:hide") {})
+        AppButton(stringResource(R.string.action_hide), onClick = onHide, modifier = focusMod("hint:hide") {})
     }
 }
 
@@ -456,8 +462,12 @@ private fun ContinueCard(c: ContinueItem, onPlay: (PlayerRoute) -> Unit, modifie
     EpisodeCard(
         preview = ImageUrlResolver.resolve(c.preview ?: c.poster),
         title = c.releaseName,
-        subtitle = "Э${c.episodeNumber}",
-        chip = if (c.isNext) listOf("Следующий эпизод", "Далее") else listOf("$remainMin мин осталось", "$remainMin мин"),
+        subtitle = stringResource(R.string.episode_short, c.episodeNumber),
+        chip = if (c.isNext) {
+            listOf(stringResource(R.string.home_next_episode), stringResource(R.string.home_next_short))
+        } else {
+            listOf(stringResource(R.string.home_min_left, remainMin), stringResource(R.string.home_min_short, remainMin))
+        },
         progress = if (c.isNext) null else c.progress,
         onClick = {
             onPlay(PlayerRoute(c.releaseAlias.ifEmpty { c.releaseId.toString() }, c.episodeId, startSec = if (c.isNext) 0 else c.positionSec))
@@ -469,16 +479,17 @@ private fun ContinueCard(c: ContinueItem, onPlay: (PlayerRoute) -> Unit, modifie
 @Composable
 private fun LatestCard(r: ReleaseDto, onOpen: (String) -> Unit, modifier: Modifier) {
     val ep = r.latestEpisode?.number
-    val day = Format.relativeDay(r.freshAt)
+    val res = LocalResources.current
+    val day = Format.relativeDay(res, r.freshAt)
     PosterCard(
         title = r.name.main,
         poster = ImageUrlResolver.resolve(r.poster?.best()),
         rating = r.rating?.average,
-        isNew = day == "сегодня",
+        isNew = Format.daysAgo(r.freshAt) == 0L,
         label = if (ep == null) emptyList() else listOfNotNull(
-            day?.let { "$ep эпизод · $it" },
-            day?.let { "Эп. $ep · $it" },
-            "Эп. $ep",
+            day?.let { res.getString(R.string.home_latest_label, ep, it) },
+            day?.let { res.getString(R.string.home_latest_label_short, ep, it) },
+            res.getString(R.string.episode_abbr, ep),
         ),
         onClick = { onOpen(r.alias.ifEmpty { r.id.toString() }) },
         modifier = modifier,
@@ -492,8 +503,16 @@ private fun ScheduleCard(s: ScheduleItemDto, onOpen: (String) -> Unit, modifier:
     val next = s.nextEpisodeNumber
     val total = r.episodesTotal
     val label = when {
-        published != null -> listOf("$published эпизод вышел", "Эп. $published вышел", "Эп. $published")
-        next != null -> listOfNotNull(total?.let { "Ждём $next-й из $it" }, "Ждём $next-й", "Эп. $next")
+        published != null -> listOf(
+            stringResource(R.string.home_published_label, published),
+            stringResource(R.string.home_published_label_short, published),
+            stringResource(R.string.episode_abbr, published),
+        )
+        next != null -> listOfNotNull(
+            total?.let { stringResource(R.string.home_waiting_of, next, it) },
+            stringResource(R.string.home_waiting, next),
+            stringResource(R.string.episode_abbr, next.toString()),
+        )
         else -> emptyList()
     }
     PosterCard(
@@ -537,12 +556,12 @@ private fun HomeSkeleton() {
 private val starStyle = SpanStyle(color = AppColors.Star)
 
 /** Метаданные: «2026 • ONA • 16+ • 5 из 12 эпизодов • ★ 9.4». */
-fun metaOf(r: ReleaseDto, extra: String? = null): AnnotatedString = buildAnnotatedString {
+fun metaOf(res: Resources, r: ReleaseDto, extra: String? = null): AnnotatedString = buildAnnotatedString {
     val parts = listOfNotNull(
         r.year?.toString(),
         r.type?.description,
         r.ageRating?.label,
-        extra ?: episodesOf(r),
+        extra ?: episodesOf(res, r),
     )
     append(parts.joinToString("  •  "))
     r.rating?.average?.takeIf { it > 0 }?.let {
@@ -553,37 +572,37 @@ fun metaOf(r: ReleaseDto, extra: String? = null): AnnotatedString = buildAnnotat
 }
 
 /** «5 из 12 эпизодов», «12 эпизодов» или «эпизод 5». */
-fun episodesOf(r: ReleaseDto): String? {
+fun episodesOf(res: Resources, r: ReleaseDto): String? {
     val last = r.latestEpisode?.number ?: r.episodes.maxByOrNull { it.ordinal }?.number
     val total = r.episodesTotal
     return when {
-        last != null && total != null -> "$last из ${Format.episodes(total)}"
-        total != null -> Format.episodes(total)
-        last != null -> "эпизод $last"
+        last != null && total != null -> res.getString(R.string.fmt_of, last, Format.episodes(res, total))
+        total != null -> Format.episodes(res, total)
+        last != null -> res.getString(R.string.episode_n_lower, last)
         else -> null
     }
 }
 
-fun heroOf(r: ReleaseDto, overline: String, backdrop: String?) = HeroInfo(
+fun heroOf(res: Resources, r: ReleaseDto, overline: String, backdrop: String?) = HeroInfo(
     overline = overline,
     title = r.name.main,
-    meta = metaOf(r),
+    meta = metaOf(res, r),
     genres = r.genres.joinToString("  •  ") { it.name },
     description = r.description?.replace(Regex("\\s+"), " ")?.trim(),
     backdrop = backdrop,
 )
 
-private fun ReleaseDto.latestInfo(): HeroInfo {
-    val day = Format.relativeDay(freshAt)
-    val over = listOfNotNull("НОВЫЙ ЭПИЗОД", day?.uppercase(Locale.forLanguageTag("ru"))).joinToString(" · ")
-    return heroOf(this, over, HomeViewModel.backdropOf(this))
+private fun ReleaseDto.latestInfo(res: Resources): HeroInfo {
+    val day = Format.relativeDay(res, freshAt)
+    val over = listOfNotNull(res.getString(R.string.home_over_new_episode), day?.uppercase(AppLocale.RU)).joinToString(" · ")
+    return heroOf(res, this, over, HomeViewModel.backdropOf(this))
 }
 
-private fun ContinueItem.heroInfo(): HeroInfo {
+private fun ContinueItem.heroInfo(res: Resources): HeroInfo {
     val remain = (remainingSec + 59) / 60
-    val meta = if (isNext) "Эпизод $episodeNumber · следующий" else "Эпизод $episodeNumber · осталось $remain мин"
+    val meta = if (isNext) res.getString(R.string.home_meta_next, episodeNumber) else res.getString(R.string.home_meta_left, episodeNumber, remain)
     return HeroInfo(
-        overline = "ПРОДОЛЖИТЬ ПРОСМОТР",
+        overline = res.getString(R.string.home_over_continue),
         title = releaseName,
         meta = AnnotatedString(listOfNotNull(meta, episodeName).joinToString(" · ")),
         genres = "",

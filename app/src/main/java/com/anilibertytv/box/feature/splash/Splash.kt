@@ -1,5 +1,7 @@
 package com.anilibertytv.box.feature.splash
 
+import com.anilibertytv.box.R
+import androidx.compose.ui.res.stringResource
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.CubicBezierEasing
 import androidx.compose.animation.core.Easing
@@ -14,7 +16,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
@@ -100,7 +102,7 @@ fun SplashOverlay(fast: Boolean, ready: Boolean, target: Rect?, onFinished: () -
     val k = if (fast) SplashMotion.FAST else 1f
     val time = remember { Animatable(0f) }
     val exit = remember { Animatable(0f) }
-    var waitingMs by remember { mutableStateOf(0L) }
+    var waitingMs by remember { mutableLongStateOf(0L) }
     val readyNow by rememberUpdatedState(ready)
     val finish by rememberUpdatedState(onFinished)
 
@@ -127,6 +129,8 @@ fun SplashOverlay(fast: Boolean, ready: Boolean, target: Rect?, onFinished: () -
 
     val density = LocalDensity.current
     val measurer = rememberTextMeasurer()
+    val tagText = stringResource(R.string.splash_tagline)
+    val statusText = stringResource(R.string.splash_connecting)
     val paths = remember { Triple(parse(ARC), parse(LETTER_A), parse(LETTER_L)) }
     val boundsA = remember(paths) { paths.second.getBounds() }
     val boundsL = remember(paths) { paths.third.getBounds() }
@@ -138,8 +142,8 @@ fun SplashOverlay(fast: Boolean, ready: Boolean, target: Rect?, onFinished: () -
     val statusStyle = remember(density) { TextStyle(fontFamily = Inter, fontSize = with(density) { 14.dp.toSp() }, color = AppColors.Faint) }
     val word = remember(wordStyle) { measurer.measure("AniLiberty", wordStyle) }
     val letters = remember(wordStyle) { "AniLiberty".map { measurer.measure(it.toString(), wordStyle) } }
-    val tag = remember(tagStyle) { measurer.measure("так звучит аниме!", tagStyle) }
-    val status = remember(statusStyle) { measurer.measure("Подключаемся к зеркалу…", statusStyle) }
+    val tag = remember(tagStyle, tagText) { measurer.measure(tagText, tagStyle) }
+    val status = remember(statusStyle, statusText) { measurer.measure(statusText, statusStyle) }
     val bar = rememberInfiniteTransition(label = "bar")
     val barPos by bar.animateFloat(0f, 1f, infiniteRepeatable(tween(1100), RepeatMode.Restart), label = "barPos")
 

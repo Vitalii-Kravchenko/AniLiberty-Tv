@@ -1,59 +1,61 @@
 package com.anilibertytv.box.core.util
 
+import android.content.res.Resources
+import com.anilibertytv.box.R
 import java.time.LocalDate
 import java.time.OffsetDateTime
 import java.time.ZoneId
 import java.time.format.DateTimeFormatter
-import java.util.Locale
 
-/** Форматирование для интерфейса на русском. */
+/**
+ * Форматирование для интерфейса на русском. Тексты — из strings.xml,
+ * поэтому функции принимают [Resources] (в Compose: LocalResources.current).
+ */
 object Format {
-    private val ru = Locale.forLanguageTag("ru")
+    private val ru = AppLocale.RU
 
     /** 19293184 → «18,4 МБ». */
-    fun megabytes(bytes: Long): String = String.format(ru, "%.1f МБ", bytes / 1048576.0)
+    fun megabytes(res: Resources, bytes: Long): String = String.format(ru, res.getString(R.string.fmt_megabytes), bytes / 1048576.0)
 
-    /** Русское множественное число: plural(5, "минута", "минуты", "минут"). */
-    fun plural(n: Long, one: String, few: String, many: String): String {
-        val m10 = n % 10
-        val m100 = n % 100
-        return when {
-            m10 == 1L && m100 != 11L -> one
-            m10 in 2..4 && m100 !in 12..14 -> few
-            else -> many
-        }
-    }
+    /** 19293184 → «18,4» (без единицы — для «18,4 из 120,0 МБ»). */
+    fun megabytesNumber(bytes: Long): String = String.format(ru, "%.1f", bytes / 1048576.0)
 
     /** «только что», «5 минут назад», «3 часа назад», «2 дня назад». */
-    fun ago(thenMs: Long, nowMs: Long = System.currentTimeMillis()): String {
-        val min = (nowMs - thenMs).coerceAtLeast(0) / 60000
+    fun ago(res: Resources, thenMs: Long, nowMs: Long = System.currentTimeMillis()): String {
+        val min = ((nowMs - thenMs).coerceAtLeast(0) / 60000).toInt()
         return when {
-            min < 1 -> "только что"
-            min < 60 -> "$min ${plural(min, "минуту", "минуты", "минут")} назад"
-            min < 60 * 24 -> (min / 60).let { "$it ${plural(it, "час", "часа", "часов")} назад" }
-            else -> (min / 1440).let { "$it ${plural(it, "день", "дня", "дней")} назад" }
+            min < 1 -> res.getString(R.string.fmt_just_now)
+            min < 60 -> res.getQuantityString(R.plurals.fmt_minutes_ago, min, min)
+            min < 60 * 24 -> (min / 60).let { res.getQuantityString(R.plurals.fmt_hours_ago, it, it) }
+            else -> (min / 1440).let { res.getQuantityString(R.plurals.fmt_days_ago, it, it) }
         }
     }
 
     private val dayMonth = DateTimeFormatter.ofPattern("d MMM", ru)
 
-    /** ISO-дата API → «сегодня», «вчера», «позавчера» или «13 дек». null, если дату не разобрать. */
-    fun relativeDay(iso: String?, today: LocalDate = LocalDate.now(), zone: ZoneId = ZoneId.systemDefault()): String? {
+    /** Сколько дней назад была дата API (0 — сегодня). null, если дату не разобрать. */
+    fun daysAgo(iso: String?, today: LocalDate = LocalDate.now(), zone: ZoneId = ZoneId.systemDefault()): Long? {
         val date = iso?.let { runCatching { OffsetDateTime.parse(it).atZoneSameInstant(zone).toLocalDate() }.getOrNull() }
             ?: return null
-        return when (today.toEpochDay() - date.toEpochDay()) {
-            0L -> "сегодня"
-            1L -> "вчера"
-            2L -> "позавчера"
-            else -> dayMonth.format(date).removeSuffix(".")
+        return today.toEpochDay() - date.toEpochDay()
+    }
+
+    /** ISO-дата API → «сегодня», «вчера», «позавчера» или «13 дек». null, если дату не разобрать. */
+    fun relativeDay(res: Resources, iso: String?, today: LocalDate = LocalDate.now(), zone: ZoneId = ZoneId.systemDefault()): String? {
+        val days = daysAgo(iso, today, zone) ?: return null
+        return when (days) {
+            0L -> res.getString(R.string.fmt_today)
+            1L -> res.getString(R.string.fmt_yesterday)
+            2L -> res.getString(R.string.fmt_day_before)
+            else -> dayMonth.format(today.minusDays(days)).removeSuffix(".")
         }
     }
 
-    /** «~26 мин» из секунд или минут API. */
-    fun minutes(sec: Int): String = "${(sec + 30) / 60} мин"
+    /** «26 мин» из секунд. */
+    fun minutes(res: Resources, sec: Int): String = res.getString(R.string.fmt_minutes, (sec + 30) / 60)
 
     /** «5 эпизодов». */
-    fun episodes(n: Int): String = "$n ${plural(n.toLong(), "эпизод", "эпизода", "эпизодов")}"
+    fun episodes(res: Resources, n: Int): String = res.getQuantityString(R.plurals.fmt_episodes, n, n)
 
     /** 5040 → «5 040» (неразрывный пробел между разрядами, как на сайте). */
     fun thousands(n: Int): String = String.format(ru, "%,d", n).replace(',', '\u00A0').replace(' ', '\u00A0')

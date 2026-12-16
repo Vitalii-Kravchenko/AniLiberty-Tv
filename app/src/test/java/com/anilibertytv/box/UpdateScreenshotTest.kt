@@ -31,7 +31,7 @@ import java.io.File
 /** Экраны обновления (макеты 38–41, PLAN §6.9): все состояния, текст 100% и 130%, 720p/4K/21:9. */
 @RunWith(AndroidJUnit4::class)
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
-@Config(sdk = [35], qualifiers = "w960dp-h540dp-land-television-xhdpi")
+@Config(sdk = [35], qualifiers = "ru-w960dp-h540dp-land-television-xhdpi")
 class UpdateScreenshotTest {
 
     @get:Rule val compose = createComposeRule()
@@ -88,13 +88,13 @@ class UpdateScreenshotTest {
         }
     }
 
-    @Config(qualifiers = "w960dp-h540dp-land-television-tvdpi")
+    @Config(qualifiers = "ru-w960dp-h540dp-land-television-tvdpi")
     @Test fun screen720p() = resolutions("upd-720p")
 
-    @Config(qualifiers = "w960dp-h540dp-land-television-xxxhdpi")
+    @Config(qualifiers = "ru-w960dp-h540dp-land-television-xxxhdpi")
     @Test fun screen4k() = resolutions("upd-4k")
 
-    @Config(qualifiers = "w1280dp-h540dp-land-television-xhdpi")
+    @Config(qualifiers = "ru-w1280dp-h540dp-land-television-xhdpi")
     @Test fun screenUltraWide() = resolutions("upd-21x9")
 
     private fun resolutions(name: String) {

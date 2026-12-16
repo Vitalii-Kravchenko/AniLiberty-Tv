@@ -1,5 +1,8 @@
 package com.anilibertytv.box.feature.settings
 
+import androidx.annotation.StringRes
+import com.anilibertytv.box.R
+import androidx.compose.ui.res.stringResource
 import androidx.compose.foundation.background
 import androidx.compose.foundation.focusGroup
 import androidx.compose.foundation.layout.Arrangement
@@ -60,17 +63,17 @@ import com.anilibertytv.shared.update.UpdateChannel
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 
 /** Разделы настроек (PLAN §7.5). На этапе 0 работает «О приложении», остальные — на этапе 5. */
-enum class SettingsSection(val title: String, val icon: ImageVector, val stage: Int) {
-    Account("Аккаунт", AppIcons.User, 4),
-    Ads("Реклама", AppIcons.Star, 4),
-    Player("Плеер", AppIcons.Play, 5),
-    Skips("Опенинги и эндинги", AppIcons.Skip, 5),
-    Autoplay("Автовоспроизведение", AppIcons.Next, 5),
-    HomePage("Главная страница", AppIcons.Home, 5),
-    Interface("Интерфейс", AppIcons.Settings, 1),
-    Network("Сеть и зеркала", AppIcons.Globe, 5),
-    Storage("Память и кэш", AppIcons.Catalog, 5),
-    About("О приложении", AppIcons.Info, 0),
+enum class SettingsSection(@StringRes val title: Int, val icon: ImageVector, val stage: Int) {
+    Account(R.string.settings_account, AppIcons.User, 4),
+    Ads(R.string.settings_ads, AppIcons.Star, 4),
+    Player(R.string.settings_player, AppIcons.Play, 5),
+    Skips(R.string.settings_skips, AppIcons.Skip, 5),
+    Autoplay(R.string.settings_autoplay, AppIcons.Next, 5),
+    HomePage(R.string.settings_home, AppIcons.Home, 5),
+    Interface(R.string.settings_interface, AppIcons.Settings, 1),
+    Network(R.string.settings_network, AppIcons.Globe, 5),
+    Storage(R.string.settings_storage, AppIcons.Catalog, 5),
+    About(R.string.settings_about, AppIcons.Info, 0),
 }
 
 @Composable
@@ -113,7 +116,7 @@ fun SettingsContent(
     Row(Modifier.fillMaxSize().padding(start = AppDimens.SafeH, top = AppDimens.SafeV, end = AppDimens.SafeH)) {
         // левая колонка: разделы; фокус на разделе сразу показывает его справа
         Column(Modifier.width(300.dp).fillMaxHeight()) {
-            Text("Настройки", style = AppType.H1, maxLines = 1)
+            Text(stringResource(R.string.settings_title), style = AppType.H1, maxLines = 1)
             Spacer(Modifier.height(14.dp))
             LazyColumn(Modifier.focusGroup(), verticalArrangement = Arrangement.spacedBy(2.dp)) {
                 items(SettingsSection.entries) { s ->
@@ -129,9 +132,9 @@ fun SettingsContent(
                 InterfacePane(overscan, onOverscan)
             } else {
                 Column {
-                    Text(section.title, style = AppType.H2)
+                    Text(stringResource(section.title), style = AppType.H2)
                     Spacer(Modifier.height(8.dp))
-                    Text("Раздел появится на этапе ${section.stage}", style = AppType.BodyL, color = AppColors.Muted)
+                    Text(stringResource(R.string.stage_placeholder, section.stage), style = AppType.BodyL, color = AppColors.Muted)
                 }
             }
         }
@@ -162,7 +165,7 @@ private fun SectionItem(s: SettingsSection, selected: Boolean, dot: Boolean, onF
         Row(Modifier.fillMaxSize().padding(horizontal = 14.dp), verticalAlignment = Alignment.CenterVertically) {
             Icon(s.icon, contentDescription = null, modifier = Modifier.size(20.dp), tint = if (selected) AppColors.Brand else androidx.tv.material3.LocalContentColor.current)
             Spacer(Modifier.width(12.dp))
-            Text(s.title, style = AppType.Label, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
+            Text(stringResource(s.title), style = AppType.Label, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
             if (dot) NewDot(ring = Color.Transparent)
             if (selected) Icon(AppIcons.ChevronRight, contentDescription = null, modifier = Modifier.size(16.dp))
         }
@@ -173,16 +176,16 @@ private fun SectionItem(s: SettingsSection, selected: Boolean, dot: Boolean, onF
 @Composable
 private fun InterfacePane(overscan: Overscan, onOverscan: () -> Unit) {
     Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(bottom = AppDimens.SafeV)) {
-        Text("Интерфейс", style = AppType.H2)
+        Text(stringResource(R.string.settings_interface), style = AppType.H2)
         Spacer(Modifier.height(8.dp))
         SettingsRow(
-            "Поля экрана",
-            "Если телевизор обрезает края картинки, отодвиньте интерфейс от краёв",
-            RowTrailing.Value("${overscan.label} · ${overscan.percent}"),
+            stringResource(R.string.overscan_title),
+            stringResource(R.string.settings_overscan_text),
+            RowTrailing.Value(stringResource(R.string.settings_value_percent, stringResource(overscan.label), overscan.percent)),
             onOverscan,
         )
         Spacer(Modifier.height(12.dp))
-        Text("Остальные настройки раздела появятся на этапе 5", style = AppType.Body, color = AppColors.Muted)
+        Text(stringResource(R.string.settings_interface_later), style = AppType.Body, color = AppColors.Muted)
     }
 }
 
@@ -202,20 +205,20 @@ private fun AboutPane(
             AppLogoBadge(size = 46.dp)
             Spacer(Modifier.width(13.dp))
             Column {
-                Text("AniLiberty для Android TV", style = AppType.H2, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                Text("Версия ${BuildConfig.VERSION_NAME} · неофициальный клиент aniliberty.top", style = AppType.Caption, color = AppColors.Muted, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                Text(stringResource(R.string.about_title), style = AppType.H2, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                Text(stringResource(R.string.about_version, BuildConfig.VERSION_NAME), style = AppType.Caption, color = AppColors.Muted, maxLines = 1, overflow = TextOverflow.Ellipsis)
             }
         }
         Spacer(Modifier.height(13.dp))
         UpdateCard(update, settings.channel, installable, actions)
-        SectionHeader("Обновления")
-        SettingsRow("Проверять автоматически", "При запуске и раз в 12 часов, если есть интернет", RowTrailing.Toggle(settings.autoCheck), { onAutoCheck(!settings.autoCheck) })
-        SettingsRow("Скачивать автоматически", "Заранее, в фоне; установка — только с вашего согласия", RowTrailing.Toggle(settings.autoDownload), { onAutoDownload(!settings.autoDownload) })
+        SectionHeader(stringResource(R.string.about_updates))
+        SettingsRow(stringResource(R.string.about_auto_check), stringResource(R.string.about_auto_check_text), RowTrailing.Toggle(settings.autoCheck), { onAutoCheck(!settings.autoCheck) })
+        SettingsRow(stringResource(R.string.about_auto_download), stringResource(R.string.about_auto_download_text), RowTrailing.Toggle(settings.autoDownload), { onAutoDownload(!settings.autoDownload) })
         val stable = settings.channel == UpdateChannel.Stable
         SettingsRow(
-            "Канал обновлений",
-            if (stable) "Стабильные — проверенные версии" else "Тестовые — новые функции раньше, возможны ошибки",
-            RowTrailing.Value(if (stable) "Стабильные" else "Тестовые"),
+            stringResource(R.string.about_channel),
+            stringResource(if (stable) R.string.about_channel_stable_text else R.string.about_channel_beta_text),
+            RowTrailing.Value(stringResource(if (stable) R.string.about_channel_stable else R.string.about_channel_beta)),
             { onChannel(if (stable) UpdateChannel.Beta else UpdateChannel.Stable) },
         )
     }
@@ -231,10 +234,10 @@ private fun NotesOverlay(version: String, notes: List<String>, onClose: () -> Un
                 .background(AppColors.Surface, RoundedCornerShape(AppDimens.RadiusPanel))
                 .padding(24.dp),
         ) {
-            Text("Версия $version", style = AppType.H2)
+            Text(stringResource(R.string.about_notes_title, version), style = AppType.H2)
             NotesList(notes, Modifier.padding(top = 12.dp))
             Spacer(Modifier.height(16.dp))
-            com.anilibertytv.box.core.designsystem.AppButton("Закрыть", onClose, Modifier.focusOnStart())
+            com.anilibertytv.box.core.designsystem.AppButton(stringResource(R.string.action_close), onClose, Modifier.focusOnStart())
         }
     }
     androidx.activity.compose.BackHandler(onBack = onClose)

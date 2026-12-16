@@ -1,5 +1,6 @@
 package com.anilibertytv.box.feature.player
 
+import androidx.compose.ui.platform.LocalResources
 import androidx.activity.compose.BackHandler
 import androidx.annotation.OptIn
 import androidx.compose.animation.core.animateFloatAsState
@@ -478,4 +479,8 @@ class PlayerFocus {
 }
 
 /** Подпись под заголовком: «Эпизод 5 · Ункария клювовидная». */
-fun episodeLine(ep: EpisodeDto?): String = ep?.let(PlayerViewModel::episodeTitle).orEmpty()
+@Composable
+fun episodeLine(ep: EpisodeDto?): String {
+    val res = LocalResources.current
+    return ep?.let { PlayerViewModel.episodeTitle(res, it) }.orEmpty()
+}

@@ -1,5 +1,7 @@
 package com.anilibertytv.box.feature.overscan
 
+import com.anilibertytv.box.R
+import androidx.compose.ui.res.stringResource
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -136,19 +138,19 @@ fun OverscanQuestionContent(onAllVisible: () -> Unit, onCropped: () -> Unit) {
                     .border(1.dp, AppColors.Border, RoundedCornerShape(AppDimens.RadiusPanel))
                     .padding(28.dp),
             ) {
-                Text("Видны все четыре красных уголка?", style = AppType.H2)
+                Text(stringResource(R.string.overscan_question), style = AppType.H2)
                 Spacer(Modifier.height(10.dp))
                 Text(
-                    "Некоторые телевизоры обрезают края картинки. Если какой-то уголок виден не целиком, отодвинем интерфейс от краёв, чтобы ничего не пропало.",
+                    stringResource(R.string.overscan_question_text),
                     style = AppType.Body, color = AppColors.Muted,
                 )
                 Spacer(Modifier.height(22.dp))
                 FlowRow(horizontalArrangement = Arrangement.spacedBy(12.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                    AppButton("Все уголки видны", onAllVisible, Modifier.focusRequester(focus), icon = AppIcons.Check)
-                    AppButton("Края обрезаются", onCropped)
+                    AppButton(stringResource(R.string.overscan_all_visible), onAllVisible, Modifier.focusRequester(focus), icon = AppIcons.Check)
+                    AppButton(stringResource(R.string.overscan_cropped), onCropped)
                 }
                 Spacer(Modifier.height(18.dp))
-                Text("Это можно изменить в любой момент: Настройки → Интерфейс → Поля экрана", style = AppType.Caption, color = AppColors.Faint)
+                Text(stringResource(R.string.overscan_change_later), style = AppType.Caption, color = AppColors.Faint)
             }
         }
     }
@@ -188,9 +190,9 @@ fun OverscanCalibrationContent(current: Overscan, onPreview: (Overscan) -> Unit,
                     .border(1.dp, AppColors.Border, RoundedCornerShape(AppDimens.RadiusPanel))
                     .padding(28.dp),
             ) {
-                Text("Поля экрана", style = AppType.H2)
+                Text(stringResource(R.string.overscan_title), style = AppType.H2)
                 Spacer(Modifier.height(8.dp))
-                Text("Подгоните рамку так, чтобы все четыре красных уголка были видны целиком.", style = AppType.Body, color = AppColors.Muted)
+                Text(stringResource(R.string.overscan_calibration_text), style = AppType.Body, color = AppColors.Muted)
                 Spacer(Modifier.height(20.dp))
                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     Overscan.entries.forEachIndexed { i, o ->
@@ -211,9 +213,9 @@ fun OverscanCalibrationContent(current: Overscan, onPreview: (Overscan) -> Unit,
                     }
                 }
                 Spacer(Modifier.height(18.dp))
-                Text("← → выбрать     OK сохранить     Назад отменить", style = AppType.Caption, color = AppColors.Muted)
+                Text(stringResource(R.string.overscan_keys), style = AppType.Caption, color = AppColors.Muted)
                 Spacer(Modifier.height(6.dp))
-                Text("Штриховка по краям — зона, которую телевизор может обрезать.", style = AppType.Caption, color = AppColors.Faint)
+                Text(stringResource(R.string.overscan_hatch_note), style = AppType.Caption, color = AppColors.Faint)
             }
         }
     }
@@ -249,7 +251,7 @@ private fun OverscanTile(option: Overscan, onFocused: () -> Unit, onClick: () ->
                 Box(Modifier.size(48.dp * k, 27.dp * k).border(2.dp, frame, RoundedCornerShape(2.dp)))
             }
             Spacer(Modifier.height(10.dp))
-            Text(option.label, style = AppType.BodyL.copy(fontWeight = FontWeight.SemiBold), maxLines = 1)
+            Text(stringResource(option.label), style = AppType.BodyL.copy(fontWeight = FontWeight.SemiBold), maxLines = 1)
             Text(option.percent, style = AppType.Caption, color = if (focused) AppColors.Bg.copy(alpha = 0.7f) else AppColors.Muted, maxLines = 1)
         }
     }

@@ -1,5 +1,7 @@
 package com.anilibertytv.box.navigation
 
+import com.anilibertytv.box.R
+import androidx.compose.ui.res.stringResource
 import androidx.activity.compose.LocalActivity
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
@@ -138,7 +140,7 @@ fun AppRoot(
                         onReady = { homeReady = true },
                     )
                 }
-                composable<LoginRoute> { PlaceholderScreen("Вход", 3) }
+                composable<LoginRoute> { PlaceholderScreen(stringResource(R.string.screen_login), 3) }
                 composable<ReleaseRoute> {
                     ReleaseScreen(
                         onPlay = { nav.navigate(it) },
@@ -154,11 +156,11 @@ fun AppRoot(
                         },
                     )
                 }
-                composable<SearchRoute> { PlaceholderScreen("Поиск", 3) }
-                composable<CatalogRoute> { PlaceholderScreen("Каталог", 3) }
-                composable<ScheduleRoute> { PlaceholderScreen("Расписание", 3) }
-                composable<MyRoute> { PlaceholderScreen("Моё", 4) }
-                composable<GenresRoute> { PlaceholderScreen("Жанры", 3) }
+                composable<SearchRoute> { PlaceholderScreen(stringResource(R.string.rail_search), 3) }
+                composable<CatalogRoute> { PlaceholderScreen(stringResource(R.string.rail_catalog), 3) }
+                composable<ScheduleRoute> { PlaceholderScreen(stringResource(R.string.rail_schedule), 3) }
+                composable<MyRoute> { PlaceholderScreen(stringResource(R.string.rail_my), 4) }
+                composable<GenresRoute> { PlaceholderScreen(stringResource(R.string.rail_genres), 3) }
                 composable<SettingsRoute> { SettingsScreen(onOverscan = { calibrating = true }) }
             }
         }

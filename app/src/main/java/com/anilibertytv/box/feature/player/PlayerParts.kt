@@ -1,5 +1,8 @@
 package com.anilibertytv.box.feature.player
 
+import androidx.compose.ui.platform.LocalResources
+import com.anilibertytv.box.R
+import androidx.compose.ui.res.stringResource
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.RepeatMode
@@ -266,29 +269,29 @@ fun ControlsOverlay(
             val up = Modifier.focusProperties { this.up = focus.seek }
             ThreeSlotRow(
                 left = {
-                    PlayerButton({ onPanel(PlayerPanel.Episodes) }, AppIcons.List, up.focusRequester(focus.episodes), text = "Эпизоды", active = active)
+                    PlayerButton({ onPanel(PlayerPanel.Episodes) }, AppIcons.List, up.focusRequester(focus.episodes), text = stringResource(R.string.player_episodes), active = active)
                 },
                 center = {
                     Row(horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {
-                        if (ui.previous != null) PlayerButton(actions::playPrevious, AppIcons.Prev, up, active = active, description = "Предыдущий эпизод")
-                        PlayerButton({ actions.seekBy(-10) }, AppIcons.Rewind, up, active = active, description = "Назад на 10 секунд")
+                        if (ui.previous != null) PlayerButton(actions::playPrevious, AppIcons.Prev, up, active = active, description = stringResource(R.string.player_prev))
+                        PlayerButton({ actions.seekBy(-10) }, AppIcons.Rewind, up, active = active, description = stringResource(R.string.player_rewind))
                         val playing by remember { androidx.compose.runtime.derivedStateOf { tick.value.isPlaying } }
                         PlayerButton(
                             actions::togglePlay, if (playing) AppIcons.Pause else AppIcons.Play,
                             up.focusRequester(focus.play), big = true, active = active,
-                            description = if (playing) "Пауза" else "Смотреть",
+                            description = stringResource(if (playing) R.string.player_pause else R.string.player_play),
                         )
-                        PlayerButton({ actions.seekBy(10) }, AppIcons.Forward, up, active = active, description = "Вперёд на 10 секунд")
-                        if (ui.next != null) PlayerButton(actions::playNext, AppIcons.Next, up, active = active, description = "Следующий эпизод")
+                        PlayerButton({ actions.seekBy(10) }, AppIcons.Forward, up, active = active, description = stringResource(R.string.player_forward))
+                        if (ui.next != null) PlayerButton(actions::playNext, AppIcons.Next, up, active = active, description = stringResource(R.string.player_next))
                     }
                 },
                 right = {
                     Row(horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {
                         if (ui.qualities.isNotEmpty()) {
-                            PlayerButton({ onPanel(PlayerPanel.Quality) }, AppIcons.Quality, up.focusRequester(focus.quality), text = ui.playing?.label ?: "Авто", active = active)
+                            PlayerButton({ onPanel(PlayerPanel.Quality) }, AppIcons.Quality, up.focusRequester(focus.quality), text = ui.playing?.label ?: stringResource(R.string.player_auto), active = active)
                         }
                         PlayerButton({ onPanel(PlayerPanel.Speed) }, AppIcons.Gauge, up.focusRequester(focus.speed), text = speedLabel(ui.speed), active = active)
-                        PlayerButton({ onPanel(PlayerPanel.Frame) }, AppIcons.Frame, up.focusRequester(focus.frame), active = active, description = "Формат кадра")
+                        PlayerButton({ onPanel(PlayerPanel.Frame) }, AppIcons.Frame, up.focusRequester(focus.frame), active = active, description = stringResource(R.string.player_frame))
                     }
                 },
             )
@@ -315,7 +318,7 @@ private fun TimeRow(tick: State<Tick>) {
         )
         if (t.targetMs != null) {
             Spacer(Modifier.width(14.dp))
-            Text("OK — перейти", style = AppType.Caption, color = AppColors.Muted, maxLines = 1, softWrap = false)
+            Text(stringResource(R.string.player_seek_commit), style = AppType.Caption, color = AppColors.Muted, maxLines = 1, softWrap = false)
         }
         Spacer(Modifier.weight(1f))
         if (t.durationMs > 0) {
@@ -463,7 +466,7 @@ fun SkipButton(
     }
     val lift by animateFloatAsState(if (lifted) 1f else 0f, tween(200), label = "lift")
     val density = LocalDensity.current
-    val name = if (segment == Segment.Opening) "опенинг" else "эндинг"
+    val name = stringResource(if (segment == Segment.Opening) R.string.player_opening else R.string.player_ending)
     Box(
         modifier
             .padding(overlayPadding())
@@ -491,7 +494,7 @@ fun SkipButton(
         ) {
             Icon(AppIcons.Skip, contentDescription = null, modifier = Modifier.size(22.dp))
             Spacer(Modifier.width(14.dp))
-            val text = if (mode == SkipMode.Countdown && left > 0) "Пропуск $name · $left с" else "Пропустить $name"
+            val text = if (mode == SkipMode.Countdown && left > 0) stringResource(R.string.player_skip_countdown, name, left) else stringResource(R.string.player_skip, name)
             Text(text, style = AppType.BodyL.copy(fontWeight = FontWeight.SemiBold), maxLines = 1, softWrap = false)
         }
     }
@@ -534,7 +537,7 @@ fun NextEpisodeCard(
     ) {
         Box(Modifier.fillMaxWidth().height(150.dp).background(AppColors.Card)) {
             DeferredImage(ImageUrlResolver.resolve(next.preview?.best() ?: release?.poster?.best()), Modifier.fillMaxSize())
-            val chip = if (countdown && left > 0) "Далее · через $left с" else "Далее"
+            val chip = if (countdown && left > 0) stringResource(R.string.player_next_in, left) else stringResource(R.string.player_next_chip)
             Text(
                 chip,
                 style = AppType.BodyStrong,
@@ -548,15 +551,15 @@ fun NextEpisodeCard(
             }
         }
         Column(Modifier.padding(16.dp)) {
-            Text("Эпизод ${next.number}", style = AppType.Caption, color = AppColors.Muted, maxLines = 1)
+            Text(stringResource(R.string.episode_n, next.number), style = AppType.Caption, color = AppColors.Muted, maxLines = 1)
             next.name?.takeIf { it.isNotBlank() }?.let {
                 Spacer(Modifier.height(2.dp))
                 Text(it, style = AppType.BodyL.copy(fontWeight = FontWeight.SemiBold), maxLines = 1, overflow = TextOverflow.Ellipsis)
             }
             Spacer(Modifier.height(14.dp))
             FlowRow(horizontalArrangement = Arrangement.spacedBy(12.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                AppButton("Смотреть сейчас", onPlay, Modifier.focusRequester(focus.next), icon = AppIcons.Play, primary = true)
-                AppButton("Отмена", onCancel)
+                AppButton(stringResource(R.string.player_watch_now), onPlay, Modifier.focusRequester(focus.next), icon = AppIcons.Play, primary = true)
+                AppButton(stringResource(R.string.action_cancel), onCancel)
             }
         }
     }
@@ -580,7 +583,7 @@ fun ResumeDialog(ui: PlayerUi, positionSec: Int, focus: PlayerFocus, onAnswer: (
             .border(1.dp, AppColors.Border, shape)
             .padding(28.dp),
     ) {
-        Text("Продолжить просмотр?", style = AppType.H2)
+        Text(stringResource(R.string.player_resume_title), style = AppType.H2)
         Spacer(Modifier.height(6.dp))
         Text(episodeLine(ep), style = AppType.Body, color = AppColors.Muted, maxLines = 1, overflow = TextOverflow.Ellipsis)
         Spacer(Modifier.height(20.dp))
@@ -590,14 +593,14 @@ fun ResumeDialog(ui: PlayerUi, positionSec: Int, focus: PlayerFocus, onAnswer: (
             }
             Spacer(Modifier.height(8.dp))
             Text(
-                "Остановились на ${PlaybackRules.clock(positionSec.toLong())} из ${PlaybackRules.clock(duration.toLong())}",
+                stringResource(R.string.player_resume_stopped, PlaybackRules.clock(positionSec.toLong()), PlaybackRules.clock(duration.toLong())),
                 style = AppType.Caption, color = AppColors.Muted, maxLines = 1,
             )
             Spacer(Modifier.height(22.dp))
         }
         FlowRow(horizontalArrangement = Arrangement.spacedBy(12.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-            AppButton("Продолжить с ${PlaybackRules.clock(positionSec.toLong())}", { onAnswer(false) }, Modifier.focusRequester(focus.resume), icon = AppIcons.Play)
-            AppButton("Сначала", { onAnswer(true) }, icon = AppIcons.Refresh)
+            AppButton(stringResource(R.string.player_resume_from, PlaybackRules.clock(positionSec.toLong())), { onAnswer(false) }, Modifier.focusRequester(focus.resume), icon = AppIcons.Play)
+            AppButton(stringResource(R.string.player_from_start), { onAnswer(true) }, icon = AppIcons.Refresh)
         }
     }
 }
@@ -652,6 +655,7 @@ fun EpisodesPanel(
     onOpenRelease: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
+    val res = LocalResources.current
     val eps = ui.episodes
     val current = eps.indexOfFirst { it.id == ui.episode?.id }.coerceAtLeast(0)
     val list = rememberLazyListState(initialFirstVisibleItemIndex = (current - 2).coerceAtLeast(0))
@@ -667,16 +671,16 @@ fun EpisodesPanel(
         Column(Modifier.fillMaxSize().padding(top = AppDimens.SafeV + 16.dp)) {
             Row(Modifier.padding(horizontal = 24.dp), verticalAlignment = Alignment.CenterVertically) {
                 Column(Modifier.weight(1f)) {
-                    Text("Эпизоды", style = AppType.H1, maxLines = 1)
+                    Text(stringResource(R.string.player_episodes), style = AppType.H1, maxLines = 1)
                     Spacer(Modifier.height(4.dp))
-                    val count = if (total > 0) "${current + 1} из $total" else "${current + 1} из ${eps.size}"
+                    val count = stringResource(R.string.fmt_of, (current + 1).toString(), (if (total > 0) total else eps.size).toString())
                     Text(
                         listOfNotNull(ui.release?.name?.main, count).joinToString(" · "),
                         style = AppType.Body, color = AppColors.Muted, maxLines = 1, overflow = TextOverflow.Ellipsis,
                     )
                 }
                 Spacer(Modifier.width(12.dp))
-                AppButton("О релизе", onOpenRelease, Modifier.focusProperties { canFocus = active })
+                AppButton(stringResource(R.string.action_about_release), onOpenRelease, Modifier.focusProperties { canFocus = active })
             }
             Spacer(Modifier.height(16.dp))
             LazyColumn(
@@ -700,7 +704,7 @@ fun EpisodesPanel(
                                 val watched = tc?.watched == true || (tc != null && PlaybackRules.isWatched(tc.positionSec, tc.durationSec))
                                 if (watched) {
                                     Box(Modifier.align(Alignment.Center).size(26.dp).clip(CircleShape).background(AppColors.Success), contentAlignment = Alignment.Center) {
-                                        Icon(AppIcons.Check, contentDescription = "Просмотрено", tint = Color.White, modifier = Modifier.size(16.dp))
+                                        Icon(AppIcons.Check, contentDescription = stringResource(R.string.cd_watched), tint = Color.White, modifier = Modifier.size(16.dp))
                                     }
                                 }
                                 val p = if (watched) 1f else tc?.let { if (it.durationSec > 0) it.positionSec.toFloat() / it.durationSec else 0f }
@@ -708,9 +712,9 @@ fun EpisodesPanel(
                             }
                             Spacer(Modifier.width(14.dp))
                             Column(Modifier.weight(1f)) {
-                                val meta = listOfNotNull("Эпизод ${ep.number}", ep.duration?.takeIf { it > 0 }?.let(Format::minutes)).joinToString(" · ")
+                                val meta = listOfNotNull(stringResource(R.string.episode_n, ep.number), ep.duration?.takeIf { it > 0 }?.let { Format.minutes(res, it) }).joinToString(" · ")
                                 Text(
-                                    if (isCurrent) "● Сейчас · $meta" else meta,
+                                    if (isCurrent) stringResource(R.string.player_now, meta) else meta,
                                     style = if (isCurrent) AppType.Caption.copy(fontWeight = FontWeight.SemiBold) else AppType.Caption,
                                     color = when {
                                         isCurrent -> if (focused) AppColors.BrandSolid else AppColors.BrandSoft
@@ -719,7 +723,7 @@ fun EpisodesPanel(
                                     },
                                     maxLines = 1, overflow = TextOverflow.Ellipsis,
                                 )
-                                val name = ep.name?.takeIf { it.isNotBlank() } ?: if (ep.hasHls) "Эпизод ${ep.number}" else "Только во внешнем плеере"
+                                val name = ep.name?.takeIf { it.isNotBlank() } ?: if (ep.hasHls) stringResource(R.string.episode_n, ep.number) else stringResource(R.string.player_external_only)
                                 Text(name, style = AppType.BodyL.copy(fontWeight = FontWeight.SemiBold), maxLines = 1, overflow = TextOverflow.Ellipsis)
                             }
                         }
@@ -751,8 +755,8 @@ private fun UpcomingRow(number: Int) {
         }
         Spacer(Modifier.width(14.dp))
         Column {
-            Text("Эпизод $number", style = AppType.Caption, color = AppColors.Faint, maxLines = 1)
-            Text("Ещё не вышел", style = AppType.BodyL.copy(fontWeight = FontWeight.SemiBold), color = AppColors.Faint, maxLines = 1)
+            Text(stringResource(R.string.episode_n, number), style = AppType.Caption, color = AppColors.Faint, maxLines = 1)
+            Text(stringResource(R.string.player_not_released), style = AppType.BodyL.copy(fontWeight = FontWeight.SemiBold), color = AppColors.Faint, maxLines = 1)
         }
     }
 }
@@ -775,16 +779,18 @@ fun ChoicePanel(
 ) {
     data class Item(val label: String, val choice: Choice, val selected: Boolean)
 
+    val res = LocalResources.current
     val (title, items) = when (kind) {
-        PlayerPanel.Quality -> "Качество" to buildList {
-            val auto = if (ui.quality == null) "Авто · ${ui.playing?.label.orEmpty()}" else "Авто"
-            add(Item(auto.trimEnd(' ', '·'), Choice.Q(null), ui.quality == null))
+        PlayerPanel.Quality -> res.getString(R.string.player_quality) to buildList {
+            val playing = ui.playing?.label
+            val auto = if (ui.quality == null && playing != null) res.getString(R.string.player_auto_with, playing) else res.getString(R.string.player_auto)
+            add(Item(auto, Choice.Q(null), ui.quality == null))
             ui.qualities.forEach { add(Item(it.label, Choice.Q(it), ui.quality == it)) }
         }
-        PlayerPanel.Speed -> "Скорость" to Speeds.map { v ->
-            Item(if (v == 1f) "${speedLabel(v)} · обычная" else speedLabel(v), Choice.S(v), ui.speed == v)
+        PlayerPanel.Speed -> res.getString(R.string.player_speed) to Speeds.map { v ->
+            Item(if (v == 1f) res.getString(R.string.player_speed_normal, speedLabel(v)) else speedLabel(v), Choice.S(v), ui.speed == v)
         }
-        else -> "Формат кадра" to FrameMode.entries.map { Item(it.label, Choice.F(it), ui.frame == it) }
+        else -> res.getString(R.string.player_frame) to FrameMode.entries.map { Item(res.getString(it.label), Choice.F(it), ui.frame == it) }
     }
     val selectedFocus = remember { FocusRequester() }
     LaunchedEffect(active) {
@@ -797,7 +803,7 @@ fun ChoicePanel(
         Column(Modifier.fillMaxSize().padding(top = AppDimens.SafeV + 16.dp, start = 14.dp, end = 14.dp)) {
             Text(title, style = AppType.H2, modifier = Modifier.padding(horizontal = 10.dp), maxLines = 1)
             if (kind == PlayerPanel.Speed) {
-                Text("Одна для всех эпизодов", style = AppType.Caption, color = AppColors.Muted, modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp))
+                Text(stringResource(R.string.player_quality_note), style = AppType.Caption, color = AppColors.Muted, modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp))
             }
             Spacer(Modifier.height(14.dp))
             items.forEach { item ->
@@ -809,7 +815,7 @@ fun ChoicePanel(
                 ) { _ ->
                     Row(Modifier.padding(horizontal = 14.dp, vertical = 12.dp), verticalAlignment = Alignment.CenterVertically) {
                         Text(item.label, style = AppType.BodyL, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
-                        if (item.selected) Icon(AppIcons.Check, contentDescription = "Выбрано", modifier = Modifier.size(20.dp))
+                        if (item.selected) Icon(AppIcons.Check, contentDescription = stringResource(R.string.cd_selected), modifier = Modifier.size(20.dp))
                     }
                 }
                 Spacer(Modifier.height(4.dp))
@@ -824,9 +830,9 @@ fun ChoicePanel(
 @Composable
 fun ProblemScreen(ui: PlayerUi, problem: Problem, focus: PlayerFocus, actions: PlayerActions, onBack: () -> Unit) {
     val (title, text) = when (problem) {
-        is Problem.Load -> "Не удалось открыть эпизод" to "Проверьте соединение и попробуйте ещё раз."
-        is Problem.Playback -> "Эпизод временно недоступен" to "Не получилось загрузить видео. Можно повторить, выбрать качество ниже или перейти к следующему эпизоду."
-        Problem.ExternalOnly -> "Этот эпизод доступен только во внешнем плеере" to "Откройте страницу релиза на телефоне или компьютере по QR-коду."
+        is Problem.Load -> stringResource(R.string.player_load_title) to stringResource(R.string.player_load_text)
+        is Problem.Playback -> stringResource(R.string.player_playback_title) to stringResource(R.string.player_playback_text)
+        Problem.ExternalOnly -> stringResource(R.string.player_external_title) to stringResource(R.string.player_external_text)
     }
     val lower = ui.qualities.any { q -> ui.playing != null && q.height < ui.playing.height }
     val next = ui.next
@@ -851,14 +857,14 @@ fun ProblemScreen(ui: PlayerUi, problem: Problem, focus: PlayerFocus, actions: P
                 FlowRow(horizontalArrangement = Arrangement.spacedBy(12.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                     when (problem) {
                         Problem.ExternalOnly -> {
-                            if (next != null) AppButton("Следующий эпизод", actions::playNext, Modifier.focusRequester(focus.blocking), icon = AppIcons.Next)
-                            AppButton("Назад", onBack, if (next == null) Modifier.focusRequester(focus.blocking) else Modifier)
+                            if (next != null) AppButton(stringResource(R.string.player_next), actions::playNext, Modifier.focusRequester(focus.blocking), icon = AppIcons.Next)
+                            AppButton(stringResource(R.string.action_back), onBack, if (next == null) Modifier.focusRequester(focus.blocking) else Modifier)
                         }
                         else -> {
-                            AppButton("Повторить", actions::retry, Modifier.focusRequester(focus.blocking), icon = AppIcons.Refresh)
-                            if (problem is Problem.Playback && lower) AppButton("Другое качество", actions::lowerQuality, icon = AppIcons.Quality)
-                            if (problem is Problem.Playback && next != null) AppButton("Следующий эпизод", actions::playNext, icon = AppIcons.Next)
-                            AppButton("Назад", onBack)
+                            AppButton(stringResource(R.string.action_retry), actions::retry, Modifier.focusRequester(focus.blocking), icon = AppIcons.Refresh)
+                            if (problem is Problem.Playback && lower) AppButton(stringResource(R.string.player_other_quality), actions::lowerQuality, icon = AppIcons.Quality)
+                            if (problem is Problem.Playback && next != null) AppButton(stringResource(R.string.player_next), actions::playNext, icon = AppIcons.Next)
+                            AppButton(stringResource(R.string.action_back), onBack)
                         }
                     }
                 }
@@ -879,23 +885,23 @@ fun FinishedScreen(ui: PlayerUi, focus: PlayerFocus, actions: PlayerActions, onB
     val pad = overlayPadding()
     Box(Modifier.fillMaxSize().background(AppColors.Bg.copy(alpha = 0.94f))) {
         Column(Modifier.fillMaxSize().padding(pad), verticalArrangement = Arrangement.Center) {
-            Text(if (r.isOngoing) "ВСЕ ВЫШЕДШИЕ ЭПИЗОДЫ ПРОСМОТРЕНЫ" else "СЕЗОН ПРОСМОТРЕН", style = AppType.Overline, color = AppColors.BrandSoft, maxLines = 1)
+            Text(stringResource(if (r.isOngoing) R.string.player_all_aired_watched else R.string.player_season_watched), style = AppType.Overline, color = AppColors.BrandSoft, maxLines = 1)
             Spacer(Modifier.height(8.dp))
             Text(r.name.main, style = AppType.H1, maxLines = 2, overflow = TextOverflow.Ellipsis)
             Spacer(Modifier.height(8.dp))
             Text(
-                if (r.isOngoing) "Новые эпизоды выходят по мере готовности — они появятся в «Продолжить просмотр»." else "Спасибо, что смотрите с AniLiberty.",
+                stringResource(if (r.isOngoing) R.string.player_ongoing_note else R.string.player_thanks),
                 style = AppType.BodyL, color = AppColors.Muted, maxLines = 2, overflow = TextOverflow.Ellipsis,
             )
             Spacer(Modifier.height(22.dp))
             FlowRow(horizontalArrangement = Arrangement.spacedBy(12.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                AppButton("О релизе", { onOpenRelease(r.alias) }, Modifier.focusRequester(focus.blocking))
-                AppButton("Смотреть с начала", actions::restartRelease, icon = AppIcons.Refresh)
-                AppButton("Назад", onBack)
+                AppButton(stringResource(R.string.action_about_release), { onOpenRelease(r.alias) }, Modifier.focusRequester(focus.blocking))
+                AppButton(stringResource(R.string.player_restart), actions::restartRelease, icon = AppIcons.Refresh)
+                AppButton(stringResource(R.string.action_back), onBack)
             }
             if (ui.similar.isNotEmpty()) {
                 Spacer(Modifier.height(32.dp))
-                Text("Похожие", style = AppType.RowTitle, maxLines = 1)
+                Text(stringResource(R.string.player_similar), style = AppType.RowTitle, maxLines = 1)
                 Spacer(Modifier.height(14.dp))
                 LazyRow(horizontalArrangement = Arrangement.spacedBy(AppDimens.CardGap), contentPadding = PaddingValues(vertical = 8.dp)) {
                     items(ui.similar, key = { it.id }) { s ->
@@ -977,7 +983,7 @@ fun PauseScreensaver(ui: PlayerUi, tick: State<Tick>, modifier: Modifier = Modif
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Icon(AppIcons.Pause, contentDescription = null, tint = AppColors.Muted, modifier = Modifier.size(14.dp))
                     Spacer(Modifier.width(8.dp))
-                    Text("ПАУЗА", style = AppType.Overline, color = AppColors.Muted)
+                    Text(stringResource(R.string.player_paused), style = AppType.Overline, color = AppColors.Muted)
                 }
                 Spacer(Modifier.height(10.dp))
                 Text(ui.release?.name?.main.orEmpty(), style = AppType.Display, maxLines = 2, overflow = TextOverflow.Ellipsis)
@@ -992,8 +998,8 @@ fun PauseScreensaver(ui: PlayerUi, tick: State<Tick>, modifier: Modifier = Modif
                 }
                 Text(
                     listOfNotNull(
-                        if (t.durationMs > 0) "${clock(t.positionMs)} из ${clock(t.durationMs)}" else null,
-                        "нажмите любую кнопку, чтобы продолжить",
+                        if (t.durationMs > 0) stringResource(R.string.fmt_of, clock(t.positionMs), clock(t.durationMs)) else null,
+                        stringResource(R.string.player_saver_hint),
                     ).joinToString(" · "),
                     style = AppType.Body, color = AppColors.Muted,
                 )

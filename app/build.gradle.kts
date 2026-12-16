@@ -36,6 +36,9 @@ android {
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
     }
 
+    // интерфейс только на русском (§3.4): переводы библиотек на другие языки в APK не нужны
+    androidResources { localeFilters += listOf("ru") }
+
     signingConfigs {
         create("release") {
             val path = signingValue("release.store.file")

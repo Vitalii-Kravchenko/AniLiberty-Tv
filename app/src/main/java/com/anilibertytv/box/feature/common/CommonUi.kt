@@ -1,5 +1,7 @@
 package com.anilibertytv.box.feature.common
 
+import com.anilibertytv.box.R
+import androidx.compose.ui.res.stringResource
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
@@ -50,7 +52,7 @@ fun ErrorState(title: String, text: String, onRetry: () -> Unit, details: String
             Text(details, style = AppType.Caption, color = AppColors.Faint, maxLines = 2, overflow = TextOverflow.Ellipsis)
         }
         Spacer(Modifier.height(24.dp))
-        AppButton("Повторить", onClick = onRetry, icon = AppIcons.Refresh, primary = true, modifier = Modifier.focusRequester(focus))
+        AppButton(stringResource(R.string.action_retry), onClick = onRetry, icon = AppIcons.Refresh, primary = true, modifier = Modifier.focusRequester(focus))
     }
 }
 

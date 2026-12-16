@@ -1,5 +1,7 @@
 package com.anilibertytv.box.feature.home
 
+import androidx.annotation.StringRes
+import com.anilibertytv.box.R
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.anilibertytv.box.core.database.ProgressRepository
@@ -23,7 +25,7 @@ import kotlinx.coroutines.launch
 import javax.inject.Inject
 
 /** Слайд hero: релиз из промо или из «Новых эпизодов» и его фон. */
-data class HeroSlide(val release: ReleaseDto, val overline: String, val backdrop: String?)
+data class HeroSlide(val release: ReleaseDto, @StringRes val overline: Int, val backdrop: String?)
 
 /** Данные главной из сети (§4.3). Ряды, которым нужен аккаунт, появятся на этапе 3. */
 data class HomeData(
@@ -92,8 +94,8 @@ class HomeViewModel @Inject constructor(
          */
         fun slides(promo: List<Pair<ReleaseDto, String?>>, latest: List<ReleaseDto>): List<HeroSlide> {
             val out = LinkedHashMap<Int, HeroSlide>()
-            promo.forEach { (r, img) -> out.putIfAbsent(r.id, HeroSlide(r, "РЕКОМЕНДУЕМ", img ?: backdropOf(r))) }
-            latest.forEach { r -> if (out.size < 6) out.putIfAbsent(r.id, HeroSlide(r, "НОВЫЙ ЭПИЗОД", backdropOf(r))) }
+            promo.forEach { (r, img) -> out.putIfAbsent(r.id, HeroSlide(r, R.string.home_over_recommended, img ?: backdropOf(r))) }
+            latest.forEach { r -> if (out.size < 6) out.putIfAbsent(r.id, HeroSlide(r, R.string.home_over_new_episode, backdropOf(r))) }
             return out.values.take(6)
         }
 

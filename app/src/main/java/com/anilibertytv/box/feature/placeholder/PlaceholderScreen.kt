@@ -1,5 +1,7 @@
 package com.anilibertytv.box.feature.placeholder
 
+import com.anilibertytv.box.R
+import androidx.compose.ui.res.stringResource
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
@@ -19,6 +21,6 @@ fun PlaceholderScreen(title: String, stage: Int) {
     Column(Modifier.fillMaxSize().padding(horizontal = AppDimens.SafeH, vertical = AppDimens.SafeV)) {
         Text(title, style = AppType.H1)
         Spacer(Modifier.height(12.dp))
-        Text("Раздел появится на этапе $stage", style = AppType.BodyL, color = AppColors.Muted)
+        Text(stringResource(R.string.stage_placeholder, stage), style = AppType.BodyL, color = AppColors.Muted)
     }
 }

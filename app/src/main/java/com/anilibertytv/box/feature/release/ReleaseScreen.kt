@@ -1,5 +1,10 @@
 package com.anilibertytv.box.feature.release
 
+import android.content.res.Resources
+import androidx.compose.ui.platform.LocalResources
+import com.anilibertytv.box.R
+import androidx.compose.ui.res.pluralStringResource
+import androidx.compose.ui.res.stringResource
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.interaction.MutableInteractionSource
@@ -120,8 +125,8 @@ fun ReleaseContent(
     when (state) {
         UiState.Loading, UiState.Empty -> ReleaseSkeleton()
         is UiState.Error -> ErrorState(
-            "Не удалось открыть релиз",
-            "Проверьте интернет и попробуйте ещё раз.",
+            stringResource(R.string.release_error_title),
+            stringResource(R.string.release_error_text),
             onRetry,
             details = state.message,
         )
@@ -226,19 +231,20 @@ private fun Header(
         }
         Spacer(Modifier.width(30.dp))
         Column(Modifier.weight(1f).widthIn(max = 680.dp)) {
-            TagLine(tagsOf(r), r.notification)
+            TagLine(tagsOf(LocalResources.current, r), r.notification)
             Spacer(Modifier.height(12.dp))
             Text(r.name.main, style = AppType.Display, maxLines = 2, overflow = TextOverflow.Ellipsis)
             r.name.english?.takeIf { it.isNotBlank() }?.let {
                 Text(it, style = AppType.BodyL, color = AppColors.Muted, maxLines = 1, overflow = TextOverflow.Ellipsis)
             }
             Spacer(Modifier.height(6.dp))
-            val meta = listOfNotNull(episodesOf(r), r.averageDuration?.let { "~$it мин" }) + r.genres.map { it.name }
+            val res = LocalResources.current
+            val meta = listOfNotNull(episodesOf(res, r), r.averageDuration?.let { res.getString(R.string.release_minutes_approx, it) }) + r.genres.map { it.name }
             Text(meta.joinToString("  •  "), style = AppType.BodyL, color = AppColors.Muted, maxLines = 2, overflow = TextOverflow.Ellipsis)
 
             if (r.isBlockedByGeo || r.isBlockedByCopyrights) {
                 Spacer(Modifier.height(10.dp))
-                Banner(if (r.isBlockedByGeo) "Недоступно в вашем регионе" else "Недоступно по требованию правообладателя")
+                Banner(stringResource(if (r.isBlockedByGeo) R.string.release_geo_blocked else R.string.release_copyright_blocked))
             }
             Spacer(Modifier.height(16.dp))
 
@@ -248,19 +254,19 @@ private fun Header(
                 val first = playable.firstOrNull()
                 when {
                     cont != null && !cont.isNext -> AppButton(
-                        "Продолжить · Э${cont.episodeNumber} · ${PlaybackRules.clock(cont.positionSec.toLong())}",
+                        stringResource(R.string.release_continue, cont.episodeNumber, PlaybackRules.clock(cont.positionSec.toLong())),
                         onClick = { onPlay(PlayerRoute(key, cont.episodeId, startSec = cont.positionSec)) },
                         icon = AppIcons.Play, primary = true,
                         modifier = Modifier.focusRequester(mainRequester).then(focusMod("play")),
                     )
                     cont != null -> AppButton(
-                        "Смотреть Э${cont.episodeNumber}",
+                        stringResource(R.string.release_watch_episode, cont.episodeNumber),
                         onClick = { onPlay(PlayerRoute(key, cont.episodeId, startSec = 0)) },
                         icon = AppIcons.Play, primary = true,
                         modifier = Modifier.focusRequester(mainRequester).then(focusMod("play")),
                     )
                     first != null -> AppButton(
-                        "Смотреть",
+                        stringResource(R.string.action_watch),
                         onClick = { onPlay(PlayerRoute(key, first.id)) },
                         icon = AppIcons.Play, primary = true,
                         modifier = Modifier.focusRequester(mainRequester).then(focusMod("play")),
@@ -268,7 +274,7 @@ private fun Header(
                 }
                 if (r.episodes.isNotEmpty()) {
                     AppButton(
-                        "Эпизоды", onClick = onEpisodes, icon = AppIcons.List,
+                        stringResource(R.string.release_episodes), onClick = onEpisodes, icon = AppIcons.List,
                         modifier = (if (first == null) Modifier.focusRequester(mainRequester) else Modifier).then(focusMod("episodesBtn")),
                     )
                 }
@@ -276,7 +282,7 @@ private fun Header(
             }
             if (playable.isEmpty() && r.episodes.isNotEmpty()) {
                 Spacer(Modifier.height(10.dp))
-                Banner("Этот релиз доступен только во внешнем плеере — откройте его на сайте по QR-коду ниже")
+                Banner(stringResource(R.string.release_external_only))
             }
             Spacer(Modifier.height(18.dp))
             Ratings(r)
@@ -288,8 +294,8 @@ private fun Header(
     }
 }
 
-private fun tagsOf(r: ReleaseDto): List<String> = listOfNotNull(
-    if (r.isOngoing) "В озвучке" else "Завершён",
+private fun tagsOf(res: Resources, r: ReleaseDto): List<String> = listOfNotNull(
+    res.getString(if (r.isOngoing) R.string.release_ongoing else R.string.release_finished),
     r.ageRating?.label,
     r.type?.description,
     r.year?.toString(),
@@ -373,7 +379,7 @@ private fun Ratings(r: ReleaseDto) {
             Box(Modifier.width(1.dp).height(44.dp).background(AppColors.Border))
             Spacer(Modifier.width(26.dp))
         }
-        listOfNotNull(r.shikimori?.rating?.let { "Шикимори" to it }, r.mal?.rating?.let { "MAL" to it }).forEach { (name, v) ->
+        listOfNotNull(r.shikimori?.rating?.let { stringResource(R.string.release_shikimori) to it }, r.mal?.rating?.let { "MAL" to it }).forEach { (name, v) ->
             Column(Modifier.padding(end = 28.dp)) {
                 Text(name, style = AppType.Caption, color = AppColors.Faint, maxLines = 1)
                 Text(String.format(Locale.US, "%.2f", v), style = AppType.H2, maxLines = 1)
@@ -382,7 +388,8 @@ private fun Ratings(r: ReleaseDto) {
     }
 }
 
-fun votesText(n: Int) = "$n ${Format.plural(n.toLong(), "оценка", "оценки", "оценок")} зрителей"
+@Composable
+fun votesText(n: Int) = pluralStringResource(R.plurals.fmt_votes, n, n)
 
 /** Описание на 3 строки; OK открывает полный текст (§4.4). */
 @Composable
@@ -430,7 +437,7 @@ private fun DescriptionDialog(r: ReleaseDto, onClose: () -> Unit) {
                         }
                     }
                     Spacer(Modifier.height(16.dp))
-                    AppButton("Закрыть", onClick = onClose, modifier = Modifier.focusRequester(focus))
+                    AppButton(stringResource(R.string.action_close), onClick = onClose, modifier = Modifier.focusRequester(focus))
                 }
             }
         }
@@ -454,7 +461,7 @@ private fun Episodes(
     val shown = chunks.getOrElse(range) { chunks.first() }
     Column(modifier) {
         val total = r.episodesTotal
-        RowHeader("Эпизоды", if (total != null) "${r.episodes.size} из $total" else Format.episodes(r.episodes.size))
+        RowHeader(stringResource(R.string.release_episodes), if (total != null) stringResource(R.string.fmt_of, r.episodes.size.toString(), total.toString()) else Format.episodes(LocalResources.current, r.episodes.size))
         if (chunks.size > 1) {
             Spacer(Modifier.height(10.dp))
             LazyRow(contentPadding = PaddingValues(horizontal = AppDimens.SafeH), horizontalArrangement = spacedBy(8.dp)) {
@@ -478,9 +485,9 @@ private fun Episodes(
                     val watched = tc != null && (tc.watched || PlaybackRules.isWatched(tc.positionSec, dur))
                     EpisodeCard(
                         preview = ImageUrlResolver.resolve(ep.preview?.best()),
-                        title = "Эпизод ${ep.number}",
+                        title = stringResource(R.string.episode_n, ep.number),
                         subtitle = ep.name?.takeIf { it.isNotBlank() },
-                        chip = if (dur > 0) listOf(Format.minutes(dur)) else emptyList(),
+                        chip = if (dur > 0) listOf(Format.minutes(LocalResources.current, dur)) else emptyList(),
                         progress = tc?.let { if (dur > 0) it.positionSec.toFloat() / dur else null },
                         watched = watched,
                         onClick = { onPlay(ep) },
@@ -518,9 +525,9 @@ private fun More(data: ReleaseData, focusMod: (String) -> Modifier, onOpenReleas
         Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(AppDimens.RowGap)) {
             val parts = data.franchise?.releases?.sortedBy { it.sortOrder }?.mapNotNull { it.release }?.filter { it.id != r.id }.orEmpty()
             if (parts.isNotEmpty()) {
-                PosterRow("Франшиза", data.franchise?.name, parts, focusMod, onOpenRelease)
+                PosterRow(stringResource(R.string.release_franchise), data.franchise?.name, parts, focusMod, onOpenRelease)
             }
-            if (data.similar.isNotEmpty()) PosterRow("Похожие", null, data.similar, focusMod, onOpenRelease)
+            if (data.similar.isNotEmpty()) PosterRow(stringResource(R.string.release_similar), null, data.similar, focusMod, onOpenRelease)
             val nothingFocusable = parts.isEmpty() && data.similar.isEmpty()
             if (nothingFocusable) Spacer(Modifier.height(1.dp))
         }
@@ -595,9 +602,9 @@ private fun QrCard(url: String, focusable: Boolean, focusMod: (String) -> Modifi
             QrCode(url, 96.dp)
             Spacer(Modifier.width(16.dp))
             Column {
-                Text("Открыть на телефоне", style = AppType.BodyStrong.copy(fontSize = 18.sp), maxLines = 2)
+                Text(stringResource(R.string.release_qr_title), style = AppType.BodyStrong.copy(fontSize = 18.sp), maxLines = 2)
                 Spacer(Modifier.height(4.dp))
-                Text("Страница релиза на сайте: комментарии, торренты, поделиться", style = AppType.Caption, color = AppColors.Muted)
+                Text(stringResource(R.string.release_qr_text), style = AppType.Caption, color = AppColors.Muted)
             }
         }
     }

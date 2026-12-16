@@ -1,5 +1,6 @@
 package com.anilibertytv.box
 
+import android.content.Context
 import android.content.Intent
 import android.os.Bundle
 import androidx.activity.ComponentActivity
@@ -12,6 +13,7 @@ import androidx.core.splashscreen.SplashScreen.Companion.installSplashScreen
 import com.anilibertytv.box.core.designsystem.AniLibertyTheme
 import com.anilibertytv.box.navigation.AppRoot
 import com.anilibertytv.box.core.update.UpdateManager
+import com.anilibertytv.box.core.util.AppLocale
 import com.anilibertytv.shared.link.DeepLinks
 import com.anilibertytv.shared.link.LinkTarget
 import dagger.hilt.android.AndroidEntryPoint
@@ -36,6 +38,8 @@ class MainActivity : ComponentActivity() {
         // вернулись из системных настроек «Установка неизвестных приложений» — продолжаем установку
         updates.onPermissionScreenResumed()
     }
+
+    override fun attachBaseContext(newBase: Context) = super.attachBaseContext(AppLocale.wrap(newBase))
 
     override fun onCreate(savedInstanceState: Bundle?) {
         val system = installSplashScreen()

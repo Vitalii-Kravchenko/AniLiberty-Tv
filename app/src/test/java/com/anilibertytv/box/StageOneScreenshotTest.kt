@@ -57,7 +57,7 @@ import org.robolectric.annotation.GraphicsMode
  */
 @RunWith(AndroidJUnit4::class)
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
-@Config(sdk = [35], qualifiers = "w960dp-h540dp-land-television-xhdpi")
+@Config(sdk = [35], qualifiers = "ru-w960dp-h540dp-land-television-xhdpi")
 class StageOneScreenshotTest {
 
     @get:Rule val compose = createComposeRule()
@@ -150,16 +150,16 @@ class StageOneScreenshotTest {
 
     @Test fun screens1080p() = allScreens("1080p")
 
-    @Config(qualifiers = "w960dp-h540dp-land-television-tvdpi")
+    @Config(qualifiers = "ru-w960dp-h540dp-land-television-tvdpi")
     @Test fun screens720p() = allScreens("720p")
 
-    @Config(qualifiers = "w960dp-h540dp-land-television-xxxhdpi")
+    @Config(qualifiers = "ru-w960dp-h540dp-land-television-xxxhdpi")
     @Test fun screens4k() = allScreens("4k")
 
-    @Config(qualifiers = "w1280dp-h540dp-land-television-xhdpi")
+    @Config(qualifiers = "ru-w1280dp-h540dp-land-television-xhdpi")
     @Test fun screensUltraWide() = allScreens("21x9")
 
-    @Config(qualifiers = "w1080dp-h540dp-land-television-xhdpi")
+    @Config(qualifiers = "ru-w1080dp-h540dp-land-television-xhdpi")
     @Test fun screensDci() = allScreens("dci")
 
     /**
@@ -190,9 +190,9 @@ class StageOneScreenshotTest {
 
     @Test fun splash1080p() = splashFrames("s1-splash-1080p")
 
-    @Config(qualifiers = "w960dp-h540dp-land-television-xxxhdpi")
+    @Config(qualifiers = "ru-w960dp-h540dp-land-television-xxxhdpi")
     @Test fun splash4k() = splashFrames("s1-splash-4k")
 
-    @Config(qualifiers = "w1280dp-h540dp-land-television-xhdpi")
+    @Config(qualifiers = "ru-w1280dp-h540dp-land-television-xhdpi")
     @Test fun splashUltraWide() = splashFrames("s1-splash-21x9")
 }

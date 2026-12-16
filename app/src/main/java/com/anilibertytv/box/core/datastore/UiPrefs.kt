@@ -1,5 +1,7 @@
 package com.anilibertytv.box.core.datastore
 
+import androidx.annotation.StringRes
+import com.anilibertytv.box.R
 import android.content.Context
 import androidx.datastore.preferences.core.MutablePreferences
 import androidx.datastore.preferences.core.booleanPreferencesKey
@@ -15,10 +17,10 @@ import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
 
 /** «Поля экрана» (PLAN §3.7 п.7, макет 28): отступ интерфейса от краёв в долях экрана. */
-enum class Overscan(val label: String, val percent: String, val fraction: Float) {
-    None("Нет", "0%", 0f),
-    Small("Небольшие", "2,5%", 0.025f),
-    Large("Большие", "5%", 0.05f),
+enum class Overscan(@StringRes val label: Int, val percent: String, val fraction: Float) {
+    None(R.string.overscan_none, "0%", 0f),
+    Small(R.string.overscan_small, "2,5%", 0.025f),
+    Large(R.string.overscan_large, "5%", 0.05f),
 }
 
 /** Пропуск опенингов и эндингов (§5.2, «Настройки → Опенинги и эндинги»). */

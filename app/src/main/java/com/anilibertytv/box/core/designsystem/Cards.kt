@@ -1,5 +1,7 @@
 package com.anilibertytv.box.core.designsystem
 
+import com.anilibertytv.box.R
+import androidx.compose.ui.res.stringResource
 import androidx.compose.foundation.background
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Box
@@ -104,7 +106,7 @@ fun NewBadge(modifier: Modifier = Modifier) {
             .background(AppColors.Brand)
             .padding(horizontal = 6.dp, vertical = 2.dp),
     ) {
-        Text("НОВОЕ", style = AppType.Overline.copy(fontSize = 11.sp, lineHeight = 14.sp), color = AppColors.Text, maxLines = 1, softWrap = false)
+        Text(stringResource(R.string.badge_new), style = AppType.Overline.copy(fontSize = 11.sp, lineHeight = 14.sp), color = AppColors.Text, maxLines = 1, softWrap = false)
     }
 }
 
@@ -221,7 +223,7 @@ fun EpisodeCard(
                     Box(
                         Modifier.align(Alignment.TopStart).padding(8.dp).size(22.dp).clip(CircleShape).background(AppColors.Success),
                         contentAlignment = Alignment.Center,
-                    ) { Icon(AppIcons.Check, contentDescription = "Просмотрено", modifier = Modifier.size(14.dp)) }
+                    ) { Icon(AppIcons.Check, contentDescription = stringResource(R.string.cd_watched), modifier = Modifier.size(14.dp)) }
                 }
                 if (chip.isNotEmpty()) {
                     ImageChip(chip, Modifier.align(Alignment.BottomEnd).padding(start = 8.dp, end = 8.dp, bottom = 10.dp), maxWidth = EpisodeCardW - 16.dp)

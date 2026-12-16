@@ -30,7 +30,7 @@ import org.robolectric.annotation.GraphicsMode
  */
 @RunWith(AndroidJUnit4::class)
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
-@Config(sdk = [35], qualifiers = "w960dp-h540dp-land-television-xhdpi")
+@Config(sdk = [35], qualifiers = "ru-w960dp-h540dp-land-television-xhdpi")
 class ScreenshotTest {
 
     @get:Rule val compose = createComposeRule()
@@ -87,13 +87,13 @@ class ScreenshotTest {
      * Экраны ТВ (PLAN §3.7): 720p = tvdpi, 1080p = xhdpi, 4K = xxxhdpi — у всех 960×540 dp;
      * 21:9 (2560×1080) — 1280×540 dp. Каждый — с текстом 100% и 130%.
      */
-    @Config(qualifiers = "w960dp-h540dp-land-television-tvdpi")
+    @Config(qualifiers = "ru-w960dp-h540dp-land-television-tvdpi")
     @Test fun screen720p() = bothScales("res-720p")
 
-    @Config(qualifiers = "w960dp-h540dp-land-television-xxxhdpi")
+    @Config(qualifiers = "ru-w960dp-h540dp-land-television-xxxhdpi")
     @Test fun screen4k() = bothScales("res-4k")
 
-    @Config(qualifiers = "w1280dp-h540dp-land-television-xhdpi")
+    @Config(qualifiers = "ru-w1280dp-h540dp-land-television-xhdpi")
     @Test fun screenUltraWide() = bothScales("res-21x9")
 
     private fun bothScales(name: String) {

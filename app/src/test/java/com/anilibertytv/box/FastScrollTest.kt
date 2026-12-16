@@ -33,7 +33,7 @@ import org.robolectric.annotation.GraphicsMode
 @OptIn(ExperimentalTestApi::class)
 @RunWith(AndroidJUnit4::class)
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
-@Config(sdk = [35], qualifiers = "w960dp-h540dp-land-television-xhdpi")
+@Config(sdk = [35], qualifiers = "ru-w960dp-h540dp-land-television-xhdpi")
 class FastScrollTest {
     @get:Rule val compose = createComposeRule()
 

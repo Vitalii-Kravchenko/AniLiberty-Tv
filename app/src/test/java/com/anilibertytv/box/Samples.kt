@@ -59,7 +59,7 @@ object Samples {
     }
 
     val home = HomeData(
-        slides = listOf(HeroSlide(release, "НОВЫЙ ЭПИЗОД · СЕГОДНЯ", null)) + others.take(3).map { HeroSlide(it, "РЕКОМЕНДУЕМ", null) },
+        slides = listOf(HeroSlide(release, R.string.home_over_new_episode, null)) + others.take(3).map { HeroSlide(it, R.string.home_over_recommended, null) },
         latest = listOf(release) + others,
         today = others.take(5).map { ScheduleItemDto(it, publishedEpisode = it.latestEpisode) },
         recommended = others.reversed(),

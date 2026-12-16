@@ -1,5 +1,7 @@
 package com.anilibertytv.box.core.qr
 
+import com.anilibertytv.box.R
+import androidx.compose.ui.res.stringResource
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
@@ -25,6 +27,7 @@ import com.google.zxing.qrcode.decoder.ErrorCorrectionLevel
 /** QR-код, нарисованный локально (ZXing, без сети): чёрные модули на белом с полями. */
 @Composable
 fun QrCode(text: String, size: Dp, modifier: Modifier = Modifier) {
+    val description = stringResource(R.string.cd_qr, text)
     val matrix = remember(text) {
         QRCodeWriter().encode(
             text, BarcodeFormat.QR_CODE, 0, 0,
@@ -37,7 +40,7 @@ fun QrCode(text: String, size: Dp, modifier: Modifier = Modifier) {
             .clip(RoundedCornerShape(8.dp))
             .background(Color.White)
             .padding(size * 0.06f)
-            .semantics { contentDescription = "QR-код: $text" },
+            .semantics { contentDescription = description },
     ) {
         Canvas(Modifier.size(size * 0.88f)) {
             val n = matrix.width
