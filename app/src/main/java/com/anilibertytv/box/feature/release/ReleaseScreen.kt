@@ -6,6 +6,8 @@ import com.anilibertytv.box.core.designsystem.requestFocusAfterFrame
 import android.content.res.Resources
 import androidx.compose.ui.platform.LocalResources
 import com.anilibertytv.box.R
+import com.anilibertytv.box.feature.common.EpisodeMenu
+import com.anilibertytv.box.feature.common.EpisodeMenuActions
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.foundation.background
@@ -131,7 +133,15 @@ fun ReleaseScreen(
     val tc by viewModel.timecodes.collectAsStateWithLifecycle()
     val account by viewModel.account.collectAsStateWithLifecycle()
     val actions = remember(viewModel) { AccountActions(viewModel::toggleFavorite, viewModel::setCollection, viewModel::setRating) }
-    ReleaseContent(state, tc, viewModel::load, onPlay, onOpenRelease, onLogin, onEpisodes, onFranchise, onTeam, account, actions)
+    val menu = remember(viewModel) {
+        EpisodeMenuActions(
+            playFromStart = {},
+            setWatched = viewModel::setWatched,
+            remove = viewModel::removeEpisode,
+            resetRelease = viewModel::resetProgress,
+        )
+    }
+    ReleaseContent(state, tc, viewModel::load, onPlay, onOpenRelease, onLogin, onEpisodes, onFranchise, onTeam, account, actions, menu)
 }
 
 @Composable
@@ -147,6 +157,7 @@ fun ReleaseContent(
     onTeam: () -> Unit = {},
     account: ReleaseAccount = ReleaseAccount(),
     actions: AccountActions = AccountActions(),
+    menu: EpisodeMenuActions = EpisodeMenuActions(),
 ) {
     when (state) {
         UiState.Loading, UiState.Empty -> ReleaseSkeleton()
@@ -156,7 +167,7 @@ fun ReleaseContent(
             onRetry,
             details = state.message,
         )
-        is UiState.Content -> ReleaseLoaded(state.data, timecodes, onPlay, onOpenRelease, onLogin, onEpisodes, onFranchise, onTeam, account, actions)
+        is UiState.Content -> ReleaseLoaded(state.data, timecodes, onPlay, onOpenRelease, onLogin, onEpisodes, onFranchise, onTeam, account, actions, menu)
     }
 }
 
@@ -172,6 +183,7 @@ private fun ReleaseLoaded(
     onTeam: () -> Unit,
     account: ReleaseAccount,
     actions: AccountActions,
+    menu: EpisodeMenuActions,
 ) {
     val r = data.release
     val key = r.alias.ifEmpty { r.id.toString() }
@@ -185,6 +197,7 @@ private fun ReleaseLoaded(
     var fullText by remember { mutableStateOf(false) }
     var member by remember { mutableStateOf<MemberDto?>(null) }
     var sheet by remember { mutableStateOf(AccountSheet.None) }
+    var menuFor by remember { mutableStateOf<EpisodeDto?>(null) }
     // гость: любая кнопка аккаунта ведёт ко входу
     fun ifUser(block: () -> Unit) { if (account.signedIn) block() else onLogin() }
 
@@ -231,6 +244,7 @@ private fun ReleaseLoaded(
                         Episodes(
                             r, timecodes, focusMod = ::focusMod,
                             onPlay = { ep -> onPlay(PlayerRoute(key, ep.id)) },
+                            onMenu = { menuFor = it },
                             modifier = Modifier.padding(top = 8.dp).onFocusChanged { if (it.hasFocus) reveal("episodes") },
                         )
                     }
@@ -255,6 +269,18 @@ private fun ReleaseLoaded(
         }
     }
     if (fullText) DescriptionDialog(r, onClose = { fullText = false })
+    menuFor?.let { ep ->
+        val tc = timecodes[ep.id]
+        val dur = tc?.durationSec?.takeIf { it > 0 } ?: ep.duration ?: 0
+        EpisodeMenu(
+            r, ep,
+            watched = tc != null && (tc.watched || PlaybackRules.isWatched(tc.positionSec, dur)),
+            hasProgress = tc != null,
+            actions = menu.copy(playFromStart = { onPlay(PlayerRoute(key, it.id, fromBeginning = true)) }),
+            onClose = { menuFor = null },
+            synced = account.signedIn,
+        )
+    }
     when (sheet) {
         AccountSheet.Collection -> CollectionSheet(r, account.collection, onPick = { actions.setCollection(it); sheet = AccountSheet.None }, onClose = { sheet = AccountSheet.None })
         AccountSheet.Rating -> RatingSheet(account.rating, onPick = { actions.setRating(it); sheet = AccountSheet.None }, onClose = { sheet = AccountSheet.None })
@@ -520,6 +546,7 @@ private fun Episodes(
     timecodes: Map<String, LocalTimecode>,
     focusMod: (String) -> Modifier,
     onPlay: (EpisodeDto) -> Unit,
+    onMenu: (EpisodeDto) -> Unit,
     modifier: Modifier,
 ) {
     // больше 50 эпизодов — чипы-диапазоны «1–50», «51–100»… (§4.4)
@@ -560,6 +587,7 @@ private fun Episodes(
                         progress = tc?.let { if (dur > 0) it.positionSec.toFloat() / dur else null },
                         watched = watched,
                         onClick = { onPlay(ep) },
+                        onLongClick = { onMenu(ep) },
                         modifier = entry.item(i).then(focusMod("ep:${ep.id}")),
                     )
                 }

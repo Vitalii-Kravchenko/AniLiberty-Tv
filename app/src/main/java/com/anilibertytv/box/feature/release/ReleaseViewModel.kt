@@ -58,7 +58,7 @@ data class ReleaseAccount(
 class ReleaseViewModel @Inject constructor(
     savedState: SavedStateHandle,
     private val api: AniLibertyApi,
-    progress: ProgressRepository,
+    private val progress: ProgressRepository,
     private val content: ContentRepository,
     private val library: LibraryRepository,
     private val sync: SyncRepository,
@@ -139,6 +139,22 @@ class ReleaseViewModel @Inject constructor(
                 throw e
             }
         }
+    }
+
+    // ── меню эпизода (§4.4): на устройстве сразу, в аккаунт — через SyncRepository ──
+
+    fun setWatched(ep: com.anilibertytv.shared.model.EpisodeDto, watched: Boolean) {
+        val r = (_state.value as? UiState.Content)?.data?.release ?: return
+        viewModelScope.launch { progress.setWatched(r, ep, watched) }
+    }
+
+    fun removeEpisode(ep: com.anilibertytv.shared.model.EpisodeDto) {
+        viewModelScope.launch { progress.delete(ep.id) }
+    }
+
+    fun resetProgress() {
+        val id = releaseId.takeIf { it > 0 } ?: return
+        viewModelScope.launch { progress.resetRelease(id) }
     }
 
     fun load() {

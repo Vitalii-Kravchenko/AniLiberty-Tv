@@ -10,6 +10,7 @@ import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.semantics.getOrNull
 import androidx.compose.ui.test.hasContentDescription
 import androidx.compose.ui.test.hasText
+import androidx.compose.ui.test.hasClickAction
 import androidx.compose.ui.test.isFocused
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.onFirst
@@ -25,6 +26,7 @@ import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.anilibertytv.box.core.designsystem.AniLibertyTheme
 import com.anilibertytv.box.core.util.PagedState
 import com.anilibertytv.box.core.util.UiState
+import com.anilibertytv.box.feature.common.EpisodeMenuActions
 import com.anilibertytv.box.feature.episodes.EpisodesContent
 import com.anilibertytv.box.feature.genres.FranchiseContent
 import com.anilibertytv.box.feature.genres.GenreContent
@@ -78,7 +80,7 @@ class BrowseScreensTest {
     )
 
     private fun focused(): String {
-        val c = compose.onNode(isFocused()).fetchSemanticsNode().config
+        val c = compose.onAllNodes(isFocused()).onLast().fetchSemanticsNode().config
         return (c.getOrNull(SemanticsProperties.Text).orEmpty().map { it.text } + c.getOrNull(SemanticsProperties.ContentDescription).orEmpty()).joinToString(" ")
     }
 
@@ -116,9 +118,60 @@ class BrowseScreensTest {
         fontScale: Float = 1f,
         onPlay: (PlayerRoute) -> Unit = {},
         onMark: () -> Unit = {},
+        menu: EpisodeMenuActions = EpisodeMenuActions(),
+        signedIn: Boolean = true,
     ) = setScreen(fontScale, RailItem.Catalog) {
-        EpisodesContent(UiState.Content(r), tc, onPlay, {}, onMark, {})
+        EpisodesContent(UiState.Content(r), tc, onPlay, {}, onMark, {}, menu, signedIn)
     }
+
+    /** Долгое OK на эпизоде в фокусе — меню эпизода (§4.4, макет 09). */
+    private fun longPress() {
+        compose.onAllNodes(isRoot()).onLast().performKeyInput { pressKey(Key.DirectionCenter, 1_000) }
+        compose.waitForIdle()
+        compose.mainClock.advanceTimeBy(400)
+    }
+
+    @Test fun episodeMenu() {
+        var watched: Pair<String, Boolean>? = null
+        showEpisodes(menu = EpisodeMenuActions(setWatched = { ep, w -> watched = ep.id to w }))
+        longPress()
+        compose.onNode(hasText("Смотреть с начала")).assertExists()
+        compose.onNode(hasText("Удалить из истории")).assertExists()
+        compose.onNode(hasText("Прогресс синхронизируется", substring = true)).assertExists()
+        assertEquals(true, focused().contains("Не просмотрено"))
+        shot("episode-menu")
+        compose.onAllNodes(isFocused()).onLast().press()
+        assertEquals(Samples.episodes[0].id to false, watched)
+        compose.onNode(hasText("Смотреть с начала")).assertDoesNotExist()
+    }
+
+    @Test fun episodeMenuFromStart() {
+        var route: PlayerRoute? = null
+        showEpisodes(onPlay = { route = it })
+        longPress()
+        compose.onNode(hasText("Смотреть с начала") and hasClickAction()).press()
+        assertEquals(true, route?.fromBeginning)
+        assertEquals(Samples.episodes[0].id, route?.episodeId)
+    }
+
+    @Test fun episodeMenuGuestReset() {
+        var reset = false
+        showEpisodes(tc = emptyMap(), signedIn = false, menu = EpisodeMenuActions(resetRelease = { reset = true }))
+        longPress()
+        compose.onNode(hasText("Удалить из истории")).assertDoesNotExist()
+        compose.onNode(hasText("Прогресс синхронизируется", substring = true)).assertDoesNotExist()
+        assertEquals(true, focused().contains("Отметить просмотренным"))
+        compose.onNode(hasText("Сбросить прогресс") and hasClickAction()).press()
+        compose.onNode(hasText("будут удалены на этом устройстве.", substring = true)).assertExists()
+        shot("episode-menu-reset")
+        compose.onNode(hasText("Сбросить") and hasClickAction()).press()
+        assertEquals(true, reset)
+    }
+
+    @Test fun episodeMenuFont130() { showEpisodes(fontScale = 1.3f); longPress(); shot("episode-menu-font130") }
+
+    @Config(qualifiers = "ru-w960dp-h540dp-land-television-tvdpi")
+    @Test fun episodeMenu720p() { showEpisodes(); longPress(); shot("episode-menu-720p") }
 
     @Test fun episodes() {
         showEpisodes()

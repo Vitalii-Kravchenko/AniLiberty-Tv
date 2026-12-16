@@ -52,7 +52,11 @@ import androidx.navigation.toRoute
 import androidx.tv.material3.Icon
 import androidx.tv.material3.Text
 import com.anilibertytv.box.R
+import com.anilibertytv.box.core.account.SessionRepository
+import com.anilibertytv.box.feature.common.EpisodeMenu
+import com.anilibertytv.box.feature.common.EpisodeMenuActions
 import com.anilibertytv.box.core.database.ProgressRepository
+import com.anilibertytv.box.core.database.timecodeOf
 import com.anilibertytv.box.core.designsystem.AppButton
 import com.anilibertytv.box.core.designsystem.AppColors
 import com.anilibertytv.box.core.designsystem.AppDimens
@@ -97,7 +101,12 @@ class EpisodesViewModel @Inject constructor(
     savedState: SavedStateHandle,
     private val api: AniLibertyApi,
     private val progress: ProgressRepository,
+    private val session: SessionRepository,
 ) : ViewModel() {
+    val signedIn: StateFlow<Boolean> = session.session
+        .map { it.isUser }
+        .stateIn(viewModelScope, SharingStarted.Eagerly, session.session.value.isUser)
+
     private val idOrAlias = savedState.toRoute<EpisodesRoute>().idOrAlias
 
     private val _state = MutableStateFlow<UiState<ReleaseDto>>(UiState.Loading)
@@ -137,26 +146,19 @@ class EpisodesViewModel @Inject constructor(
             progress.saveAll(
                 eps.mapIndexed { i, ep ->
                     val dur = ep.duration ?: 0
-                    val next = eps.getOrNull(i + 1)
-                    LocalTimecode(
-                        episodeId = ep.id,
-                        releaseId = r.id,
-                        releaseAlias = r.alias,
-                        releaseName = r.name.main,
-                        poster = r.poster?.best(),
-                        episodeNumber = ep.number,
-                        episodeName = ep.name,
-                        preview = ep.preview?.best(),
-                        positionSec = dur,
-                        durationSec = dur,
-                        watched = true,
-                        updatedAtMs = now - (eps.size - i),
-                        nextEpisodeId = next?.id,
-                        nextEpisodeNumber = next?.number,
-                    )
+                    timecodeOf(r, ep, eps.getOrNull(i + 1), dur, dur, watched = true, atMs = now - (eps.size - i))
                 },
             )
         }
+    }
+
+    fun setWatched(ep: EpisodeDto, watched: Boolean) {
+        val r = (_state.value as? UiState.Content)?.data ?: return
+        viewModelScope.launch { progress.setWatched(r, ep, watched) }
+    }
+
+    fun removeEpisode(ep: EpisodeDto) {
+        viewModelScope.launch { progress.delete(ep.id) }
     }
 
     /** «Снять отметки»: прогресс релиза сбрасывается целиком — на устройстве и в аккаунте. */
@@ -170,7 +172,11 @@ class EpisodesViewModel @Inject constructor(
 fun EpisodesScreen(onPlay: (PlayerRoute) -> Unit, viewModel: EpisodesViewModel = hiltViewModel()) {
     val state by viewModel.state.collectAsStateWithLifecycle()
     val tc by viewModel.timecodes.collectAsStateWithLifecycle()
-    EpisodesContent(state, tc, onPlay, viewModel::load, viewModel::markAllWatched, viewModel::resetProgress)
+    val signedIn by viewModel.signedIn.collectAsStateWithLifecycle()
+    val menu = remember(viewModel) {
+        EpisodeMenuActions(setWatched = viewModel::setWatched, remove = viewModel::removeEpisode, resetRelease = viewModel::resetProgress)
+    }
+    EpisodesContent(state, tc, onPlay, viewModel::load, viewModel::markAllWatched, viewModel::resetProgress, menu, signedIn)
 }
 
 /** Эпизод в сетке: вышедший или ещё не вышедший (номер из `episodes_total`). */
@@ -193,6 +199,8 @@ fun EpisodesContent(
     onRetry: () -> Unit,
     onMarkAll: () -> Unit,
     onReset: () -> Unit,
+    menu: EpisodeMenuActions = EpisodeMenuActions(),
+    signedIn: Boolean = false,
 ) {
     val r = (state as? UiState.Content)?.data
     if (state is UiState.Error) {
@@ -207,6 +215,7 @@ fun EpisodesContent(
     val first = remember { FocusRequester() }
     val restore = remember { FocusRequester() }
     val grid = rememberLazyGridState()
+    var menuFor by remember { mutableStateOf<EpisodeDto?>(null) }
 
     val released = r?.episodes.orEmpty()
     val future = run {
@@ -304,6 +313,7 @@ fun EpisodesContent(
                                 watched = watched,
                                 width = cardW,
                                 onClick = { onPlay(PlayerRoute(r.alias.ifEmpty { r.id.toString() }, ep.id)) },
+                                onLongClick = { menuFor = ep },
                                 modifier = Modifier
                                     .then(if (isFirst) Modifier.focusRequester(first) else Modifier)
                                     .then(if (ep.id == lastFocus) Modifier.focusRequester(restore) else Modifier)
@@ -314,6 +324,20 @@ fun EpisodesContent(
                     }
                 }
             }
+        }
+    }
+    if (r != null) {
+        menuFor?.let { ep ->
+            val tc = timecodes[ep.id]
+            val dur = tc?.durationSec?.takeIf { it > 0 } ?: ep.duration ?: 0
+            EpisodeMenu(
+                r, ep,
+                watched = tc != null && (tc.watched || PlaybackRules.isWatched(tc.positionSec, dur)),
+                hasProgress = tc != null,
+                actions = menu.copy(playFromStart = { onPlay(PlayerRoute(r.alias.ifEmpty { r.id.toString() }, it.id, fromBeginning = true)) }),
+                onClose = { menuFor = null },
+                synced = signedIn,
+            )
         }
     }
 }

@@ -563,4 +563,15 @@
     <string name="sort_rating_asc">Рейтинг: сначала низкий</string>
     <string name="sort_year_desc">Год: сначала новые</string>
     <string name="sort_year_asc">Год: сначала старые</string>
+    <string name="episode_menu_watched">просмотрен</string>
+    <string name="episode_menu_from_start">Смотреть с начала</string>
+    <string name="episode_menu_unwatched">Не просмотрено</string>
+    <string name="episode_menu_mark_watched">Отметить просмотренным</string>
+    <string name="episode_menu_remove">Удалить из истории</string>
+    <string name="episode_menu_reset">Сбросить прогресс</string>
+    <string name="episode_menu_hint">Прогресс синхронизируется с сайтом и другими устройствами</string>
+    <string name="episode_menu_reset_title">Сбросить прогресс?</string>
+    <string name="episode_menu_reset_text">Отметки и позиции всех эпизодов «%1$s» будут удалены на этом устройстве и в аккаунте.</string>
+    <string name="episode_menu_reset_text_local">Отметки и позиции всех эпизодов «%1$s» будут удалены на этом устройстве.</string>
+    <string name="episode_menu_reset_confirm">Сбросить</string>
 </resources>

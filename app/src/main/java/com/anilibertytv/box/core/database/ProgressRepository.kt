@@ -3,6 +3,8 @@ package com.anilibertytv.box.core.database
 import com.anilibertytv.shared.progress.ContinueItem
 import com.anilibertytv.shared.progress.ContinueWatching
 import com.anilibertytv.shared.progress.LocalTimecode
+import com.anilibertytv.shared.model.EpisodeDto
+import com.anilibertytv.shared.model.ReleaseDto
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -76,9 +78,34 @@ class ProgressRepository(private val dao: TimecodeDao) {
         _changes.emit(ProgressChange.Deleted(listOf(episodeId)))
     }
 
+    /** «Просмотрено» / «Не просмотрено» из меню эпизода (§4.4): уходит в аккаунт как обычный таймкод. */
+    suspend fun setWatched(r: ReleaseDto, ep: EpisodeDto, watched: Boolean) {
+        val i = r.episodes.indexOfFirst { it.id == ep.id }
+        val dur = ep.duration ?: 0
+        save(timecodeOf(r, ep, r.episodes.getOrNull(i + 1), if (watched) dur else 0, dur, watched, System.currentTimeMillis()))
+    }
+
     suspend fun resetRelease(releaseId: Int) {
         val ids = dao.episodeIds(releaseId)
         dao.deleteRelease(releaseId)
         _changes.emit(ProgressChange.ReleaseReset(releaseId, ids))
     }
 }
+
+/** Таймкод эпизода [ep] релиза [r] со снимком названия и картинок для «Продолжить просмотр». */
+fun timecodeOf(r: ReleaseDto, ep: EpisodeDto, next: EpisodeDto?, positionSec: Int, durationSec: Int, watched: Boolean, atMs: Long) = LocalTimecode(
+    episodeId = ep.id,
+    releaseId = r.id,
+    releaseAlias = r.alias,
+    releaseName = r.name.main,
+    poster = r.poster?.best(),
+    episodeNumber = ep.number,
+    episodeName = ep.name,
+    preview = ep.preview?.best(),
+    positionSec = positionSec,
+    durationSec = durationSec,
+    watched = watched,
+    updatedAtMs = atMs,
+    nextEpisodeId = next?.id,
+    nextEpisodeNumber = next?.number,
+)
