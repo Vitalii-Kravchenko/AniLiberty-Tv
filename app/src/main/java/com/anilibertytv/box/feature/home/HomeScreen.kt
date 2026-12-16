@@ -157,6 +157,7 @@ fun HomeScreen(
     val cont by viewModel.continueWatching.collectAsStateWithLifecycle()
     val hint by viewModel.loginHint.collectAsStateWithLifecycle()
     val signedIn by viewModel.signedIn.collectAsStateWithLifecycle()
+    val newEpisodes by viewModel.newEpisodes.collectAsStateWithLifecycle()
     // вернулись на главную (из плеера, с сайта) — свежий «Продолжить просмотр» аккаунта, не чаще раза в 2 мин
     LifecycleResumeEffect(Unit) {
         viewModel.refreshAccount()
@@ -179,6 +180,7 @@ fun HomeScreen(
             onHideHint = viewModel::hideLoginHint,
             onPromoShown = viewModel::promoShown,
             onPromoOpened = viewModel::promoOpened,
+            newEpisodes = newEpisodes,
         )
     }
     // Назад на главной — «Выйти?» (§2.1, §4.3)
@@ -208,6 +210,7 @@ fun HomeContent(
     onHideHint: () -> Unit = {},
     onPromoShown: (PromotionDto) -> Unit = {},
     onPromoOpened: (PromotionDto) -> Unit = {},
+    newEpisodes: List<ReleaseDto> = emptyList(),
 ) {
     when (state) {
         UiState.Loading -> HomeSkeleton()
@@ -218,7 +221,7 @@ fun HomeContent(
             onRetry,
             details = state.message,
         )
-        is UiState.Content -> HomeLoaded(state.data, continueItems, loginHint, deviceOnly, onOpenRelease, onPlay, onLogin, onHideHint, onPromoShown, onPromoOpened)
+        is UiState.Content -> HomeLoaded(state.data, continueItems, loginHint, deviceOnly, onOpenRelease, onPlay, onLogin, onHideHint, onPromoShown, onPromoOpened, newEpisodes)
     }
 }
 
@@ -234,6 +237,7 @@ private fun HomeLoaded(
     onHideHint: () -> Unit,
     onPromoShown: (PromotionDto) -> Unit,
     onPromoOpened: (PromotionDto) -> Unit,
+    newEpisodes: List<ReleaseDto>,
 ) {
     val hold = LocalDpadHold.current
     val density = LocalDensity.current
@@ -386,6 +390,13 @@ private fun HomeLoaded(
                     row("today", res.getString(R.string.home_row_today), null, ::bringRow) { entry ->
                         itemsIndexed(data.today, key = { _, s -> s.release.id }) { i, s ->
                             ScheduleCard(s, onOpenRelease, entry.item(i).then(focusMod("t:${s.release.id}") { cardInfo = heroOf(res, s.release, res.getString(R.string.home_over_today), HomeViewModel.backdropOf(s.release)) }))
+                        }
+                    }
+                }
+                if (newEpisodes.isNotEmpty()) {
+                    row("new", res.getString(R.string.home_row_new_episodes), res.getString(R.string.home_row_new_episodes_hint), ::bringRow) { entry ->
+                        itemsIndexed(newEpisodes, key = { _, r -> r.id }) { i, r ->
+                            LatestCard(r, onOpenRelease, entry.item(i).then(focusMod("n:${r.id}") { cardInfo = r.latestInfo(res) }), newEpisode = true)
                         }
                     }
                 }
@@ -644,7 +655,7 @@ private fun ContinueCard(c: ContinueItem, onPlay: (PlayerRoute) -> Unit, modifie
 }
 
 @Composable
-private fun LatestCard(r: ReleaseDto, onOpen: (String) -> Unit, modifier: Modifier) {
+private fun LatestCard(r: ReleaseDto, onOpen: (String) -> Unit, modifier: Modifier, newEpisode: Boolean = false) {
     val ep = r.latestEpisode?.number
     val res = LocalResources.current
     val day = Format.relativeDay(res, r.freshAt)
@@ -653,7 +664,8 @@ private fun LatestCard(r: ReleaseDto, onOpen: (String) -> Unit, modifier: Modifi
         poster = ImageUrlResolver.resolve(r.poster?.best()),
         rating = r.rating?.average,
         releaseId = r.id,
-        isNew = Format.daysAgo(r.freshAt) == 0L,
+        isNew = !newEpisode && Format.daysAgo(r.freshAt) == 0L,
+        newEpisode = newEpisode,
         label = if (ep == null) emptyList() else listOfNotNull(
             day?.let { res.getString(R.string.home_latest_label, ep, it) },
             day?.let { res.getString(R.string.home_latest_label_short, ep, it) },

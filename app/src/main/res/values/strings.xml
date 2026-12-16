@@ -110,6 +110,8 @@
     <string name="home_row_continue_hint">на этом устройстве</string>
     <string name="home_row_latest">Новые эпизоды</string>
     <string name="home_row_latest_hint">свежие серии в озвучке</string>
+    <string name="home_row_new_episodes">Вышли новые серии</string>
+    <string name="home_row_new_episodes_hint">в избранном и «Смотрю»</string>
     <string name="home_row_today">Сегодня в расписании</string>
     <string name="home_row_recommended">Рекомендуемые</string>
     <string name="home_over_today">СЕГОДНЯ В РАСПИСАНИИ</string>

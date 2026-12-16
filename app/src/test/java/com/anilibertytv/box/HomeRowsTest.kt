@@ -110,4 +110,33 @@ class HomeRowsTest {
 
     @Config(qualifiers = "ru-w960dp-h540dp-land-television-tvdpi")
     @Test fun videosAndSeason720p() = stageTwoRows("home-videos-720p")
+
+    /** «Вышли новые серии» (макет 04): зелёный бейдж, после «Сегодня в расписании». */
+    private fun newEpisodesRow(name: String, fontScale: Float = 1f) {
+        compose.setContent {
+            val d = androidx.compose.ui.platform.LocalDensity.current
+            androidx.compose.runtime.CompositionLocalProvider(androidx.compose.ui.platform.LocalDensity provides androidx.compose.ui.unit.Density(d.density, fontScale)) {
+                AniLibertyTheme {
+                    com.anilibertytv.box.navigation.AppScaffold(com.anilibertytv.box.navigation.RailItem.Home, {}) {
+                        HomeContent(UiState.Content(Samples.homeFull), emptyList(), false, {}, deviceOnly = false, newEpisodes = Samples.others.take(5))
+                    }
+                }
+            }
+        }
+        compose.waitForIdle()
+        press(Key.DirectionDown, 3)
+        assert(focused().startsWith(Samples.others[0].name.main)) { focused() }
+        compose.onNode(androidx.compose.ui.test.hasText("Вышли новые серии")).assertExists()
+        compose.mainClock.advanceTimeBy(1000)
+        compose.onRoot().captureRoboImage("build/outputs/roborazzi/$name.png")
+        press(Key.DirectionDown)
+        assert(focused().startsWith("Как АниЛибрия")) { focused() }
+    }
+
+    @Test fun newEpisodes() = newEpisodesRow("home-new-episodes")
+
+    @Test fun newEpisodesFont130() = newEpisodesRow("home-new-episodes-font130", 1.3f)
+
+    @Config(qualifiers = "ru-w960dp-h540dp-land-television-tvdpi")
+    @Test fun newEpisodes720p() = newEpisodesRow("home-new-episodes-720p")
 }

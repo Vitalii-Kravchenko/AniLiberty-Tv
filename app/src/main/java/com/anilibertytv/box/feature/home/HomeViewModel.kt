@@ -4,7 +4,12 @@ import androidx.annotation.StringRes
 import com.anilibertytv.box.R
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import com.anilibertytv.box.core.account.LibraryRepository
 import com.anilibertytv.box.core.account.Session
+import com.anilibertytv.box.feature.my.MyViewModel.Companion.hasNewEpisode
+import com.anilibertytv.shared.account.CollectionType
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.flow.flowOn
 import com.anilibertytv.box.core.account.SessionRepository
 import com.anilibertytv.box.core.account.SyncRepository
 import com.anilibertytv.box.core.database.ProgressRepository
@@ -70,6 +75,7 @@ class HomeViewModel @Inject constructor(
     private val prefs: UiPrefs,
     session: SessionRepository,
     private val sync: SyncRepository,
+    library: LibraryRepository,
 ) : ViewModel() {
 
     /** Вошёл ли зритель: подсказка о входе и подпись «на этом устройстве» — только гостю (§3.8). */
@@ -90,6 +96,21 @@ class HomeViewModel @Inject constructor(
         progress.continueWatching.stateIn(viewModelScope, SharingStarted.Eagerly, emptyList())
 
     private val launch = MutableStateFlow(0)
+
+    /**
+     * «Вышли новые серии» (§4.3 п.4, только с аккаунтом): из «Новых эпизодов» — релизы в избранном
+     * и в «Смотрю», где вышел эпизод новее просмотренного. Считается здесь, при смене данных, а не
+     * на экране (§10.1).
+     */
+    val newEpisodes: StateFlow<List<ReleaseDto>> = combine(
+        _state, signedIn, library.favorites, library.collections, progress.seen,
+    ) { st, user, fav, col, seen ->
+        val latest = (st as? UiState.Content)?.data?.latest
+        if (!user || latest == null) emptyList()
+        else latest.filter { r -> (r.id in fav || col[r.id] == CollectionType.Watching) && r.hasNewEpisode(seen[r.id]) }
+    }
+        .flowOn(Dispatchers.Default)
+        .stateIn(viewModelScope, SharingStarted.Eagerly, emptyList())
 
     /** Подсказка о входе: гостю, со второго запуска, пока не скрыта (§3.8). */
     val loginHint: StateFlow<Boolean> = combine(launch, prefs.loginHintHidden, session.session) { n, hidden, s ->

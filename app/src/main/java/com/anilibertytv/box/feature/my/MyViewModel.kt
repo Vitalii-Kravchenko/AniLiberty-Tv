@@ -205,10 +205,12 @@ class MyViewModel @Inject constructor(
             val out = latestEpisode?.ordinal?.takeIf { it > 0 } ?: episodesTotal?.toDouble()
             val total = episodesTotal?.takeIf { it > 0 } ?: out?.toInt()
             val prog = if (seen != null && total != null && total > 0) (seen.watchedCount.toFloat() / total).coerceIn(0f, 1f) else null
-            val isNew = flagNew && seen?.lastNumber != null && NewEpisodes.hasNew(
-                latestEpisode?.ordinal, SyncRepository.parseMs(freshAt), NewEpisodes.LastSeen(seen.lastNumber, seen.lastAt),
-            )
-            return MyRelease(this, seen?.lastNumber?.toInt(), prog, isNew)
+            return MyRelease(this, seen?.lastNumber?.toInt(), prog, flagNew && hasNewEpisode(seen))
         }
+
+        /** Вышел эпизод новее последнего просмотренного (бейдж «НОВАЯ СЕРИЯ», §4.3). */
+        fun ReleaseDto.hasNewEpisode(seen: ReleaseSeen?): Boolean = seen?.lastNumber != null && NewEpisodes.hasNew(
+            latestEpisode?.ordinal, SyncRepository.parseMs(freshAt), NewEpisodes.LastSeen(seen.lastNumber, seen.lastAt),
+        )
     }
 }
