@@ -65,6 +65,10 @@ import com.anilibertytv.box.feature.home.HomeScreen
 import com.anilibertytv.box.feature.catalog.CatalogScreen
 import com.anilibertytv.box.feature.search.SearchRequest
 import com.anilibertytv.box.feature.search.SearchScreen
+import com.anilibertytv.box.feature.episodes.EpisodesScreen
+import com.anilibertytv.box.feature.genres.FranchiseScreen
+import com.anilibertytv.box.feature.genres.GenreScreen
+import com.anilibertytv.box.feature.genres.GenresScreen
 import com.anilibertytv.box.feature.schedule.ScheduleScreen
 import androidx.compose.ui.input.key.KeyEventType
 import androidx.compose.ui.input.key.type
@@ -206,8 +210,13 @@ fun AppRoot(
                         onPlay = { nav.navigate(it) },
                         onOpenRelease = { nav.navigate(ReleaseRoute(it)) },
                         onLogin = { nav.navigate(LoginRoute) },
+                        onEpisodes = { nav.navigate(EpisodesRoute(it)) },
+                        onFranchise = { nav.navigate(FranchiseRoute(it)) },
                     )
                 }
+                composable<EpisodesRoute> { EpisodesScreen(onPlay = { nav.navigate(it) }) }
+                composable<GenreRoute> { GenreScreen(onOpenRelease = { nav.navigate(ReleaseRoute(it)) }) }
+                composable<FranchiseRoute> { FranchiseScreen(onOpenRelease = { nav.navigate(ReleaseRoute(it)) }) }
                 composable<PlayerRoute> {
                     PlayerScreen(
                         onBack = { if (!nav.popBackStack()) activity?.finish() },
@@ -226,7 +235,12 @@ fun AppRoot(
                 composable<CatalogRoute> { CatalogScreen(onOpenRelease = { nav.navigate(ReleaseRoute(it)) }) }
                 composable<ScheduleRoute> { ScheduleScreen(onOpenRelease = { nav.navigate(ReleaseRoute(it)) }) }
                 composable<MyRoute> { PlaceholderScreen(stringResource(R.string.rail_my), 4) }
-                composable<GenresRoute> { PlaceholderScreen(stringResource(R.string.rail_genres), 3) }
+                composable<GenresRoute> {
+                    GenresScreen(
+                        onOpenGenre = { g -> nav.navigate(GenreRoute(g.id, g.name)) },
+                        onOpenFranchise = { nav.navigate(FranchiseRoute(it)) },
+                    )
+                }
                 composable<SettingsRoute> { SettingsScreen(onOverscan = { calibrating = true }) }
             }
         }

@@ -57,6 +57,12 @@ object Format {
     /** «5 эпизодов». */
     fun episodes(res: Resources, n: Int): String = res.getQuantityString(R.plurals.fmt_episodes, n, n)
 
+    /** «3 части» — части франшизы. */
+    fun parts(res: Resources, n: Int): String = res.getQuantityString(R.plurals.fmt_parts, n, n)
+
+    /** «120 релизов». */
+    fun releases(res: Resources, n: Int): String = res.getQuantityString(R.plurals.fmt_releases, n, n)
+
     /** 5040 → «5 040» (неразрывный пробел между разрядами, как на сайте). */
     fun thousands(n: Int): String = String.format(ru, "%,d", n).replace(',', '\u00A0').replace(' ', '\u00A0')
 }

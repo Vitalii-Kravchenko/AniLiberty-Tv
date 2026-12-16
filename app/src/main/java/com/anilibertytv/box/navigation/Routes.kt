@@ -15,6 +15,15 @@ import kotlinx.serialization.Serializable
 /** Страница релиза: id или alias из ссылки сайта. */
 @Serializable data class ReleaseRoute(val idOrAlias: String)
 
+/** Все эпизоды релиза (§4.5). */
+@Serializable data class EpisodesRoute(val idOrAlias: String)
+
+/** Релизы жанра. */
+@Serializable data class GenreRoute(val id: Int, val name: String)
+
+/** Франшиза: все части по порядку. */
+@Serializable data class FranchiseRoute(val id: String)
+
 /**
  * Плеер. Без [episodeId] — «Смотреть»: продолжить с места на устройстве или с первого эпизода.
  * [startSec] ≥ 0 — начать с этой секунды без вопроса (Watch Next, «Продолжить» на релизе);

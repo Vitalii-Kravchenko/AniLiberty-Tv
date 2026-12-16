@@ -1,0 +1,350 @@
+package com.anilibertytv.box.feature.episodes
+
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.lazy.grid.GridCells
+import androidx.compose.foundation.lazy.grid.GridItemSpan
+import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
+import androidx.compose.foundation.lazy.grid.items
+import androidx.compose.foundation.lazy.grid.rememberLazyGridState
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.focus.onFocusChanged
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalResources
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.min
+import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
+import androidx.lifecycle.SavedStateHandle
+import androidx.lifecycle.ViewModel
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.lifecycle.viewModelScope
+import androidx.navigation.toRoute
+import androidx.tv.material3.Icon
+import androidx.tv.material3.Text
+import com.anilibertytv.box.R
+import com.anilibertytv.box.core.database.ProgressRepository
+import com.anilibertytv.box.core.designsystem.AppButton
+import com.anilibertytv.box.core.designsystem.AppColors
+import com.anilibertytv.box.core.designsystem.AppDimens
+import com.anilibertytv.box.core.designsystem.AppIcons
+import com.anilibertytv.box.core.designsystem.AppType
+import com.anilibertytv.box.core.designsystem.EpisodeCard
+import com.anilibertytv.box.core.designsystem.EpisodeCardH
+import com.anilibertytv.box.core.designsystem.EpisodeCardW
+import com.anilibertytv.box.core.designsystem.FilterChip
+import com.anilibertytv.box.core.designsystem.Skeleton
+import com.anilibertytv.box.core.designsystem.requestFocusAfterFrame
+import com.anilibertytv.box.core.util.Format
+import com.anilibertytv.box.core.util.UiState
+import com.anilibertytv.box.feature.common.ErrorState
+import com.anilibertytv.box.navigation.EpisodesRoute
+import com.anilibertytv.box.navigation.PlayerRoute
+import com.anilibertytv.shared.api.AniLibertyApi
+import com.anilibertytv.shared.image.ImageUrlResolver
+import com.anilibertytv.shared.model.EpisodeDto
+import com.anilibertytv.shared.model.ReleaseDto
+import com.anilibertytv.shared.player.PlaybackRules
+import com.anilibertytv.shared.progress.LocalTimecode
+import dagger.hilt.android.lifecycle.HiltViewModel
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.SharingStarted
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.emptyFlow
+import kotlinx.coroutines.flow.filterIsInstance
+import kotlinx.coroutines.flow.flatMapLatest
+import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.stateIn
+import kotlinx.coroutines.launch
+import javax.inject.Inject
+
+/** Полный список эпизодов (§4.5): релиз и прогресс эпизодов на устройстве. */
+@OptIn(ExperimentalCoroutinesApi::class)
+@HiltViewModel
+class EpisodesViewModel @Inject constructor(
+    savedState: SavedStateHandle,
+    private val api: AniLibertyApi,
+    private val progress: ProgressRepository,
+) : ViewModel() {
+    private val idOrAlias = savedState.toRoute<EpisodesRoute>().idOrAlias
+
+    private val _state = MutableStateFlow<UiState<ReleaseDto>>(UiState.Loading)
+    val state: StateFlow<UiState<ReleaseDto>> = _state.asStateFlow()
+
+    val timecodes: StateFlow<Map<String, LocalTimecode>> = _state
+        .filterIsInstance<UiState.Content<ReleaseDto>>()
+        .map { it.data.id }
+        .flatMapLatest { id -> if (id > 0) progress.release(id) else emptyFlow() }
+        .stateIn(viewModelScope, SharingStarted.Eagerly, emptyMap())
+
+    init { load() }
+
+    fun load() {
+        if (_state.value !is UiState.Content) _state.value = UiState.Loading
+        viewModelScope.launch {
+            _state.value = try {
+                val r = api.release(idOrAlias)
+                UiState.Content(r.copy(episodes = PlaybackRules.ordered(r.episodes)))
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                UiState.Error(e.message ?: e::class.simpleName.orEmpty())
+            }
+        }
+    }
+
+    /**
+     * «Отметить все просмотренными» — только на этом устройстве (синхронизация с аккаунтом — этап 3).
+     * Время сохранения растёт по порядку, чтобы «Продолжить просмотр» видел последним последний эпизод.
+     */
+    fun markAllWatched() {
+        val r = (_state.value as? UiState.Content)?.data ?: return
+        viewModelScope.launch {
+            val now = System.currentTimeMillis()
+            val eps = r.episodes
+            eps.forEachIndexed { i, ep ->
+                val dur = ep.duration ?: 0
+                val next = eps.getOrNull(i + 1)
+                progress.save(
+                    LocalTimecode(
+                        episodeId = ep.id,
+                        releaseId = r.id,
+                        releaseAlias = r.alias,
+                        releaseName = r.name.main,
+                        poster = r.poster?.best(),
+                        episodeNumber = ep.number,
+                        episodeName = ep.name,
+                        preview = ep.preview?.best(),
+                        positionSec = dur,
+                        durationSec = dur,
+                        watched = true,
+                        updatedAtMs = now - (eps.size - i),
+                        nextEpisodeId = next?.id,
+                        nextEpisodeNumber = next?.number,
+                    ),
+                )
+            }
+        }
+    }
+
+    /** «Снять отметки»: прогресс релиза на устройстве сбрасывается целиком. */
+    fun resetProgress() {
+        val r = (_state.value as? UiState.Content)?.data ?: return
+        viewModelScope.launch { progress.resetRelease(r.id) }
+    }
+}
+
+@Composable
+fun EpisodesScreen(onPlay: (PlayerRoute) -> Unit, viewModel: EpisodesViewModel = hiltViewModel()) {
+    val state by viewModel.state.collectAsStateWithLifecycle()
+    val tc by viewModel.timecodes.collectAsStateWithLifecycle()
+    EpisodesContent(state, tc, onPlay, viewModel::load, viewModel::markAllWatched, viewModel::resetProgress)
+}
+
+/** Эпизод в сетке: вышедший или ещё не вышедший (номер из `episodes_total`). */
+private sealed interface Slot {
+    data class Released(val ep: EpisodeDto) : Slot
+    data class Future(val number: Int) : Slot
+}
+
+/**
+ * Все эпизоды (§4.5): сетка по 4 в ряд, сверху чипы диапазонов по 50, «Сортировка ↑↓» и
+ * «Отметить все просмотренными». Ещё не вышедшие эпизоды — заглушки «Ещё не вышел» с часами,
+ * как на сайте.
+ */
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+fun EpisodesContent(
+    state: UiState<ReleaseDto>,
+    timecodes: Map<String, LocalTimecode>,
+    onPlay: (PlayerRoute) -> Unit,
+    onRetry: () -> Unit,
+    onMarkAll: () -> Unit,
+    onReset: () -> Unit,
+) {
+    val r = (state as? UiState.Content)?.data
+    if (state is UiState.Error) {
+        ErrorState(stringResource(R.string.release_error_title), stringResource(R.string.release_error_text), onRetry, details = state.message)
+        return
+    }
+    val res = LocalResources.current
+    val large = LocalDensity.current.fontScale > 1.15f
+    var descending by rememberSaveable { mutableStateOf(false) }
+    var range by rememberSaveable { mutableIntStateOf(0) }
+    var lastFocus by rememberSaveable { mutableStateOf<String?>(null) }
+    val first = remember { FocusRequester() }
+    val restore = remember { FocusRequester() }
+    val grid = rememberLazyGridState()
+
+    val released = r?.episodes.orEmpty()
+    val future = run {
+        val total = r?.episodesTotal ?: 0
+        val last = released.maxOfOrNull { it.ordinal.toInt() } ?: 0
+        if (r?.isOngoing == true || total > released.size) ((maxOf(last, released.size) + 1)..total).map { Slot.Future(it) } else emptyList()
+    }
+    val all: List<Slot> = released.map { Slot.Released(it) } + future
+    val ordered = if (descending) all.reversed() else all
+    val chunks = ordered.chunked(RANGE)
+    val shown = chunks.getOrElse(range) { chunks.firstOrNull().orEmpty() }
+    val watchedAll = released.isNotEmpty() && released.all { ep ->
+        val t = timecodes[ep.id]
+        t != null && (t.watched || PlaybackRules.isWatched(t.positionSec, t.durationSec))
+    }
+
+    LaunchedEffect(r != null) {
+        if (r == null) return@LaunchedEffect
+        val ok = lastFocus != null && restore.requestFocusAfterFrame()
+        if (!ok) first.requestFocusAfterFrame()
+    }
+    LaunchedEffect(descending, range) { grid.scrollToItem(0) }
+
+    BoxWithConstraints(Modifier.fillMaxSize()) {
+        val side = 40.dp
+        val gap = 20.dp
+        val cols = if (large) 3 else 4
+        val inner = maxWidth - side - AppDimens.SafeH
+        val cardW = min((inner - gap * (cols - 1)) / cols, 300.dp)
+        LazyVerticalGrid(
+            columns = GridCells.Fixed(cols),
+            state = grid,
+            contentPadding = PaddingValues(start = side, end = AppDimens.SafeH, top = AppDimens.SafeV + 8.dp, bottom = AppDimens.SafeV + 24.dp),
+            horizontalArrangement = Arrangement.spacedBy(gap, Alignment.Start),
+            verticalArrangement = Arrangement.spacedBy(22.dp),
+            modifier = Modifier.fillMaxSize(),
+        ) {
+            item(key = "header", span = { GridItemSpan(maxLineSpan) }) {
+                Column {
+                    Text(stringResource(R.string.release_episodes), style = AppType.H1, maxLines = 1)
+                    if (r != null) {
+                        Spacer(Modifier.height(4.dp))
+                        val total = r.episodesTotal
+                        val count = if (total != null && total > 0) stringResource(R.string.fmt_of, released.size.toString(), total.toString()) else Format.episodes(res, released.size)
+                        Text("${r.name.main} · $count", style = AppType.BodyL, color = AppColors.Muted, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                        Spacer(Modifier.height(14.dp))
+                        FlowRow(
+                            horizontalArrangement = Arrangement.spacedBy(10.dp),
+                            verticalArrangement = Arrangement.spacedBy(10.dp),
+                            itemVerticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            AppButton(
+                                stringResource(if (descending) R.string.episodes_sort_desc else R.string.episodes_sort_asc),
+                                onClick = { descending = !descending; range = 0 },
+                                icon = AppIcons.Sort,
+                            )
+                            AppButton(
+                                stringResource(if (watchedAll) R.string.episodes_unmark_all else R.string.episodes_mark_all),
+                                onClick = if (watchedAll) onReset else onMarkAll,
+                                icon = if (watchedAll) AppIcons.Close else AppIcons.Check,
+                            )
+                            if (chunks.size > 1) {
+                                chunks.forEachIndexed { i, c ->
+                                    FilterChip("${c.first().number()}–${c.last().number()}", selected = i == range, onClick = { range = i })
+                                }
+                            }
+                        }
+                    }
+                    Spacer(Modifier.height(4.dp))
+                }
+            }
+            if (r == null) {
+                items(cols * 2, key = { "sk$it" }) {
+                    Column {
+                        Skeleton(Modifier.size(cardW, cardW * (EpisodeCardH / EpisodeCardW)))
+                        Spacer(Modifier.height(8.dp))
+                        Skeleton(Modifier.fillMaxWidth(0.6f).height(14.dp))
+                    }
+                }
+            } else {
+                items(shown, key = { s -> if (s is Slot.Released) s.ep.id else "f${(s as Slot.Future).number}" }) { s ->
+                    when (s) {
+                        is Slot.Released -> {
+                            val ep = s.ep
+                            val tc = timecodes[ep.id]
+                            val dur = tc?.durationSec?.takeIf { it > 0 } ?: ep.duration ?: 0
+                            val watched = tc != null && (tc.watched || PlaybackRules.isWatched(tc.positionSec, dur))
+                            val isFirst = s == shown.firstOrNull()
+                            EpisodeCard(
+                                preview = ImageUrlResolver.resolve(ep.preview?.best()),
+                                title = stringResource(R.string.episode_n, ep.number),
+                                subtitle = ep.name?.takeIf { it.isNotBlank() },
+                                chip = if (dur > 0) listOf(Format.minutes(res, dur)) else emptyList(),
+                                progress = tc?.let { if (dur > 0 && !watched) it.positionSec.toFloat() / dur else null },
+                                watched = watched,
+                                width = cardW,
+                                onClick = { onPlay(PlayerRoute(r.alias.ifEmpty { r.id.toString() }, ep.id)) },
+                                modifier = Modifier
+                                    .then(if (isFirst) Modifier.focusRequester(first) else Modifier)
+                                    .then(if (ep.id == lastFocus) Modifier.focusRequester(restore) else Modifier)
+                                    .onFocusChanged { if (it.isFocused) lastFocus = ep.id },
+                            )
+                        }
+                        is Slot.Future -> FutureEpisode(s.number, cardW)
+                    }
+                }
+            }
+        }
+    }
+}
+
+private const val RANGE = 50
+
+private fun Slot.number(): String = when (this) {
+    is Slot.Released -> ep.number
+    is Slot.Future -> number.toString()
+}
+
+/** Ещё не вышедший эпизод: тусклая плашка с часами, не фокусируется. */
+@Composable
+private fun FutureEpisode(number: Int, width: Dp) {
+    val label = stringResource(R.string.episodes_not_yet)
+    val title = stringResource(R.string.episode_n, number.toString())
+    Column(Modifier.width(width).semantics { contentDescription = "$title, $label" }) {
+        Box(
+            Modifier
+                .size(width, width * (EpisodeCardH / EpisodeCardW))
+                .clip(RoundedCornerShape(AppDimens.RadiusCard))
+                .background(AppColors.Surface),
+            contentAlignment = Alignment.Center,
+        ) {
+            Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                Icon(AppIcons.Clock, contentDescription = null, tint = AppColors.Faint, modifier = Modifier.size(26.dp))
+                Spacer(Modifier.height(6.dp))
+                Text(label, style = AppType.Caption, color = AppColors.Faint, maxLines = 1)
+            }
+        }
+        Spacer(Modifier.height(8.dp))
+        Text(title, style = AppType.Body, color = AppColors.Faint, maxLines = 1, overflow = TextOverflow.Ellipsis)
+    }
+}

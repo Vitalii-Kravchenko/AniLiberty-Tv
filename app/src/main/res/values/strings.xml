@@ -69,6 +69,18 @@
         <item quantity="many">%1$d эпизодов</item>
         <item quantity="other">%1$d эпизода</item>
     </plurals>
+    <plurals name="fmt_parts">
+        <item quantity="one">%1$d часть</item>
+        <item quantity="few">%1$d части</item>
+        <item quantity="many">%1$d частей</item>
+        <item quantity="other">%1$d части</item>
+    </plurals>
+    <plurals name="fmt_releases">
+        <item quantity="one">%1$d релиз</item>
+        <item quantity="few">%1$d релиза</item>
+        <item quantity="many">%1$d релизов</item>
+        <item quantity="other">%1$d релиза</item>
+    </plurals>
     <plurals name="fmt_votes">
         <item quantity="one">%1$d оценка зрителей</item>
         <item quantity="few">%1$d оценки зрителей</item>
@@ -391,4 +403,18 @@
     <string name="schedule_complete">Сезон вышел целиком</string>
     <string name="schedule_empty">В этот день новых серий нет</string>
     <string name="schedule_error_title">Не удалось загрузить расписание</string>
+    <string name="episodes_sort_asc">Сначала первые</string>
+    <string name="episodes_sort_desc">Сначала новые</string>
+    <string name="episodes_mark_all">Отметить все просмотренными</string>
+    <string name="episodes_unmark_all">Снять отметки</string>
+    <string name="episodes_not_yet">Ещё не вышел</string>
+    <string name="release_all_episodes">Все эпизоды</string>
+    <string name="franchise_all">Вся франшиза</string>
+    <string name="franchise_part">Часть %1$d</string>
+    <string name="franchise_error_title">Не удалось открыть франшизу</string>
+    <string name="genres_tab_genres">Жанры</string>
+    <string name="genres_tab_franchises">Франшизы</string>
+    <string name="genres_error_title">Не удалось загрузить</string>
+    <string name="genres_empty">Здесь пока пусто</string>
+    <string name="fmt_episodes_short">%1$d эп.</string>
 </resources>

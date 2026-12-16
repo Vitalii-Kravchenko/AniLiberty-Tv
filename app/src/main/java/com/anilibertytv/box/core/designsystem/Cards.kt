@@ -196,16 +196,18 @@ fun EpisodeCard(
     watched: Boolean = false,
     onFocused: () -> Unit = {},
     onLongClick: (() -> Unit)? = null,
+    width: Dp = EpisodeCardW,
 ) {
     val shape = RoundedCornerShape(AppDimens.RadiusCard)
     val interaction = remember { MutableInteractionSource() }
-    Column(modifier.width(EpisodeCardW)) {
+    val height = width * (EpisodeCardH / EpisodeCardW)
+    Column(modifier.width(width)) {
         Surface(
             onClick = onClick,
             onLongClick = onLongClick,
             interactionSource = interaction,
             modifier = Modifier
-                .size(EpisodeCardW, EpisodeCardH)
+                .size(width, height)
                 .onFocusChanged { if (it.isFocused) onFocused() }
                 .tvFocus(FocusScale.Wide, shape, interaction = interaction)
                 .semantics { contentDescription = listOfNotNull(title, subtitle).joinToString(", ") },
@@ -226,7 +228,7 @@ fun EpisodeCard(
                     ) { Icon(AppIcons.Check, contentDescription = stringResource(R.string.cd_watched), modifier = Modifier.size(14.dp)) }
                 }
                 if (chip.isNotEmpty()) {
-                    ImageChip(chip, Modifier.align(Alignment.BottomEnd).padding(start = 8.dp, end = 8.dp, bottom = 10.dp), maxWidth = EpisodeCardW - 16.dp)
+                    ImageChip(chip, Modifier.align(Alignment.BottomEnd).padding(start = 8.dp, end = 8.dp, bottom = 10.dp), maxWidth = width - 16.dp)
                 }
                 if (progress != null) ProgressLine(progress, Modifier.align(Alignment.BottomCenter))
             }
@@ -247,5 +249,47 @@ fun EpisodeCard(
             maxLines = 1,
             overflow = TextOverflow.Ellipsis,
         )
+    }
+}
+
+/**
+ * Плитка «Вся франшиза» / «Все …» в конце ряда постеров: того же размера, что постер,
+ * со значком и подписью по центру.
+ */
+@Composable
+fun AllTile(title: String, subtitle: String?, icon: androidx.compose.ui.graphics.vector.ImageVector, onClick: () -> Unit, modifier: Modifier = Modifier) {
+    val shape = RoundedCornerShape(AppDimens.RadiusCard)
+    val interaction = remember { MutableInteractionSource() }
+    Surface(
+        onClick = onClick,
+        interactionSource = interaction,
+        modifier = modifier
+            .size(AppDimens.PosterW, AppDimens.PosterH)
+            .tvFocus(FocusScale.Poster, shape, interaction = interaction),
+        shape = ClickableSurfaceDefaults.shape(shape),
+        scale = ClickableSurfaceDefaults.scale(focusedScale = 1f, pressedScale = 1f),
+        colors = ClickableSurfaceDefaults.colors(
+            containerColor = AppColors.Card,
+            contentColor = AppColors.Text,
+            focusedContainerColor = AppColors.Card,
+            focusedContentColor = AppColors.Text,
+            pressedContainerColor = AppColors.Card,
+        ),
+    ) {
+        Column(
+            Modifier.fillMaxSize().padding(12.dp),
+            horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = androidx.compose.foundation.layout.Arrangement.Center,
+        ) {
+            Box(Modifier.size(48.dp).clip(CircleShape).background(AppColors.Brand), contentAlignment = Alignment.Center) {
+                Icon(icon, contentDescription = null, tint = Color.White, modifier = Modifier.size(24.dp))
+            }
+            Spacer(Modifier.height(12.dp))
+            Text(title, style = AppType.BodyStrong, maxLines = 2, overflow = TextOverflow.Ellipsis, textAlign = androidx.compose.ui.text.style.TextAlign.Center)
+            if (subtitle != null) {
+                Spacer(Modifier.height(4.dp))
+                Text(subtitle, style = AppType.Caption, color = AppColors.Muted, maxLines = 2, overflow = TextOverflow.Ellipsis, textAlign = androidx.compose.ui.text.style.TextAlign.Center)
+            }
+        }
     }
 }

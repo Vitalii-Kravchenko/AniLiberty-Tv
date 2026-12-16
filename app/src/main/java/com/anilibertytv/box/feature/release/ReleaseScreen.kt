@@ -67,6 +67,7 @@ import androidx.tv.material3.Icon
 import androidx.tv.material3.Surface
 import androidx.tv.material3.Text
 import coil3.compose.AsyncImage
+import com.anilibertytv.box.core.designsystem.AllTile
 import com.anilibertytv.box.core.designsystem.AppButton
 import com.anilibertytv.box.core.designsystem.AppColors
 import com.anilibertytv.box.core.designsystem.AppDimens
@@ -108,11 +109,13 @@ fun ReleaseScreen(
     onPlay: (PlayerRoute) -> Unit,
     onOpenRelease: (String) -> Unit,
     onLogin: () -> Unit,
+    onEpisodes: (String) -> Unit = {},
+    onFranchise: (String) -> Unit = {},
     viewModel: ReleaseViewModel = hiltViewModel(),
 ) {
     val state by viewModel.state.collectAsStateWithLifecycle()
     val tc by viewModel.timecodes.collectAsStateWithLifecycle()
-    ReleaseContent(state, tc, viewModel::load, onPlay, onOpenRelease, onLogin)
+    ReleaseContent(state, tc, viewModel::load, onPlay, onOpenRelease, onLogin, onEpisodes, onFranchise)
 }
 
 @Composable
@@ -123,6 +126,8 @@ fun ReleaseContent(
     onPlay: (PlayerRoute) -> Unit = {},
     onOpenRelease: (String) -> Unit = {},
     onLogin: () -> Unit = {},
+    onEpisodes: (String) -> Unit = {},
+    onFranchise: (String) -> Unit = {},
 ) {
     when (state) {
         UiState.Loading, UiState.Empty -> ReleaseSkeleton()
@@ -132,7 +137,7 @@ fun ReleaseContent(
             onRetry,
             details = state.message,
         )
-        is UiState.Content -> ReleaseLoaded(state.data, timecodes, onPlay, onOpenRelease, onLogin)
+        is UiState.Content -> ReleaseLoaded(state.data, timecodes, onPlay, onOpenRelease, onLogin, onEpisodes, onFranchise)
     }
 }
 
@@ -143,6 +148,8 @@ private fun ReleaseLoaded(
     onPlay: (PlayerRoute) -> Unit,
     onOpenRelease: (String) -> Unit,
     onLogin: () -> Unit,
+    onEpisodes: (String) -> Unit,
+    onFranchise: (String) -> Unit,
 ) {
     val r = data.release
     val key = r.alias.ifEmpty { r.id.toString() }
@@ -184,7 +191,7 @@ private fun ReleaseLoaded(
                         mainRequester = main,
                         focusMod = ::focusMod,
                         onPlay = onPlay,
-                        onEpisodes = { reveal("episodes") },
+                        onEpisodes = { onEpisodes(key) },
                         onLogin = onLogin,
                         onDescription = { fullText = true },
                         modifier = Modifier.onFocusChanged { if (it.hasFocus) scope.launch { list.animateScrollToItem(0) } },
@@ -201,7 +208,7 @@ private fun ReleaseLoaded(
                 }
                 item(key = "more") {
                     More(
-                        data, focusMod = ::focusMod, onOpenRelease = onOpenRelease,
+                        data, focusMod = ::focusMod, onOpenRelease = onOpenRelease, onFranchise = onFranchise,
                         modifier = Modifier.padding(top = AppDimens.RowGap).onFocusChanged { if (it.hasFocus) reveal("more") },
                     )
                 }
@@ -524,13 +531,24 @@ private fun RangeChip(text: String, selected: Boolean, onClick: () -> Unit) {
 // ——— ниже: франшиза, похожие, оценки, QR ———
 
 @Composable
-private fun More(data: ReleaseData, focusMod: (String) -> Modifier, onOpenRelease: (String) -> Unit, modifier: Modifier) {
+private fun More(data: ReleaseData, focusMod: (String) -> Modifier, onOpenRelease: (String) -> Unit, onFranchise: (String) -> Unit, modifier: Modifier) {
     val r = data.release
     Row(modifier.fillMaxWidth().padding(end = AppDimens.SafeH)) {
         Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(AppDimens.RowGap)) {
             val parts = data.franchise?.releases?.sortedBy { it.sortOrder }?.mapNotNull { it.release }?.filter { it.id != r.id }.orEmpty()
             if (parts.isNotEmpty()) {
-                PosterRow(stringResource(R.string.release_franchise), data.franchise?.name, parts, focusMod, onOpenRelease)
+                val fr = data.franchise
+                PosterRow(stringResource(R.string.release_franchise), fr?.name, parts, focusMod, onOpenRelease) {
+                    if (fr != null) {
+                        AllTile(
+                            stringResource(R.string.franchise_all),
+                            Format.parts(LocalResources.current, fr.releases.size.takeIf { it > 0 } ?: fr.totalReleases ?: 0),
+                            AppIcons.Layers,
+                            onClick = { onFranchise(fr.id) },
+                            modifier = focusMod("franchiseAll"),
+                        )
+                    }
+                }
             }
             if (data.similar.isNotEmpty()) PosterRow(stringResource(R.string.release_similar), null, data.similar, focusMod, onOpenRelease)
             val nothingFocusable = parts.isEmpty() && data.similar.isEmpty()
@@ -544,7 +562,14 @@ private fun More(data: ReleaseData, focusMod: (String) -> Modifier, onOpenReleas
 }
 
 @Composable
-private fun PosterRow(title: String, subtitle: String?, items: List<ReleaseDto>, focusMod: (String) -> Modifier, onOpen: (String) -> Unit) {
+private fun PosterRow(
+    title: String,
+    subtitle: String?,
+    items: List<ReleaseDto>,
+    focusMod: (String) -> Modifier,
+    onOpen: (String) -> Unit,
+    trailing: (@Composable () -> Unit)? = null,
+) {
     Column {
         RowHeader(title, subtitle)
         Spacer(Modifier.height(4.dp))
@@ -565,6 +590,7 @@ private fun PosterRow(title: String, subtitle: String?, items: List<ReleaseDto>,
                         modifier = entry.item(i).then(focusMod("$title:${x.id}")),
                     )
                 }
+                if (trailing != null) item(key = "trailing") { trailing() }
             }
         }
     }
