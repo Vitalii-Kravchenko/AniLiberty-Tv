@@ -14,6 +14,7 @@ import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.anilibertytv.box.core.designsystem.AniLibertyTheme
 import com.anilibertytv.box.core.util.UiState
 import com.anilibertytv.box.feature.home.HomeContent
+import com.github.takahirom.roborazzi.captureRoboImage
 import org.junit.Assert.assertEquals
 import org.junit.Rule
 import org.junit.Test
@@ -68,5 +69,14 @@ class HomeRowsTest {
         assert(focused().startsWith(Samples.home.today[0].release.name.main)) { focused() }
         press(Key.DirectionUp)
         assert(focused().startsWith(Samples.home.latest[3].name.main)) { focused() }
+    }
+
+    /** Жалоба с приставки: черточки слайдов hero просвечивали сквозь описание, когда фокус в рядах. */
+    @Test fun heroActionsHiddenUnderText() {
+        compose.setContent { AniLibertyTheme { HomeContent(UiState.Content(Samples.home), emptyList(), false, {}) } }
+        compose.waitForIdle()
+        press(Key.DirectionDown)
+        compose.mainClock.advanceTimeBy(1000)
+        compose.onRoot().captureRoboImage("build/outputs/roborazzi/home-rows-under-text.png")
     }
 }

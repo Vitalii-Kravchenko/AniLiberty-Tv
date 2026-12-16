@@ -88,8 +88,10 @@ fun ConfirmDialog(
     val focus = remember { FocusRequester() }
     AppDialog(onDismissRequest = onDismiss) {
         Box(Modifier.fillMaxSize().background(AppColors.Bg.copy(alpha = 0.6f)), contentAlignment = Alignment.Center) {
-            DialogPanel(Modifier.widthIn(min = 380.dp)) {
-                Column(horizontalAlignment = Alignment.CenterHorizontally) {
+            DialogPanel {
+                // минимальная ширина — у колонки, а не у панели: иначе узкое содержимое прижималось
+                // к левому краю и справа оставалось больше места, чем слева
+                Column(Modifier.widthIn(min = 324.dp), horizontalAlignment = Alignment.CenterHorizontally) {
                     Text(title, style = AppType.H2, textAlign = TextAlign.Center)
                     if (text != null) {
                         Spacer(Modifier.height(10.dp))

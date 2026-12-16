@@ -266,8 +266,11 @@ private fun HomeLoaded(
 
     var infoHeight by remember { mutableIntStateOf(0) }
     val infoHeightDp = with(density) { infoHeight.toDp() }
-    val fadeFrom = with(density) { infoHeight - 24.dp.toPx() }
-    val fadeTo = with(density) { infoHeight + 4.dp.toPx() }
+    // всё, что уехало вверх, полностью скрыто уже у нижнего края описания: раньше растворение
+    // начиналось на 24 dp выше, и кнопки и чёрточки слайдов просвечивали сквозь последнюю строку.
+    // Растворение — в зазоре 16 dp между описанием и заголовком ряда, сам ряд виден целиком
+    val fadeFrom = with(density) { infoHeight + 2.dp.toPx() }
+    val fadeTo = with(density) { infoHeight + 14.dp.toPx() }
 
     val underText by remember { derivedStateOf { listState.firstVisibleItemIndex > 0 || listState.firstVisibleItemScrollOffset > 0 } }
 
