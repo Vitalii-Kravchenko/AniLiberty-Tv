@@ -1,0 +1,285 @@
+package com.anilibertytv.shared.account
+
+import com.anilibertytv.shared.api.createHttpClient
+import com.anilibertytv.shared.mirror.MirrorManager
+import com.anilibertytv.shared.progress.LocalTimecode
+import io.ktor.client.engine.mock.MockEngine
+import io.ktor.client.engine.mock.MockRequestHandleScope
+import io.ktor.client.engine.mock.respond
+import io.ktor.client.request.HttpRequestData
+import io.ktor.client.request.HttpResponseData
+import io.ktor.http.HttpHeaders
+import io.ktor.http.HttpMethod
+import io.ktor.http.HttpStatusCode
+import io.ktor.http.content.OutgoingContent
+import io.ktor.http.headersOf
+import kotlinx.coroutines.flow.toList
+import kotlinx.coroutines.test.currentTime
+import kotlinx.coroutines.test.runTest
+import kotlin.test.Test
+import kotlin.test.assertEquals
+import kotlin.test.assertFailsWith
+import kotlin.test.assertFalse
+import kotlin.test.assertNull
+import kotlin.test.assertTrue
+
+/** Запросы аккаунта: заголовок токена, разбор кортежей, коды ответов входа, 401. */
+class AccountApiTest {
+    private val json = headersOf(HttpHeaders.ContentType, "application/json")
+
+    private class Tokens(var value: String?) : TokenSource {
+        var expired = 0
+        override fun token() = value
+        override fun onSessionExpired() { expired++; value = null }
+    }
+
+    private fun api(
+        tokens: Tokens = Tokens("tok"),
+        handler: suspend MockRequestHandleScope.(HttpRequestData) -> HttpResponseData,
+    ): AccountApi {
+        val engine = MockEngine { req -> handler(req) }
+        return AccountApi(createHttpClient(engine, "test"), MirrorManager(listOf("https://aniliberty.top")), tokens)
+    }
+
+    private fun HttpRequestData.bodyText(): String = (body as OutgoingContent.ByteArrayContent).bytes().decodeToString()
+
+    @Test fun sendsBearerAndParsesFavoriteIds() = runTest {
+        var auth: String? = null
+        val a = api { req ->
+            auth = req.headers[HttpHeaders.Authorization]
+            assertEquals("/api/v1/accounts/users/me/favorites/ids", req.url.encodedPath)
+            respond("[9023,9024,9025]", HttpStatusCode.OK, json)
+        }
+        assertEquals(setOf(9023, 9024, 9025), a.favoriteIds())
+        assertEquals("Bearer tok", auth)
+    }
+
+    @Test fun withoutTokenNoRequest() = runTest {
+        var calls = 0
+        val a = api(Tokens(null)) { calls++; respond("[]", HttpStatusCode.OK, json) }
+        assertFailsWith<NotLoggedInException> { a.favoriteIds() }
+        assertEquals(0, calls)
+    }
+
+    @Test fun unauthorizedForgetsToken() = runTest {
+        val tokens = Tokens("old")
+        val a = api(tokens) { respond("""{"message":"Unauthenticated"}""", HttpStatusCode.Unauthorized, json) }
+        assertFailsWith<SessionExpiredException> { a.profile() }
+        assertEquals(1, tokens.expired)
+        assertNull(tokens.value)
+    }
+
+    @Test fun collectionTuples() = runTest {
+        val a = api { respond("""[[8345,"WATCHING"],[9000,"PLANNED"],[1,"UNKNOWN"],[2]]""", HttpStatusCode.OK, json) }
+        assertEquals(mapOf(8345 to CollectionType.Watching, 9000 to CollectionType.Planned), a.collectionIds())
+    }
+
+    @Test fun timecodeTuplesWithSince() = runTest {
+        var since: String? = null
+        val a = api { req ->
+            since = req.url.parameters["since"]
+            respond("""[["e1",743.6,true],["e2",12,false],[5,1,true]]""", HttpStatusCode.OK, json)
+        }
+        val list = a.timecodes("2026-12-16T10:00:00Z")
+        assertEquals("2026-12-16T10:00:00Z", since)
+        assertEquals(listOf(RemoteTimecode("e1", 743, true), RemoteTimecode("e2", 12, false)), list)
+    }
+
+    @Test fun profileParsesSiteFields() = runTest {
+        val a = api {
+            respond(
+                """{"id":42,"login":"animeshnik","email":"a@b.c","nickname":"Animeshnik",
+                   "avatar":{"preview":"/a.jpg","optimized":{"preview":"/a.webp"}},
+                   "torrents":{"passkey":"x","uploaded":1,"downloaded":2},
+                   "is_banned":false,"is_new":true,"is_admin":false,"permissions":[],
+                   "created_at":"2025-01-01T00:00:00+00:00","is_with_ads":true}""",
+                HttpStatusCode.OK, json,
+            )
+        }
+        val p = a.profile()
+        assertEquals("Animeshnik", p.displayName)
+        assertEquals("/a.webp", p.avatar?.best())
+        assertEquals(true, p.isWithAds)
+        assertNull(p.isWithVideoAds)
+    }
+
+    @Test fun collectionAndFavoriteBodies() = runTest {
+        val sent = mutableListOf<Triple<HttpMethod, String, String>>()
+        val a = api { req ->
+            sent += Triple(req.method, req.url.encodedPath.substringAfter("/api/v1"), req.bodyText())
+            respond("[]", HttpStatusCode.OK, json)
+        }
+        a.addFavorite(7)
+        a.removeFavorite(7)
+        a.setCollection(7, CollectionType.Watched)
+        a.removeFromCollection(7)
+        a.saveTimecodes(listOf(TimecodeUpload("e1", 30, false)))
+        a.deleteTimecodes(listOf("e1"))
+        assertEquals(
+            listOf(
+                Triple(HttpMethod.Post, "/accounts/users/me/favorites", """[{"release_id":7}]"""),
+                Triple(HttpMethod.Delete, "/accounts/users/me/favorites", """[{"release_id":7}]"""),
+                Triple(HttpMethod.Post, "/accounts/users/me/collections", """[{"release_id":7,"type_of_collection":"WATCHED"}]"""),
+                Triple(HttpMethod.Delete, "/accounts/users/me/collections", """[{"release_id":7}]"""),
+                Triple(HttpMethod.Post, "/accounts/users/me/views/timecodes", """[{"release_episode_id":"e1","time":30,"is_watched":false}]"""),
+                Triple(HttpMethod.Delete, "/accounts/users/me/views/timecodes", """[{"release_episode_id":"e1"}]"""),
+            ),
+            sent,
+        )
+    }
+
+    @Test fun ratingRoundTrip() = runTest {
+        val a = api { req ->
+            when (req.method) {
+                HttpMethod.Get -> respond("""{"release_id":9000,"score":null}""", HttpStatusCode.OK, json)
+                else -> {
+                    assertEquals("""{"score":8}""", req.bodyText())
+                    respond("""{"release_id":9000,"score":8}""", HttpStatusCode.OK, json)
+                }
+            }
+        }
+        assertNull(a.rating(9000))
+        assertEquals(8, a.setRating(9000, 8))
+        assertFailsWith<IllegalArgumentException> { a.setRating(9000, 11) }
+    }
+
+    @Test fun historyPage() = runTest {
+        var query = ""
+        val a = api { req ->
+            query = req.url.encodedQuery
+            respond(
+                """{"data":[{"id":1,"time":127.45,"user_id":42,"is_watched":false,"updated_at":"2025-06-23T14:00:00+00:00",
+                   "release_episode_id":"e5","release_episode":{"id":"e5","ordinal":5,"duration":1420,"release_id":9000,
+                   "release":{"id":9000,"alias":"x","name":{"main":"Тест"}}}}],
+                   "meta":{"pagination":{"total":1,"count":1,"per_page":30,"current_page":1,"total_pages":1},
+                   "counts":{"today":1,"yesterday":0,"week":1,"month":1,"unwatched":1,"watched":0}}}""",
+                HttpStatusCode.OK, json,
+            )
+        }
+        val h = a.history(1, period = HistoryPeriod.Week, status = HistoryStatus.Unwatched)
+        assertTrue("f%5Bperiod%5D=week" in query && "f%5Bstatus%5D=unwatched" in query, query)
+        val item = h.data.single()
+        assertEquals("5", item.episode?.number)
+        assertEquals("Тест", item.episode?.release?.name?.main)
+        assertEquals(1, h.meta.counts?.unwatched)
+    }
+
+    @Test fun otpCodes() = runTest {
+        val a = api(Tokens(null)) { req ->
+            val body = req.bodyText()
+            when {
+                req.url.encodedPath.endsWith("/otp/get") ->
+                    respond("""{"otp":{"code":"780780","user_id":null,"device_id":"d","expired_at":"x"},"remaining_time":299.4}""", HttpStatusCode.OK, json)
+                "\"code\":111111" in body -> respond("{}", HttpStatusCode.Unauthorized, json)
+                "\"code\":222222" in body -> respond("{}", HttpStatusCode.NotFound, json)
+                else -> respond("""{"token":"T"}""", HttpStatusCode.OK, json)
+            }
+        }
+        val otp = a.otpGet("d")
+        assertEquals("780780", otp.otp.code)
+        assertEquals(OtpLoginResult.Pending, a.otpLogin("111111", "d"))
+        assertEquals(OtpLoginResult.Expired, a.otpLogin("222222", "d"))
+        assertEquals(OtpLoginResult.Success("T"), a.otpLogin("780780", "d"))
+    }
+
+    @Test fun passwordLogin() = runTest {
+        val a = api(Tokens(null)) { req ->
+            if ("\"password\":\"bad\"" in req.bodyText()) respond("{}", HttpStatusCode.Unauthorized, json)
+            else respond("""{"token":"T"}""", HttpStatusCode.OK, json)
+        }
+        assertEquals(PasswordLoginResult.WrongCredentials, a.passwordLogin("u", "bad"))
+        assertEquals(PasswordLoginResult.Success("T"), a.passwordLogin("u", "good"))
+    }
+}
+
+/** Опрос кода входа на виртуальном времени. */
+class OtpFlowTest {
+    private class Fake(val answers: MutableList<Any>) : OtpClient {
+        var codes = 0
+        override suspend fun otpGet(deviceId: String): OtpGetDto {
+            codes++
+            return OtpGetDto(OtpDto("00000$codes"), remainingTime = 9.0)
+        }
+        override suspend fun otpLogin(code: String, deviceId: String): OtpLoginResult =
+            when (val a = answers.removeAt(0)) {
+                is Throwable -> throw a
+                else -> a as OtpLoginResult
+            }
+    }
+
+    @Test fun pollsUntilConfirmed() = runTest {
+        val fake = Fake(mutableListOf(OtpLoginResult.Pending, RuntimeException("сеть"), OtpLoginResult.Success("T")))
+        val states = otpLoginFlow(fake, "d").toList()
+        assertEquals(listOf(OtpState.Loading, OtpState.Code("000001", 9_000), OtpState.Success("T")), states)
+        assertEquals(9_000, currentTime)
+    }
+
+    @Test fun newCodeOnExpiredOrTimeout() = runTest {
+        // 404 на первом опросе → новый код; второй код живёт 9 с = 3 опроса → третий код.
+        val fake = Fake(
+            mutableListOf(
+                OtpLoginResult.Expired,
+                OtpLoginResult.Pending, OtpLoginResult.Pending, OtpLoginResult.Pending,
+                OtpLoginResult.Success("T"),
+            ),
+        )
+        val codes = otpLoginFlow(fake, "d").toList().filterIsInstance<OtpState.Code>().map { it.code }
+        assertEquals(listOf("000001", "000002", "000003"), codes)
+    }
+}
+
+/** Слияние прогресса и очередь отправки. */
+class TimecodeMergeTest {
+    private fun local(ep: String, pos: Int, dur: Int = 1400, watched: Boolean = false, at: Long = 1000) =
+        LocalTimecode(ep, 1, "a", "A", null, "1", null, null, pos, dur, watched, at)
+
+    @Test fun guestUploadsOnlyWhatIsNewer() {
+        val remote = mapOf(
+            "same" to RemoteTimecode("same", 300, false),
+            "remoteDone" to RemoteTimecode("remoteDone", 1400, true),
+            "behind" to RemoteTimecode("behind", 100, false),
+            "dated" to RemoteTimecode("dated", 900, false, updatedAtMs = 5000),
+        )
+        val ups = TimecodeMerge.guestUploads(
+            listOf(
+                local("same", 302),
+                local("remoteDone", 600),
+                local("behind", 700),
+                local("new", 50),
+                local("doneHere", 1350),
+                local("dated", 1000, at = 4000),
+            ),
+            remote,
+        )
+        assertEquals(
+            listOf(TimecodeUpload("behind", 700, false), TimecodeUpload("new", 50, false), TimecodeUpload("doneHere", 1350, true)),
+            ups,
+        )
+    }
+
+    @Test fun remoteDoesNotOverwritePending() {
+        val r = RemoteTimecode("e", 10, false)
+        assertFalse(TimecodeMerge.remoteWins(local("e", 500), r, pending = true))
+        assertTrue(TimecodeMerge.remoteWins(local("e", 500), r, pending = false))
+        assertTrue(TimecodeMerge.remoteWins(null, r, pending = false))
+        assertFalse(TimecodeMerge.remoteWins(local("e", 10), r, pending = false))
+    }
+
+    @Test fun queueCollapsesAndChunks() {
+        val items = (0 until 250).map { TimecodeUpload("e${it % 150}", it, false) }
+        val batches = TimecodeQueue.batches(items)
+        assertEquals(listOf(100, 50), batches.map { it.size })
+        assertEquals(249, batches.flatten().first { it.episodeId == "e99" }.time)
+        assertTrue(batches.flatten().map { it.episodeId }.toSet().size == 150)
+    }
+
+    @Test fun newEpisodeBadge() {
+        val seen = NewEpisodes.lastSeen(listOf(Triple(1, 3.0, 100L), Triple(1, 5.0, 200L), Triple(2, 12.0, 50L)))
+        assertEquals(NewEpisodes.LastSeen(5.0, 200), seen[1])
+        assertTrue(NewEpisodes.hasNew(6.0, 300, seen[1]))
+        // Серия вышла давно, а зритель просто бросил на 5-й — не «новая».
+        assertFalse(NewEpisodes.hasNew(6.0, 150, seen[1]))
+        assertFalse(NewEpisodes.hasNew(12.0, 999, seen[2]))
+        assertFalse(NewEpisodes.hasNew(3.0, 999, null))
+    }
+}

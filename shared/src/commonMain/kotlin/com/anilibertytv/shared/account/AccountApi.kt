@@ -1,0 +1,242 @@
+package com.anilibertytv.shared.account
+
+import com.anilibertytv.shared.api.ApiConfig
+import com.anilibertytv.shared.catalog.CatalogFilter
+import com.anilibertytv.shared.mirror.MirrorManager
+import com.anilibertytv.shared.model.PageDto
+import com.anilibertytv.shared.model.ReleaseDto
+import io.ktor.client.HttpClient
+import io.ktor.client.call.body
+import io.ktor.client.plugins.ClientRequestException
+import io.ktor.client.request.HttpRequestBuilder
+import io.ktor.client.request.bearerAuth
+import io.ktor.client.request.parameter
+import io.ktor.client.request.request
+import io.ktor.client.request.setBody
+import io.ktor.client.statement.HttpResponse
+import io.ktor.http.ContentType
+import io.ktor.http.HttpMethod
+import io.ktor.http.HttpStatusCode
+import io.ktor.http.contentType
+import kotlinx.serialization.json.JsonArray
+
+/** Токена нет: действие доступно только после входа. */
+class NotLoggedInException : Exception("Нужен вход в аккаунт")
+
+/** Сервер ответил 401 на запрос с токеном: сессию закрыли (выход на сайте, «Закрыть все сессии»). */
+class SessionExpiredException(cause: Throwable? = null) : Exception("Сессия закончилась", cause)
+
+/** Источник токена. Хранит его приложение (зашифрованно), здесь только чтение и сброс. */
+interface TokenSource {
+    fun token(): String?
+
+    /** Вызывается при 401 на запрос с токеном: приложение забывает токен и показывает «Войти». */
+    fun onSessionExpired()
+}
+
+/** Ответ на попытку входа по коду. */
+sealed interface OtpLoginResult {
+    data class Success(val token: String) : OtpLoginResult
+
+    /** 401: код ещё не подтверждён на сайте — спрашиваем снова через 3 с. */
+    data object Pending : OtpLoginResult
+
+    /** 404: код просрочен или не найден — берём новый. */
+    data object Expired : OtpLoginResult
+}
+
+/** Ответ на вход по логину и паролю. */
+sealed interface PasswordLoginResult {
+    data class Success(val token: String) : PasswordLoginResult
+    data object WrongCredentials : PasswordLoginResult
+}
+
+/**
+ * Запросы аккаунта (PLAN §7). Те же зеркала и клиент, что у [com.anilibertytv.shared.api.AniLibertyApi];
+ * токен добавляется заголовком `Authorization: Bearer …`.
+ */
+class AccountApi(
+    private val client: HttpClient,
+    private val mirrors: MirrorManager,
+    private val tokens: TokenSource,
+) {
+    private suspend fun call(
+        method: HttpMethod,
+        path: String,
+        auth: Boolean,
+        block: HttpRequestBuilder.() -> Unit = {},
+    ): HttpResponse {
+        val token = if (auth) tokens.token() ?: throw NotLoggedInException() else null
+        return try {
+            mirrors.execute { base ->
+                client.request(base + ApiConfig.API_PREFIX + path) {
+                    this.method = method
+                    if (token != null) bearerAuth(token)
+                    block()
+                }
+            }
+        } catch (e: ClientRequestException) {
+            if (auth && e.response.status == HttpStatusCode.Unauthorized) {
+                tokens.onSessionExpired()
+                throw SessionExpiredException(e)
+            }
+            throw e
+        }
+    }
+
+    private suspend inline fun <reified T> authGet(path: String, noinline block: HttpRequestBuilder.() -> Unit = {}): T =
+        call(HttpMethod.Get, path, auth = true, block).body()
+
+    private suspend fun authJson(method: HttpMethod, path: String, body: Any): HttpResponse =
+        call(method, path, auth = true) {
+            contentType(ContentType.Application.Json)
+            setBody(body)
+        }
+
+    // ── Вход и выход ──
+
+    /** Новый код для входа с телефона. */
+    suspend fun otpGet(deviceId: String): OtpGetDto =
+        call(HttpMethod.Post, "/accounts/otp/get", auth = false) {
+            contentType(ContentType.Application.Json)
+            setBody(DeviceIdBody(deviceId))
+        }.body()
+
+    /** Проверка кода: подтвердили ли его на сайте. */
+    suspend fun otpLogin(code: String, deviceId: String): OtpLoginResult = try {
+        val t = call(HttpMethod.Post, "/accounts/otp/login", auth = false) {
+            contentType(ContentType.Application.Json)
+            setBody(OtpLoginBody(code.toInt(), deviceId))
+        }.body<TokenDto>()
+        OtpLoginResult.Success(t.token)
+    } catch (e: ClientRequestException) {
+        when (e.response.status) {
+            HttpStatusCode.Unauthorized -> OtpLoginResult.Pending
+            HttpStatusCode.NotFound, HttpStatusCode.UnprocessableEntity -> OtpLoginResult.Expired
+            else -> throw e
+        }
+    }
+
+    suspend fun passwordLogin(login: String, password: String): PasswordLoginResult = try {
+        val t = call(HttpMethod.Post, "/accounts/users/auth/login", auth = false) {
+            contentType(ContentType.Application.Json)
+            setBody(PasswordLoginBody(login, password))
+        }.body<TokenDto>()
+        PasswordLoginResult.Success(t.token)
+    } catch (e: ClientRequestException) {
+        when (e.response.status) {
+            HttpStatusCode.Unauthorized, HttpStatusCode.UnprocessableEntity -> PasswordLoginResult.WrongCredentials
+            else -> throw e
+        }
+    }
+
+    /** Закрывает сессию на сервере. Ошибку сети не пробрасываем: токен приложение забудет в любом случае. */
+    suspend fun logout() {
+        runCatching { call(HttpMethod.Post, "/accounts/users/auth/logout", auth = true) }
+    }
+
+    suspend fun profile(): ProfileDto = authGet("/accounts/users/me/profile")
+
+    // ── Избранное ──
+
+    suspend fun favoriteIds(): Set<Int> = authGet<List<Int>>("/accounts/users/me/favorites/ids").toSet()
+
+    suspend fun favorites(
+        page: Int,
+        limit: Int = 30,
+        sort: FavoriteSort = FavoriteSort.FreshDesc,
+        search: String? = null,
+    ): PageDto<ReleaseDto> = authGet("/accounts/users/me/favorites/releases") {
+        parameter("page", page)
+        parameter("limit", limit)
+        parameter("exclude", CatalogFilter.GRID_EXCLUDE)
+        parameter("f[sorting]", sort.apiValue)
+        if (!search.isNullOrBlank()) parameter("f[search]", search)
+    }
+
+    suspend fun addFavorite(releaseId: Int) {
+        authJson(HttpMethod.Post, "/accounts/users/me/favorites", listOf(ReleaseIdBody(releaseId)))
+    }
+
+    suspend fun removeFavorite(releaseId: Int) {
+        authJson(HttpMethod.Delete, "/accounts/users/me/favorites", listOf(ReleaseIdBody(releaseId)))
+    }
+
+    // ── Коллекции ──
+
+    /** Релиз → коллекция, в которой он лежит (у релиза не больше одной). */
+    suspend fun collectionIds(): Map<Int, CollectionType> =
+        AccountTuples.collections(authGet<List<JsonArray>>("/accounts/users/me/collections/ids"))
+
+    suspend fun collection(
+        type: CollectionType,
+        page: Int,
+        limit: Int = 30,
+        search: String? = null,
+    ): PageDto<ReleaseDto> = authGet("/accounts/users/me/collections/releases") {
+        parameter("type_of_collection", type.apiValue)
+        parameter("page", page)
+        parameter("limit", limit)
+        parameter("exclude", CatalogFilter.GRID_EXCLUDE)
+        if (!search.isNullOrBlank()) parameter("f[search]", search)
+    }
+
+    /** Кладёт релиз в коллекцию; если он был в другой — сервер его переносит. */
+    suspend fun setCollection(releaseId: Int, type: CollectionType) {
+        authJson(HttpMethod.Post, "/accounts/users/me/collections", listOf(CollectionBody(releaseId, type.apiValue)))
+    }
+
+    suspend fun removeFromCollection(releaseId: Int) {
+        authJson(HttpMethod.Delete, "/accounts/users/me/collections", listOf(ReleaseIdBody(releaseId)))
+    }
+
+    // ── История и таймкоды ──
+
+    suspend fun history(
+        page: Int,
+        limit: Int = 30,
+        period: HistoryPeriod? = null,
+        status: HistoryStatus? = null,
+    ): HistoryPageDto = authGet("/accounts/users/me/views/history") {
+        parameter("page", page)
+        parameter("limit", limit)
+        period?.let { parameter("f[period]", it.apiValue) }
+        status?.let { parameter("f[status]", it.apiValue) }
+    }
+
+    /** Все таймкоды аккаунта или только изменённые после [sinceIso]. */
+    suspend fun timecodes(sinceIso: String? = null): List<RemoteTimecode> =
+        AccountTuples.timecodes(
+            authGet<List<JsonArray>>("/accounts/users/me/views/timecodes") {
+                if (sinceIso != null) parameter("since", sinceIso)
+            },
+        )
+
+    /** Таймкоды одного релиза с датами изменения (для страницы релиза и слияния). */
+    suspend fun releaseTimecodes(releaseId: Int): List<EpisodeViewDto> =
+        authGet("/anime/releases/$releaseId/episodes/timecodes")
+
+    /** Отправка пакета; больше [TimecodeQueue.MAX_BATCH] за раз сервер не принимает. */
+    suspend fun saveTimecodes(items: List<TimecodeUpload>) {
+        if (items.isEmpty()) return
+        authJson(HttpMethod.Post, "/accounts/users/me/views/timecodes", items)
+    }
+
+    suspend fun deleteTimecodes(episodeIds: List<String>) {
+        if (episodeIds.isEmpty()) return
+        authJson(HttpMethod.Delete, "/accounts/users/me/views/timecodes", episodeIds.map(::EpisodeIdBody))
+    }
+
+    // ── Оценка ──
+
+    suspend fun rating(releaseId: Int): Int? = authGet<OwnRatingDto>("/anime/releases/$releaseId/rating").score
+
+    suspend fun setRating(releaseId: Int, score: Int): Int? {
+        require(score in 1..10) { "Оценка от 1 до 10" }
+        return authJson(HttpMethod.Post, "/anime/releases/$releaseId/rating", ScoreBody(score)).body<OwnRatingDto>().score
+    }
+
+    suspend fun removeRating(releaseId: Int) {
+        call(HttpMethod.Delete, "/anime/releases/$releaseId/rating", auth = true)
+    }
+}

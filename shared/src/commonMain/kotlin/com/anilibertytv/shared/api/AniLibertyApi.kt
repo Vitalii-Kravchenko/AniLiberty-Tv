@@ -58,6 +58,21 @@ class AniLibertyApi(
     suspend fun release(idOrAlias: String): ReleaseDto =
         get("/anime/releases/$idOrAlias") { parameter("exclude", "torrents") }
 
+    /**
+     * Несколько релизов одним запросом (§13.1 п.10): «Продолжить просмотр» аккаунта, история,
+     * «Вышли новые серии». С эпизодами — нужны номер последнего и следующий после просмотренного.
+     */
+    suspend fun releasesByIds(ids: Collection<Int>, withEpisodes: Boolean = false): List<ReleaseDto> {
+        if (ids.isEmpty()) return emptyList()
+        return ids.distinct().chunked(50).flatMap { part ->
+            get<PageDto<ReleaseDto>>("/anime/releases/list") {
+                parameter("ids", part.joinToString(","))
+                parameter("limit", part.size)
+                parameter("exclude", if (withEpisodes) "members,torrents,description" else CatalogFilter.GRID_EXCLUDE)
+            }.data
+        }
+    }
+
     /** Один эпизод (плеер, Watch Next). */
     suspend fun episode(id: String): EpisodeDto = get("/anime/releases/episodes/$id")
 
