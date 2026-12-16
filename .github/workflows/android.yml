@@ -1,5 +1,7 @@
 # Автосборка (PLAN §6.7): на каждый push и pull request — APK, тесты, lint, скриншоты.
-# На тег v* — подписанный release APK и GitHub Release.
+# Релиз (подписанный APK + version.json + GitHub Release) — двумя способами:
+#  1) Actions → Android → Run workflow: номер версии и список изменений (тег создаётся сам);
+#  2) push тега v* (список изменений — из описания аннотированного тега).
 name: Android
 
 on:
@@ -8,6 +10,15 @@ on:
     tags: ['v*']
   pull_request:
   workflow_dispatch:
+    inputs:
+      version:
+        description: 'Версия, например 0.2.0 (тестовая: 0.3.0-beta). Пусто — только сборка без релиза'
+        required: false
+        default: ''
+      notes:
+        description: 'Что нового (по-русски, пункты через ;)'
+        required: false
+        default: ''
 
 concurrency:
   group: ${{ github.workflow }}-${{ github.ref }}
@@ -62,7 +73,7 @@ jobs:
             shared/build/reports/
 
   release:
-    if: startsWith(github.ref, 'refs/tags/v')
+    if: startsWith(github.ref, 'refs/tags/v') || (github.event_name == 'workflow_dispatch' && inputs.version != '')
     needs: build
     runs-on: ubuntu-latest
     permissions:
@@ -93,23 +104,37 @@ jobs:
           RELEASE_STORE_PASSWORD: ${{ secrets.STORE_PASSWORD }}
           RELEASE_KEY_ALIAS: ${{ secrets.KEY_ALIAS }}
           RELEASE_KEY_PASSWORD: ${{ secrets.KEY_PASSWORD }}
+          INPUT_VERSION: ${{ inputs.version }}
+          INPUT_NOTES: ${{ inputs.notes }}
         run: |
-          VERSION="${GITHUB_REF_NAME#v}"
+          if [ "$GITHUB_EVENT_NAME" = workflow_dispatch ]; then
+            VERSION="${INPUT_VERSION#v}"
+            echo "$VERSION" | grep -Eq '^[0-9]+\.[0-9]+\.[0-9]+(-[0-9A-Za-z.]+)?$' || { echo "Неверная версия: $VERSION (нужно 0.2.0 или 0.3.0-beta)"; exit 1; }
+          else
+            VERSION="${GITHUB_REF_NAME#v}"
+          fi
+          TAG="v$VERSION"
           ./gradlew :app:assembleRelease -PappVersion="$VERSION" --stacktrace
           APK="AniLiberty-$VERSION.apk"
           cp app/build/outputs/apk/release/app-release.apk "$APK"
-          # список изменений — из описания аннотированного тега (строки на русском)
-          git fetch --force origin "refs/tags/$GITHUB_REF_NAME:refs/tags/$GITHUB_REF_NAME"
-          git tag -l --format='%(contents)' "$GITHUB_REF_NAME" > notes.txt
+          # список изменений: из поля «Что нового» (пункты через ;) или из описания аннотированного тега
+          if [ "$GITHUB_EVENT_NAME" = workflow_dispatch ]; then
+            printf '%s' "$INPUT_NOTES" | tr ';' '\n' | sed 's/^ *//; s/ *$//' | grep -v '^$' > notes.txt || true
+          else
+            git fetch --force origin "refs/tags/$TAG:refs/tags/$TAG"
+            git tag -l --format='%(contents)' "$TAG" > notes.txt
+          fi
           python3 .github/scripts/version_json.py "$VERSION" "$APK" notes.txt \
-            "https://github.com/$GITHUB_REPOSITORY/releases/download/$GITHUB_REF_NAME/$APK" > version.json
+            "https://github.com/$GITHUB_REPOSITORY/releases/download/$TAG/$APK" > version.json
           cat version.json
           echo "APK=$APK" >> "$GITHUB_ENV"
+          echo "TAG=$TAG" >> "$GITHUB_ENV"
 
       # тег с дефисом (v0.5.0-beta) — тестовая версия, её видит только канал «Тестовые»
       - name: GitHub Release
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          PRE=""; case "$GITHUB_REF_NAME" in *-*) PRE="--prerelease";; esac
-          gh release create "$GITHUB_REF_NAME" "$APK" version.json --notes-file notes.txt $PRE
+          PRE=""; case "$TAG" in *-*) PRE="--prerelease";; esac
+          # при запуске кнопкой тега ещё нет: gh создаёт его на собранном коммите
+          gh release create "$TAG" "$APK" version.json --target "$GITHUB_SHA" --title "$TAG" --notes-file notes.txt $PRE
