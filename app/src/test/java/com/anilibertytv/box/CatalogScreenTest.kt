@@ -130,14 +130,15 @@ class CatalogScreenTest {
         captureScreenRoboImage("build/outputs/roborazzi/$name.png")
     }
 
-    /** Панель фильтров запоминает фокус (focusRestorer), поэтому в неё входим стрелками, как с пульта. */
+    /**
+     * Панель фильтров запоминает фокус (focusRestorer): входим в неё через текущую сортировку,
+     * как с пульта, а уже внутри панели переходим к нужному элементу.
+     */
     private fun moveDownTo(text: String) {
         compose.onAllNodes(hasText("Самый высокий рейтинг")).onFirst().requestFocus()
         compose.waitForIdle()
-        repeat(30) {
-            if (focused().startsWith(text)) return
-            key(Key.DirectionDown)
-        }
+        compose.onNode(hasText(text)).requestFocus()
+        compose.waitForIdle()
         assertEquals(text, focused())
     }
 

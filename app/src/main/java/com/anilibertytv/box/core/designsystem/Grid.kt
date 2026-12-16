@@ -2,11 +2,13 @@ package com.anilibertytv.box.core.designsystem
 
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
@@ -25,6 +27,7 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.Hyphens
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.LineBreak
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
@@ -128,6 +131,7 @@ fun FilterChip(
     leading: ImageVector? = null,
     trailing: ImageVector? = null,
     trailingText: String? = null,
+    fill: Boolean = false,
 ) {
     val shape = RoundedCornerShape(50)
     Surface(
@@ -151,12 +155,17 @@ fun FilterChip(
             pressedContentColor = AppColors.Bg,
         ),
     ) {
-        Row(Modifier.padding(horizontal = 15.dp, vertical = 7.dp), verticalAlignment = Alignment.CenterVertically) {
+        // текст по центру: растянутый чип (ряд фильтров во всю ширину) не прижимает подпись влево
+        Row(
+            (if (fill) Modifier.fillMaxWidth() else Modifier).padding(horizontal = 15.dp, vertical = 7.dp),
+            horizontalArrangement = Arrangement.Center,
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
             if (leading != null) {
                 Icon(leading, contentDescription = null, modifier = Modifier.size(18.dp))
                 Spacer(Modifier.width(8.dp))
             }
-            Text(text, style = AppType.Label, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.widthIn(max = 360.dp))
+            Text(text, style = AppType.Label, maxLines = 1, overflow = TextOverflow.Ellipsis, textAlign = TextAlign.Center, modifier = (if (fill) Modifier.weight(1f, fill = false) else Modifier).widthIn(max = 360.dp))
             if (trailingText != null) {
                 Spacer(Modifier.width(8.dp))
                 Text(trailingText, style = AppType.Label, maxLines = 1)
@@ -164,6 +173,60 @@ fun FilterChip(
             if (trailing != null) {
                 Spacer(Modifier.width(8.dp))
                 Icon(trailing, contentDescription = null, modifier = Modifier.size(16.dp))
+            }
+        }
+    }
+}
+
+
+/**
+ * Ряды чипов по ширине (панель фильтров): в ряд входят целые чипы, а оставшееся место поровну
+ * делится между ними — ряды ровные с обоих краёв, подписи по центру. Стандартный FlowRow с weight
+ * раскладывал по самому длинному слову и сжимал «Боевые искусства» до «Боевые …».
+ */
+@Composable
+fun JustifiedFlow(
+    modifier: Modifier = Modifier,
+    spacing: Dp = 10.dp,
+    rowSpacing: Dp = 10.dp,
+    content: @Composable () -> Unit,
+) {
+    androidx.compose.ui.layout.Layout(content, modifier) { measurables, c ->
+        val gap = spacing.roundToPx()
+        val rowGap = rowSpacing.roundToPx()
+        val maxW = if (c.hasBoundedWidth) c.maxWidth else measurables.sumOf { it.maxIntrinsicWidth(androidx.compose.ui.unit.Constraints.Infinity) + gap }
+        val natural = measurables.map { it.maxIntrinsicWidth(androidx.compose.ui.unit.Constraints.Infinity).coerceAtMost(maxW) }
+        val rows = mutableListOf<MutableList<Int>>()
+        var used = 0
+        natural.forEachIndexed { i, w ->
+            val row = rows.lastOrNull()
+            if (row == null || used + gap + w > maxW) {
+                rows += mutableListOf(i)
+                used = w
+            } else {
+                row += i
+                used += gap + w
+            }
+        }
+        val placed = rows.map { row ->
+            val free = maxW - row.sumOf { natural[it] } - gap * (row.size - 1)
+            row.mapIndexed { k, i ->
+                val extra = free / row.size + if (k < free % row.size) 1 else 0
+                val w = natural[i] + extra.coerceAtLeast(0)
+                measurables[i].measure(androidx.compose.ui.unit.Constraints.fixedWidth(w).copy(minHeight = 0, maxHeight = androidx.compose.ui.unit.Constraints.Infinity))
+            }
+        }
+        val heights = placed.map { r -> r.maxOf { it.height } }
+        val total = heights.sum() + rowGap * (heights.size - 1).coerceAtLeast(0)
+        layout(maxW, total.coerceAtLeast(0)) {
+            var y = 0
+            placed.forEachIndexed { r, row ->
+                var x = 0
+                row.forEach { p ->
+                    p.place(x, y + (heights[r] - p.height) / 2)
+                    x += p.width + gap
+                }
+                y += heights[r] + rowGap
             }
         }
     }

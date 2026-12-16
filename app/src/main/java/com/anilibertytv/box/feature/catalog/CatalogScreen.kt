@@ -36,6 +36,12 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.ExperimentalComposeUiApi
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.drawWithContent
+import androidx.compose.ui.graphics.BlendMode
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.CompositingStrategy
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.focusRestorer
@@ -60,6 +66,7 @@ import com.anilibertytv.box.core.designsystem.AppDimens
 import com.anilibertytv.box.core.designsystem.AppIcons
 import com.anilibertytv.box.core.designsystem.AppType
 import com.anilibertytv.box.core.designsystem.FilterChip
+import com.anilibertytv.box.core.designsystem.JustifiedFlow
 import com.anilibertytv.box.core.designsystem.FocusScale
 import com.anilibertytv.box.core.designsystem.GridDimens
 import com.anilibertytv.box.core.designsystem.Skeleton
@@ -240,7 +247,7 @@ private fun FilterPanel(
             FilterChip(
                 s.label, selected,
                 onClick = { actions.update { it.copy(sorting = s.value) } },
-                modifier = if (selected) Modifier.focusRequester(sortFocus).focusRequester(panelFocus) else Modifier,
+                fill = true, modifier = Modifier.then(if (selected) Modifier.focusRequester(sortFocus).focusRequester(panelFocus) else Modifier),
             )
         }
     }
@@ -248,7 +255,7 @@ private fun FilterPanel(
     Chips {
         refs.types.forEach { t ->
             val v = t.value ?: return@forEach
-            FilterChip(t.description ?: v, v in filter.types, onClick = { actions.update { it.copy(types = it.types.toggle(v)) } })
+            FilterChip(t.description ?: v, v in filter.types, onClick = { actions.update { it.copy(types = it.types.toggle(v)) } }, fill = true)
         }
     }
     // жанры: первые шесть и те, что выбирали за этот показ, — чипы не прыгают под фокусом
@@ -258,9 +265,9 @@ private fun FilterPanel(
     Section(stringResource(R.string.catalog_genres), filter.genres.size.takeIf { it > 0 }?.let { stringResource(R.string.catalog_selected, it) })
     Chips {
         visible.forEach { g ->
-            FilterChip(g.name, g.id in filter.genres, onClick = { actions.update { it.copy(genres = it.genres.toggle(g.id)) } })
+            FilterChip(g.name, g.id in filter.genres, onClick = { actions.update { it.copy(genres = it.genres.toggle(g.id)) } }, fill = true)
         }
-        FilterChip(stringResource(R.string.catalog_all_genres, refs.genres.size), false, onClick = { onSheet(Sheet.Genres) }, trailing = AppIcons.ChevronRight)
+        FilterChip(stringResource(R.string.catalog_all_genres, refs.genres.size), false, onClick = { onSheet(Sheet.Genres) }, trailing = AppIcons.ChevronRight, fill = true)
     }
     Spacer(Modifier.height(20.dp))
     val more = filter.seasons.size + filter.ageRatings.size + filter.publishStatuses.size + filter.productionStatuses.size +
@@ -295,7 +302,8 @@ private fun Section(title: String, suffix: String? = null) {
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun Chips(content: @Composable () -> Unit) {
-    FlowRow(horizontalArrangement = Arrangement.spacedBy(10.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) { content() }
+    // ряды ровные с обоих краёв, подписи по центру — без «рваного» правого края
+    JustifiedFlow(Modifier.fillMaxWidth(), content = content)
 }
 
 /** «Больше фильтров  +5 ›» — строка-ссылка на боковую панель. */
@@ -391,8 +399,14 @@ private fun ResultsHeader(
             LazyRow(
                 state = listState,
                 horizontalArrangement = Arrangement.spacedBy(10.dp),
-                contentPadding = PaddingValues(start = 4.dp, end = AppDimens.SafeH, top = 6.dp, bottom = 6.dp),
-                modifier = Modifier.focusRestorer().focusGroup(),
+                contentPadding = PaddingValues(start = 4.dp, end = 8.dp, top = 6.dp, bottom = 6.dp),
+                modifier = Modifier
+                    // ряд кончается у края безопасной зоны и плавно гаснет там, где есть ещё чипы, —
+                    // а не обрезается краем экрана посреди подписи
+                    .padding(end = AppDimens.SafeH)
+                    .edgeFade(listState)
+                    .focusRestorer()
+                    .focusGroup(),
             ) {
                 itemsIndexed(active, key = { _, a -> a.key }) { i, a ->
                     FilterChip(
@@ -455,7 +469,7 @@ private fun GenresSheet(refs: CatalogRefs, filter: CatalogFilter, actions: Catal
                 FilterChip(
                     g.name, g.id in filter.genres,
                     onClick = { actions.update { it.copy(genres = it.genres.toggle(g.id)) } },
-                    modifier = if (i == 0) Modifier.focusRequester(first) else Modifier,
+                    fill = true, modifier = Modifier.then(if (i == 0) Modifier.focusRequester(first) else Modifier),
                 )
             }
         }
@@ -492,7 +506,7 @@ private fun MoreFiltersSheet(refs: CatalogRefs, filter: CatalogFilter, actions: 
                 FilterChip(
                     s.description ?: v, v in filter.seasons,
                     onClick = { actions.update { it.copy(seasons = it.seasons.toggle(v)) } },
-                    modifier = if (i == 0) Modifier.focusRequester(first) else Modifier,
+                    fill = true, modifier = Modifier.then(if (i == 0) Modifier.focusRequester(first) else Modifier),
                 )
             }
         }
@@ -500,21 +514,21 @@ private fun MoreFiltersSheet(refs: CatalogRefs, filter: CatalogFilter, actions: 
         Chips {
             refs.ageRatings.forEach { a ->
                 val v = a.value ?: return@forEach
-                FilterChip(a.label ?: v, v in filter.ageRatings, onClick = { actions.update { it.copy(ageRatings = it.ageRatings.toggle(v)) } })
+                FilterChip(a.label ?: v, v in filter.ageRatings, onClick = { actions.update { it.copy(ageRatings = it.ageRatings.toggle(v)) } }, fill = true)
             }
         }
         SheetSection(stringResource(R.string.catalog_publish))
         Chips {
             refs.publishStatuses.forEach { p ->
                 val v = p.value ?: return@forEach
-                FilterChip(p.description ?: v, v in filter.publishStatuses, onClick = { actions.update { it.copy(publishStatuses = it.publishStatuses.toggle(v)) } })
+                FilterChip(p.description ?: v, v in filter.publishStatuses, onClick = { actions.update { it.copy(publishStatuses = it.publishStatuses.toggle(v)) } }, fill = true)
             }
         }
         SheetSection(stringResource(R.string.catalog_production))
         Chips {
             refs.productionStatuses.forEach { p ->
                 val v = p.value ?: return@forEach
-                FilterChip(p.description ?: v, v in filter.productionStatuses, onClick = { actions.update { it.copy(productionStatuses = it.productionStatuses.toggle(v)) } })
+                FilterChip(p.description ?: v, v in filter.productionStatuses, onClick = { actions.update { it.copy(productionStatuses = it.productionStatuses.toggle(v)) } }, fill = true)
             }
         }
         SheetSection(stringResource(R.string.catalog_year_from))
@@ -560,3 +574,24 @@ private fun SheetFooter(onClose: () -> Unit, onClear: (() -> Unit)?) {
         if (onClear != null) AppButton(stringResource(R.string.catalog_reset), onClick = onClear, icon = AppIcons.Close)
     }
 }
+
+/** Плавное затухание краёв горизонтального ряда, если в ту сторону есть ещё элементы. */
+private fun Modifier.edgeFade(state: androidx.compose.foundation.lazy.LazyListState, width: androidx.compose.ui.unit.Dp = 40.dp): Modifier =
+    this
+        .graphicsLayer { compositingStrategy = CompositingStrategy.Offscreen }
+        .drawWithContent {
+            drawContent()
+            val w = width.toPx()
+            if (state.canScrollForward) {
+                drawRect(
+                    Brush.horizontalGradient(listOf(Color.Black, Color.Transparent), startX = size.width - w, endX = size.width),
+                    blendMode = BlendMode.DstIn,
+                )
+            }
+            if (state.canScrollBackward) {
+                drawRect(
+                    Brush.horizontalGradient(listOf(Color.Transparent, Color.Black), startX = 0f, endX = w),
+                    blendMode = BlendMode.DstIn,
+                )
+            }
+        }
