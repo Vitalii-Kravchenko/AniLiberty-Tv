@@ -1,0 +1,249 @@
+package com.anilibertytv.box.core.designsystem
+
+import androidx.compose.foundation.background
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.focus.onFocusChanged
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.rememberTextMeasurer
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import androidx.tv.material3.ClickableSurfaceDefaults
+import androidx.tv.material3.Icon
+import androidx.tv.material3.Surface
+import androidx.tv.material3.Text
+import coil3.compose.AsyncImage
+
+/** Ширина и высота широкой карточки эпизода 16:9 (ряд «Продолжить просмотр», эпизоды релиза). */
+val EpisodeCardW = 180.dp
+val EpisodeCardH = 101.dp
+
+/**
+ * Текст, который никогда не выходит за свою ширину (PLAN §3.7 п.8): из вариантов
+ * от длинного к короткому берётся первый, что помещается в одну строку; последний — с «…».
+ */
+@Composable
+fun FitText(variants: List<String>, style: TextStyle, color: Color, modifier: Modifier = Modifier, maxWidth: Dp? = null) {
+    if (variants.isEmpty()) return
+    BoxWithConstraints(modifier) {
+        val measurer = rememberTextMeasurer()
+        val limit = with(LocalDensity.current) { (maxWidth?.toPx() ?: constraints.maxWidth.toFloat()) }
+        val text = variants.firstOrNull { measurer.measure(it, style, maxLines = 1, softWrap = false).size.width <= limit }
+            ?: variants.last()
+        Text(text, style = style, color = color, maxLines = 1, overflow = TextOverflow.Ellipsis, softWrap = false)
+    }
+}
+
+/** Тёмная плашка на картинке: «5 эпизод · сегодня», «2 мин осталось». */
+@Composable
+fun ImageChip(variants: List<String>, modifier: Modifier = Modifier, maxWidth: Dp) {
+    Box(
+        modifier
+            .widthIn(max = maxWidth)
+            .clip(RoundedCornerShape(6.dp))
+            .background(Color.Black.copy(alpha = 0.72f))
+            .padding(horizontal = 8.dp, vertical = 3.dp),
+    ) {
+        FitText(variants, AppType.Caption.copy(fontWeight = FontWeight.SemiBold), AppColors.Text, maxWidth = maxWidth - 16.dp)
+    }
+}
+
+/** Бейдж рейтинга «★ 9.4»: красный для 9 и выше, иначе тёмный — как в макетах. */
+@Composable
+fun RatingBadge(value: Double, modifier: Modifier = Modifier) {
+    val high = value >= 9.0
+    Row(
+        modifier
+            .clip(RoundedCornerShape(6.dp))
+            .background(if (high) AppColors.Brand else Color.Black.copy(alpha = 0.72f))
+            .padding(horizontal = 6.dp, vertical = 2.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Icon(AppIcons.StarFilled, contentDescription = null, tint = if (high) AppColors.Text else AppColors.Star, modifier = Modifier.size(12.dp))
+        Spacer(Modifier.width(3.dp))
+        Text(String.format(java.util.Locale.US, "%.1f", value), style = AppType.Caption.copy(fontWeight = FontWeight.Bold), color = AppColors.Text, maxLines = 1, softWrap = false)
+    }
+}
+
+/** Красный бейдж «НОВОЕ» в углу постера. */
+@Composable
+fun NewBadge(modifier: Modifier = Modifier) {
+    Box(
+        modifier
+            .clip(RoundedCornerShape(6.dp))
+            .background(AppColors.Brand)
+            .padding(horizontal = 6.dp, vertical = 2.dp),
+    ) {
+        Text("НОВОЕ", style = AppType.Overline.copy(fontSize = 11.sp, lineHeight = 14.sp), color = AppColors.Text, maxLines = 1, softWrap = false)
+    }
+}
+
+/**
+ * Картинка, которая не начинает грузиться во время быстрой прокрутки (PLAN §3.5, правило 4):
+ * карточки, пролетевшие под удерживаемой стрелкой, не забивают сеть и декодер.
+ */
+@Composable
+fun DeferredImage(url: String?, modifier: Modifier = Modifier) {
+    val hold = LocalDpadHold.current
+    var allowed by remember { mutableStateOf(hold?.holding != true) }
+    LaunchedEffect(hold?.holding) { if (hold?.holding != true) allowed = true }
+    if (allowed && url != null) {
+        AsyncImage(model = url, contentDescription = null, contentScale = ContentScale.Crop, modifier = modifier)
+    }
+}
+
+/**
+ * Постер 132×190 (PLAN §3.3): рейтинг справа вверху, «НОВОЕ» слева, плашка эпизода внизу.
+ * Текста под карточкой нет — название показывает hero при фокусе (§4.3).
+ */
+@Composable
+fun PosterCard(
+    title: String,
+    poster: String?,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+    rating: Double? = null,
+    isNew: Boolean = false,
+    label: List<String> = emptyList(),
+    progress: Float? = null,
+    onFocused: () -> Unit = {},
+) {
+    val shape = RoundedCornerShape(AppDimens.RadiusCard)
+    val interaction = remember { MutableInteractionSource() }
+    // Surface из tv-material фокусируется в любом режиме ввода; своё увеличение и рамку
+    // рисует tvFocus (без анимации при быстрой прокрутке), поэтому у Surface они выключены
+    Surface(
+        onClick = onClick,
+        interactionSource = interaction,
+        modifier = modifier
+            .size(AppDimens.PosterW, AppDimens.PosterH)
+            .onFocusChanged { if (it.isFocused) onFocused() }
+            .tvFocus(FocusScale.Poster, shape, interaction = interaction)
+            .semantics { contentDescription = title },
+        shape = ClickableSurfaceDefaults.shape(shape),
+        scale = ClickableSurfaceDefaults.scale(focusedScale = 1f, pressedScale = 1f),
+        colors = ClickableSurfaceDefaults.colors(
+            containerColor = AppColors.Card,
+            focusedContainerColor = AppColors.Card,
+            pressedContainerColor = AppColors.Card,
+        ),
+    ) {
+        Box(Modifier.fillMaxSize()) {
+            DeferredImage(poster, Modifier.fillMaxSize())
+            if (isNew) NewBadge(Modifier.align(Alignment.TopStart).padding(8.dp))
+            if (rating != null && rating > 0) RatingBadge(rating, Modifier.align(Alignment.TopEnd).padding(8.dp))
+            if (label.isNotEmpty()) {
+                ImageChip(label, Modifier.align(Alignment.BottomStart).padding(8.dp), maxWidth = AppDimens.PosterW - 16.dp)
+            }
+            if (progress != null) ProgressLine(progress, Modifier.align(Alignment.BottomCenter))
+        }
+    }
+}
+
+/** Полоса прогресса 4 dp внизу картинки (brand по серой дорожке). */
+@Composable
+fun ProgressLine(progress: Float, modifier: Modifier = Modifier) {
+    Box(modifier.fillMaxWidth().height(4.dp).background(Color.White.copy(alpha = 0.25f))) {
+        Box(Modifier.fillMaxWidth(progress.coerceIn(0f, 1f)).height(4.dp).background(AppColors.Brand))
+    }
+}
+
+/**
+ * Карточка эпизода 16:9 (ряд «Продолжить просмотр», эпизоды релиза): превью, плашка
+ * («2 мин осталось», «26 мин»), ✓ для просмотренных, полоса прогресса и подпись под карточкой.
+ */
+@Composable
+fun EpisodeCard(
+    preview: String?,
+    title: String,
+    subtitle: String?,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+    chip: List<String> = emptyList(),
+    progress: Float? = null,
+    watched: Boolean = false,
+    onFocused: () -> Unit = {},
+    onLongClick: (() -> Unit)? = null,
+) {
+    val shape = RoundedCornerShape(AppDimens.RadiusCard)
+    val interaction = remember { MutableInteractionSource() }
+    Column(modifier.width(EpisodeCardW)) {
+        Surface(
+            onClick = onClick,
+            onLongClick = onLongClick,
+            interactionSource = interaction,
+            modifier = Modifier
+                .size(EpisodeCardW, EpisodeCardH)
+                .onFocusChanged { if (it.isFocused) onFocused() }
+                .tvFocus(FocusScale.Wide, shape, interaction = interaction)
+                .semantics { contentDescription = listOfNotNull(title, subtitle).joinToString(", ") },
+            shape = ClickableSurfaceDefaults.shape(shape),
+            scale = ClickableSurfaceDefaults.scale(focusedScale = 1f, pressedScale = 1f),
+            colors = ClickableSurfaceDefaults.colors(
+                containerColor = AppColors.Card,
+                focusedContainerColor = AppColors.Card,
+                pressedContainerColor = AppColors.Card,
+            ),
+        ) {
+            Box(Modifier.fillMaxSize()) {
+                DeferredImage(preview, Modifier.fillMaxSize())
+                if (watched) {
+                    Box(
+                        Modifier.align(Alignment.TopStart).padding(8.dp).size(22.dp).clip(CircleShape).background(AppColors.Success),
+                        contentAlignment = Alignment.Center,
+                    ) { Icon(AppIcons.Check, contentDescription = "Просмотрено", modifier = Modifier.size(14.dp)) }
+                }
+                if (chip.isNotEmpty()) {
+                    ImageChip(chip, Modifier.align(Alignment.BottomEnd).padding(start = 8.dp, end = 8.dp, bottom = 10.dp), maxWidth = EpisodeCardW - 16.dp)
+                }
+                if (progress != null) ProgressLine(progress, Modifier.align(Alignment.BottomCenter))
+            }
+        }
+        Spacer(Modifier.height(8.dp))
+        // название и подпись одной строкой: подпись тусклая, всё вместе не шире карточки
+        Text(
+            androidx.compose.ui.text.buildAnnotatedString {
+                append(title)
+                if (subtitle != null) {
+                    pushStyle(androidx.compose.ui.text.SpanStyle(color = AppColors.Faint, fontWeight = FontWeight.Normal))
+                    append(" · ")
+                    append(subtitle)
+                    pop()
+                }
+            },
+            style = AppType.Body.copy(fontWeight = FontWeight.SemiBold),
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+        )
+    }
+}

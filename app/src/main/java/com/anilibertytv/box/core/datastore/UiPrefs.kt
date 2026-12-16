@@ -1,0 +1,95 @@
+package com.anilibertytv.box.core.datastore
+
+import android.content.Context
+import androidx.datastore.preferences.core.MutablePreferences
+import androidx.datastore.preferences.core.booleanPreferencesKey
+import androidx.datastore.preferences.core.edit
+import androidx.datastore.preferences.core.floatPreferencesKey
+import androidx.datastore.preferences.core.intPreferencesKey
+import androidx.datastore.preferences.core.stringPreferencesKey
+import com.anilibertytv.shared.player.Quality
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.map
+
+/** «Поля экрана» (PLAN §3.7 п.7, макет 28): отступ интерфейса от краёв в долях экрана. */
+enum class Overscan(val label: String, val percent: String, val fraction: Float) {
+    None("Нет", "0%", 0f),
+    Small("Небольшие", "2,5%", 0.025f),
+    Large("Большие", "5%", 0.05f),
+}
+
+/** Пропуск опенингов и эндингов (§5.2, «Настройки → Опенинги и эндинги»). */
+enum class SkipMode { Manual, Countdown, Instant }
+
+data class PlayerSettings(
+    val quality: Quality? = null,
+    val speed: Float = 1f,
+    val autoNext: Boolean = true,
+    val skipOpening: SkipMode = SkipMode.Manual,
+    val skipEnding: SkipMode = SkipMode.Manual,
+    val pauseScreensaver: Boolean = true,
+)
+
+/** Настройки интерфейса и плеера и состояние первого запуска (§3.8). */
+class UiPrefs(private val context: Context) {
+    private object K {
+        val overscan = stringPreferencesKey("ui_overscan")
+        val overscanAsked = booleanPreferencesKey("ui_overscan_asked")
+        val launches = intPreferencesKey("ui_launches")
+        val loginHintHidden = booleanPreferencesKey("ui_login_hint_hidden")
+        val quality = stringPreferencesKey("pl_quality")
+        val speed = floatPreferencesKey("pl_speed")
+        val autoNext = booleanPreferencesKey("pl_auto_next")
+        val skipOp = stringPreferencesKey("pl_skip_op")
+        val skipEd = stringPreferencesKey("pl_skip_ed")
+        val pauseSaver = booleanPreferencesKey("pl_pause_saver")
+    }
+
+    val overscan: Flow<Overscan> = context.appPrefs.data
+        .map { p -> p[K.overscan]?.let { runCatching { Overscan.valueOf(it) }.getOrNull() } ?: Overscan.None }
+        .distinctUntilChanged()
+
+    suspend fun setOverscan(v: Overscan) = edit { it[K.overscan] = v.name }
+
+    /** Калибровка: ←/→ сразу меняют поля на живом интерфейсе, но сохраняет только OK (макет 28). */
+    val overscanPreview = MutableStateFlow<Overscan?>(null)
+
+    suspend fun overscanAsked(): Boolean = context.appPrefs.data.first()[K.overscanAsked] == true
+    suspend fun setOverscanAsked() = edit { it[K.overscanAsked] = true }
+
+    /** Счётчик запусков: подсказка о входе — со второго (§3.8). Возвращает номер этого запуска. */
+    suspend fun countLaunch(): Int {
+        var n = 0
+        edit { n = (it[K.launches] ?: 0) + 1; it[K.launches] = n }
+        return n
+    }
+
+    val loginHintHidden: Flow<Boolean> = context.appPrefs.data.map { it[K.loginHintHidden] == true }
+    suspend fun setLoginHintHidden(v: Boolean) = edit { it[K.loginHintHidden] = v }
+
+    val player: Flow<PlayerSettings> = context.appPrefs.data.map { p ->
+        PlayerSettings(
+            quality = p[K.quality]?.let { runCatching { Quality.valueOf(it) }.getOrNull() },
+            speed = p[K.speed] ?: 1f,
+            autoNext = p[K.autoNext] ?: true,
+            skipOpening = p[K.skipOp]?.let { runCatching { SkipMode.valueOf(it) }.getOrNull() } ?: SkipMode.Manual,
+            skipEnding = p[K.skipEd]?.let { runCatching { SkipMode.valueOf(it) }.getOrNull() } ?: SkipMode.Manual,
+            pauseScreensaver = p[K.pauseSaver] ?: true,
+        )
+    }.distinctUntilChanged()
+
+    suspend fun playerNow(): PlayerSettings = player.first()
+
+    /** Качество, выбранное в плеере, становится качеством по умолчанию (null — «Авто»). */
+    suspend fun setQuality(q: Quality?) = edit { if (q == null) it.remove(K.quality) else it[K.quality] = q.name }
+
+    /** Скорость одна для всех эпизодов, как на сайте. */
+    suspend fun setSpeed(v: Float) = edit { it[K.speed] = v }
+
+    private suspend fun edit(block: (MutablePreferences) -> Unit) {
+        context.appPrefs.edit { block(it) }
+    }
+}

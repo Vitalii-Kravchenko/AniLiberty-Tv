@@ -1,0 +1,1003 @@
+package com.anilibertytv.box.feature.player
+
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.LinearEasing
+import androidx.compose.animation.core.RepeatMode
+import androidx.compose.animation.core.animateFloat
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.infiniteRepeatable
+import androidx.compose.animation.core.rememberInfiniteTransition
+import androidx.compose.animation.core.tween
+import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.ExperimentalFoundationApi
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.focusable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyRow
+import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.State
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.produceState
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusProperties
+import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.focus.onFocusChanged
+import androidx.compose.ui.geometry.CornerRadius
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.PathEffect
+import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.input.key.Key
+import androidx.compose.ui.input.key.KeyEvent
+import androidx.compose.ui.input.key.KeyEventType
+import androidx.compose.ui.input.key.key
+import androidx.compose.ui.input.key.onKeyEvent
+import androidx.compose.ui.input.key.type
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.layout.Layout
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.text.SpanStyle
+import androidx.compose.ui.text.buildAnnotatedString
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.text.withStyle
+import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import androidx.tv.material3.Button
+import androidx.tv.material3.ButtonDefaults
+import androidx.tv.material3.ClickableSurfaceDefaults
+import androidx.tv.material3.Icon
+import androidx.tv.material3.Surface
+import androidx.tv.material3.Text
+import coil3.compose.AsyncImage
+import com.anilibertytv.box.core.datastore.SkipMode
+import com.anilibertytv.box.core.designsystem.AppButton
+import com.anilibertytv.box.core.designsystem.AppColors
+import com.anilibertytv.box.core.designsystem.AppDimens
+import com.anilibertytv.box.core.designsystem.AppIcons
+import com.anilibertytv.box.core.designsystem.AppType
+import com.anilibertytv.box.core.designsystem.DeferredImage
+import com.anilibertytv.box.core.designsystem.FocusScale
+import com.anilibertytv.box.core.designsystem.LocalOverscanPadding
+import com.anilibertytv.box.core.designsystem.Montserrat
+import com.anilibertytv.box.core.designsystem.PosterCard
+import com.anilibertytv.box.core.designsystem.ProgressLine
+import com.anilibertytv.box.core.qr.QrCode
+import com.anilibertytv.box.core.util.Format
+import com.anilibertytv.shared.image.ImageUrlResolver
+import com.anilibertytv.shared.model.EpisodeDto
+import com.anilibertytv.shared.model.ReleaseDto
+import com.anilibertytv.shared.player.PlaybackRules
+import com.anilibertytv.shared.player.PlaybackRules.Segment
+import com.anilibertytv.shared.player.Quality
+import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
+import java.time.LocalDateTime
+import java.time.format.DateTimeFormatter
+import java.util.Locale
+import kotlin.random.Random
+
+// ---------- общие размеры ----------
+
+/** Отступы оверлея: безопасная зона + «Поля экрана» (видео при этом до краёв). */
+@Composable
+private fun overlayPadding(): PaddingValues {
+    val os = LocalOverscanPadding.current
+    return PaddingValues(horizontal = AppDimens.SafeH + os.width, vertical = AppDimens.SafeV + os.height)
+}
+
+private fun clock(ms: Long) = PlaybackRules.clock(ms / 1000)
+
+private val ru = Locale.forLanguageTag("ru")
+
+/** Текущее время, обновляется в начале каждой минуты. */
+@Composable
+private fun rememberNow(): State<LocalDateTime> = produceState(LocalDateTime.now()) {
+    while (true) {
+        val now = LocalDateTime.now()
+        value = now
+        delay(((60 - now.second) * 1000L - now.nano / 1_000_000).coerceAtLeast(200))
+    }
+}
+
+@Composable
+private fun ClockText(modifier: Modifier = Modifier) {
+    val now by rememberNow()
+    Text(
+        now.format(DateTimeFormatter.ofPattern("H:mm")),
+        style = AppType.BodyL.copy(fontSize = 22.sp, lineHeight = 28.sp, fontWeight = FontWeight.SemiBold),
+        modifier = modifier,
+        maxLines = 1,
+        softWrap = false,
+    )
+}
+
+// ---------- кнопки ----------
+
+/**
+ * Кнопка плеера (макет 10): квадратная 48 dp для значков, круглая 56 dp для Play/Pause,
+ * 40 dp высотой с подписью. В фокусе — белая. [active] = false — интерфейс прячется, фокус не принимает.
+ */
+@Composable
+fun PlayerButton(
+    onClick: () -> Unit,
+    icon: ImageVector?,
+    modifier: Modifier = Modifier,
+    text: String? = null,
+    big: Boolean = false,
+    active: Boolean = true,
+    description: String? = null,
+) {
+    val size = if (big) 56.dp else 48.dp
+    val shape = if (big) CircleShape else RoundedCornerShape(AppDimens.RadiusButton + 2.dp)
+    Button(
+        onClick = onClick,
+        modifier = modifier
+            .focusProperties { canFocus = active }
+            .then(if (text == null) Modifier.size(size) else Modifier.height(40.dp)),
+        contentPadding = if (text == null) PaddingValues(0.dp) else PaddingValues(horizontal = 16.dp),
+        scale = ButtonDefaults.scale(focusedScale = FocusScale.Button),
+        shape = ButtonDefaults.shape(shape),
+        colors = ButtonDefaults.colors(
+            containerColor = Color(0xFF3A3A3A).copy(alpha = 0.72f),
+            contentColor = AppColors.Text,
+            focusedContainerColor = AppColors.Text,
+            focusedContentColor = AppColors.Bg,
+            pressedContainerColor = AppColors.Text,
+            pressedContentColor = AppColors.Bg,
+        ),
+    ) {
+        Row(Modifier.fillMaxHeight(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.Center) {
+            if (icon != null) {
+                Icon(icon, contentDescription = description ?: text, modifier = Modifier.size(if (big) 26.dp else 22.dp))
+            }
+            if (text != null) {
+                if (icon != null) Spacer(Modifier.width(10.dp))
+                Text(text, style = AppType.Label, maxLines = 1, softWrap = false)
+            }
+        }
+    }
+}
+
+/**
+ * Три группы в ряд: слева, по центру и справа. Центр стоит ровно посередине, пока хватает места,
+ * иначе сдвигается так, чтобы группы не наезжали друг на друга (крупный шрифт, §3.7 п.8).
+ */
+@Composable
+private fun ThreeSlotRow(left: @Composable () -> Unit, center: @Composable () -> Unit, right: @Composable () -> Unit, gap: Dp = 16.dp) {
+    Layout(contents = listOf(left, center, right), modifier = Modifier.fillMaxWidth()) { (l, c, r), cons ->
+        val loose = cons.copy(minWidth = 0)
+        val lp = l.map { it.measure(loose) }
+        val cp = c.map { it.measure(loose) }
+        val rp = r.map { it.measure(loose) }
+        val w = cons.maxWidth
+        val h = (lp + cp + rp).maxOfOrNull { it.height } ?: 0
+        val lw = lp.maxOfOrNull { it.width } ?: 0
+        val cw = cp.maxOfOrNull { it.width } ?: 0
+        val rw = rp.maxOfOrNull { it.width } ?: 0
+        val g = gap.roundToPx()
+        val ideal = (w - cw) / 2
+        val cx = ideal.coerceAtMost(w - rw - g - cw).coerceAtLeast(lw + g)
+        layout(w, h) {
+            lp.forEach { it.place(0, (h - it.height) / 2) }
+            cp.forEach { it.place(cx, (h - it.height) / 2) }
+            rp.forEach { it.place(w - it.width, (h - it.height) / 2) }
+        }
+    }
+}
+
+// ---------- оверлей управления (макет 10) ----------
+
+@Composable
+fun ControlsOverlay(
+    ui: PlayerUi,
+    tick: State<Tick>,
+    focus: PlayerFocus,
+    active: Boolean,
+    actions: PlayerActions,
+    skipVisible: Boolean,
+    onPanel: (PlayerPanel) -> Unit,
+    onInput: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    Box(modifier) {
+        Box(
+            Modifier.fillMaxWidth().fillMaxHeight(0.22f)
+                .background(Brush.verticalGradient(listOf(Color.Black.copy(alpha = 0.72f), Color.Transparent))),
+        )
+        Box(
+            Modifier.align(Alignment.BottomCenter).fillMaxWidth().fillMaxHeight(0.42f)
+                .background(Brush.verticalGradient(listOf(Color.Transparent, Color.Black.copy(alpha = 0.85f)))),
+        )
+        Column(Modifier.fillMaxSize().padding(overlayPadding())) {
+            Row(verticalAlignment = Alignment.Top) {
+                Column(Modifier.weight(1f)) {
+                    Text(ui.release?.name?.main.orEmpty(), style = AppType.H2, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    Spacer(Modifier.height(4.dp))
+                    Text(episodeLine(ui.episode), style = AppType.Body, color = AppColors.Muted, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                }
+                Spacer(Modifier.width(24.dp))
+                ClockText()
+            }
+            Spacer(Modifier.weight(1f))
+            TimeRow(tick)
+            Spacer(Modifier.height(10.dp))
+            SeekBar(tick, ui.episode, focus, active, actions, onInput, skipVisible = skipVisible)
+            Spacer(Modifier.height(18.dp))
+            val up = Modifier.focusProperties { this.up = focus.seek }
+            ThreeSlotRow(
+                left = {
+                    PlayerButton({ onPanel(PlayerPanel.Episodes) }, AppIcons.List, up.focusRequester(focus.episodes), text = "Эпизоды", active = active)
+                },
+                center = {
+                    Row(horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {
+                        if (ui.previous != null) PlayerButton(actions::playPrevious, AppIcons.Prev, up, active = active, description = "Предыдущий эпизод")
+                        PlayerButton({ actions.seekBy(-10) }, AppIcons.Rewind, up, active = active, description = "Назад на 10 секунд")
+                        val playing by remember { androidx.compose.runtime.derivedStateOf { tick.value.isPlaying } }
+                        PlayerButton(
+                            actions::togglePlay, if (playing) AppIcons.Pause else AppIcons.Play,
+                            up.focusRequester(focus.play), big = true, active = active,
+                            description = if (playing) "Пауза" else "Смотреть",
+                        )
+                        PlayerButton({ actions.seekBy(10) }, AppIcons.Forward, up, active = active, description = "Вперёд на 10 секунд")
+                        if (ui.next != null) PlayerButton(actions::playNext, AppIcons.Next, up, active = active, description = "Следующий эпизод")
+                    }
+                },
+                right = {
+                    Row(horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {
+                        if (ui.qualities.isNotEmpty()) {
+                            PlayerButton({ onPanel(PlayerPanel.Quality) }, AppIcons.Quality, up.focusRequester(focus.quality), text = ui.playing?.label ?: "Авто", active = active)
+                        }
+                        PlayerButton({ onPanel(PlayerPanel.Speed) }, AppIcons.Gauge, up.focusRequester(focus.speed), text = speedLabel(ui.speed), active = active)
+                        PlayerButton({ onPanel(PlayerPanel.Frame) }, AppIcons.Frame, up.focusRequester(focus.frame), active = active, description = "Формат кадра")
+                    }
+                },
+            )
+        }
+    }
+}
+
+fun speedLabel(v: Float): String =
+    (if (v % 1f == 0f) v.toInt().toString() else v.toString().replace('.', ',')) + "×"
+
+/** «1:18 / 25:42» слева и «−24:24» справа. */
+@Composable
+private fun TimeRow(tick: State<Tick>) {
+    val t = tick.value
+    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.Bottom) {
+        Text(
+            buildAnnotatedString {
+                append(clock(t.shownMs))
+                if (t.durationMs > 0) withStyle(SpanStyle(color = AppColors.Faint, fontWeight = FontWeight.Normal)) { append(" / " + clock(t.durationMs)) }
+            },
+            style = AppType.BodyStrong.copy(fontSize = 17.sp),
+            maxLines = 1,
+            softWrap = false,
+        )
+        if (t.targetMs != null) {
+            Spacer(Modifier.width(14.dp))
+            Text("OK — перейти", style = AppType.Caption, color = AppColors.Muted, maxLines = 1, softWrap = false)
+        }
+        Spacer(Modifier.weight(1f))
+        if (t.durationMs > 0) {
+            Text("−" + clock((t.durationMs - t.shownMs).coerceAtLeast(0)), style = AppType.BodyStrong.copy(fontSize = 17.sp), color = AppColors.Muted, maxLines = 1, softWrap = false)
+        }
+    }
+}
+
+/**
+ * Полоса прогресса: буфер, просмотренное (brand), засечки OP/ED (2 dp, rgba(0,0,0,.35), §5.1).
+ * В фокусе ←/→ двигают отметку без перехода (скраббинг), OK переходит.
+ * Рисуется в фазе рисования: 4 обновления в секунду не перестраивают раскладку.
+ */
+@Composable
+private fun SeekBar(
+    tick: State<Tick>,
+    ep: EpisodeDto?,
+    focus: PlayerFocus,
+    active: Boolean,
+    actions: PlayerActions,
+    onInput: () -> Unit,
+    skipVisible: Boolean,
+) {
+    var focused by remember { mutableStateOf(false) }
+    val grow by animateFloatAsState(if (focused) 1f else 0f, tween(150), label = "seek")
+    Box(
+        Modifier
+            .fillMaxWidth()
+            .height(24.dp)
+            .focusRequester(focus.seek)
+            .focusProperties {
+                canFocus = active
+                down = focus.play
+                up = if (skipVisible) focus.skip else FocusRequester.Cancel
+                left = FocusRequester.Cancel
+                right = FocusRequester.Cancel
+            }
+            .onFocusChanged {
+                focused = it.isFocused
+                if (!it.isFocused) actions.cancelScrub()
+            }
+            .onKeyEvent { e ->
+                if (e.type != KeyEventType.KeyDown) return@onKeyEvent false
+                onInput()
+                when (e.key) {
+                    Key.DirectionLeft, Key.DirectionRight -> {
+                        val step = PlaybackRules.seekStepSec(e.nativeKeyEvent.repeatCount)
+                        actions.scrubBy(if (e.key == Key.DirectionLeft) -step else step)
+                        true
+                    }
+                    Key.DirectionCenter, Key.Enter, Key.NumPadEnter -> {
+                        if (tick.value.targetMs != null) actions.commitSeek() else actions.togglePlay()
+                        true
+                    }
+                    else -> false
+                }
+            }
+            .focusable()
+            .drawBehind {
+                val t = tick.value
+                val dur = t.durationMs.toFloat().coerceAtLeast(1f)
+                val h = (4.dp + 2.dp * grow).toPx()
+                val y = size.height / 2
+                val r = CornerRadius(h / 2)
+                fun x(ms: Long) = (ms / dur).coerceIn(0f, 1f) * size.width
+                drawRoundRect(Color.White.copy(alpha = 0.25f), Offset(0f, y - h / 2), Size(size.width, h), r)
+                drawRoundRect(Color.White.copy(alpha = 0.45f), Offset(0f, y - h / 2), Size(x(t.bufferedMs), h), r)
+                drawRoundRect(AppColors.Brand, Offset(0f, y - h / 2), Size(x(t.positionMs), h), r)
+                if (t.targetMs != null) {
+                    drawRoundRect(Color.White.copy(alpha = 0.8f), Offset(minOf(x(t.positionMs), x(t.targetMs)), y - h / 2), Size(kotlin.math.abs(x(t.targetMs) - x(t.positionMs)), h), r)
+                }
+                if (t.durationMs > 0 && ep != null) {
+                    val notch = 2.dp.toPx()
+                    listOfNotNull(ep.opening, ep.ending).filter { it.isValid }.forEach { s ->
+                        listOf(s.start!!, s.stop!!).forEach { sec ->
+                            drawRect(Color.Black.copy(alpha = 0.35f), Offset(x(sec * 1000L) - notch / 2, y - h / 2), Size(notch, h))
+                        }
+                    }
+                }
+                if (grow > 0f || t.targetMs != null) {
+                    val rad = 8.dp.toPx() * maxOf(grow, if (t.targetMs != null) 1f else 0f)
+                    drawCircle(Color.White, rad, Offset(x(t.shownMs), y))
+                }
+            },
+    )
+}
+
+/** Перемотка со скрытым интерфейсом: только время и полоса внизу. */
+@Composable
+fun SeekOnlyOverlay(ui: PlayerUi, tick: State<Tick>, modifier: Modifier = Modifier) {
+    Box(modifier) {
+        Box(
+            Modifier.align(Alignment.BottomCenter).fillMaxWidth().fillMaxHeight(0.3f)
+                .background(Brush.verticalGradient(listOf(Color.Transparent, Color.Black.copy(alpha = 0.8f)))),
+        )
+        Column(Modifier.align(Alignment.BottomCenter).fillMaxWidth().padding(overlayPadding()).padding(bottom = 58.dp)) {
+            TimeRow(tick)
+            Spacer(Modifier.height(10.dp))
+            Box(
+                Modifier.fillMaxWidth().height(24.dp).drawBehind {
+                    val t = tick.value
+                    val dur = t.durationMs.toFloat().coerceAtLeast(1f)
+                    val h = 6.dp.toPx()
+                    val y = size.height / 2
+                    fun x(ms: Long) = (ms / dur).coerceIn(0f, 1f) * size.width
+                    drawRoundRect(Color.White.copy(alpha = 0.25f), Offset(0f, y - h / 2), Size(size.width, h), CornerRadius(h / 2))
+                    drawRoundRect(AppColors.Brand, Offset(0f, y - h / 2), Size(x(t.shownMs), h), CornerRadius(h / 2))
+                    drawCircle(Color.White, 8.dp.toPx(), Offset(x(t.shownMs), y))
+                },
+            )
+        }
+    }
+}
+
+/** Кольцо буферизации по центру. */
+@Composable
+fun BufferingRing(modifier: Modifier = Modifier) {
+    val spin = rememberInfiniteTransition(label = "buffer")
+    val angle by spin.animateFloat(0f, 360f, infiniteRepeatable(tween(900, easing = LinearEasing), RepeatMode.Restart), label = "angle")
+    Canvas(modifier.size(48.dp).graphicsLayer { rotationZ = angle }) {
+        val w = 4.dp.toPx()
+        drawArc(Color.White.copy(alpha = 0.2f), 0f, 360f, false, style = Stroke(w))
+        drawArc(Color.White, 0f, 90f, false, style = Stroke(w, cap = StrokeCap.Round))
+    }
+}
+
+// ---------- «Пропустить опенинг» ----------
+
+@Composable
+fun SkipButton(
+    segment: Segment,
+    mode: SkipMode,
+    lifted: Boolean,
+    focus: PlayerFocus,
+    onSkip: () -> Unit,
+    onHiddenKey: (KeyEvent) -> Boolean,
+    modifier: Modifier = Modifier,
+) {
+    var left by remember(segment) { mutableIntStateOf(5) }
+    if (mode == SkipMode.Countdown) {
+        LaunchedEffect(segment) {
+            while (left > 0) { delay(1_000); left-- }
+            onSkip()
+        }
+    }
+    val lift by animateFloatAsState(if (lifted) 1f else 0f, tween(200), label = "lift")
+    val density = LocalDensity.current
+    val name = if (segment == Segment.Opening) "опенинг" else "эндинг"
+    Box(
+        modifier
+            .padding(overlayPadding())
+            .padding(bottom = 36.dp)
+            .graphicsLayer { translationY = -with(density) { 112.dp.toPx() } * lift },
+    ) {
+        Button(
+            onClick = onSkip,
+            modifier = Modifier
+                .heightIn(min = 52.dp)
+                .focusRequester(focus.skip)
+                .focusProperties { down = if (lifted) focus.seek else FocusRequester.Default }
+                .onKeyEvent(onHiddenKey),
+            contentPadding = PaddingValues(horizontal = 26.dp, vertical = 12.dp),
+            scale = ButtonDefaults.scale(focusedScale = FocusScale.Button),
+            shape = ButtonDefaults.shape(RoundedCornerShape(12.dp)),
+            colors = ButtonDefaults.colors(
+                containerColor = Color(0xE6202020),
+                contentColor = AppColors.Text,
+                focusedContainerColor = AppColors.Text,
+                focusedContentColor = AppColors.Bg,
+                pressedContainerColor = AppColors.Text,
+                pressedContentColor = AppColors.Bg,
+            ),
+        ) {
+            Icon(AppIcons.Skip, contentDescription = null, modifier = Modifier.size(22.dp))
+            Spacer(Modifier.width(14.dp))
+            val text = if (mode == SkipMode.Countdown && left > 0) "Пропуск $name · $left с" else "Пропустить $name"
+            Text(text, style = AppType.BodyL.copy(fontWeight = FontWeight.SemiBold), maxLines = 1, softWrap = false)
+        }
+    }
+}
+
+// ---------- «Следующий эпизод» (макет 12, справа) ----------
+
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+fun NextEpisodeCard(
+    release: ReleaseDto?,
+    next: EpisodeDto,
+    countdown: Boolean,
+    running: Boolean,
+    lifted: Boolean,
+    focus: PlayerFocus,
+    onPlay: () -> Unit,
+    onCancel: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val total = PlaybackRules.NEXT_COUNTDOWN_SEC
+    var left by remember(next.id) { mutableIntStateOf(total) }
+    if (countdown) {
+        LaunchedEffect(next.id, running) {
+            while (running && left > 0) { delay(1_000); left-- }
+            if (left == 0) onPlay()
+        }
+    }
+    val lift by animateFloatAsState(if (lifted) 1f else 0f, tween(200), label = "lift")
+    val density = LocalDensity.current
+    val shape = RoundedCornerShape(AppDimens.RadiusPanel)
+    Column(
+        modifier
+            .padding(overlayPadding())
+            .graphicsLayer { translationY = -with(density) { 132.dp.toPx() } * lift }
+            .width(360.dp)
+            .clip(shape)
+            .background(AppColors.Surface.copy(alpha = 0.96f))
+            .border(1.dp, AppColors.Border, shape),
+    ) {
+        Box(Modifier.fillMaxWidth().height(150.dp).background(AppColors.Card)) {
+            DeferredImage(ImageUrlResolver.resolve(next.preview?.best() ?: release?.poster?.best()), Modifier.fillMaxSize())
+            val chip = if (countdown && left > 0) "Далее · через $left с" else "Далее"
+            Text(
+                chip,
+                style = AppType.BodyStrong,
+                maxLines = 1,
+                softWrap = false,
+                modifier = Modifier.padding(12.dp).clip(RoundedCornerShape(8.dp)).background(Color.Black.copy(alpha = 0.72f)).padding(horizontal = 10.dp, vertical = 5.dp),
+            )
+            if (countdown) {
+                val p by animateFloatAsState((total - left).toFloat() / total, tween(1_000, easing = LinearEasing), label = "count")
+                ProgressLine(p, Modifier.align(Alignment.BottomCenter))
+            }
+        }
+        Column(Modifier.padding(16.dp)) {
+            Text("Эпизод ${next.number}", style = AppType.Caption, color = AppColors.Muted, maxLines = 1)
+            next.name?.takeIf { it.isNotBlank() }?.let {
+                Spacer(Modifier.height(2.dp))
+                Text(it, style = AppType.BodyL.copy(fontWeight = FontWeight.SemiBold), maxLines = 1, overflow = TextOverflow.Ellipsis)
+            }
+            Spacer(Modifier.height(14.dp))
+            FlowRow(horizontalArrangement = Arrangement.spacedBy(12.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                AppButton("Смотреть сейчас", onPlay, Modifier.focusRequester(focus.next), icon = AppIcons.Play, primary = true)
+                AppButton("Отмена", onCancel)
+            }
+        }
+    }
+}
+
+// ---------- «Продолжить просмотр?» (макет 12, слева) ----------
+
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+fun ResumeDialog(ui: PlayerUi, positionSec: Int, focus: PlayerFocus, onAnswer: (Boolean) -> Unit, modifier: Modifier = Modifier) {
+    val ep = ui.episode
+    val duration = ui.timecodes[ep?.id]?.durationSec?.takeIf { it > 0 } ?: ep?.duration ?: 0
+    val shape = RoundedCornerShape(AppDimens.RadiusPanel)
+    Box(Modifier.fillMaxSize().background(Color.Black.copy(alpha = 0.35f)))
+    Column(
+        modifier
+            .padding(overlayPadding())
+            .widthIn(max = 480.dp)
+            .clip(shape)
+            .background(AppColors.Surface.copy(alpha = 0.96f))
+            .border(1.dp, AppColors.Border, shape)
+            .padding(28.dp),
+    ) {
+        Text("Продолжить просмотр?", style = AppType.H2)
+        Spacer(Modifier.height(6.dp))
+        Text(episodeLine(ep), style = AppType.Body, color = AppColors.Muted, maxLines = 1, overflow = TextOverflow.Ellipsis)
+        Spacer(Modifier.height(20.dp))
+        if (duration > 0) {
+            Box(Modifier.fillMaxWidth().height(6.dp).clip(CircleShape).background(Color.White.copy(alpha = 0.2f))) {
+                Box(Modifier.fillMaxWidth((positionSec.toFloat() / duration).coerceIn(0f, 1f)).height(6.dp).clip(CircleShape).background(AppColors.Brand))
+            }
+            Spacer(Modifier.height(8.dp))
+            Text(
+                "Остановились на ${PlaybackRules.clock(positionSec.toLong())} из ${PlaybackRules.clock(duration.toLong())}",
+                style = AppType.Caption, color = AppColors.Muted, maxLines = 1,
+            )
+            Spacer(Modifier.height(22.dp))
+        }
+        FlowRow(horizontalArrangement = Arrangement.spacedBy(12.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            AppButton("Продолжить с ${PlaybackRules.clock(positionSec.toLong())}", { onAnswer(false) }, Modifier.focusRequester(focus.resume), icon = AppIcons.Play)
+            AppButton("Сначала", { onAnswer(true) }, icon = AppIcons.Refresh)
+        }
+    }
+}
+
+// ---------- боковые панели (макет 11) ----------
+
+@Composable
+private fun SidePanel(width: Dp, shown: () -> Float, modifier: Modifier, content: @Composable () -> Unit) {
+    Box(
+        modifier
+            .fillMaxHeight()
+            .width(width + LocalOverscanPadding.current.width)
+            .graphicsLayer {
+                translationX = (1f - shown()) * size.width
+                alpha = shown()
+            }
+            .background(AppColors.Surface)
+            .padding(end = LocalOverscanPadding.current.width),
+    ) { content() }
+}
+
+@Composable
+private fun PanelRow(
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+    content: @Composable (focused: Boolean) -> Unit,
+) {
+    var focused by remember { mutableStateOf(false) }
+    Surface(
+        onClick = onClick,
+        modifier = modifier.fillMaxWidth().onFocusChanged { focused = it.isFocused || it.hasFocus },
+        shape = ClickableSurfaceDefaults.shape(RoundedCornerShape(12.dp)),
+        scale = ClickableSurfaceDefaults.scale(focusedScale = 1f),
+        colors = ClickableSurfaceDefaults.colors(
+            containerColor = Color.Transparent,
+            contentColor = AppColors.Text,
+            focusedContainerColor = AppColors.Text,
+            focusedContentColor = AppColors.Bg,
+            pressedContainerColor = AppColors.Text,
+            pressedContentColor = AppColors.Bg,
+        ),
+    ) { content(focused) }
+}
+
+@OptIn(ExperimentalFoundationApi::class)
+@Composable
+fun EpisodesPanel(
+    ui: PlayerUi,
+    active: Boolean,
+    shown: () -> Float,
+    onPick: (EpisodeDto) -> Unit,
+    onOpenRelease: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val eps = ui.episodes
+    val current = eps.indexOfFirst { it.id == ui.episode?.id }.coerceAtLeast(0)
+    val list = rememberLazyListState(initialFirstVisibleItemIndex = (current - 2).coerceAtLeast(0))
+    val currentFocus = remember { FocusRequester() }
+    LaunchedEffect(active) {
+        if (active) {
+            kotlinx.coroutines.yield()
+            runCatching { currentFocus.requestFocus() }
+        }
+    }
+    val total = ui.release?.episodesTotal ?: 0
+    SidePanel(420.dp, shown, modifier) {
+        Column(Modifier.fillMaxSize().padding(top = AppDimens.SafeV + 16.dp)) {
+            Row(Modifier.padding(horizontal = 24.dp), verticalAlignment = Alignment.CenterVertically) {
+                Column(Modifier.weight(1f)) {
+                    Text("Эпизоды", style = AppType.H1, maxLines = 1)
+                    Spacer(Modifier.height(4.dp))
+                    val count = if (total > 0) "${current + 1} из $total" else "${current + 1} из ${eps.size}"
+                    Text(
+                        listOfNotNull(ui.release?.name?.main, count).joinToString(" · "),
+                        style = AppType.Body, color = AppColors.Muted, maxLines = 1, overflow = TextOverflow.Ellipsis,
+                    )
+                }
+                Spacer(Modifier.width(12.dp))
+                AppButton("О релизе", onOpenRelease, Modifier.focusProperties { canFocus = active })
+            }
+            Spacer(Modifier.height(16.dp))
+            LazyColumn(
+                state = list,
+                contentPadding = PaddingValues(start = 14.dp, end = 14.dp, bottom = AppDimens.SafeV + 16.dp),
+                verticalArrangement = Arrangement.spacedBy(6.dp),
+                modifier = Modifier.weight(1f),
+            ) {
+                itemsIndexed(eps, key = { _, e -> e.id }) { i, ep ->
+                    val tc = ui.timecodes[ep.id]
+                    val isCurrent = i == current
+                    PanelRow(
+                        onClick = { onPick(ep) },
+                        modifier = Modifier
+                            .focusProperties { canFocus = active && ep.hasHls }
+                            .then(if (isCurrent) Modifier.focusRequester(currentFocus) else Modifier),
+                    ) { focused ->
+                        Row(Modifier.padding(10.dp), verticalAlignment = Alignment.CenterVertically) {
+                            Box(Modifier.size(88.dp, 50.dp).clip(RoundedCornerShape(8.dp)).background(AppColors.Card)) {
+                                DeferredImage(ImageUrlResolver.resolve(ep.preview?.best()), Modifier.fillMaxSize())
+                                val watched = tc?.watched == true || (tc != null && PlaybackRules.isWatched(tc.positionSec, tc.durationSec))
+                                if (watched) {
+                                    Box(Modifier.align(Alignment.Center).size(26.dp).clip(CircleShape).background(AppColors.Success), contentAlignment = Alignment.Center) {
+                                        Icon(AppIcons.Check, contentDescription = "Просмотрено", tint = Color.White, modifier = Modifier.size(16.dp))
+                                    }
+                                }
+                                val p = if (watched) 1f else tc?.let { if (it.durationSec > 0) it.positionSec.toFloat() / it.durationSec else 0f }
+                                if (p != null && p > 0f) ProgressLine(p, Modifier.align(Alignment.BottomCenter))
+                            }
+                            Spacer(Modifier.width(14.dp))
+                            Column(Modifier.weight(1f)) {
+                                val meta = listOfNotNull("Эпизод ${ep.number}", ep.duration?.takeIf { it > 0 }?.let(Format::minutes)).joinToString(" · ")
+                                Text(
+                                    if (isCurrent) "● Сейчас · $meta" else meta,
+                                    style = if (isCurrent) AppType.Caption.copy(fontWeight = FontWeight.SemiBold) else AppType.Caption,
+                                    color = when {
+                                        isCurrent -> if (focused) AppColors.BrandSolid else AppColors.BrandSoft
+                                        focused -> AppColors.Bg.copy(alpha = 0.7f)
+                                        else -> AppColors.Muted
+                                    },
+                                    maxLines = 1, overflow = TextOverflow.Ellipsis,
+                                )
+                                val name = ep.name?.takeIf { it.isNotBlank() } ?: if (ep.hasHls) "Эпизод ${ep.number}" else "Только во внешнем плеере"
+                                Text(name, style = AppType.BodyL.copy(fontWeight = FontWeight.SemiBold), maxLines = 1, overflow = TextOverflow.Ellipsis)
+                            }
+                        }
+                    }
+                }
+                if (total > eps.size) {
+                    item(key = "upcoming") { UpcomingRow(eps.size + 1) }
+                }
+            }
+        }
+    }
+}
+
+/** «Эпизод 6 · Ещё не вышел» — заглушка с часами, как на сайте. */
+@Composable
+private fun UpcomingRow(number: Int) {
+    Row(Modifier.padding(10.dp), verticalAlignment = Alignment.CenterVertically) {
+        Box(
+            Modifier.size(88.dp, 50.dp).drawBehind {
+                drawRoundRect(
+                    Color.White.copy(alpha = 0.25f),
+                    cornerRadius = CornerRadius(8.dp.toPx()),
+                    style = Stroke(1.5.dp.toPx(), pathEffect = PathEffect.dashPathEffect(floatArrayOf(8f, 6f))),
+                )
+            },
+            contentAlignment = Alignment.Center,
+        ) {
+            Icon(AppIcons.Clock, contentDescription = null, tint = AppColors.Faint, modifier = Modifier.size(22.dp))
+        }
+        Spacer(Modifier.width(14.dp))
+        Column {
+            Text("Эпизод $number", style = AppType.Caption, color = AppColors.Faint, maxLines = 1)
+            Text("Ещё не вышел", style = AppType.BodyL.copy(fontWeight = FontWeight.SemiBold), color = AppColors.Faint, maxLines = 1)
+        }
+    }
+}
+
+sealed interface Choice {
+    data class Q(val q: Quality?) : Choice
+    data class S(val v: Float) : Choice
+    data class F(val f: FrameMode) : Choice
+}
+
+/** Качество, скорость или формат кадра: список с галочкой у текущего. */
+@Composable
+fun ChoicePanel(
+    kind: PlayerPanel,
+    ui: PlayerUi,
+    active: Boolean,
+    shown: () -> Float,
+    onPick: (Choice) -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    data class Item(val label: String, val choice: Choice, val selected: Boolean)
+
+    val (title, items) = when (kind) {
+        PlayerPanel.Quality -> "Качество" to buildList {
+            val auto = if (ui.quality == null) "Авто · ${ui.playing?.label.orEmpty()}" else "Авто"
+            add(Item(auto.trimEnd(' ', '·'), Choice.Q(null), ui.quality == null))
+            ui.qualities.forEach { add(Item(it.label, Choice.Q(it), ui.quality == it)) }
+        }
+        PlayerPanel.Speed -> "Скорость" to Speeds.map { v ->
+            Item(if (v == 1f) "${speedLabel(v)} · обычная" else speedLabel(v), Choice.S(v), ui.speed == v)
+        }
+        else -> "Формат кадра" to FrameMode.entries.map { Item(it.label, Choice.F(it), ui.frame == it) }
+    }
+    val selectedFocus = remember { FocusRequester() }
+    LaunchedEffect(active) {
+        if (active) {
+            kotlinx.coroutines.yield()
+            runCatching { selectedFocus.requestFocus() }
+        }
+    }
+    SidePanel(340.dp, shown, modifier) {
+        Column(Modifier.fillMaxSize().padding(top = AppDimens.SafeV + 16.dp, start = 14.dp, end = 14.dp)) {
+            Text(title, style = AppType.H2, modifier = Modifier.padding(horizontal = 10.dp), maxLines = 1)
+            if (kind == PlayerPanel.Speed) {
+                Text("Одна для всех эпизодов", style = AppType.Caption, color = AppColors.Muted, modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp))
+            }
+            Spacer(Modifier.height(14.dp))
+            items.forEach { item ->
+                PanelRow(
+                    onClick = { onPick(item.choice) },
+                    modifier = Modifier
+                        .focusProperties { canFocus = active }
+                        .then(if (item.selected) Modifier.focusRequester(selectedFocus) else Modifier),
+                ) { _ ->
+                    Row(Modifier.padding(horizontal = 14.dp, vertical = 12.dp), verticalAlignment = Alignment.CenterVertically) {
+                        Text(item.label, style = AppType.BodyL, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
+                        if (item.selected) Icon(AppIcons.Check, contentDescription = "Выбрано", modifier = Modifier.size(20.dp))
+                    }
+                }
+                Spacer(Modifier.height(4.dp))
+            }
+        }
+    }
+}
+
+// ---------- ошибки и конец сезона ----------
+
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+fun ProblemScreen(ui: PlayerUi, problem: Problem, focus: PlayerFocus, actions: PlayerActions, onBack: () -> Unit) {
+    val (title, text) = when (problem) {
+        is Problem.Load -> "Не удалось открыть эпизод" to "Проверьте соединение и попробуйте ещё раз."
+        is Problem.Playback -> "Эпизод временно недоступен" to "Не получилось загрузить видео. Можно повторить, выбрать качество ниже или перейти к следующему эпизоду."
+        Problem.ExternalOnly -> "Этот эпизод доступен только во внешнем плеере" to "Откройте страницу релиза на телефоне или компьютере по QR-коду."
+    }
+    val lower = ui.qualities.any { q -> ui.playing != null && q.height < ui.playing.height }
+    val next = ui.next
+    Box(Modifier.fillMaxSize().background(AppColors.Bg.copy(alpha = 0.94f)).padding(overlayPadding()), contentAlignment = Alignment.Center) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Column(Modifier.widthIn(max = 560.dp)) {
+                Icon(AppIcons.Alert, contentDescription = null, tint = AppColors.Warning, modifier = Modifier.size(40.dp))
+                Spacer(Modifier.height(16.dp))
+                if (ui.release != null) {
+                    Text(listOf(ui.release.name.main, episodeLine(ui.episode)).filter { it.isNotEmpty() }.joinToString(" · "), style = AppType.Caption, color = AppColors.Faint, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    Spacer(Modifier.height(6.dp))
+                }
+                Text(title, style = AppType.H1)
+                Spacer(Modifier.height(10.dp))
+                Text(text, style = AppType.BodyL, color = AppColors.Muted)
+                if (problem is Problem.Load || problem is Problem.Playback) {
+                    val details = if (problem is Problem.Load) problem.message else (problem as Problem.Playback).message
+                    Spacer(Modifier.height(6.dp))
+                    Text(details, style = AppType.Caption, color = AppColors.Faint, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                }
+                Spacer(Modifier.height(24.dp))
+                FlowRow(horizontalArrangement = Arrangement.spacedBy(12.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    when (problem) {
+                        Problem.ExternalOnly -> {
+                            if (next != null) AppButton("Следующий эпизод", actions::playNext, Modifier.focusRequester(focus.blocking), icon = AppIcons.Next)
+                            AppButton("Назад", onBack, if (next == null) Modifier.focusRequester(focus.blocking) else Modifier)
+                        }
+                        else -> {
+                            AppButton("Повторить", actions::retry, Modifier.focusRequester(focus.blocking), icon = AppIcons.Refresh)
+                            if (problem is Problem.Playback && lower) AppButton("Другое качество", actions::lowerQuality, icon = AppIcons.Quality)
+                            if (problem is Problem.Playback && next != null) AppButton("Следующий эпизод", actions::playNext, icon = AppIcons.Next)
+                            AppButton("Назад", onBack)
+                        }
+                    }
+                }
+            }
+            if (problem == Problem.ExternalOnly && ui.release != null) {
+                Spacer(Modifier.width(48.dp))
+                QrCode("https://aniliberty.top/anime/releases/release/${ui.release.alias}", 180.dp)
+            }
+        }
+    }
+}
+
+/** Последний вышедший эпизод досмотрен (§5.2): «Сезон просмотрен» с рекомендациями. */
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+fun FinishedScreen(ui: PlayerUi, focus: PlayerFocus, actions: PlayerActions, onBack: () -> Unit, onOpenRelease: (String) -> Unit) {
+    val r = ui.release ?: return
+    val pad = overlayPadding()
+    Box(Modifier.fillMaxSize().background(AppColors.Bg.copy(alpha = 0.94f))) {
+        Column(Modifier.fillMaxSize().padding(pad), verticalArrangement = Arrangement.Center) {
+            Text(if (r.isOngoing) "ВСЕ ВЫШЕДШИЕ ЭПИЗОДЫ ПРОСМОТРЕНЫ" else "СЕЗОН ПРОСМОТРЕН", style = AppType.Overline, color = AppColors.BrandSoft, maxLines = 1)
+            Spacer(Modifier.height(8.dp))
+            Text(r.name.main, style = AppType.H1, maxLines = 2, overflow = TextOverflow.Ellipsis)
+            Spacer(Modifier.height(8.dp))
+            Text(
+                if (r.isOngoing) "Новые эпизоды выходят по мере готовности — они появятся в «Продолжить просмотр»." else "Спасибо, что смотрите с AniLiberty.",
+                style = AppType.BodyL, color = AppColors.Muted, maxLines = 2, overflow = TextOverflow.Ellipsis,
+            )
+            Spacer(Modifier.height(22.dp))
+            FlowRow(horizontalArrangement = Arrangement.spacedBy(12.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                AppButton("О релизе", { onOpenRelease(r.alias) }, Modifier.focusRequester(focus.blocking))
+                AppButton("Смотреть с начала", actions::restartRelease, icon = AppIcons.Refresh)
+                AppButton("Назад", onBack)
+            }
+            if (ui.similar.isNotEmpty()) {
+                Spacer(Modifier.height(32.dp))
+                Text("Похожие", style = AppType.RowTitle, maxLines = 1)
+                Spacer(Modifier.height(14.dp))
+                LazyRow(horizontalArrangement = Arrangement.spacedBy(AppDimens.CardGap), contentPadding = PaddingValues(vertical = 8.dp)) {
+                    items(ui.similar, key = { it.id }) { s ->
+                        PosterCard(
+                            title = s.name.main,
+                            poster = ImageUrlResolver.resolve(s.poster?.best()),
+                            rating = s.rating?.average,
+                            onClick = { onOpenRelease(s.alias.ifEmpty { s.id.toString() }) },
+                        )
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+fun PlayerToast(text: String, modifier: Modifier = Modifier) {
+    Box(modifier.padding(overlayPadding())) {
+        Text(
+            text,
+            style = AppType.BodyStrong,
+            maxLines = 2,
+            overflow = TextOverflow.Ellipsis,
+            modifier = Modifier
+                .widthIn(max = 560.dp)
+                .clip(RoundedCornerShape(12.dp))
+                .background(AppColors.Elevated.copy(alpha = 0.96f))
+                .border(1.dp, AppColors.Border, RoundedCornerShape(12.dp))
+                .padding(horizontal = 20.dp, vertical = 12.dp),
+        )
+    }
+}
+
+// ---------- заставка на паузе (макет 14) ----------
+
+/**
+ * Через 5 мин паузы: затемнение, постер, название, место остановки и часы.
+ * Блоки медленно смещаются раз в минуту, чтобы не выгорал OLED (§5.2).
+ */
+@Composable
+fun PauseScreensaver(ui: PlayerUi, tick: State<Tick>, modifier: Modifier = Modifier) {
+    val t = tick.value
+    val dx = remember { Animatable(0f) }
+    val dy = remember { Animatable(0f) }
+    LaunchedEffect(Unit) {
+        while (true) {
+            delay(60_000)
+            val nx = Random.nextInt(-40, 41).toFloat()
+            val ny = Random.nextInt(-30, 31).toFloat()
+            coroutineScope {
+                launch { dx.animateTo(nx, tween(3_000)) }
+                launch { dy.animateTo(ny, tween(3_000)) }
+            }
+        }
+    }
+    val density = LocalDensity.current
+    val shift = Modifier.graphicsLayer {
+        translationX = with(density) { dx.value.dp.toPx() }
+        translationY = with(density) { dy.value.dp.toPx() }
+    }
+    val now by rememberNow()
+    Box(modifier.background(AppColors.Bg.copy(alpha = 0.88f)).padding(overlayPadding())) {
+        Column(Modifier.align(Alignment.TopEnd).then(shift), horizontalAlignment = Alignment.End) {
+            Text(now.format(DateTimeFormatter.ofPattern("H:mm")), style = AppType.Display.copy(fontFamily = Montserrat, fontSize = 52.sp, lineHeight = 58.sp), maxLines = 1)
+            Text(now.format(DateTimeFormatter.ofPattern("EEEE, d MMMM", ru)), style = AppType.Body, color = AppColors.Muted, maxLines = 1)
+        }
+        Row(Modifier.align(Alignment.Center).padding(horizontal = 72.dp).then(shift), verticalAlignment = Alignment.CenterVertically) {
+            Box(Modifier.size(200.dp, 286.dp).clip(RoundedCornerShape(12.dp)).background(AppColors.Card)) {
+                AsyncImage(
+                    model = ImageUrlResolver.resolve(ui.release?.poster?.best()),
+                    contentDescription = null,
+                    contentScale = ContentScale.Crop,
+                    modifier = Modifier.fillMaxSize(),
+                )
+            }
+            Spacer(Modifier.width(40.dp))
+            Column(Modifier.widthIn(max = 520.dp)) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Icon(AppIcons.Pause, contentDescription = null, tint = AppColors.Muted, modifier = Modifier.size(14.dp))
+                    Spacer(Modifier.width(8.dp))
+                    Text("ПАУЗА", style = AppType.Overline, color = AppColors.Muted)
+                }
+                Spacer(Modifier.height(10.dp))
+                Text(ui.release?.name?.main.orEmpty(), style = AppType.Display, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                Spacer(Modifier.height(8.dp))
+                Text(episodeLine(ui.episode), style = AppType.BodyL, color = AppColors.Muted, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                Spacer(Modifier.height(24.dp))
+                if (t.durationMs > 0) {
+                    Box(Modifier.width(320.dp).height(6.dp).clip(CircleShape).background(Color.White.copy(alpha = 0.2f))) {
+                        Box(Modifier.fillMaxWidth((t.positionMs.toFloat() / t.durationMs).coerceIn(0f, 1f)).height(6.dp).background(AppColors.Brand))
+                    }
+                    Spacer(Modifier.height(12.dp))
+                }
+                Text(
+                    listOfNotNull(
+                        if (t.durationMs > 0) "${clock(t.positionMs)} из ${clock(t.durationMs)}" else null,
+                        "нажмите любую кнопку, чтобы продолжить",
+                    ).joinToString(" · "),
+                    style = AppType.Body, color = AppColors.Muted,
+                )
+            }
+        }
+    }
+}

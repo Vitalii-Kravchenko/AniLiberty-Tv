@@ -1,215 +1,593 @@
 package com.anilibertytv.box.feature.home
 
+import androidx.activity.compose.BackHandler
+import androidx.compose.animation.core.tween
+import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
-import androidx.compose.foundation.interaction.MutableInteractionSource
-import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.setValue
-import androidx.compose.ui.semantics.contentDescription
-import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.style.Hyphens
-import androidx.compose.ui.text.style.LineBreak
-import com.anilibertytv.box.core.designsystem.LocalDpadHold
-import com.anilibertytv.box.core.designsystem.PivotRow
-import com.anilibertytv.box.core.designsystem.tvFocus
+import androidx.compose.foundation.border
+import androidx.compose.foundation.gestures.BringIntoViewSpec
+import androidx.compose.foundation.gestures.LocalBringIntoViewSpec
+import androidx.compose.foundation.gestures.animateScrollBy
+import androidx.compose.foundation.gestures.scrollBy
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyListScope
+import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.focus.focusRestorer
+import androidx.compose.ui.focus.onFocusChanged
+import androidx.compose.ui.graphics.BlendMode
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.CompositingStrategy
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.text.AnnotatedString
+import androidx.compose.ui.text.SpanStyle
+import androidx.compose.ui.text.buildAnnotatedString
+import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.window.Dialog
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
-import androidx.tv.material3.Button
-import androidx.tv.material3.ClickableSurfaceDefaults
-import androidx.tv.material3.Surface
-import androidx.tv.material3.ButtonDefaults
 import androidx.tv.material3.Icon
 import androidx.tv.material3.Text
 import coil3.compose.AsyncImage
+import com.anilibertytv.box.core.designsystem.AppButton
 import com.anilibertytv.box.core.designsystem.AppColors
 import com.anilibertytv.box.core.designsystem.AppDimens
 import com.anilibertytv.box.core.designsystem.AppIcons
 import com.anilibertytv.box.core.designsystem.AppType
-import com.anilibertytv.box.core.designsystem.FocusScale
+import com.anilibertytv.box.core.designsystem.EpisodeCard
+import com.anilibertytv.box.core.designsystem.HeroBackdrop
+import com.anilibertytv.box.core.designsystem.NoAutoScroll
+import com.anilibertytv.box.core.designsystem.toTop
+import com.anilibertytv.box.core.designsystem.LocalDpadHold
+import com.anilibertytv.box.core.designsystem.Motion
+import com.anilibertytv.box.core.designsystem.PivotRow
+import com.anilibertytv.box.core.designsystem.PosterCard
+import com.anilibertytv.box.core.designsystem.Skeleton
+import com.anilibertytv.box.core.util.Format
 import com.anilibertytv.box.core.util.UiState
+import com.anilibertytv.box.feature.common.ConfirmDialog
+import com.anilibertytv.box.feature.common.ErrorState
+import com.anilibertytv.box.navigation.PlayerRoute
 import com.anilibertytv.shared.image.ImageUrlResolver
-import com.anilibertytv.shared.model.ReleaseShortDto
+import com.anilibertytv.shared.model.ReleaseDto
+import com.anilibertytv.shared.model.ScheduleItemDto
+import com.anilibertytv.shared.progress.ContinueItem
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
+import java.util.Locale
+
+/** Что показывает верх главной: промо-слайд или сфокусированная карточка (§4.3). */
+data class HeroInfo(
+    val overline: String,
+    val title: String,
+    val meta: AnnotatedString,
+    val genres: String,
+    val description: String?,
+    val backdrop: String?,
+)
 
 @Composable
-fun HomeScreen(viewModel: HomeViewModel = hiltViewModel()) {
+fun HomeScreen(
+    onOpenRelease: (String) -> Unit,
+    onPlay: (PlayerRoute) -> Unit,
+    onLogin: () -> Unit,
+    onExit: () -> Unit,
+    onReady: () -> Unit = {},
+    viewModel: HomeViewModel = hiltViewModel(),
+) {
     val state by viewModel.state.collectAsStateWithLifecycle()
-    HomeContent(state, onRetry = viewModel::load)
+    // заставка ждёт данные главной (или ошибку), §4.1 п.3
+    LaunchedEffect(state !is UiState.Loading) { if (state !is UiState.Loading) onReady() }
+    val cont by viewModel.continueWatching.collectAsStateWithLifecycle()
+    val hint by viewModel.loginHint.collectAsStateWithLifecycle()
+    HomeContent(
+        state = state,
+        continueItems = cont,
+        loginHint = hint,
+        onRetry = viewModel::load,
+        onOpenRelease = onOpenRelease,
+        onPlay = onPlay,
+        onLogin = onLogin,
+        onHideHint = viewModel::hideLoginHint,
+    )
+    // Назад на главной — «Выйти?» (§2.1, §4.3)
+    var askExit by remember { mutableStateOf(false) }
+    BackHandler { askExit = true }
+    if (askExit) {
+        ConfirmDialog(
+            title = "Выйти из AniLiberty?",
+            confirm = "Выйти",
+            dismiss = "Остаться",
+            onConfirm = onExit,
+            onDismiss = { askExit = false },
+        )
+    }
 }
 
-/** Главная этапа 0: проверка сети, зеркал и картинок. Полная главная — этап 2. */
 @Composable
-fun HomeContent(state: UiState<HomeData>, onRetry: () -> Unit) {
-    Column(
-        Modifier
-            .fillMaxSize()
-            .padding(top = AppDimens.SafeV, bottom = AppDimens.SafeV),
-    ) {
-        Text("Главная", style = AppType.H1, modifier = Modifier.padding(start = AppDimens.SafeH))
-        Spacer(Modifier.height(8.dp))
-        when (state) {
-            UiState.Loading -> StatusLine(AppColors.Faint, "Подключение к AniLiberty…")
-            UiState.Empty -> StatusLine(AppColors.Warning, "Сервер ответил, но список пуст")
-            is UiState.Error -> ErrorBlock(state.message, onRetry)
-            is UiState.Content -> {
-                val d = state.data
-                StatusLine(
-                    AppColors.Success,
-                    buildString {
-                        append("Подключено: ").append(d.mirror.removePrefix("https://"))
-                        d.country?.let { append(" · ").append(it) }
+fun HomeContent(
+    state: UiState<HomeData>,
+    continueItems: List<ContinueItem>,
+    loginHint: Boolean,
+    onRetry: () -> Unit,
+    onOpenRelease: (String) -> Unit = {},
+    onPlay: (PlayerRoute) -> Unit = {},
+    onLogin: () -> Unit = {},
+    onHideHint: () -> Unit = {},
+) {
+    when (state) {
+        UiState.Loading -> HomeSkeleton()
+        UiState.Empty -> ErrorState("Пока пусто", "Сервер ответил, но список релизов пуст. Попробуйте позже.", onRetry)
+        is UiState.Error -> ErrorState(
+            "Нет соединения с сервером",
+            "Сайт и все зеркала недоступны. Проверьте интернет и попробуйте ещё раз.",
+            onRetry,
+            details = state.message,
+        )
+        is UiState.Content -> HomeLoaded(state.data, continueItems, loginHint, onOpenRelease, onPlay, onLogin, onHideHint)
+    }
+}
+
+@Composable
+private fun HomeLoaded(
+    data: HomeData,
+    continueItems: List<ContinueItem>,
+    loginHint: Boolean,
+    onOpenRelease: (String) -> Unit,
+    onPlay: (PlayerRoute) -> Unit,
+    onLogin: () -> Unit,
+    onHideHint: () -> Unit,
+) {
+    val hold = LocalDpadHold.current
+    val density = LocalDensity.current
+    val scope = rememberCoroutineScope()
+    val listState = rememberLazyListState()
+
+    var slide by rememberSaveable { mutableIntStateOf(0) }
+    var heroFocused by remember { mutableStateOf(true) }
+    var cardInfo by remember { mutableStateOf<HeroInfo?>(null) }
+    var shownCard by remember { mutableStateOf<HeroInfo?>(null) }
+    // фокус возвращается туда, где был до перехода на релиз или в плеер (§6.5)
+    var lastFocus by rememberSaveable { mutableStateOf<String?>(null) }
+    val restore = remember { FocusRequester() }
+    val watch = remember { FocusRequester() }
+
+    val slides = data.slides
+    if (slide >= slides.size) slide = 0
+    // карточка в фокусе попадает в hero через 300 мс: при быстром листании лишнее не грузим (§4.3, §3.5)
+    LaunchedEffect(cardInfo) {
+        delay(300)
+        shownCard = cardInfo
+    }
+    // автосмена слайдов каждые 8 с, только пока фокус в hero
+    LaunchedEffect(heroFocused, slides.size) {
+        if (heroFocused && slides.size > 1) {
+            while (true) {
+                delay(8000)
+                slide = (slide + 1) % slides.size
+            }
+        }
+    }
+    LaunchedEffect(Unit) {
+        val ok = lastFocus?.let { runCatching { restore.requestFocus() }.isSuccess } == true
+        if (!ok) runCatching { watch.requestFocus() }
+    }
+
+    val current = slides.getOrNull(slide)
+    val info = if (heroFocused || shownCard == null) current?.let { heroOf(it.release, it.overline, it.backdrop) } else shownCard
+
+    var infoHeight by remember { mutableIntStateOf(0) }
+    val infoHeightDp = with(density) { infoHeight.toDp() }
+    val fadeFrom = with(density) { infoHeight - 24.dp.toPx() }
+    val fadeTo = with(density) { infoHeight + 4.dp.toPx() }
+
+    /** Поставить ряд [key] сразу под hero. При удержании стрелки — без анимации. */
+    fun bringRow(key: String) {
+        scope.launch { listState.toTop(key, hold?.holding == true) }
+    }
+
+    fun focusMod(key: String, onFocus: () -> Unit = {}): Modifier =
+        (if (key == lastFocus) Modifier.focusRequester(restore) else Modifier)
+            .onFocusChanged { if (it.isFocused) { lastFocus = key; onFocus() } }
+
+    Box(Modifier.fillMaxSize()) {
+        HeroBackdrop(info?.backdrop)
+        CompositionLocalProvider(LocalBringIntoViewSpec provides NoAutoScroll) {
+            LazyColumn(
+                state = listState,
+                contentPadding = PaddingValues(top = infoHeightDp + 16.dp, bottom = 360.dp),
+                verticalArrangement = Arrangement.spacedBy(AppDimens.RowGap),
+                modifier = Modifier
+                    .fillMaxSize()
+                    // ряды, уехавшие вверх, растворяются под текстом hero
+                    .graphicsLayer(compositingStrategy = CompositingStrategy.Offscreen)
+                    .drawWithContent {
+                        drawContent()
+                        if (infoHeight > 0) {
+                            drawRect(
+                                Brush.verticalGradient(listOf(Color.Transparent, Color.Black), startY = fadeFrom, endY = fadeTo),
+                                blendMode = BlendMode.DstIn,
+                            )
+                        }
                     },
+            ) {
+                item(key = "hero") {
+                    HeroActions(
+                        slides = slides.size,
+                        current = slide,
+                        watchRequester = watch,
+                        modifier = Modifier.onFocusChanged {
+                            heroFocused = it.hasFocus
+                            if (it.hasFocus) scope.launch { listState.animateScrollToItem(0) }
+                        },
+                        focusMod = ::focusMod,
+                        onWatch = { current?.let { onPlay(PlayerRoute(it.release.alias.ifEmpty { it.release.id.toString() })) } },
+                        onDetails = { current?.let { onOpenRelease(it.release.alias.ifEmpty { it.release.id.toString() }) } },
+                    )
+                }
+                if (loginHint) {
+                    item(key = "hint") {
+                        LoginHintBanner(
+                            onLogin = onLogin,
+                            onHide = onHideHint,
+                            modifier = Modifier.onFocusChanged { if (it.hasFocus) { cardInfo = null; bringRow("hint") } },
+                            focusMod = ::focusMod,
+                        )
+                    }
+                }
+                if (continueItems.isNotEmpty()) {
+                    row("continue", "Продолжить просмотр", "на этом устройстве", ::bringRow) {
+                        items(continueItems, key = { it.episodeId }) { c ->
+                            ContinueCard(c, onPlay, focusMod("c:${c.episodeId}") { cardInfo = c.heroInfo() })
+                        }
+                    }
+                }
+                if (data.latest.isNotEmpty()) {
+                    row("latest", "Новые эпизоды", "свежие серии в озвучке", ::bringRow) {
+                        items(data.latest, key = { it.id }) { r ->
+                            LatestCard(r, onOpenRelease, focusMod("l:${r.id}") { cardInfo = r.latestInfo() })
+                        }
+                    }
+                }
+                if (data.today.isNotEmpty()) {
+                    row("today", "Сегодня в расписании", null, ::bringRow) {
+                        items(data.today, key = { it.release.id }) { s ->
+                            ScheduleCard(s, onOpenRelease, focusMod("t:${s.release.id}") { cardInfo = heroOf(s.release, "СЕГОДНЯ В РАСПИСАНИИ", HomeViewModel.backdropOf(s.release)) })
+                        }
+                    }
+                }
+                if (data.recommended.isNotEmpty()) {
+                    row("recommended", "Рекомендуемые", null, ::bringRow) {
+                        items(data.recommended, key = { it.id }) { r ->
+                            PosterCard(
+                                title = r.name.main,
+                                poster = ImageUrlResolver.resolve(r.poster?.best()),
+                                rating = r.rating?.average,
+                                onClick = { onOpenRelease(r.alias.ifEmpty { r.id.toString() }) },
+                                modifier = focusMod("r:${r.id}") { cardInfo = heroOf(r, "РЕКОМЕНДУЕМ", HomeViewModel.backdropOf(r)) },
+                            )
+                        }
+                    }
+                }
+            }
+        }
+        if (info != null) HeroText(info, Modifier.onSizeChanged { infoHeight = it.height })
+    }
+}
+
+/** Ряд: заголовок и горизонтальный список с пивотом. */
+private fun LazyListScope.row(
+    key: String,
+    title: String,
+    subtitle: String?,
+    bring: (String) -> Unit,
+    content: LazyListScope.() -> Unit,
+) {
+    item(key = key) {
+        Column(Modifier.onFocusChanged { if (it.hasFocus) bring(key) }) {
+            RowHeader(title, subtitle)
+            Spacer(Modifier.height(4.dp))
+            PivotRow(pivot = AppDimens.SafeH) {
+                LazyRow(
+                    // запас сверху/снизу, чтобы увеличенная карточка и рамка не обрезались
+                    contentPadding = PaddingValues(horizontal = AppDimens.SafeH, vertical = 12.dp),
+                    horizontalArrangement = Arrangement.spacedBy(AppDimens.CardGap),
+                    modifier = Modifier.fillMaxWidth().focusRestorer(),
+                    content = content,
                 )
-                Spacer(Modifier.height(AppDimens.RowGap))
-                Text("Новые эпизоды", style = AppType.RowTitle, modifier = Modifier.padding(start = AppDimens.SafeH))
-                Spacer(Modifier.height(16.dp))
-                PosterRow(d.latest)
             }
         }
     }
 }
 
 @Composable
-private fun StatusLine(color: androidx.compose.ui.graphics.Color, text: String) {
-    Row(Modifier.padding(start = AppDimens.SafeH), verticalAlignment = Alignment.CenterVertically) {
-        Box(Modifier.size(10.dp).clip(CircleShape).background(color))
-        Spacer(Modifier.width(10.dp))
-        Text(text, style = AppType.Caption, color = AppColors.Muted, maxLines = 1, overflow = TextOverflow.Ellipsis)
-    }
-}
-
-@Composable
-private fun ErrorBlock(message: String, onRetry: () -> Unit) {
-    val focus = remember { FocusRequester() }
-    LaunchedEffect(Unit) { focus.requestFocus() }
-    Column(Modifier.padding(start = AppDimens.SafeH, top = 48.dp).width(560.dp)) {
-        Icon(AppIcons.Alert, contentDescription = null, tint = AppColors.Brand, modifier = Modifier.size(40.dp))
-        Spacer(Modifier.height(16.dp))
-        Text("Нет соединения", style = AppType.H2)
-        Spacer(Modifier.height(8.dp))
-        Text(
-            "Сайт и все зеркала недоступны. Проверьте интернет и попробуйте ещё раз.",
-            style = AppType.Body,
-            color = AppColors.Muted,
-        )
-        Spacer(Modifier.height(6.dp))
-        Text(message, style = AppType.Caption, color = AppColors.Faint, maxLines = 2, overflow = TextOverflow.Ellipsis)
-        Spacer(Modifier.height(24.dp))
-        Button(
-            onClick = onRetry,
-            modifier = Modifier.focusRequester(focus),
-            scale = ButtonDefaults.scale(focusedScale = FocusScale.Button),
-            shape = ButtonDefaults.shape(RoundedCornerShape(AppDimens.RadiusButton)),
-            colors = ButtonDefaults.colors(
-                containerColor = AppColors.Brand,
-                contentColor = AppColors.Text,
-                focusedContainerColor = AppColors.Text,
-                focusedContentColor = AppColors.Bg,
-            ),
-        ) {
-            Icon(AppIcons.Refresh, contentDescription = null, modifier = Modifier.size(20.dp))
+fun RowHeader(title: String, subtitle: String?) {
+    Row(Modifier.padding(horizontal = AppDimens.SafeH), verticalAlignment = Alignment.Bottom) {
+        Text(title, style = AppType.RowTitle, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f, fill = false))
+        if (subtitle != null) {
             Spacer(Modifier.width(10.dp))
-            Text("Повторить", style = AppType.Label)
-        }
-    }
-}
-
-@Composable
-private fun PosterRow(items: List<ReleaseShortDto>) {
-    // пивот: карточка в фокусе встаёт к левому краю безопасной зоны
-    PivotRow(pivot = AppDimens.SafeH) {
-        LazyRow(
-            // запас сверху/снизу, чтобы увеличенная карточка и рамка не обрезались
-            contentPadding = PaddingValues(horizontal = AppDimens.SafeH, vertical = 12.dp),
-            horizontalArrangement = Arrangement.spacedBy(AppDimens.CardGap),
-            modifier = Modifier.fillMaxWidth(),
-        ) {
-            items(items, key = { it.id }) { PosterCard(it) }
-        }
-    }
-}
-
-@Composable
-fun PosterCard(release: ReleaseShortDto, onClick: () -> Unit = {}) {
-    val shape = RoundedCornerShape(AppDimens.RadiusCard)
-    val interaction = remember { MutableInteractionSource() }
-    Column(Modifier.width(AppDimens.PosterW)) {
-        // Surface из tv-material фокусируется в любом режиме ввода; своё увеличение и рамку
-        // рисует tvFocus (без анимации при быстрой прокрутке), поэтому у Surface они выключены
-        Surface(
-            onClick = onClick,
-            interactionSource = interaction,
-            modifier = Modifier
-                .size(AppDimens.PosterW, AppDimens.PosterH)
-                .tvFocus(FocusScale.Poster, shape, interaction = interaction)
-                .semantics { contentDescription = release.name.main },
-            shape = ClickableSurfaceDefaults.shape(shape),
-            scale = ClickableSurfaceDefaults.scale(focusedScale = 1f, pressedScale = 1f),
-            colors = ClickableSurfaceDefaults.colors(
-                containerColor = AppColors.Card,
-                focusedContainerColor = AppColors.Card,
-                pressedContainerColor = AppColors.Card,
-            ),
-            glow = ClickableSurfaceDefaults.glow(),
-        ) {
-            DeferredImage(ImageUrlResolver.resolve(release.poster?.best()), Modifier.fillMaxSize())
-        }
-        Spacer(Modifier.height(10.dp))
-        Text(
-            release.name.main,
-            // длинные слова переносятся по слогам с дефисом, а не рвутся посередине
-            style = AppType.Caption.copy(
-                fontWeight = FontWeight.Medium,
-                hyphens = Hyphens.Auto,
-                lineBreak = LineBreak.Paragraph,
-            ),
-            maxLines = 2,
-            overflow = TextOverflow.Ellipsis,
-        )
-        val meta = listOfNotNull(release.year?.toString(), release.type?.description).joinToString(" · ")
-        if (meta.isNotEmpty()) {
-            Text(meta, style = AppType.Caption.copy(fontSize = AppType.Overline.fontSize), color = AppColors.Faint, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            Text(subtitle, style = AppType.Body, color = AppColors.Faint, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(bottom = 2.dp))
         }
     }
 }
 
 /**
- * Картинка, которая не начинает грузиться во время быстрой прокрутки (PLAN §3.5, правило 4):
- * карточки, пролетевшие под удерживаемой стрелкой, не забивают сеть и декодер.
+ * Текст hero. Число строк зарезервировано (надзаголовок, название, метаданные, жанры,
+ * 2 строки описания), чтобы при смене карточки ряды не прыгали. При крупном тексте
+ * описание в одну строку (§3.7 п.8).
  */
 @Composable
-fun DeferredImage(url: String?, modifier: Modifier = Modifier) {
-    val hold = LocalDpadHold.current
-    var allowed by remember { mutableStateOf(hold?.holding != true) }
-    LaunchedEffect(hold?.holding) { if (hold?.holding != true) allowed = true }
-    if (allowed && url != null) {
-        AsyncImage(model = url, contentDescription = null, contentScale = ContentScale.Crop, modifier = modifier)
+private fun HeroText(info: HeroInfo, modifier: Modifier = Modifier) {
+    val large = LocalDensity.current.fontScale > 1.15f
+    Column(
+        modifier
+            .padding(start = AppDimens.SafeH, end = AppDimens.SafeH, top = AppDimens.SafeV + 20.dp)
+            .widthIn(max = 640.dp),
+    ) {
+        Text(info.overline, style = AppType.Overline, color = AppColors.BrandSoft, maxLines = 1, overflow = TextOverflow.Ellipsis)
+        Spacer(Modifier.height(6.dp))
+        Text(info.title, style = AppType.Display, maxLines = 1, overflow = TextOverflow.Ellipsis)
+        Spacer(Modifier.height(8.dp))
+        Text(info.meta, style = AppType.BodyL, color = AppColors.Muted, maxLines = 1, overflow = TextOverflow.Ellipsis)
+        Text(info.genres, style = AppType.BodyL, color = AppColors.Muted, maxLines = 1, minLines = 1, overflow = TextOverflow.Ellipsis)
+        Spacer(Modifier.height(10.dp))
+        val lines = if (large) 1 else 2
+        Text(
+            info.description.orEmpty(),
+            style = AppType.BodyL,
+            color = AppColors.Text.copy(alpha = 0.85f),
+            maxLines = lines,
+            minLines = lines,
+            overflow = TextOverflow.Ellipsis,
+        )
     }
+}
+
+@Composable
+private fun HeroActions(
+    slides: Int,
+    current: Int,
+    watchRequester: FocusRequester,
+    modifier: Modifier,
+    focusMod: (String, () -> Unit) -> Modifier,
+    onWatch: () -> Unit,
+    onDetails: () -> Unit,
+) {
+    Column(modifier.padding(horizontal = AppDimens.SafeH)) {
+        Row(horizontalArrangement = Arrangement.spacedBy(12.dp), modifier = Modifier.focusRestorer(watchRequester)) {
+            AppButton(
+                "Смотреть",
+                onClick = onWatch,
+                icon = AppIcons.Play,
+                primary = true,
+                modifier = Modifier.focusRequester(watchRequester).then(focusMod("hero:watch") {}),
+            )
+            AppButton("Подробнее", onClick = onDetails, icon = AppIcons.Info, modifier = focusMod("hero:details") {})
+        }
+        if (slides > 1) {
+            Spacer(Modifier.height(16.dp))
+            // индикатор слайдов чёрточками, как на сайте
+            Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                repeat(slides) { i ->
+                    Box(
+                        Modifier
+                            .width(if (i == current) 36.dp else 18.dp)
+                            .height(4.dp)
+                            .clip(CircleShape)
+                            .background(if (i == current) AppColors.Text else AppColors.Text.copy(alpha = 0.3f)),
+                    )
+                }
+            }
+        }
+    }
+}
+
+/** Подсказка о входе (§3.8, макет 43): фокус не забирает, до неё доходят стрелкой вниз. */
+@Composable
+private fun LoginHintBanner(onLogin: () -> Unit, onHide: () -> Unit, modifier: Modifier, focusMod: (String, () -> Unit) -> Modifier) {
+    Row(
+        modifier
+            .padding(horizontal = AppDimens.SafeH)
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(12.dp))
+            .background(AppColors.Surface.copy(alpha = 0.92f))
+            .border(1.dp, AppColors.Border, RoundedCornerShape(12.dp))
+            .padding(horizontal = 14.dp, vertical = 10.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Box(Modifier.size(32.dp).clip(CircleShape).background(AppColors.Brand.copy(alpha = 0.18f)), contentAlignment = Alignment.Center) {
+            Icon(AppIcons.User, contentDescription = null, tint = AppColors.Brand, modifier = Modifier.size(18.dp))
+        }
+        Spacer(Modifier.width(14.dp))
+        Column(Modifier.weight(1f)) {
+            Text("Войдите, чтобы сохранять прогресс на сайте и отключить рекламу", style = AppType.BodyStrong, maxLines = 2, overflow = TextOverflow.Ellipsis)
+            Text("Скрытую подсказку можно вернуть: Настройки → Главная страница", style = AppType.Caption, color = AppColors.Faint, maxLines = 2, overflow = TextOverflow.Ellipsis)
+        }
+        Spacer(Modifier.width(12.dp))
+        AppButton("Войти", onClick = onLogin, modifier = focusMod("hint:login") {})
+        Spacer(Modifier.width(8.dp))
+        AppButton("Скрыть", onClick = onHide, modifier = focusMod("hint:hide") {})
+    }
+}
+
+@Composable
+private fun ContinueCard(c: ContinueItem, onPlay: (PlayerRoute) -> Unit, modifier: Modifier) {
+    val remainMin = (c.remainingSec + 59) / 60
+    EpisodeCard(
+        preview = ImageUrlResolver.resolve(c.preview ?: c.poster),
+        title = c.releaseName,
+        subtitle = "Э${c.episodeNumber}",
+        chip = if (c.isNext) listOf("Следующий эпизод", "Далее") else listOf("$remainMin мин осталось", "$remainMin мин"),
+        progress = if (c.isNext) null else c.progress,
+        onClick = {
+            onPlay(PlayerRoute(c.releaseAlias.ifEmpty { c.releaseId.toString() }, c.episodeId, startSec = if (c.isNext) 0 else c.positionSec))
+        },
+        modifier = modifier,
+    )
+}
+
+@Composable
+private fun LatestCard(r: ReleaseDto, onOpen: (String) -> Unit, modifier: Modifier) {
+    val ep = r.latestEpisode?.number
+    val day = Format.relativeDay(r.freshAt)
+    PosterCard(
+        title = r.name.main,
+        poster = ImageUrlResolver.resolve(r.poster?.best()),
+        rating = r.rating?.average,
+        isNew = day == "сегодня",
+        label = if (ep == null) emptyList() else listOfNotNull(
+            day?.let { "$ep эпизод · $it" },
+            day?.let { "Эп. $ep · $it" },
+            "Эп. $ep",
+        ),
+        onClick = { onOpen(r.alias.ifEmpty { r.id.toString() }) },
+        modifier = modifier,
+    )
+}
+
+@Composable
+private fun ScheduleCard(s: ScheduleItemDto, onOpen: (String) -> Unit, modifier: Modifier) {
+    val r = s.release
+    val published = s.publishedEpisode?.number
+    val next = s.nextEpisodeNumber
+    val total = r.episodesTotal
+    val label = when {
+        published != null -> listOf("$published эпизод вышел", "Эп. $published вышел", "Эп. $published")
+        next != null -> listOfNotNull(total?.let { "Ждём $next-й из $it" }, "Ждём $next-й", "Эп. $next")
+        else -> emptyList()
+    }
+    PosterCard(
+        title = r.name.main,
+        poster = ImageUrlResolver.resolve(r.poster?.best()),
+        rating = r.rating?.average,
+        isNew = published != null,
+        label = label,
+        onClick = { onOpen(r.alias.ifEmpty { r.id.toString() }) },
+        modifier = modifier,
+    )
+}
+
+/** Скелет загрузки: пульсирующие плашки на месте hero и ряда, без спиннера на весь экран (§4.15). */
+@Composable
+private fun HomeSkeleton() {
+    Column(Modifier.fillMaxSize().padding(start = AppDimens.SafeH, top = AppDimens.SafeV + 20.dp)) {
+        Skeleton(Modifier.width(140.dp).height(14.dp))
+        Spacer(Modifier.height(12.dp))
+        Skeleton(Modifier.width(420.dp).height(40.dp))
+        Spacer(Modifier.height(14.dp))
+        Skeleton(Modifier.width(300.dp).height(18.dp))
+        Spacer(Modifier.height(10.dp))
+        Skeleton(Modifier.width(520.dp).height(18.dp))
+        Spacer(Modifier.height(24.dp))
+        Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+            Skeleton(Modifier.width(150.dp).height(40.dp))
+            Skeleton(Modifier.width(150.dp).height(40.dp))
+        }
+        Spacer(Modifier.height(48.dp))
+        Skeleton(Modifier.width(220.dp).height(22.dp))
+        Spacer(Modifier.height(16.dp))
+        Row(horizontalArrangement = Arrangement.spacedBy(AppDimens.CardGap)) {
+            repeat(8) { Skeleton(Modifier.width(AppDimens.PosterW).fillMaxHeight(0.6f)) }
+        }
+    }
+}
+
+// ——— hero для разных карточек ———
+
+private val starStyle = SpanStyle(color = AppColors.Star)
+
+/** Метаданные: «2026 • ONA • 16+ • 5 из 12 эпизодов • ★ 9.4». */
+fun metaOf(r: ReleaseDto, extra: String? = null): AnnotatedString = buildAnnotatedString {
+    val parts = listOfNotNull(
+        r.year?.toString(),
+        r.type?.description,
+        r.ageRating?.label,
+        extra ?: episodesOf(r),
+    )
+    append(parts.joinToString("  •  "))
+    r.rating?.average?.takeIf { it > 0 }?.let {
+        if (parts.isNotEmpty()) append("  •  ")
+        withStyle(starStyle) { append("★ ") }
+        append(String.format(Locale.US, "%.1f", it))
+    }
+}
+
+/** «5 из 12 эпизодов», «12 эпизодов» или «эпизод 5». */
+fun episodesOf(r: ReleaseDto): String? {
+    val last = r.latestEpisode?.number ?: r.episodes.maxByOrNull { it.ordinal }?.number
+    val total = r.episodesTotal
+    return when {
+        last != null && total != null -> "$last из ${Format.episodes(total)}"
+        total != null -> Format.episodes(total)
+        last != null -> "эпизод $last"
+        else -> null
+    }
+}
+
+fun heroOf(r: ReleaseDto, overline: String, backdrop: String?) = HeroInfo(
+    overline = overline,
+    title = r.name.main,
+    meta = metaOf(r),
+    genres = r.genres.joinToString("  •  ") { it.name },
+    description = r.description?.replace(Regex("\\s+"), " ")?.trim(),
+    backdrop = backdrop,
+)
+
+private fun ReleaseDto.latestInfo(): HeroInfo {
+    val day = Format.relativeDay(freshAt)
+    val over = listOfNotNull("НОВЫЙ ЭПИЗОД", day?.uppercase(Locale.forLanguageTag("ru"))).joinToString(" · ")
+    return heroOf(this, over, HomeViewModel.backdropOf(this))
+}
+
+private fun ContinueItem.heroInfo(): HeroInfo {
+    val remain = (remainingSec + 59) / 60
+    val meta = if (isNext) "Эпизод $episodeNumber · следующий" else "Эпизод $episodeNumber · осталось $remain мин"
+    return HeroInfo(
+        overline = "ПРОДОЛЖИТЬ ПРОСМОТР",
+        title = releaseName,
+        meta = AnnotatedString(listOfNotNull(meta, episodeName).joinToString(" · ")),
+        genres = "",
+        description = null,
+        backdrop = preview ?: poster,
+    )
 }

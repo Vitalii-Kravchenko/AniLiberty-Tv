@@ -1,0 +1,198 @@
+package com.anilibertytv.box
+
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshots.Snapshot
+import androidx.compose.ui.geometry.Rect
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.test.hasClickAction
+import androidx.compose.ui.test.hasContentDescription
+import androidx.compose.ui.test.hasText
+import androidx.compose.ui.test.junit4.createComposeRule
+import androidx.compose.ui.test.onRoot
+import androidx.compose.ui.test.printToString
+import androidx.compose.ui.test.requestFocus
+import androidx.compose.ui.unit.Density
+import androidx.compose.ui.unit.DpSize
+import androidx.compose.ui.unit.dp
+import androidx.test.ext.junit.runners.AndroidJUnit4
+import com.anilibertytv.box.core.datastore.Overscan
+import com.anilibertytv.box.core.designsystem.AniLibertyTheme
+import com.anilibertytv.box.core.designsystem.LocalOverscanPadding
+import com.anilibertytv.box.core.update.UpdateSettings
+import com.anilibertytv.box.core.update.UpdateState
+import com.anilibertytv.box.core.util.UiState
+import com.anilibertytv.box.feature.home.HomeContent
+import com.anilibertytv.box.feature.overscan.OverscanCalibrationContent
+import com.anilibertytv.box.feature.overscan.OverscanQuestionContent
+import com.anilibertytv.box.feature.player.PlayerActions
+import com.anilibertytv.box.feature.player.PlayerContent
+import com.anilibertytv.box.feature.player.PlayerPanel
+import com.anilibertytv.box.feature.player.PlayerUi
+import com.anilibertytv.box.feature.player.Problem
+import com.anilibertytv.box.feature.player.Tick
+import com.anilibertytv.box.feature.release.ReleaseContent
+import com.anilibertytv.box.feature.settings.SettingsContent
+import com.anilibertytv.box.feature.settings.SettingsSection
+import com.anilibertytv.box.feature.splash.SplashOverlay
+import com.anilibertytv.box.feature.update.UpdateActions
+import com.anilibertytv.box.navigation.AppScaffold
+import com.anilibertytv.box.navigation.RailItem
+import com.anilibertytv.shared.player.PlaybackRules
+import com.github.takahirom.roborazzi.captureRoboImage
+import org.junit.Assert.assertTrue
+import org.junit.Rule
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.annotation.Config
+import org.robolectric.annotation.GraphicsMode
+
+/**
+ * Экраны этапа 1 на ТВ: главная гостя, релиз, плеер (макеты 10–14), «Поля экрана» (28, 42), заставка (33).
+ * Разрешения как в §3.7: 720p (tvdpi), 1080p (xhdpi), 4K (xxxhdpi) — 960×540 dp, 21:9 — 1280×540 dp.
+ */
+@RunWith(AndroidJUnit4::class)
+@GraphicsMode(GraphicsMode.Mode.NATIVE)
+@Config(sdk = [35], qualifiers = "w960dp-h540dp-land-television-xhdpi")
+class StageOneScreenshotTest {
+
+    @get:Rule val compose = createComposeRule()
+
+    private var current by mutableStateOf<Triple<Int, Float, @Composable () -> Unit>?>(null)
+    private var counter = 0
+
+    /** Серия снимков в одном тесте: setContent один раз, дальше меняем содержимое (key — новое состояние каждый раз). */
+    private fun shot(name: String, fontScale: Float = 1f, settle: Long = 700, before: (() -> Unit)? = null, content: @Composable () -> Unit) {
+        val first = current == null
+        current = Triple(++counter, fontScale, content)
+        Snapshot.sendApplyNotifications()
+        if (first) {
+            compose.setContent {
+                current?.let { (n, fs, body) ->
+                    val d = LocalDensity.current
+                    key(n) { CompositionLocalProvider(LocalDensity provides Density(d.density, fs)) { AniLibertyTheme { body() } } }
+                }
+            }
+        }
+        // часы вручную: отсчёты и таймеры скрытия идут ровно столько, сколько задано
+        compose.mainClock.autoAdvance = false
+        compose.mainClock.advanceTimeBy(100)
+        if (before != null) {
+            runCatching { before() }.onFailure { println("DUMP " + name + "\n" + compose.onRoot(useUnmergedTree = false).printToString(maxDepth = 30)); throw it }
+        }
+        compose.mainClock.advanceTimeBy(settle)
+        compose.onRoot().captureRoboImage("build/outputs/roborazzi/${name.replaceFirst("s1-", "s1-$res-")}.png")
+    }
+
+    private fun scales(block: (Float, String) -> Unit) = listOf(1f, 1.3f).forEach { block(it, if (it > 1f) "-font130" else "") }
+
+    private val playing = Tick(positionMs = 78_000, durationMs = 1_542_000, bufferedMs = 260_000, isPlaying = true, buffering = false, segment = PlaybackRules.Segment.Opening)
+    private val paused = playing.copy(positionMs = 751_000, isPlaying = false, segment = null)
+    private object NoActions : PlayerActions
+
+    @Composable
+    private fun Player(ui: PlayerUi = Samples.player, tick: Tick = playing, controls: Boolean = false, panel: PlayerPanel? = null, saver: Boolean = false) {
+        val t = androidx.compose.runtime.remember(tick) { mutableStateOf(tick) }
+        PlayerContent(ui, t, NoActions, onBack = {}, onOpenRelease = {}, initialControls = controls, initialPanel = panel, initialSaver = saver)
+    }
+
+    private fun focusByDescription(d: String) = { compose.onNode(hasClickAction() and hasContentDescription(d)).requestFocus(); Unit }
+    private fun focusByText(t: String) = { compose.onNode(hasClickAction() and hasText(t, substring = true)).requestFocus(); Unit }
+
+    private var res = ""
+
+    private fun allScreens(resolution: String) {
+        res = resolution
+        scales { fs, sfx ->
+            shot("s1-home-guest$sfx", fs) {
+                AppScaffold(RailItem.Home, {}) { HomeContent(UiState.Content(Samples.home), Samples.continueItems, loginHint = true, onRetry = {}) }
+            }
+            shot("s1-release$sfx", fs) {
+                AppScaffold(RailItem.Home, {}) { ReleaseContent(UiState.Content(Samples.releaseData), Samples.timecodes, {}) }
+            }
+            shot("s1-player-controls$sfx", fs, before = focusByDescription("Пауза")) { Player(controls = true) }
+            shot("s1-player-skip$sfx", fs) { Player() }
+            shot("s1-player-episodes$sfx", fs) { Player(controls = true, panel = PlayerPanel.Episodes) }
+            shot("s1-player-quality$sfx", fs) { Player(controls = true, panel = PlayerPanel.Quality) }
+            shot("s1-player-resume$sfx", fs) { Player(ui = Samples.player.copy(resumeAsk = 751), tick = paused) }
+            shot("s1-player-next$sfx", fs, settle = 3_000) {
+                Player(ui = Samples.player.copy(episode = Samples.episodes[3]), tick = playing.copy(positionMs = 1_420_000, segment = null, nextCard = true))
+            }
+            shot("s1-player-saver$sfx", fs, settle = 1_200) { Player(tick = paused, saver = true) }
+            shot("s1-player-external$sfx", fs) { Player(ui = Samples.player.copy(problem = Problem.ExternalOnly)) }
+            shot("s1-player-error$sfx", fs) { Player(ui = Samples.player.copy(problem = Problem.Playback("ERROR_CODE_IO_NETWORK_CONNECTION_FAILED"))) }
+            shot("s1-player-finished$sfx", fs) {
+                Player(ui = Samples.player.copy(episode = Samples.episodes.last(), finished = true, similar = Samples.others), tick = paused)
+            }
+            shot("s1-overscan-question$sfx", fs) {
+                AppScaffold(RailItem.Home, {}) { HomeContent(UiState.Content(Samples.home), emptyList(), false, {}) }
+                OverscanQuestionContent({}, {})
+            }
+            shot("s1-overscan-calibration$sfx", fs) {
+                AppScaffold(RailItem.Home, {}, overscan = Overscan.Small.fraction) { HomeContent(UiState.Content(Samples.home), emptyList(), false, {}) }
+                OverscanCalibrationContent(Overscan.Small, {}, {})
+            }
+            shot("s1-settings-interface$sfx", fs) {
+                AppScaffold(RailItem.Settings, {}) {
+                    SettingsContent(UpdateState.Idle, UpdateSettings(), true, UpdateActions(), {}, {}, {}, initial = SettingsSection.Interface, overscan = Overscan.Small)
+                }
+            }
+        }
+        // плеер на телевизоре с «Большими» полями: кадр до краёв, кнопки отодвинуты
+        shot("s1-player-overscan-large") {
+            CompositionLocalProvider(LocalOverscanPadding provides DpSize(48.dp, 27.dp)) { Player(controls = true) }
+        }
+    }
+
+    @Test fun screens1080p() = allScreens("1080p")
+
+    @Config(qualifiers = "w960dp-h540dp-land-television-tvdpi")
+    @Test fun screens720p() = allScreens("720p")
+
+    @Config(qualifiers = "w960dp-h540dp-land-television-xxxhdpi")
+    @Test fun screens4k() = allScreens("4k")
+
+    @Config(qualifiers = "w1280dp-h540dp-land-television-xhdpi")
+    @Test fun screensUltraWide() = allScreens("21x9")
+
+    @Config(qualifiers = "w1080dp-h540dp-land-television-xhdpi")
+    @Test fun screensDci() = allScreens("dci")
+
+    /**
+     * Заставка (§4.1): кадры 0,3 / 0,7 / 1,1 / 1,3 с, середина полёта и конец.
+     * В конце красный квадрат логотипа должен лечь на значок меню (±1 px).
+     */
+    private fun splashFrames(prefix: String) {
+        var badge by mutableStateOf<Rect?>(null)
+        var done by mutableStateOf(false)
+        compose.mainClock.autoAdvance = false
+        compose.setContent {
+            AniLibertyTheme {
+                AppScaffold(RailItem.Home, {}, onLogoPlaced = { badge = it }, logoHidden = !done) {
+                    HomeContent(UiState.Content(Samples.home), emptyList(), false, {})
+                }
+                SplashOverlay(fast = false, ready = true, target = badge, onFinished = { done = true })
+            }
+        }
+        var t = 0L
+        for (ms in listOf(300L, 700L, 1_100L, 1_300L, 1_560L, 1_900L)) {
+            compose.mainClock.advanceTimeBy(ms - t)
+            t = ms
+            compose.onRoot().captureRoboImage("build/outputs/roborazzi/$prefix-${ms.toString().padStart(4, '0')}.png")
+        }
+        val b = badge
+        assertTrue("значок меню не найден", b != null && b.width > 0f)
+    }
+
+    @Test fun splash1080p() = splashFrames("s1-splash-1080p")
+
+    @Config(qualifiers = "w960dp-h540dp-land-television-xxxhdpi")
+    @Test fun splash4k() = splashFrames("s1-splash-4k")
+
+    @Config(qualifiers = "w1280dp-h540dp-land-television-xhdpi")
+    @Test fun splashUltraWide() = splashFrames("s1-splash-21x9")
+}

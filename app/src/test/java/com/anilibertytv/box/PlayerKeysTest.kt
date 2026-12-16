@@ -1,0 +1,126 @@
+package com.anilibertytv.box
+
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.ui.input.key.Key
+import androidx.compose.ui.test.ExperimentalTestApi
+import androidx.compose.ui.test.hasContentDescription
+import androidx.compose.ui.test.hasText
+import androidx.compose.ui.test.isFocused
+import androidx.activity.ComponentActivity
+import androidx.compose.ui.test.junit4.createAndroidComposeRule
+import androidx.compose.ui.test.onRoot
+import androidx.compose.ui.test.performKeyInput
+import androidx.compose.ui.test.pressKey
+import androidx.test.ext.junit.runners.AndroidJUnit4
+import com.anilibertytv.box.core.designsystem.AniLibertyTheme
+import com.anilibertytv.box.feature.player.PlayerActions
+import com.anilibertytv.box.feature.player.PlayerContent
+import com.anilibertytv.box.feature.player.PlayerUi
+import com.anilibertytv.box.feature.player.Tick
+import com.anilibertytv.shared.player.PlaybackRules
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
+import org.junit.Rule
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.annotation.Config
+import org.robolectric.annotation.GraphicsMode
+
+/** Пульт в плеере по таблице PLAN §2.2. */
+@OptIn(ExperimentalTestApi::class)
+@RunWith(AndroidJUnit4::class)
+@GraphicsMode(GraphicsMode.Mode.NATIVE)
+@Config(sdk = [35], qualifiers = "w960dp-h540dp-land-television-xhdpi")
+class PlayerKeysTest {
+    @get:Rule val compose = createAndroidComposeRule<ComponentActivity>()
+
+    private class Recorder : PlayerActions {
+        val calls = mutableListOf<String>()
+        override fun pause() { calls += "pause" }
+        override fun togglePlay() { calls += "toggle" }
+        override fun seekBy(deltaSec: Int) { calls += "seek$deltaSec" }
+        override fun skip() { calls += "skip" }
+        override fun dismissNext() { calls += "dismissNext" }
+        override fun playNext() { calls += "next" }
+    }
+
+    private val tick = mutableStateOf(Tick(positionMs = 300_000, durationMs = 1_542_000, isPlaying = true, buffering = false))
+    private val actions = Recorder()
+    private var backs = 0
+
+    private fun start(ui: PlayerUi = Samples.player) {
+        compose.setContent {
+            AniLibertyTheme { PlayerContent(ui, tick, actions, onBack = { backs++ }, onOpenRelease = {}) }
+        }
+        compose.mainClock.advanceTimeBy(500)
+    }
+
+    private fun press(key: Key) {
+        compose.onRoot().performKeyInput { pressKey(key) }
+        compose.mainClock.advanceTimeBy(300)
+    }
+
+    private fun back() {
+        compose.runOnUiThread { compose.activity.onBackPressedDispatcher.onBackPressed() }
+        compose.mainClock.advanceTimeBy(300)
+    }
+
+    @Test fun okPausesAndShowsControlsWithFocusOnPlay() {
+        start()
+        press(Key.DirectionCenter)
+        assertEquals(listOf("pause"), actions.calls)
+        compose.onNode(isFocused() and hasContentDescription("Пауза")).assertExists()
+    }
+
+    @Test fun arrowsSeekWhileHidden() {
+        start()
+        press(Key.DirectionLeft)
+        press(Key.DirectionRight)
+        press(Key.DirectionRight)
+        assertEquals(listOf("seek-10", "seek10", "seek10"), actions.calls)
+        // интерфейс не открылся: кнопок нет
+        compose.onNode(hasContentDescription("Пауза"), useUnmergedTree = true).assertDoesNotExist()
+    }
+
+    @Test fun downOpensEpisodes() {
+        start()
+        press(Key.DirectionDown)
+        compose.mainClock.advanceTimeBy(400)
+        compose.onNode(hasText("О релизе")).assertExists()
+        compose.onNode(isFocused() and hasText("Ункария", substring = true)).assertExists()
+    }
+
+    @Test fun backShowsThenExits() {
+        start()
+        back()
+        assertEquals(0, backs)
+        compose.onNode(hasContentDescription("Пауза"), useUnmergedTree = true).assertExists()
+        back()
+        assertEquals(1, backs)
+    }
+
+    @Test fun controlsHideAfterFourSeconds() {
+        start()
+        press(Key.DirectionUp)
+        compose.onNode(hasContentDescription("Пауза"), useUnmergedTree = true).assertExists()
+        compose.mainClock.advanceTimeBy(4_500)
+        compose.onNode(hasContentDescription("Пауза"), useUnmergedTree = true).assertDoesNotExist()
+    }
+
+    @Test fun skipButtonTakesFocusAndOkSkips() {
+        tick.value = tick.value.copy(positionMs = 30_000, segment = PlaybackRules.Segment.Opening)
+        start()
+        compose.onNode(isFocused() and hasText("Пропустить опенинг")).assertExists()
+        press(Key.DirectionCenter)
+        assertTrue(actions.calls.toString(), "skip" in actions.calls)
+    }
+
+    @Test fun nextCardBackCancels() {
+        tick.value = tick.value.copy(positionMs = 1_420_000, nextCard = true)
+        start(Samples.player.copy(episode = Samples.episodes[3]))
+        compose.onNode(isFocused() and hasText("Смотреть сейчас")).assertExists()
+        back()
+        assertEquals(listOf("dismissNext"), actions.calls)
+        assertEquals(0, backs)
+    }
+}

@@ -38,8 +38,10 @@ class FastScrollTest {
     @get:Rule val compose = createComposeRule()
 
     private val data = HomeData(
-        "https://aniliberty.top", null,
-        (0 until 40).map { ReleaseShortDto(id = it, name = NameDto("Аниме $it")) },
+        slides = emptyList(),
+        latest = (0 until 40).map { ReleaseShortDto(id = it, name = NameDto("Аниме $it")) },
+        today = emptyList(),
+        recommended = emptyList(),
     )
 
     private fun focusedIndex(): Int =
@@ -50,7 +52,7 @@ class FastScrollTest {
 
     @Test fun holdRightMovesThrottledAndKeepsPivot() {
         compose.setContent {
-            AniLibertyTheme { AppScaffold(RailItem.Home, {}) { HomeContent(UiState.Content(data), {}) } }
+            AniLibertyTheme { AppScaffold(RailItem.Home, {}) { HomeContent(UiState.Content(data), emptyList(), false, {}) } }
         }
         compose.onNode(hasClickAction() and hasContentDescription("Аниме 0")).requestFocus()
         compose.waitForIdle()

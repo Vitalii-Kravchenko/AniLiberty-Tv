@@ -4,6 +4,7 @@ import androidx.activity.compose.LocalActivity
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
 import androidx.compose.runtime.Composable
@@ -13,8 +14,16 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.ui.unit.DpSize
+import androidx.compose.ui.unit.dp
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.geometry.Rect
+import androidx.compose.ui.input.key.Key
+import androidx.compose.ui.input.key.key
+import androidx.compose.ui.input.key.onPreviewKeyEvent
+import com.anilibertytv.box.feature.splash.SplashOverlay
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
@@ -30,26 +39,60 @@ import com.anilibertytv.box.BuildConfig
 import com.anilibertytv.box.core.designsystem.AppColors
 import com.anilibertytv.box.core.designsystem.AppDimens
 import com.anilibertytv.box.core.designsystem.LocalDpadHold
+import com.anilibertytv.box.core.designsystem.LocalOverscanPadding
+import com.anilibertytv.box.feature.overscan.OverscanCalibration
+import com.anilibertytv.box.feature.overscan.OverscanQuestion
 import com.anilibertytv.box.core.designsystem.dpadHold
 import com.anilibertytv.box.core.designsystem.rememberDpadHoldState
 import com.anilibertytv.box.core.update.UpdateState
 import com.anilibertytv.box.core.update.hasNewVersion
 import com.anilibertytv.box.feature.home.HomeScreen
+import com.anilibertytv.box.feature.release.ReleaseScreen
+import com.anilibertytv.box.feature.player.PlayerScreen
 import com.anilibertytv.box.feature.placeholder.PlaceholderScreen
 import com.anilibertytv.box.feature.settings.SettingsScreen
 import com.anilibertytv.box.feature.update.UpdateDialog
 import com.anilibertytv.box.feature.update.UpdatePermissionScreen
 import com.anilibertytv.box.feature.update.UpdateViewModel
 import com.anilibertytv.box.feature.update.UpdatedToast
+import com.anilibertytv.shared.link.LinkTarget
 
 /** Корень интерфейса: боковое меню поверх контента, граф навигации и всё про обновление (§6.9). */
 @Composable
-fun AppRoot(updates: UpdateViewModel = hiltViewModel()) {
+fun AppRoot(
+    link: LinkTarget? = null,
+    onLinkHandled: () -> Unit = {},
+    splash: Boolean = false,
+    updates: UpdateViewModel = hiltViewModel(),
+    root: RootViewModel = hiltViewModel(),
+) {
     val nav = rememberNavController()
+    // ссылка на релиз или эпизод (§6.5): поверх главной, Назад возвращает на неё
+    LaunchedEffect(link) {
+        when (link) {
+            is LinkTarget.Release -> nav.navigate(ReleaseRoute(link.alias))
+            is LinkTarget.Player -> nav.navigate(PlayerRoute(link.alias, link.episodeId, startSec = link.startSec))
+            null -> return@LaunchedEffect
+        }
+        onLinkHandled()
+    }
     val entry by nav.currentBackStackEntryAsState()
-    val selected = RailItem.entries.firstOrNull { item ->
+    val topLevel = RailItem.entries.firstOrNull { item ->
         entry?.destination?.hierarchy?.any { it.hasRoute(item.route::class) } == true
     }
+    // релиз и плеер открываются из раздела — метка в меню остаётся на нём
+    var lastTop by rememberSaveable { mutableStateOf(RailItem.Home) }
+    if (topLevel != null) lastTop = topLevel
+    val selected = topLevel ?: lastTop
+    val fullScreen = entry?.destination?.hasRoute(PlayerRoute::class) == true
+    val overscan by root.overscan.collectAsStateWithLifecycle()
+    val askOverscan by root.askOverscan.collectAsStateWithLifecycle()
+    var calibrating by rememberSaveable { mutableStateOf(false) }
+    // заставка (§4.1): только при холодном запуске без ссылки; пульт на ней игнорируется, кроме Назад
+    var splashing by rememberSaveable { mutableStateOf(splash && link == null) }
+    var homeReady by remember { mutableStateOf(false) }
+    var railLogo by remember { mutableStateOf<Rect?>(null) }
+    val fastStart by root.repeatLaunch.collectAsStateWithLifecycle()
     val update by updates.state.collectAsStateWithLifecycle()
     val needsPermission by updates.needsPermission.collectAsStateWithLifecycle()
     val justUpdated by updates.justUpdatedTo.collectAsStateWithLifecycle()
@@ -68,7 +111,7 @@ fun AppRoot(updates: UpdateViewModel = hiltViewModel()) {
         return
     }
 
-    Box(Modifier.fillMaxSize()) {
+    Box(Modifier.fillMaxSize().onPreviewKeyEvent { splashing && it.key != Key.Back }) {
         AppScaffold(
             selected = selected,
             onSelect = { item ->
@@ -79,25 +122,58 @@ fun AppRoot(updates: UpdateViewModel = hiltViewModel()) {
                 }
             },
             dotOn = if (update.hasNewVersion) RailItem.Settings else null,
+            showRail = !fullScreen,
+            overscan = overscan.fraction,
+            onLogoPlaced = { railLogo = it },
+            // пока летит логотип заставки, настоящий значок скрыт — иначе видно два логотипа
+            logoHidden = splashing,
         ) {
             NavHost(navController = nav, startDestination = HomeRoute, modifier = Modifier.fillMaxSize()) {
-                composable<HomeRoute> { HomeScreen() }
+                composable<HomeRoute> {
+                    HomeScreen(
+                        onOpenRelease = { nav.navigate(ReleaseRoute(it)) },
+                        onPlay = { nav.navigate(it) },
+                        onLogin = { nav.navigate(LoginRoute) },
+                        onExit = { activity?.finish() },
+                        onReady = { homeReady = true },
+                    )
+                }
+                composable<LoginRoute> { PlaceholderScreen("Вход", 3) }
+                composable<ReleaseRoute> {
+                    ReleaseScreen(
+                        onPlay = { nav.navigate(it) },
+                        onOpenRelease = { nav.navigate(ReleaseRoute(it)) },
+                        onLogin = { nav.navigate(LoginRoute) },
+                    )
+                }
+                composable<PlayerRoute> {
+                    PlayerScreen(
+                        onBack = { if (!nav.popBackStack()) activity?.finish() },
+                        onOpenRelease = { alias ->
+                            nav.navigate(ReleaseRoute(alias)) { popUpTo<PlayerRoute> { inclusive = true } }
+                        },
+                    )
+                }
                 composable<SearchRoute> { PlaceholderScreen("Поиск", 3) }
                 composable<CatalogRoute> { PlaceholderScreen("Каталог", 3) }
                 composable<ScheduleRoute> { PlaceholderScreen("Расписание", 3) }
                 composable<MyRoute> { PlaceholderScreen("Моё", 4) }
                 composable<GenresRoute> { PlaceholderScreen("Жанры", 3) }
-                composable<SettingsRoute> { SettingsScreen() }
+                composable<SettingsRoute> { SettingsScreen(onOverscan = { calibrating = true }) }
             }
         }
         UpdatedToast(justUpdated, m::consumeJustUpdated, Modifier.align(Alignment.BottomEnd))
+        if (splashing) {
+            SplashOverlay(fast = fastStart, ready = homeReady, target = railLogo, onFinished = { splashing = false })
+            BackHandler { activity?.finish() }
+        }
     }
 
     // окно «Доступно обновление»: один раз за запуск, только на главной, никогда в плеере
     var dialog by remember { mutableStateOf<UpdateState.Ready?>(null) }
-    LaunchedEffect(update, selected) {
+    LaunchedEffect(update, selected, splashing) {
         val ready = update as? UpdateState.Ready
-        if (ready != null && selected == RailItem.Home && dialog == null && m.shouldShowDialog()) dialog = ready
+        if (ready != null && !splashing && topLevel == RailItem.Home && dialog == null && m.shouldShowDialog()) dialog = ready
     }
     dialog?.let { d ->
         val later = { dialog = null; m.snooze(); Unit }
@@ -116,6 +192,23 @@ fun AppRoot(updates: UpdateViewModel = hiltViewModel()) {
             )
         }
     }
+
+    // первый запуск: вопрос о краях экрана (§3.8). Окно обновления важнее — тогда спросим в следующий раз
+    if (askOverscan && !splashing && dialog == null && !fullScreen && !calibrating && topLevel == RailItem.Home) {
+        OverscanQuestion(
+            onAllVisible = root::answerOverscan,
+            onCropped = { root.answerOverscan(); calibrating = true },
+        )
+    }
+    if (calibrating) {
+        val saved by root.saved.collectAsStateWithLifecycle()
+        OverscanCalibration(
+            current = saved,
+            onPreview = root::preview,
+            onSave = { root.save(it); calibrating = false },
+            onCancel = { root.cancelPreview(); calibrating = false },
+        )
+    }
 }
 
 /** Каркас экрана: контент правее свёрнутого меню, меню — поверх контента. */
@@ -125,13 +218,23 @@ fun AppScaffold(
     onSelect: (RailItem) -> Unit,
     forceExpanded: Boolean = false,
     dotOn: RailItem? = null,
+    showRail: Boolean = true,
+    overscan: Float = 0f,
+    onLogoPlaced: (Rect) -> Unit = {},
+    logoHidden: Boolean = false,
     content: @Composable () -> Unit,
 ) {
     val hold = rememberDpadHoldState()
-    CompositionLocalProvider(LocalDpadHold provides hold) {
-        Box(Modifier.fillMaxSize().background(AppColors.Bg).dpadHold(hold)) {
-            Box(Modifier.fillMaxSize().padding(start = AppDimens.RailCollapsed)) { content() }
-            NavRail(selected = selected, onSelect = onSelect, forceExpanded = forceExpanded, dotOn = dotOn)
+    BoxWithConstraints(Modifier.fillMaxSize().background(AppColors.Bg)) {
+        // «Поля экрана» (§3.7 п.7): обычные экраны целиком отодвигаются от краёв,
+        // полноэкранные (плеер) рисуют кадр до краёв и сдвигают только свой оверлей
+        val os = DpSize(maxWidth * overscan, maxHeight * overscan)
+        val pad = if (showRail) os else DpSize(0.dp, 0.dp)
+        CompositionLocalProvider(LocalDpadHold provides hold, LocalOverscanPadding provides (if (showRail) DpSize(0.dp, 0.dp) else os)) {
+            Box(Modifier.fillMaxSize().padding(horizontal = pad.width, vertical = pad.height).dpadHold(hold)) {
+                Box(Modifier.fillMaxSize().padding(start = if (showRail) AppDimens.RailCollapsed else 0.dp)) { content() }
+                if (showRail) NavRail(selected = selected, onSelect = onSelect, forceExpanded = forceExpanded, dotOn = dotOn, onLogoPlaced = onLogoPlaced, logoHidden = logoHidden)
+            }
         }
     }
 }

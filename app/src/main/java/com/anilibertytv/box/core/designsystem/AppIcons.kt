@@ -57,4 +57,20 @@ object AppIcons {
         }.build()
     }
     val Globe: ImageVector by lazy { icon("Globe", circle(12f, 12f, 10f), "M2 12h20M12 2a15.3 15.3 0 0 1 4 10 15.3 15.3 0 0 1-4 10 15.3 15.3 0 0 1-4-10 15.3 15.3 0 0 1 4-10z") }
+
+    val StarFilled: ImageVector by lazy { filled("StarFilled", "M12 2l3.09 6.26L22 9.27l-5 4.87 1.18 6.88L12 17.77l-6.18 3.25L7 14.14 2 9.27l6.91-1.01z") }
+    val Pause: ImageVector by lazy { filled("Pause", "M6 4h4v16H6zM14 4h4v16h-4z") }
+    val Prev: ImageVector by lazy {
+        ImageVector.Builder("Prev", 24.dp, 24.dp, 24f, 24f).apply {
+            addPath(pathData = addPathNodes("m19 4-10 8 10 8z"), fill = SolidColor(Color.White))
+            addPath(pathData = addPathNodes("M5 5v14"), stroke = SolidColor(Color.White), strokeLineWidth = 2f, strokeLineCap = StrokeCap.Round)
+        }.build()
+    }
+    val List: ImageVector by lazy { icon("List", "M8 6h13M8 12h13M8 18h13M3 6h.01M3 12h.01M3 18h.01") }
+    val Rewind: ImageVector by lazy { icon("Rewind", "M3 12a9 9 0 1 0 9-9 9.75 9.75 0 0 0-6.74 2.74L3 8", "M3 3v5h5") }
+    val Forward: ImageVector by lazy { icon("Forward", "M21 12a9 9 0 1 1-9-9c2.52 0 4.93 1 6.74 2.74L21 8", "M21 3v5h-5") }
+    val Gauge: ImageVector by lazy { icon("Gauge", "m12 14 4-4", "M3.34 19a10 10 0 1 1 17.32 0") }
+    val Quality: ImageVector by lazy { icon("Quality", "M5,5h14a2,2 0 0 1 2,2v10a2,2 0 0 1 -2,2h-14a2,2 0 0 1 -2,-2v-10a2,2 0 0 1 2,-2z", "M7 9v6M11 9v6M7 12h4M14 9v6h1.5a2.5 2.5 0 0 0 0-6z") }
+    val Frame: ImageVector by lazy { icon("Frame", "M8 3H5a2 2 0 0 0-2 2v3m18 0V5a2 2 0 0 0-2-2h-3m0 18h3a2 2 0 0 0 2-2v-3M3 16v3a2 2 0 0 0 2 2h3") }
+    val Clock: ImageVector by lazy { icon("Clock", circle(12f, 12f, 10f), "M12 6v6l4 2") }
 }

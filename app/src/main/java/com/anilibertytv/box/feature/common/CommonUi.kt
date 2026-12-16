@@ -1,0 +1,101 @@
+package com.anilibertytv.box.feature.common
+
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.remember
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.window.Dialog
+import androidx.compose.ui.window.DialogProperties
+import androidx.tv.material3.Icon
+import androidx.tv.material3.Text
+import com.anilibertytv.box.core.designsystem.AppButton
+import com.anilibertytv.box.core.designsystem.AppColors
+import com.anilibertytv.box.core.designsystem.AppDimens
+import com.anilibertytv.box.core.designsystem.AppIcons
+import com.anilibertytv.box.core.designsystem.AppType
+
+/** Экран ошибки (§4.15): иконка, заголовок, пояснение и «Повторить» с фокусом. */
+@Composable
+fun ErrorState(title: String, text: String, onRetry: () -> Unit, details: String? = null) {
+    val focus = remember { FocusRequester() }
+    LaunchedEffect(Unit) { runCatching { focus.requestFocus() } }
+    Column(Modifier.padding(start = AppDimens.SafeH, top = AppDimens.SafeV + 48.dp).widthIn(max = 560.dp)) {
+        Icon(AppIcons.Alert, contentDescription = null, tint = AppColors.Brand, modifier = Modifier.size(40.dp))
+        Spacer(Modifier.height(16.dp))
+        Text(title, style = AppType.H2)
+        Spacer(Modifier.height(8.dp))
+        Text(text, style = AppType.Body, color = AppColors.Muted)
+        if (details != null) {
+            Spacer(Modifier.height(6.dp))
+            Text(details, style = AppType.Caption, color = AppColors.Faint, maxLines = 2, overflow = TextOverflow.Ellipsis)
+        }
+        Spacer(Modifier.height(24.dp))
+        AppButton("Повторить", onClick = onRetry, icon = AppIcons.Refresh, primary = true, modifier = Modifier.focusRequester(focus))
+    }
+}
+
+/** Панель диалога по центру: растёт по содержимому, не шире 560 dp (§3.7 п.8). */
+@Composable
+fun DialogPanel(modifier: Modifier = Modifier, content: @Composable () -> Unit) {
+    Box(
+        modifier
+            .widthIn(max = 560.dp)
+            .clip(RoundedCornerShape(AppDimens.RadiusPanel))
+            .background(AppColors.Surface)
+            .border(1.dp, AppColors.Border, RoundedCornerShape(AppDimens.RadiusPanel))
+            .padding(28.dp),
+    ) { content() }
+}
+
+/** Диалог «Выйти?» и подобные: заголовок, необязательный текст и две кнопки (фокус на безопасной). */
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+fun ConfirmDialog(
+    title: String,
+    confirm: String,
+    dismiss: String,
+    onConfirm: () -> Unit,
+    onDismiss: () -> Unit,
+    text: String? = null,
+) {
+    val focus = remember { FocusRequester() }
+    Dialog(onDismissRequest = onDismiss, properties = DialogProperties(usePlatformDefaultWidth = false, decorFitsSystemWindows = false)) {
+        Box(Modifier.fillMaxSize().background(AppColors.Bg.copy(alpha = 0.6f)), contentAlignment = Alignment.Center) {
+            DialogPanel {
+                Column {
+                    Text(title, style = AppType.H2)
+                    if (text != null) {
+                        Spacer(Modifier.height(10.dp))
+                        Text(text, style = AppType.Body, color = AppColors.Muted)
+                    }
+                    Spacer(Modifier.height(22.dp))
+                    FlowRow(horizontalArrangement = Arrangement.spacedBy(12.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                        AppButton(dismiss, onClick = onDismiss, modifier = Modifier.focusRequester(focus))
+                        AppButton(confirm, onClick = onConfirm)
+                    }
+                }
+            }
+        }
+    }
+    LaunchedEffect(Unit) { runCatching { focus.requestFocus() } }
+}

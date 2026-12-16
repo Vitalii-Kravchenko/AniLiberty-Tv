@@ -29,6 +29,25 @@
                 <category android:name="android.intent.category.LEANBACK_LAUNCHER" />
                 <category android:name="android.intent.category.LAUNCHER" />
             </intent-filter>
+            <!-- ссылки на релиз с сайта (PLAN §6.5): открываем страницу релиза -->
+            <intent-filter>
+                <action android:name="android.intent.action.VIEW" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <category android:name="android.intent.category.BROWSABLE" />
+                <data android:scheme="https" />
+                <data android:host="aniliberty.top" />
+                <data android:host="www.aniliberty.top" />
+                <data android:host="anilibria.top" />
+                <data android:host="www.anilibria.top" />
+                <data android:pathPrefix="/anime/releases/release/" />
+            </intent-filter>
+            <!-- своя схема: anilibertytv://release/{alias}?episode={id}&t={сек} -->
+            <intent-filter>
+                <action android:name="android.intent.action.VIEW" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <category android:name="android.intent.category.BROWSABLE" />
+                <data android:scheme="anilibertytv" android:host="release" />
+            </intent-filter>
         </activity>
         <!-- ответ системы об установке обновления -->
         <receiver

@@ -1,18 +1,35 @@
 package com.anilibertytv.box
 
+import android.content.Intent
 import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
+import androidx.activity.viewModels
+import com.anilibertytv.box.navigation.RootViewModel
+import androidx.compose.runtime.getValue
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.core.splashscreen.SplashScreen.Companion.installSplashScreen
 import com.anilibertytv.box.core.designsystem.AniLibertyTheme
 import com.anilibertytv.box.navigation.AppRoot
 import com.anilibertytv.box.core.update.UpdateManager
+import com.anilibertytv.shared.link.DeepLinks
+import com.anilibertytv.shared.link.LinkTarget
 import dagger.hilt.android.AndroidEntryPoint
+import kotlinx.coroutines.flow.MutableStateFlow
 import javax.inject.Inject
 
 @AndroidEntryPoint
 class MainActivity : ComponentActivity() {
     @Inject lateinit var updates: UpdateManager
+    private val root: RootViewModel by viewModels()
+
+    /** Ссылка, по которой открыли приложение (§6.5); AppRoot переходит по ней и сбрасывает. */
+    private val link = MutableStateFlow<LinkTarget?>(null)
+
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        DeepLinks.parse(intent.dataString)?.let { link.value = it }
+    }
 
     override fun onResume() {
         super.onResume()
@@ -21,11 +38,17 @@ class MainActivity : ComponentActivity() {
     }
 
     override fun onCreate(savedInstanceState: Bundle?) {
-        // системная заставка — пустой тёмный экран; анимированная заставка с логотипом — этап 1
-        installSplashScreen()
+        val system = installSplashScreen()
         super.onCreate(savedInstanceState)
+        // системный splash — пустой тёмный экран; держим его, пока не прочитаны настройки,
+        // дальше анимированная заставка начинается с того же кадра (§4.1 п.1)
+        system.setKeepOnScreenCondition { !root.loaded.value }
+        // после пересоздания активности по ссылке уже перешли — граф навигации восстановится сам
+        if (savedInstanceState == null) link.value = DeepLinks.parse(intent?.dataString)
+        val coldStart = savedInstanceState == null
         setContent {
-            AniLibertyTheme { AppRoot() }
+            val target by link.collectAsStateWithLifecycle()
+            AniLibertyTheme { AppRoot(link = target, onLinkHandled = { link.value = null }, splash = coldStart, root = root) }
         }
     }
 }

@@ -21,6 +21,18 @@ data class RequestInfoDto(
 @Serializable
 data class ValueDto(val value: String? = null, val description: String? = null)
 
+/** День выхода: `{ value: 1..7, description: "Понедельник" }`. */
+@Serializable
+data class PublishDayDto(val value: Int? = null, val description: String? = null)
+
+/** Возрастной рейтинг: `{ value: "R16_PLUS", label: "16+" }`. */
+@Serializable
+data class AgeRatingDto(
+    val value: String? = null,
+    val label: String? = null,
+    @SerialName("is_adult") val isAdult: Boolean = false,
+)
+
 @Serializable
 data class NameDto(val main: String = "", val english: String? = null, val alternative: String? = null)
 
@@ -33,20 +45,155 @@ data class ImageSetDto(
 ) {
     /** Лучший путь для постера: оптимизированный webp, если есть. */
     fun best(): String? = optimized?.src ?: optimized?.preview ?: src ?: preview
+
+    /** Маленькая версия (фон из растянутой миниатюры, §8). */
+    fun small(): String? = optimized?.thumbnail ?: thumbnail ?: best()
 }
 
 @Serializable
 data class OptimizedImageDto(val src: String? = null, val preview: String? = null, val thumbnail: String? = null)
 
-/** Краткий релиз (элемент списков: последние, каталог, поиск). */
+/** Оценки зрителей сайта: средняя, количество и распределение «1».."10" → число голосов. */
 @Serializable
-data class ReleaseShortDto(
+data class RatingDto(
+    val average: Double? = null,
+    val votes: Int = 0,
+    val distribution: Map<String, Int> = emptyMap(),
+)
+
+/** Оценка на внешнем сайте (Шикимори, MAL). */
+@Serializable
+data class ExternalRatingDto(val rating: Double? = null, val votes: Int? = null, val url: String? = null)
+
+@Serializable
+data class GenreDto(val id: Int, val name: String = "", val image: ImageSetDto? = null)
+
+/** Отрезок опенинга/эндинга в секундах; `start`/`stop` бывают null — тогда пропуска нет. */
+@Serializable
+data class SkipRangeDto(val start: Int? = null, val stop: Int? = null) {
+    val isValid: Boolean get() = start != null && stop != null && stop > start
+}
+
+/** Эпизод релиза. Ссылки HLS — по качеству; любая может быть null. */
+@Serializable
+data class EpisodeDto(
+    val id: String,
+    val name: String? = null,
+    val ordinal: Double = 0.0,
+    @SerialName("sort_order") val sortOrder: Int = 0,
+    val opening: SkipRangeDto? = null,
+    val ending: SkipRangeDto? = null,
+    val preview: ImageSetDto? = null,
+    @SerialName("hls_480") val hls480: String? = null,
+    @SerialName("hls_720") val hls720: String? = null,
+    @SerialName("hls_1080") val hls1080: String? = null,
+    val duration: Int? = null,
+    @SerialName("rutube_id") val rutubeId: String? = null,
+    @SerialName("youtube_id") val youtubeId: String? = null,
+    @SerialName("updated_at") val updatedAt: String? = null,
+    @SerialName("published_at") val publishedAt: String? = null,
+    @SerialName("release_id") val releaseId: Int = 0,
+    @SerialName("name_english") val nameEnglish: String? = null,
+) {
+    /** Номер для интерфейса: «5», а для спецвыпусков вроде 5.5 — «5.5». */
+    val number: String
+        get() = if (ordinal % 1.0 == 0.0) ordinal.toLong().toString() else ordinal.toString()
+
+    /** Есть ли хоть одно собственное видео (иначе — только внешний плеер, §7.6). */
+    val hasHls: Boolean get() = hls480 != null || hls720 != null || hls1080 != null
+}
+
+/** Участник команды, работавший над релизом. */
+@Serializable
+data class MemberDto(
+    val id: String,
+    val role: ValueDto? = null,
+    val nickname: String = "",
+)
+
+/**
+ * Релиз. Один класс для коротких списков (последние, расписание, рекомендации)
+ * и для полной страницы: у списков `episodes`, `members` и `genres` просто пустые.
+ */
+@Serializable
+data class ReleaseDto(
     val id: Int,
     val alias: String = "",
     val name: NameDto = NameDto(),
     val year: Int? = null,
     val type: ValueDto? = null,
+    val season: ValueDto? = null,
     val poster: ImageSetDto? = null,
-    @SerialName("episodes_total") val episodesTotal: Int? = null,
+    val description: String? = null,
+    val notification: String? = null,
+    @SerialName("fresh_at") val freshAt: String? = null,
     @SerialName("is_ongoing") val isOngoing: Boolean = false,
+    @SerialName("is_in_production") val isInProduction: Boolean = false,
+    @SerialName("age_rating") val ageRating: AgeRatingDto? = null,
+    @SerialName("publish_day") val publishDay: PublishDayDto? = null,
+    @SerialName("episodes_total") val episodesTotal: Int? = null,
+    @SerialName("average_duration_of_episode") val averageDuration: Int? = null,
+    @SerialName("external_player") val externalPlayer: String? = null,
+    @SerialName("is_blocked_by_geo") val isBlockedByGeo: Boolean = false,
+    @SerialName("is_blocked_by_copyrights") val isBlockedByCopyrights: Boolean = false,
+    @SerialName("added_in_users_favorites") val favorites: Int = 0,
+    val rating: RatingDto? = null,
+    val shikimori: ExternalRatingDto? = null,
+    val mal: ExternalRatingDto? = null,
+    val genres: List<GenreDto> = emptyList(),
+    @SerialName("latest_episode") val latestEpisode: EpisodeDto? = null,
+    val episodes: List<EpisodeDto> = emptyList(),
+    val members: List<MemberDto> = emptyList(),
+)
+
+/** Старое имя краткого релиза — тот же класс. */
+typealias ReleaseShortDto = ReleaseDto
+
+/** Промо-слайд главной (`/media/promotions`). Рекламные (`is_ad`) в hero не берём (§4.3, §7.6). */
+@Serializable
+data class PromotionDto(
+    val id: String,
+    val title: String? = null,
+    val description: String? = null,
+    val image: ImageSetDto? = null,
+    @SerialName("is_ad") val isAd: Boolean = false,
+    val release: ReleaseDto? = null,
+)
+
+/** Элемент расписания (`/anime/schedule/now`, `/anime/schedule/week`). */
+@Serializable
+data class ScheduleItemDto(
+    val release: ReleaseDto,
+    @SerialName("full_season_is_released") val fullSeasonReleased: Boolean = false,
+    @SerialName("published_release_episode") val publishedEpisode: EpisodeDto? = null,
+    @SerialName("next_release_episode_number") val nextEpisodeNumber: Int? = null,
+)
+
+/** Ответ `/anime/schedule/now`. */
+@Serializable
+data class ScheduleNowDto(
+    val today: List<ScheduleItemDto> = emptyList(),
+    val tomorrow: List<ScheduleItemDto> = emptyList(),
+    val yesterday: List<ScheduleItemDto> = emptyList(),
+)
+
+/** Франшиза, в которую входит релиз (`/anime/franchises/release/{id}`). */
+@Serializable
+data class FranchiseDto(
+    val id: String,
+    val name: String = "",
+    @SerialName("name_english") val nameEnglish: String? = null,
+    @SerialName("first_year") val firstYear: Int? = null,
+    @SerialName("last_year") val lastYear: Int? = null,
+    @SerialName("total_episodes") val totalEpisodes: Int? = null,
+    @SerialName("total_releases") val totalReleases: Int? = null,
+    val image: ImageSetDto? = null,
+    @SerialName("franchise_releases") val releases: List<FranchiseReleaseDto> = emptyList(),
+)
+
+@Serializable
+data class FranchiseReleaseDto(
+    @SerialName("sort_order") val sortOrder: Int = 0,
+    @SerialName("release_id") val releaseId: Int = 0,
+    val release: ReleaseDto? = null,
 )

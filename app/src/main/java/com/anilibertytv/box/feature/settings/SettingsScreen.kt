@@ -38,7 +38,9 @@ import androidx.tv.material3.Icon
 import androidx.tv.material3.Surface
 import androidx.tv.material3.Text
 import com.anilibertytv.box.BuildConfig
+import com.anilibertytv.box.core.datastore.Overscan
 import com.anilibertytv.box.core.designsystem.AppColors
+import com.anilibertytv.box.navigation.RootViewModel
 import com.anilibertytv.box.core.designsystem.AppDimens
 import com.anilibertytv.box.core.designsystem.AppIcons
 import com.anilibertytv.box.core.designsystem.AppLogoBadge
@@ -65,14 +67,15 @@ enum class SettingsSection(val title: String, val icon: ImageVector, val stage: 
     Skips("Опенинги и эндинги", AppIcons.Skip, 5),
     Autoplay("Автовоспроизведение", AppIcons.Next, 5),
     HomePage("Главная страница", AppIcons.Home, 5),
-    Interface("Интерфейс", AppIcons.Settings, 5),
+    Interface("Интерфейс", AppIcons.Settings, 1),
     Network("Сеть и зеркала", AppIcons.Globe, 5),
     Storage("Память и кэш", AppIcons.Catalog, 5),
     About("О приложении", AppIcons.Info, 0),
 }
 
 @Composable
-fun SettingsScreen(vm: UpdateViewModel = hiltViewModel()) {
+fun SettingsScreen(onOverscan: () -> Unit = {}, vm: UpdateViewModel = hiltViewModel(), root: RootViewModel = hiltViewModel()) {
+    val overscan by root.saved.collectAsStateWithLifecycle()
     val state by vm.state.collectAsStateWithLifecycle()
     val settings by vm.settings.collectAsStateWithLifecycle()
     val m = vm.manager
@@ -87,6 +90,8 @@ fun SettingsScreen(vm: UpdateViewModel = hiltViewModel()) {
         onAutoCheck = { m.setAutoCheck(it) },
         onAutoDownload = { m.setAutoDownload(it) },
         onChannel = { m.setChannel(it) },
+        overscan = overscan,
+        onOverscan = onOverscan,
     )
 }
 
@@ -100,6 +105,8 @@ fun SettingsContent(
     onAutoDownload: (Boolean) -> Unit,
     onChannel: (UpdateChannel) -> Unit,
     initial: SettingsSection = SettingsSection.About,
+    overscan: Overscan = Overscan.None,
+    onOverscan: () -> Unit = {},
 ) {
     var section by rememberSaveable { mutableStateOf(initial) }
     var showNotes by rememberSaveable { mutableStateOf(false) }
@@ -118,6 +125,8 @@ fun SettingsContent(
         Box(Modifier.weight(1f).fillMaxHeight()) {
             if (section == SettingsSection.About) {
                 AboutPane(update, settings, installable, actions.copyWith(showNotes = { showNotes = true }), onAutoCheck, onAutoDownload, onChannel)
+            } else if (section == SettingsSection.Interface) {
+                InterfacePane(overscan, onOverscan)
             } else {
                 Column {
                     Text(section.title, style = AppType.H2)
@@ -157,6 +166,23 @@ private fun SectionItem(s: SettingsSection, selected: Boolean, dot: Boolean, onF
             if (dot) NewDot(ring = Color.Transparent)
             if (selected) Icon(AppIcons.ChevronRight, contentDescription = null, modifier = Modifier.size(16.dp))
         }
+    }
+}
+
+/** «Интерфейс» (макет 27): на этапе 1 — «Поля экрана», остальное — на этапе 5. */
+@Composable
+private fun InterfacePane(overscan: Overscan, onOverscan: () -> Unit) {
+    Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(bottom = AppDimens.SafeV)) {
+        Text("Интерфейс", style = AppType.H2)
+        Spacer(Modifier.height(8.dp))
+        SettingsRow(
+            "Поля экрана",
+            "Если телевизор обрезает края картинки, отодвиньте интерфейс от краёв",
+            RowTrailing.Value("${overscan.label} · ${overscan.percent}"),
+            onOverscan,
+        )
+        Spacer(Modifier.height(12.dp))
+        Text("Остальные настройки раздела появятся на этапе 5", style = AppType.Body, color = AppColors.Muted)
     }
 }
 

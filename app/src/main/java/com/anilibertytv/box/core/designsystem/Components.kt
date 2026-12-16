@@ -4,6 +4,7 @@ import androidx.compose.ui.unit.IntOffset
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.core.tween
+import androidx.compose.animation.core.animateFloat
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -178,4 +179,20 @@ fun NewDot(modifier: Modifier = Modifier, ring: Color = AppColors.Bg) {
     Box(modifier.size(10.dp).clip(CircleShape).background(ring).padding(2.dp)) {
         Box(Modifier.size(6.dp).clip(CircleShape).background(AppColors.Brand))
     }
+}
+
+/** Плашка-скелет: пульсирует прозрачностью, как на сайте (§4.15). */
+@Composable
+fun Skeleton(modifier: Modifier = Modifier) {
+    val pulse = androidx.compose.animation.core.rememberInfiniteTransition(label = "skeleton")
+    val a by pulse.animateFloat(
+        initialValue = 0.05f,
+        targetValue = 0.12f,
+        animationSpec = androidx.compose.animation.core.infiniteRepeatable(
+            tween(900, easing = Motion.Standard),
+            androidx.compose.animation.core.RepeatMode.Reverse,
+        ),
+        label = "skeletonAlpha",
+    )
+    Box(modifier.clip(RoundedCornerShape(AppDimens.RadiusCard)).background(Color.White.copy(alpha = a)))
 }

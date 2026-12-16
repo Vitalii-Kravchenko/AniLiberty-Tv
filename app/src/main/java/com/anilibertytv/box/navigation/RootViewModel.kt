@@ -1,0 +1,63 @@
+package com.anilibertytv.box.navigation
+
+import androidx.lifecycle.ViewModel
+import androidx.lifecycle.viewModelScope
+import com.anilibertytv.box.core.datastore.Overscan
+import com.anilibertytv.box.core.datastore.UiPrefs
+import dagger.hilt.android.lifecycle.HiltViewModel
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.SharingStarted
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.stateIn
+import kotlinx.coroutines.launch
+import javax.inject.Inject
+
+/** Состояние корня: «Поля экрана» и вопрос первого запуска (PLAN §3.7 п.7, §3.8). */
+@HiltViewModel
+class RootViewModel @Inject constructor(private val prefs: UiPrefs) : ViewModel() {
+
+    /** Сохранённое значение. */
+    val saved: StateFlow<Overscan> = prefs.overscan.stateIn(viewModelScope, SharingStarted.Eagerly, Overscan.None)
+
+    /** Что рисуем сейчас: во время калибровки — выбранный вариант, иначе сохранённый. */
+    val overscan: StateFlow<Overscan> = combine(prefs.overscan, prefs.overscanPreview) { s, p -> p ?: s }
+        .stateIn(viewModelScope, SharingStarted.Eagerly, Overscan.None)
+
+    /** Настройки прочитаны: до этого держим системный splash (пустой тёмный экран). */
+    val loaded = MutableStateFlow(false)
+
+    /** Повторный запуск: заставка быстрее (§4.1 п.6). */
+    val repeatLaunch = MutableStateFlow(false)
+
+    private val _askOverscan = MutableStateFlow(false)
+    /** Первый запуск: «Видны все четыре красных уголка?». */
+    val askOverscan: StateFlow<Boolean> = _askOverscan.asStateFlow()
+
+    init {
+        viewModelScope.launch {
+            val asked = prefs.overscanAsked()
+            _askOverscan.value = !asked
+            repeatLaunch.value = asked
+            loaded.value = true
+        }
+    }
+
+    /** Ответ запоминается сразу; повторно не спрашиваем (§3.8 п.3). */
+    fun answerOverscan() {
+        _askOverscan.value = false
+        viewModelScope.launch { prefs.setOverscanAsked() }
+    }
+
+    fun preview(v: Overscan) { prefs.overscanPreview.value = v }
+
+    fun save(v: Overscan) {
+        viewModelScope.launch {
+            prefs.setOverscan(v)
+            prefs.overscanPreview.value = null
+        }
+    }
+
+    fun cancelPreview() { prefs.overscanPreview.value = null }
+}

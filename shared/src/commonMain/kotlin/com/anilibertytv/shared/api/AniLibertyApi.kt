@@ -2,7 +2,11 @@ package com.anilibertytv.shared.api
 
 import com.anilibertytv.shared.mirror.MirrorManager
 import com.anilibertytv.shared.model.AppStatusDto
-import com.anilibertytv.shared.model.ReleaseShortDto
+import com.anilibertytv.shared.model.EpisodeDto
+import com.anilibertytv.shared.model.FranchiseDto
+import com.anilibertytv.shared.model.PromotionDto
+import com.anilibertytv.shared.model.ReleaseDto
+import com.anilibertytv.shared.model.ScheduleNowDto
 import io.ktor.client.HttpClient
 import io.ktor.client.call.body
 import io.ktor.client.request.HttpRequestBuilder
@@ -28,7 +32,30 @@ class AniLibertyApi(
     suspend fun appStatus(): AppStatusDto =
         get<AppStatusDto>("/app/status").also { mirrors.mergeFromStatus(it.endpoints) }
 
-    /** Последние обновлённые релизы (рядок «Новые эпизоды»). */
-    suspend fun latestReleases(limit: Int = 14): List<ReleaseShortDto> =
+    /** Последние обновлённые релизы (ряд «Новые эпизоды»). */
+    suspend fun latestReleases(limit: Int = 20): List<ReleaseDto> =
         get("/anime/releases/latest") { parameter("limit", limit) }
+
+    /** Полный релиз с эпизодами и командой; [idOrAlias] — число или alias из ссылки сайта. */
+    suspend fun release(idOrAlias: String): ReleaseDto =
+        get("/anime/releases/$idOrAlias") { parameter("exclude", "torrents") }
+
+    /** Один эпизод (плеер, Watch Next). */
+    suspend fun episode(id: String): EpisodeDto = get("/anime/releases/episodes/$id")
+
+    /** Промо-слайды главной. */
+    suspend fun promotions(): List<PromotionDto> = get("/media/promotions")
+
+    /** Расписание: вчера, сегодня, завтра. */
+    suspend fun scheduleNow(): ScheduleNowDto = get("/anime/schedule/now")
+
+    /** Рекомендации: общие или «Похожие» для релиза. */
+    suspend fun recommended(releaseId: Int? = null, limit: Int = 14): List<ReleaseDto> =
+        get("/anime/releases/recommended") {
+            parameter("limit", limit)
+            if (releaseId != null) parameter("release_id", releaseId)
+        }
+
+    /** Франшизы, в которые входит релиз (обычно одна или ни одной). */
+    suspend fun franchisesOf(releaseId: Int): List<FranchiseDto> = get("/anime/franchises/release/$releaseId")
 }

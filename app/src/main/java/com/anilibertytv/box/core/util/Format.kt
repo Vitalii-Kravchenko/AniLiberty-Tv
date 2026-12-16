@@ -1,5 +1,9 @@
 package com.anilibertytv.box.core.util
 
+import java.time.LocalDate
+import java.time.OffsetDateTime
+import java.time.ZoneId
+import java.time.format.DateTimeFormatter
 import java.util.Locale
 
 /** Форматирование для интерфейса на русском. */
@@ -30,4 +34,27 @@ object Format {
             else -> (min / 1440).let { "$it ${plural(it, "день", "дня", "дней")} назад" }
         }
     }
+
+    private val dayMonth = DateTimeFormatter.ofPattern("d MMM", ru)
+
+    /** ISO-дата API → «сегодня», «вчера», «позавчера» или «13 дек». null, если дату не разобрать. */
+    fun relativeDay(iso: String?, today: LocalDate = LocalDate.now(), zone: ZoneId = ZoneId.systemDefault()): String? {
+        val date = iso?.let { runCatching { OffsetDateTime.parse(it).atZoneSameInstant(zone).toLocalDate() }.getOrNull() }
+            ?: return null
+        return when (today.toEpochDay() - date.toEpochDay()) {
+            0L -> "сегодня"
+            1L -> "вчера"
+            2L -> "позавчера"
+            else -> dayMonth.format(date).removeSuffix(".")
+        }
+    }
+
+    /** «~26 мин» из секунд или минут API. */
+    fun minutes(sec: Int): String = "${(sec + 30) / 60} мин"
+
+    /** «5 эпизодов». */
+    fun episodes(n: Int): String = "$n ${plural(n.toLong(), "эпизод", "эпизода", "эпизодов")}"
+
+    /** 5040 → «5 040» (неразрывный пробел между разрядами, как на сайте). */
+    fun thousands(n: Int): String = String.format(ru, "%,d", n).replace(',', '\u00A0').replace(' ', '\u00A0')
 }

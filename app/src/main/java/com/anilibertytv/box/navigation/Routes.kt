@@ -10,3 +10,20 @@ import kotlinx.serialization.Serializable
 @Serializable data object MyRoute
 @Serializable data object GenresRoute
 @Serializable data object SettingsRoute
+@Serializable data object LoginRoute
+
+/** Страница релиза: id или alias из ссылки сайта. */
+@Serializable data class ReleaseRoute(val idOrAlias: String)
+
+/**
+ * Плеер. Без [episodeId] — «Смотреть»: продолжить с места на устройстве или с первого эпизода.
+ * [startSec] ≥ 0 — начать с этой секунды без вопроса (Watch Next, «Продолжить» на релизе);
+ * [fromBeginning] — «Смотреть с начала».
+ */
+@Serializable
+data class PlayerRoute(
+    val release: String,
+    val episodeId: String? = null,
+    val startSec: Int = -1,
+    val fromBeginning: Boolean = false,
+)

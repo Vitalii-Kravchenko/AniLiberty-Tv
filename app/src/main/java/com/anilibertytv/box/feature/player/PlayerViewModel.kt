@@ -1,0 +1,644 @@
+package com.anilibertytv.box.feature.player
+
+import android.content.Context
+import android.net.ConnectivityManager
+import android.net.NetworkCapabilities
+import androidx.annotation.OptIn
+import androidx.lifecycle.SavedStateHandle
+import androidx.lifecycle.ViewModel
+import androidx.lifecycle.viewModelScope
+import androidx.media3.common.AudioAttributes
+import androidx.media3.common.C
+import androidx.media3.common.MediaItem
+import androidx.media3.common.MediaMetadata
+import androidx.media3.common.MimeTypes
+import androidx.media3.common.PlaybackException
+import androidx.media3.common.Player
+import androidx.media3.common.util.UnstableApi
+import androidx.media3.datasource.okhttp.OkHttpDataSource
+import androidx.media3.exoplayer.DefaultLoadControl
+import androidx.media3.exoplayer.DefaultRenderersFactory
+import androidx.media3.exoplayer.ExoPlayer
+import androidx.media3.exoplayer.hls.HlsMediaSource
+import androidx.media3.session.MediaSession
+import androidx.navigation.toRoute
+import com.anilibertytv.box.BuildConfig
+import com.anilibertytv.box.core.database.ProgressRepository
+import com.anilibertytv.box.core.datastore.PlayerSettings
+import com.anilibertytv.box.core.datastore.SkipMode
+import com.anilibertytv.box.core.datastore.UiPrefs
+import com.anilibertytv.box.navigation.PlayerRoute
+import com.anilibertytv.shared.api.AniLibertyApi
+import com.anilibertytv.shared.api.ApiConfig
+import com.anilibertytv.shared.image.ImageUrlResolver
+import com.anilibertytv.shared.model.EpisodeDto
+import com.anilibertytv.shared.model.ReleaseDto
+import com.anilibertytv.shared.player.PlaybackRules
+import com.anilibertytv.shared.player.PlaybackRules.Segment
+import com.anilibertytv.shared.player.Quality
+import com.anilibertytv.shared.progress.ContinueWatching
+import com.anilibertytv.shared.progress.LocalTimecode
+import dagger.hilt.android.lifecycle.HiltViewModel
+import dagger.hilt.android.qualifiers.ApplicationContext
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.isActive
+import kotlinx.coroutines.launch
+import okhttp3.OkHttpClient
+import javax.inject.Inject
+
+/** Формат кадра (§5.2). */
+enum class FrameMode(val label: String) { Fit("Вписать"), Fill("Заполнить экран"), Stretch("Растянуть") }
+
+/** Скорости, как на сайте (§5.2). */
+val Speeds = listOf(0.5f, 0.75f, 1f, 1.25f, 1.5f, 2f)
+
+/** Что мешает смотреть: показывается вместо видео. */
+sealed interface Problem {
+    data class Load(val message: String) : Problem
+    data class Playback(val message: String) : Problem
+    /** У эпизода нет своего HLS — только внешний плеер на сайте (§10, «Другие источники видео»). */
+    data object ExternalOnly : Problem
+}
+
+data class PlayerUi(
+    val release: ReleaseDto? = null,
+    val episodes: List<EpisodeDto> = emptyList(),
+    val episode: EpisodeDto? = null,
+    val qualities: List<Quality> = emptyList(),
+    /** Выбрано пользователем; null — «Авто». */
+    val quality: Quality? = null,
+    /** Что играет на самом деле. */
+    val playing: Quality? = null,
+    val speed: Float = 1f,
+    val frame: FrameMode = FrameMode.Fit,
+    /** Диалог «Продолжить с …»: позиция в секундах. */
+    val resumeAsk: Int? = null,
+    val problem: Problem? = null,
+    /** Последний эпизод досмотрен: экран «Сезон просмотрен». */
+    val finished: Boolean = false,
+    val similar: List<ReleaseDto> = emptyList(),
+    val timecodes: Map<String, LocalTimecode> = emptyMap(),
+    val settings: PlayerSettings = PlayerSettings(),
+    val toast: String? = null,
+) {
+    val loading: Boolean get() = release == null && problem == null
+    val next: EpisodeDto? get() = episode?.let { e -> PlaybackRules.next(episodes, e.id) }?.takeIf { it.hasHls }
+    val previous: EpisodeDto? get() = episode?.let { e -> PlaybackRules.previous(episodes, e.id) }?.takeIf { it.hasHls }
+}
+
+/** Положение воспроизведения, обновляется 4 раза в секунду. */
+data class Tick(
+    val positionMs: Long = 0,
+    val durationMs: Long = 0,
+    val bufferedMs: Long = 0,
+    val isPlaying: Boolean = false,
+    val buffering: Boolean = true,
+    /** Перемотка/скраббинг: куда переместимся (ещё не применено). */
+    val targetMs: Long? = null,
+    val segment: Segment? = null,
+    /** Показать карточку «Следующий эпизод». */
+    val nextCard: Boolean = false,
+) {
+    val shownMs: Long get() = targetMs ?: positionMs
+}
+
+/**
+ * Плеер (PLAN §5): ExoPlayer с HLS через общий OkHttp, локальные таймкоды, пропуск OP/ED,
+ * следующий эпизод, восстановление после ошибок. Плеер освобождается в onStop и
+ * создаётся заново в onStart с той же позиции (§5.4).
+ */
+@OptIn(UnstableApi::class)
+@HiltViewModel
+class PlayerViewModel @Inject constructor(
+    savedState: SavedStateHandle,
+    @ApplicationContext private val context: Context,
+    private val api: AniLibertyApi,
+    private val progress: ProgressRepository,
+    private val prefs: UiPrefs,
+    okHttp: OkHttpClient,
+) : ViewModel() {
+    private val route = savedState.toRoute<PlayerRoute>()
+
+    private val _ui = MutableStateFlow(PlayerUi())
+    val ui: StateFlow<PlayerUi> = _ui.asStateFlow()
+
+    private val _tick = MutableStateFlow(Tick())
+    val tick: StateFlow<Tick> = _tick.asStateFlow()
+
+    private val _player = MutableStateFlow<ExoPlayer?>(null)
+    val player: StateFlow<ExoPlayer?> = _player.asStateFlow()
+
+    private var session: MediaSession? = null
+
+    // видео не кладём в http-кеш картинок и API: общий пул соединений, но без Cache
+    private val dataSource = OkHttpDataSource.Factory(okHttp.newBuilder().cache(null).build())
+        .setUserAgent(ApiConfig.userAgent(BuildConfig.VERSION_NAME))
+    private val mediaSourceFactory = HlsMediaSource.Factory(dataSource).setAllowChunklessPreparation(true)
+
+    private var stopped = false
+    private var resumeAfterStartMs: Long = 0
+    private var playAfterStart = true
+    private var tickJob: Job? = null
+    private var seekJob: Job? = null
+    private var lastSaveMs = 0L
+    private var savedWatched = false
+    private var retries = 0
+    private val rebuffers = ArrayDeque<Long>()
+    private var lastSeekAtMs = 0L
+    private var hadPlayed = false
+    private var slowHintShown = false
+    private val skippedSegments = mutableSetOf<Segment>()
+    private var nextDismissed = false
+
+    init {
+        viewModelScope.launch {
+            prefs.player.collect { s -> _ui.update { it.copy(settings = s, speed = s.speed) } }
+        }
+        load()
+    }
+
+    fun load() {
+        _ui.update { it.copy(problem = null) }
+        viewModelScope.launch {
+            try {
+                val settings = prefs.playerNow()
+                val r = api.release(route.release)
+                val episodes = PlaybackRules.ordered(r.episodes)
+                val tcs = progress.release(r.id).first()
+                _ui.update {
+                    it.copy(release = r, episodes = episodes, timecodes = tcs, settings = settings, speed = settings.speed, quality = settings.quality)
+                }
+                viewModelScope.launch { progress.release(r.id).collect { m -> _ui.update { it.copy(timecodes = m) } } }
+
+                val cont = if (route.episodeId == null) ContinueWatching.forRelease(tcs.values.toList(), r.id) else null
+                val ep = episodes.firstOrNull { it.id == (route.episodeId ?: cont?.episodeId) }
+                    ?: episodes.firstOrNull { it.hasHls }
+                    ?: episodes.firstOrNull()
+                if (ep == null) {
+                    _ui.update { it.copy(problem = Problem.Load("У релиза пока нет эпизодов")) }
+                    return@launch
+                }
+                val start = when {
+                    route.fromBeginning -> 0
+                    route.startSec >= 0 -> route.startSec
+                    cont?.isNext == true -> 0
+                    else -> null
+                }
+                open(ep, start, ask = true)
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                _ui.update { it.copy(problem = Problem.Load(e.message ?: e::class.simpleName.orEmpty())) }
+            }
+        }
+    }
+
+    /**
+     * Открыть эпизод. [startSec] = null — по правилам §5.2: таймкод есть → диалог «Продолжить с …»
+     * (или тихо с этого места, если [ask] = false), иначе с начала.
+     */
+    private fun open(ep: EpisodeDto, startSec: Int?, ask: Boolean) {
+        val prev = _ui.value.episode
+        if (prev != null && prev.id != ep.id) saveNow()
+        skippedSegments.clear()
+        nextDismissed = false
+        savedWatched = false
+        retries = 0
+        rebuffers.clear()
+        hadPlayed = false
+        _tick.value = Tick()
+
+        if (!ep.hasHls) {
+            releasePlayer()
+            _ui.update { it.copy(episode = ep, problem = Problem.ExternalOnly, resumeAsk = null, finished = false) }
+            return
+        }
+        val tc = _ui.value.timecodes[ep.id]
+        val decision = if (startSec != null) PlaybackRules.Start.Ask(startSec).takeIf { startSec > 0 } ?: PlaybackRules.Start.FromBeginning
+        else PlaybackRules.start(tc?.positionSec, tc?.durationSec ?: ep.duration ?: 0, tc?.watched == true)
+        val (posSec, askNow) = when (decision) {
+            PlaybackRules.Start.FromBeginning -> 0 to false
+            is PlaybackRules.Start.Ask -> decision.positionSec to (startSec == null && ask)
+        }
+        val quality = pickQuality(ep)
+        _ui.update {
+            it.copy(
+                episode = ep, qualities = Quality.available(ep), playing = quality,
+                resumeAsk = if (askNow) posSec else null, problem = null, finished = false,
+            )
+        }
+        resumeAfterStartMs = posSec * 1000L
+        playAfterStart = !askNow
+        if (!stopped) prepare(ep, quality ?: return, posSec * 1000L, playWhenReady = !askNow)
+    }
+
+    private fun pickQuality(ep: EpisodeDto): Quality? {
+        val wanted = _ui.value.quality ?: autoQuality()
+        return Quality.pick(ep, wanted)
+    }
+
+    /** «Авто» (§5.2): 1080p на безлимитном Wi-Fi или кабеле, иначе 720p. */
+    private fun autoQuality(): Quality {
+        val cm = context.getSystemService(ConnectivityManager::class.java)
+        val caps = cm?.getNetworkCapabilities(cm.activeNetwork)
+        val fast = caps != null && caps.hasCapability(NetworkCapabilities.NET_CAPABILITY_NOT_METERED) &&
+            (caps.hasTransport(NetworkCapabilities.TRANSPORT_WIFI) || caps.hasTransport(NetworkCapabilities.TRANSPORT_ETHERNET))
+        return if (fast) Quality.P1080 else Quality.P720
+    }
+
+    private fun ensurePlayer(): ExoPlayer {
+        _player.value?.let { return it }
+        val p = ExoPlayer.Builder(context)
+            .setRenderersFactory(DefaultRenderersFactory(context).setEnableDecoderFallback(true))
+            .setLoadControl(
+                DefaultLoadControl.Builder()
+                    .setBufferDurationsMs(15_000, 40_000, 2_500, 5_000)
+                    .setBackBuffer(10_000, false)
+                    .build(),
+            )
+            .setMediaSourceFactory(mediaSourceFactory)
+            .setAudioAttributes(
+                AudioAttributes.Builder().setUsage(C.USAGE_MEDIA).setContentType(C.AUDIO_CONTENT_TYPE_MOVIE).build(),
+                /* handleAudioFocus = */ true,
+            )
+            .setHandleAudioBecomingNoisy(true)
+            .setSeekBackIncrementMs(10_000)
+            .setSeekForwardIncrementMs(10_000)
+            .build()
+        p.addListener(listener)
+        session = runCatching { MediaSession.Builder(context, p).setId("player-${System.nanoTime()}").build() }.getOrNull()
+        _player.value = p
+        startTicks()
+        return p
+    }
+
+    private fun prepare(ep: EpisodeDto, q: Quality, positionMs: Long, playWhenReady: Boolean) {
+        val url = q.url(ep) ?: return
+        val r = _ui.value.release
+        val item = MediaItem.Builder()
+            .setUri(url)
+            .setMimeType(MimeTypes.APPLICATION_M3U8)
+            .setMediaId(ep.id)
+            .setMediaMetadata(
+                MediaMetadata.Builder()
+                    .setTitle(r?.name?.main)
+                    .setSubtitle(episodeTitle(ep))
+                    .setArtworkUri(ImageUrlResolver.resolve(ep.preview?.best() ?: r?.poster?.best())?.let(android.net.Uri::parse))
+                    .build(),
+            )
+            .build()
+        val p = ensurePlayer()
+        p.setMediaItem(item, positionMs)
+        p.setPlaybackSpeed(_ui.value.speed)
+        p.playWhenReady = playWhenReady
+        p.prepare()
+    }
+
+    private val listener = object : Player.Listener {
+        override fun onIsPlayingChanged(isPlaying: Boolean) {
+            if (isPlaying) {
+                hadPlayed = true
+                retries = 0
+            } else {
+                saveNow()
+            }
+        }
+
+        override fun onPlaybackStateChanged(state: Int) {
+            when (state) {
+                Player.STATE_BUFFERING -> onRebuffer()
+                Player.STATE_ENDED -> onEnded()
+                else -> Unit
+            }
+        }
+
+        override fun onPlayerError(error: PlaybackException) {
+            val p = _player.value ?: return
+            val ep = _ui.value.episode ?: return
+            val q = _ui.value.playing ?: return
+            val pos = p.currentPosition
+            // сеть: 3 повтора с паузой 1, 2, 4 с с сохранённой позицией (§5.2)
+            if (retries < 3) {
+                val wait = 1000L shl retries
+                retries++
+                viewModelScope.launch {
+                    delay(wait)
+                    prepare(ep, q, pos, playWhenReady = true)
+                }
+            } else {
+                saveNow()
+                _ui.update { it.copy(problem = Problem.Playback(error.errorCodeName)) }
+            }
+        }
+    }
+
+    /** Две остановки на буферизацию за 30 с: «Авто» снижает качество, при ручном — подсказка (§5.2). */
+    private fun onRebuffer() {
+        val now = System.currentTimeMillis()
+        if (!hadPlayed || now - lastSeekAtMs < 2_000) return
+        rebuffers.addLast(now)
+        while (rebuffers.isNotEmpty() && now - rebuffers.first() > 30_000) rebuffers.removeFirst()
+        if (rebuffers.size < 2) return
+        rebuffers.clear()
+        val ui = _ui.value
+        val ep = ui.episode ?: return
+        val lower = ui.qualities.firstOrNull { q -> ui.playing != null && q.height < ui.playing.height }
+        if (ui.quality == null && lower != null) {
+            switchTo(ep, lower)
+            toast("Качество снижено до ${lower.label}: медленное соединение")
+        } else if (!slowHintShown && lower != null) {
+            slowHintShown = true
+            toast("Видео подгружается медленно — можно выбрать качество ниже")
+        }
+    }
+
+    private fun onEnded() {
+        val ui = _ui.value
+        saveNow(ended = true)
+        val next = ui.next
+        when {
+            next != null && ui.settings.autoNext && !nextDismissed -> playNext()
+            next != null -> _tick.update { it.copy(nextCard = true) }
+            else -> {
+                _ui.update { it.copy(finished = true) }
+                val id = ui.release?.id ?: return
+                if (ui.similar.isEmpty()) viewModelScope.launch {
+                    val sim = runCatching { api.recommended(id, 8) }.getOrDefault(emptyList()).filter { it.id != id }
+                    _ui.update { it.copy(similar = sim) }
+                }
+            }
+        }
+    }
+
+    private fun startTicks() {
+        tickJob?.cancel()
+        tickJob = viewModelScope.launch {
+            while (isActive) {
+                val p = _player.value ?: break
+                val ui = _ui.value
+                val ep = ui.episode
+                val pos = p.currentPosition
+                val dur = p.duration.takeIf { it != C.TIME_UNSET && it > 0 } ?: ((ep?.duration ?: 0) * 1000L)
+                val segment = ep?.let { PlaybackRules.segmentAt(pos / 1000.0, it.opening, it.ending) }
+                    ?.takeIf { it !in skippedSegments }
+                val nextFrom = PlaybackRules.nextCardFrom((dur / 1000).toInt(), ep?.ending) * 1000L
+                val showNext = ui.next != null && !nextDismissed && dur > 0 && pos >= nextFrom && ui.resumeAsk == null
+                _tick.update {
+                    it.copy(
+                        positionMs = pos, durationMs = dur, bufferedMs = p.bufferedPosition,
+                        isPlaying = p.isPlaying, buffering = p.playbackState == Player.STATE_BUFFERING || p.playbackState == Player.STATE_IDLE,
+                        segment = segment, nextCard = showNext || (it.nextCard && p.playbackState == Player.STATE_ENDED),
+                    )
+                }
+                if (segment != null && p.isPlaying) {
+                    val mode = if (segment == Segment.Opening) ui.settings.skipOpening else ui.settings.skipEnding
+                    if (mode == SkipMode.Instant) skip()
+                }
+                if (p.isPlaying) {
+                    val now = System.currentTimeMillis()
+                    val watchedNow = dur > 0 && PlaybackRules.isWatched((pos / 1000).toInt(), (dur / 1000).toInt())
+                    if (now - lastSaveMs >= 5_000 || (watchedNow && !savedWatched)) saveNow()
+                }
+                delay(250)
+            }
+        }
+    }
+
+    // ---------- действия из интерфейса ----------
+
+    fun togglePlay() {
+        val p = _player.value ?: return
+        if (p.playbackState == Player.STATE_ENDED) {
+            p.seekTo(0); p.play(); return
+        }
+        if (p.isPlaying) p.pause() else p.play()
+    }
+
+    fun play() { _player.value?.play() }
+    fun pause() { _player.value?.pause() }
+
+    /** Перемотка со скрытым интерфейсом: копим шаги и применяем через 0,6 с после последнего нажатия. */
+    fun seekBy(deltaSec: Int) {
+        val p = _player.value ?: return
+        val t = _tick.value
+        val dur = t.durationMs.takeIf { it > 0 } ?: Long.MAX_VALUE
+        val target = ((t.targetMs ?: p.currentPosition) + deltaSec * 1000L).coerceIn(0, (dur - 1_000).coerceAtLeast(0))
+        _tick.update { it.copy(targetMs = target) }
+        seekJob?.cancel()
+        seekJob = viewModelScope.launch {
+            delay(600)
+            commitSeek()
+        }
+    }
+
+    /** Скраббинг на полосе: двигаем отметку без перехода; OK — [commitSeek]. */
+    fun scrubBy(deltaSec: Int) {
+        val p = _player.value ?: return
+        seekJob?.cancel()
+        val t = _tick.value
+        val dur = t.durationMs.takeIf { it > 0 } ?: Long.MAX_VALUE
+        val target = ((t.targetMs ?: p.currentPosition) + deltaSec * 1000L).coerceIn(0, (dur - 1_000).coerceAtLeast(0))
+        _tick.update { it.copy(targetMs = target) }
+    }
+
+    fun commitSeek() {
+        seekJob?.cancel()
+        val target = _tick.value.targetMs ?: return
+        lastSeekAtMs = System.currentTimeMillis()
+        _player.value?.seekTo(target)
+        // назад за начало отрезка — кнопка «Пропустить» снова доступна
+        skippedSegments.clear()
+        _tick.update { it.copy(targetMs = null, positionMs = target) }
+    }
+
+    fun cancelScrub() {
+        seekJob?.cancel()
+        _tick.update { it.copy(targetMs = null) }
+    }
+
+    fun skip() {
+        val ep = _ui.value.episode ?: return
+        val seg = _tick.value.segment ?: return
+        val to = PlaybackRules.skipTarget(seg, ep.opening, ep.ending) ?: return
+        skippedSegments += seg
+        lastSeekAtMs = System.currentTimeMillis()
+        _player.value?.seekTo(to * 1000L)
+        _tick.update { it.copy(segment = null) }
+    }
+
+    /** «Продолжить с …» или «Сначала». */
+    fun answerResume(fromStart: Boolean) {
+        val p = _player.value
+        _ui.update { it.copy(resumeAsk = null) }
+        playAfterStart = true
+        if (fromStart) {
+            resumeAfterStartMs = 0
+            p?.seekTo(0)
+        }
+        p?.play()
+    }
+
+    fun playNext() {
+        val next = _ui.value.next ?: return
+        open(next, startSec = null, ask = false)
+    }
+
+    fun playPrevious() {
+        val prev = _ui.value.previous ?: return
+        open(prev, startSec = null, ask = false)
+    }
+
+    fun playEpisode(ep: EpisodeDto) {
+        if (ep.id == _ui.value.episode?.id) return
+        open(ep, startSec = null, ask = true)
+    }
+
+    fun restartRelease() {
+        val first = _ui.value.episodes.firstOrNull { it.hasHls } ?: return
+        open(first, startSec = 0, ask = false)
+    }
+
+    fun dismissNext() {
+        nextDismissed = true
+        _tick.update { it.copy(nextCard = false) }
+    }
+
+    fun setQuality(q: Quality?) {
+        val ep = _ui.value.episode ?: return
+        _ui.update { it.copy(quality = q) }
+        viewModelScope.launch { prefs.setQuality(q) }
+        val actual = Quality.pick(ep, q ?: autoQuality()) ?: return
+        if (actual != _ui.value.playing) switchTo(ep, actual)
+    }
+
+    /** Смена качества без потери места (§5.2): новый MediaItem + та же позиция. */
+    private fun switchTo(ep: EpisodeDto, q: Quality) {
+        val p = _player.value
+        val pos = p?.currentPosition ?: resumeAfterStartMs
+        val play = p?.playWhenReady ?: true
+        _ui.update { it.copy(playing = q, problem = null) }
+        lastSeekAtMs = System.currentTimeMillis()
+        if (!stopped) prepare(ep, q, pos, play)
+    }
+
+    fun setSpeed(v: Float) {
+        _ui.update { it.copy(speed = v) }
+        _player.value?.setPlaybackSpeed(v)
+        viewModelScope.launch { prefs.setSpeed(v) }
+    }
+
+    fun setFrame(f: FrameMode) = _ui.update { it.copy(frame = f) }
+
+    /** «Повторить» на экране ошибки. */
+    fun retry() {
+        val ui = _ui.value
+        val ep = ui.episode
+        if (ep == null || ui.problem is Problem.Load) { load(); return }
+        retries = 0
+        _ui.update { it.copy(problem = null) }
+        val pos = _player.value?.currentPosition ?: resumeAfterStartMs
+        prepare(ep, ui.playing ?: pickQuality(ep) ?: return, pos, true)
+    }
+
+    /** «Другое качество» на экране ошибки: на ступень ниже. */
+    fun lowerQuality() {
+        val ui = _ui.value
+        val ep = ui.episode ?: return
+        val lower = ui.qualities.firstOrNull { q -> ui.playing != null && q.height < ui.playing.height } ?: return
+        retries = 0
+        _ui.update { it.copy(quality = lower) }
+        switchTo(ep, lower)
+    }
+
+    fun clearToast() = _ui.update { it.copy(toast = null) }
+    private fun toast(text: String) = _ui.update { it.copy(toast = text) }
+
+    // ---------- жизненный цикл (§5.4) ----------
+
+    fun onStart() {
+        if (!stopped) return
+        stopped = false
+        val ui = _ui.value
+        val ep = ui.episode ?: return
+        if (ui.problem != null || ui.finished) return
+        val q = ui.playing ?: return
+        prepare(ep, q, resumeAfterStartMs, playWhenReady = playAfterStart && ui.resumeAsk == null)
+    }
+
+    fun onStop() {
+        if (stopped) return
+        stopped = true
+        val p = _player.value
+        if (p != null) {
+            resumeAfterStartMs = p.currentPosition
+            playAfterStart = p.playWhenReady
+        }
+        saveNow()
+        releasePlayer()
+    }
+
+    private fun releasePlayer() {
+        tickJob?.cancel()
+        session?.release()
+        session = null
+        _player.value?.let {
+            it.removeListener(listener)
+            it.release()
+        }
+        _player.value = null
+    }
+
+    override fun onCleared() {
+        saveNow()
+        releasePlayer()
+        super.onCleared()
+    }
+
+    // ---------- таймкоды (§5.3) ----------
+
+    /** Сохранить таймкод: каждые 5 с, на паузе, при смене эпизода, при выходе и на 95%. */
+    private fun saveNow(ended: Boolean = false) {
+        val ui = _ui.value
+        val r = ui.release ?: return
+        val ep = ui.episode ?: return
+        if (ui.resumeAsk != null) return
+        val p = _player.value
+        val dur = ((p?.duration?.takeIf { it != C.TIME_UNSET && it > 0 } ?: 0L) / 1000).toInt()
+            .takeIf { it > 0 } ?: (ep.duration ?: 0)
+        val pos = if (ended) dur else ((p?.currentPosition ?: resumeAfterStartMs) / 1000).toInt()
+        if (pos <= 0 && !ended) return
+        val watched = ended || PlaybackRules.isWatched(pos, dur)
+        if (watched) savedWatched = true
+        lastSaveMs = System.currentTimeMillis()
+        val next = PlaybackRules.next(ui.episodes, ep.id)
+        val t = LocalTimecode(
+            episodeId = ep.id,
+            releaseId = r.id,
+            releaseAlias = r.alias,
+            releaseName = r.name.main,
+            poster = r.poster?.best(),
+            episodeNumber = ep.number,
+            episodeName = ep.name,
+            preview = ep.preview?.best(),
+            positionSec = pos,
+            durationSec = dur,
+            watched = watched,
+            updatedAtMs = lastSaveMs,
+            nextEpisodeId = next?.id,
+            nextEpisodeNumber = next?.number,
+        )
+        progress.saveInBackground(t)
+    }
+
+    companion object {
+        fun episodeTitle(ep: EpisodeDto): String =
+            listOfNotNull("Эпизод ${ep.number}", ep.name?.takeIf { it.isNotBlank() }).joinToString(" · ")
+    }
+}

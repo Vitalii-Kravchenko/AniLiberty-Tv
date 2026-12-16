@@ -1,0 +1,638 @@
+package com.anilibertytv.box.feature.release
+
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.gestures.LocalBringIntoViewSpec
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.offset
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyRow
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.layout.Arrangement.spacedBy
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.focus.focusRestorer
+import androidx.compose.ui.focus.onFocusChanged
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.layout.SubcomposeLayout
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Constraints
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import androidx.compose.ui.window.Dialog
+import androidx.compose.ui.window.DialogProperties
+import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.tv.material3.ClickableSurfaceDefaults
+import androidx.tv.material3.Icon
+import androidx.tv.material3.Surface
+import androidx.tv.material3.Text
+import coil3.compose.AsyncImage
+import com.anilibertytv.box.core.designsystem.AppButton
+import com.anilibertytv.box.core.designsystem.AppColors
+import com.anilibertytv.box.core.designsystem.AppDimens
+import com.anilibertytv.box.core.designsystem.AppIcons
+import com.anilibertytv.box.core.designsystem.AppType
+import com.anilibertytv.box.core.designsystem.EpisodeCard
+import com.anilibertytv.box.core.designsystem.FocusScale
+import com.anilibertytv.box.core.designsystem.HeroBackdrop
+import com.anilibertytv.box.core.designsystem.LocalDpadHold
+import com.anilibertytv.box.core.designsystem.NoAutoScroll
+import com.anilibertytv.box.core.designsystem.PivotRow
+import com.anilibertytv.box.core.designsystem.PosterCard
+import com.anilibertytv.box.core.designsystem.Skeleton
+import com.anilibertytv.box.core.designsystem.reveal
+import com.anilibertytv.box.core.designsystem.tvFocus
+import com.anilibertytv.box.core.qr.QrCode
+import com.anilibertytv.box.core.util.Format
+import com.anilibertytv.box.core.util.UiState
+import com.anilibertytv.box.feature.common.DialogPanel
+import com.anilibertytv.box.feature.common.ErrorState
+import com.anilibertytv.box.feature.home.RowHeader
+import com.anilibertytv.box.feature.home.episodesOf
+import com.anilibertytv.box.navigation.PlayerRoute
+import com.anilibertytv.shared.image.ImageUrlResolver
+import com.anilibertytv.shared.model.EpisodeDto
+import com.anilibertytv.shared.model.ReleaseDto
+import com.anilibertytv.shared.player.PlaybackRules
+import com.anilibertytv.shared.progress.ContinueWatching
+import com.anilibertytv.shared.progress.LocalTimecode
+import kotlinx.coroutines.launch
+import java.util.Locale
+
+/** Адрес релиза на сайте (QR «Открыть на телефоне»). */
+fun siteUrl(r: ReleaseDto) = "https://aniliberty.top/anime/releases/release/${r.alias}"
+
+@Composable
+fun ReleaseScreen(
+    onPlay: (PlayerRoute) -> Unit,
+    onOpenRelease: (String) -> Unit,
+    onLogin: () -> Unit,
+    viewModel: ReleaseViewModel = hiltViewModel(),
+) {
+    val state by viewModel.state.collectAsStateWithLifecycle()
+    val tc by viewModel.timecodes.collectAsStateWithLifecycle()
+    ReleaseContent(state, tc, viewModel::load, onPlay, onOpenRelease, onLogin)
+}
+
+@Composable
+fun ReleaseContent(
+    state: UiState<ReleaseData>,
+    timecodes: Map<String, LocalTimecode>,
+    onRetry: () -> Unit,
+    onPlay: (PlayerRoute) -> Unit = {},
+    onOpenRelease: (String) -> Unit = {},
+    onLogin: () -> Unit = {},
+) {
+    when (state) {
+        UiState.Loading, UiState.Empty -> ReleaseSkeleton()
+        is UiState.Error -> ErrorState(
+            "Не удалось открыть релиз",
+            "Проверьте интернет и попробуйте ещё раз.",
+            onRetry,
+            details = state.message,
+        )
+        is UiState.Content -> ReleaseLoaded(state.data, timecodes, onPlay, onOpenRelease, onLogin)
+    }
+}
+
+@Composable
+private fun ReleaseLoaded(
+    data: ReleaseData,
+    timecodes: Map<String, LocalTimecode>,
+    onPlay: (PlayerRoute) -> Unit,
+    onOpenRelease: (String) -> Unit,
+    onLogin: () -> Unit,
+) {
+    val r = data.release
+    val key = r.alias.ifEmpty { r.id.toString() }
+    val hold = LocalDpadHold.current
+    val scope = rememberCoroutineScope()
+    val list = rememberLazyListState()
+    val margin = with(LocalDensity.current) { 24.dp.toPx() }
+    val main = remember { FocusRequester() }
+    val restore = remember { FocusRequester() }
+    var lastFocus by rememberSaveable { mutableStateOf<String?>(null) }
+    var fullText by remember { mutableStateOf(false) }
+
+    fun focusMod(k: String): Modifier =
+        (if (k == lastFocus) Modifier.focusRequester(restore) else Modifier)
+            .onFocusChanged { if (it.isFocused) lastFocus = k }
+
+    fun reveal(k: String) {
+        scope.launch { list.reveal(k, hold?.holding == true, margin) }
+    }
+
+    LaunchedEffect(Unit) {
+        val ok = lastFocus?.let { runCatching { restore.requestFocus() }.isSuccess } == true
+        if (!ok) runCatching { main.requestFocus() }
+    }
+
+    val playable = r.episodes.filter { it.hasHls }
+    val backdrop = r.episodes.lastOrNull()?.preview?.best() ?: r.poster?.small()
+
+    Box(Modifier.fillMaxSize()) {
+        HeroBackdrop(backdrop)
+        CompositionLocalProvider(LocalBringIntoViewSpec provides NoAutoScroll) {
+            LazyColumn(state = list, contentPadding = PaddingValues(bottom = 48.dp), modifier = Modifier.fillMaxSize()) {
+                item(key = "header") {
+                    Header(
+                        r = r,
+                        timecodes = timecodes,
+                        playable = playable,
+                        mainRequester = main,
+                        focusMod = ::focusMod,
+                        onPlay = onPlay,
+                        onEpisodes = { reveal("episodes") },
+                        onLogin = onLogin,
+                        onDescription = { fullText = true },
+                        modifier = Modifier.onFocusChanged { if (it.hasFocus) scope.launch { list.animateScrollToItem(0) } },
+                    )
+                }
+                if (r.episodes.isNotEmpty()) {
+                    item(key = "episodes") {
+                        Episodes(
+                            r, timecodes, focusMod = ::focusMod,
+                            onPlay = { ep -> onPlay(PlayerRoute(key, ep.id)) },
+                            modifier = Modifier.padding(top = 8.dp).onFocusChanged { if (it.hasFocus) reveal("episodes") },
+                        )
+                    }
+                }
+                item(key = "more") {
+                    More(
+                        data, focusMod = ::focusMod, onOpenRelease = onOpenRelease,
+                        modifier = Modifier.padding(top = AppDimens.RowGap).onFocusChanged { if (it.hasFocus) reveal("more") },
+                    )
+                }
+            }
+        }
+    }
+    if (fullText) DescriptionDialog(r, onClose = { fullText = false })
+}
+
+// ——— верх страницы ———
+
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun Header(
+    r: ReleaseDto,
+    timecodes: Map<String, LocalTimecode>,
+    playable: List<EpisodeDto>,
+    mainRequester: FocusRequester,
+    focusMod: (String) -> Modifier,
+    onPlay: (PlayerRoute) -> Unit,
+    onEpisodes: () -> Unit,
+    onLogin: () -> Unit,
+    onDescription: () -> Unit,
+    modifier: Modifier,
+) {
+    val key = r.alias.ifEmpty { r.id.toString() }
+    Row(modifier.padding(start = AppDimens.SafeH, end = AppDimens.SafeH, top = AppDimens.SafeV + 20.dp)) {
+        Box(Modifier.size(180.dp, 256.dp).clip(RoundedCornerShape(AppDimens.RadiusCard)).background(AppColors.Card)) {
+            AsyncImage(model = ImageUrlResolver.resolve(r.poster?.best()), contentDescription = null, modifier = Modifier.fillMaxSize(), contentScale = androidx.compose.ui.layout.ContentScale.Crop)
+        }
+        Spacer(Modifier.width(30.dp))
+        Column(Modifier.weight(1f).widthIn(max = 680.dp)) {
+            TagLine(tagsOf(r), r.notification)
+            Spacer(Modifier.height(12.dp))
+            Text(r.name.main, style = AppType.Display, maxLines = 2, overflow = TextOverflow.Ellipsis)
+            r.name.english?.takeIf { it.isNotBlank() }?.let {
+                Text(it, style = AppType.BodyL, color = AppColors.Muted, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            }
+            Spacer(Modifier.height(6.dp))
+            val meta = listOfNotNull(episodesOf(r), r.averageDuration?.let { "~$it мин" }) + r.genres.map { it.name }
+            Text(meta.joinToString("  •  "), style = AppType.BodyL, color = AppColors.Muted, maxLines = 2, overflow = TextOverflow.Ellipsis)
+
+            if (r.isBlockedByGeo || r.isBlockedByCopyrights) {
+                Spacer(Modifier.height(10.dp))
+                Banner(if (r.isBlockedByGeo) "Недоступно в вашем регионе" else "Недоступно по требованию правообладателя")
+            }
+            Spacer(Modifier.height(16.dp))
+
+            // кнопки: «Продолжить» / «Смотреть», «Эпизоды», избранное
+            val cont = ContinueWatching.forRelease(timecodes.values.toList(), r.id)
+            FlowRow(horizontalArrangement = Arrangement.spacedBy(12.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                val first = playable.firstOrNull()
+                when {
+                    cont != null && !cont.isNext -> AppButton(
+                        "Продолжить · Э${cont.episodeNumber} · ${PlaybackRules.clock(cont.positionSec.toLong())}",
+                        onClick = { onPlay(PlayerRoute(key, cont.episodeId, startSec = cont.positionSec)) },
+                        icon = AppIcons.Play, primary = true,
+                        modifier = Modifier.focusRequester(mainRequester).then(focusMod("play")),
+                    )
+                    cont != null -> AppButton(
+                        "Смотреть Э${cont.episodeNumber}",
+                        onClick = { onPlay(PlayerRoute(key, cont.episodeId, startSec = 0)) },
+                        icon = AppIcons.Play, primary = true,
+                        modifier = Modifier.focusRequester(mainRequester).then(focusMod("play")),
+                    )
+                    first != null -> AppButton(
+                        "Смотреть",
+                        onClick = { onPlay(PlayerRoute(key, first.id)) },
+                        icon = AppIcons.Play, primary = true,
+                        modifier = Modifier.focusRequester(mainRequester).then(focusMod("play")),
+                    )
+                }
+                if (r.episodes.isNotEmpty()) {
+                    AppButton(
+                        "Эпизоды", onClick = onEpisodes, icon = AppIcons.List,
+                        modifier = (if (first == null) Modifier.focusRequester(mainRequester) else Modifier).then(focusMod("episodesBtn")),
+                    )
+                }
+                AppButton(Format.thousands(r.favorites), onClick = onLogin, icon = AppIcons.Heart, modifier = focusMod("fav"))
+            }
+            if (playable.isEmpty() && r.episodes.isNotEmpty()) {
+                Spacer(Modifier.height(10.dp))
+                Banner("Этот релиз доступен только во внешнем плеере — откройте его на сайте по QR-коду ниже")
+            }
+            Spacer(Modifier.height(18.dp))
+            Ratings(r)
+            r.description?.takeIf { it.isNotBlank() }?.let { d ->
+                Spacer(Modifier.height(14.dp))
+                Description(d, onDescription, focusMod("desc"))
+            }
+        }
+    }
+}
+
+private fun tagsOf(r: ReleaseDto): List<String> = listOfNotNull(
+    if (r.isOngoing) "В озвучке" else "Завершён",
+    r.ageRating?.label,
+    r.type?.description,
+    r.year?.toString(),
+    r.season?.description,
+)
+
+/**
+ * Теги в одну строку (§3.7 п.8): что не влезло, сворачивается в «+N»;
+ * оранжевое предупреждение скрывается последним.
+ */
+@Composable
+private fun TagLine(tags: List<String>, warning: String?) {
+    SubcomposeLayout { constraints ->
+        val loose = Constraints(maxWidth = constraints.maxWidth)
+        val gap = 8.dp.roundToPx()
+        val tagPl = subcompose("tags") { tags.forEach { Tag(it) } }.map { it.measure(loose) }
+        val warnPl = warning?.let { subcompose("warn") { Tag(it, warning = true) }.first().measure(loose) }
+        fun width(n: Int, plus: Boolean, extra: Int): Int =
+            tagPl.take(n).sumOf { it.width + gap } + (warnPl?.let { it.width + gap } ?: 0) + (if (plus) extra + gap else 0)
+        var shown = tagPl.size
+        var plusPl: androidx.compose.ui.layout.Placeable? = null
+        while (width(shown, shown < tagPl.size, plusPl?.width ?: 0) > constraints.maxWidth && shown > 0) {
+            shown--
+            plusPl = subcompose("plus$shown") { Tag("+${tagPl.size - shown}") }.first().measure(loose)
+        }
+        val all = tagPl.take(shown) + listOfNotNull(plusPl.takeIf { shown < tagPl.size }) + listOfNotNull(warnPl)
+        val h = all.maxOfOrNull { it.height } ?: 0
+        layout(constraints.maxWidth, h) {
+            var x = 0
+            all.forEach { p ->
+                if (x + p.width <= constraints.maxWidth) p.place(x, (h - p.height) / 2)
+                x += p.width + gap
+            }
+        }
+    }
+}
+
+@Composable
+private fun Tag(text: String, warning: Boolean = false) {
+    Row(
+        Modifier
+            .clip(RoundedCornerShape(8.dp))
+            .background(if (warning) AppColors.Warning.copy(alpha = 0.16f) else Color.White.copy(alpha = 0.1f))
+            .padding(horizontal = 12.dp, vertical = 5.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        if (warning) {
+            Icon(AppIcons.Info, contentDescription = null, tint = AppColors.Warning, modifier = Modifier.size(16.dp))
+            Spacer(Modifier.width(6.dp))
+        }
+        Text(text, style = AppType.Label, color = if (warning) AppColors.Warning else AppColors.Text, maxLines = 1, softWrap = false)
+    }
+}
+
+@Composable
+private fun Banner(text: String) {
+    Row(
+        Modifier
+            .clip(RoundedCornerShape(8.dp))
+            .background(AppColors.Warning.copy(alpha = 0.16f))
+            .padding(horizontal = 12.dp, vertical = 8.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Icon(AppIcons.Alert, contentDescription = null, tint = AppColors.Warning, modifier = Modifier.size(18.dp))
+        Spacer(Modifier.width(8.dp))
+        Text(text, style = AppType.Body, color = AppColors.Warning)
+    }
+}
+
+/** «9.4 · 241 оценка зрителей | Шикимори 7.75 | MAL 8.30». */
+@Composable
+private fun Ratings(r: ReleaseDto) {
+    Row(verticalAlignment = Alignment.CenterVertically) {
+        val avg = r.rating?.average
+        if (avg != null && avg > 0) {
+            Column {
+                Text(String.format(Locale.US, "%.1f", avg), style = AppType.Display.copy(fontSize = 40.sp), maxLines = 1)
+                Text(votesText(r.rating?.votes ?: 0), style = AppType.Caption, color = AppColors.Muted, maxLines = 1)
+            }
+            Spacer(Modifier.width(26.dp))
+            Box(Modifier.width(1.dp).height(44.dp).background(AppColors.Border))
+            Spacer(Modifier.width(26.dp))
+        }
+        listOfNotNull(r.shikimori?.rating?.let { "Шикимори" to it }, r.mal?.rating?.let { "MAL" to it }).forEach { (name, v) ->
+            Column(Modifier.padding(end = 28.dp)) {
+                Text(name, style = AppType.Caption, color = AppColors.Faint, maxLines = 1)
+                Text(String.format(Locale.US, "%.2f", v), style = AppType.H2, maxLines = 1)
+            }
+        }
+    }
+}
+
+fun votesText(n: Int) = "$n ${Format.plural(n.toLong(), "оценка", "оценки", "оценок")} зрителей"
+
+/** Описание на 3 строки; OK открывает полный текст (§4.4). */
+@Composable
+private fun Description(text: String, onOpen: () -> Unit, modifier: Modifier) {
+    val shape = RoundedCornerShape(AppDimens.RadiusButton)
+    val interaction = remember { MutableInteractionSource() }
+    Surface(
+        onClick = onOpen,
+        interactionSource = interaction,
+        // текст ровно по левому краю остальных строк, а подложка фокуса выходит на 8 dp влево
+        modifier = modifier.offset(x = (-8).dp).tvFocus(FocusScale.Button, shape, interaction = interaction),
+        shape = ClickableSurfaceDefaults.shape(shape),
+        scale = ClickableSurfaceDefaults.scale(focusedScale = 1f),
+        colors = ClickableSurfaceDefaults.colors(
+            containerColor = Color.Transparent,
+            focusedContainerColor = Color.White.copy(alpha = 0.08f),
+            contentColor = AppColors.Text,
+            focusedContentColor = AppColors.Text,
+        ),
+    ) {
+        Text(
+            text.replace(Regex("\\s+"), " ").trim(),
+            style = AppType.BodyL,
+            color = AppColors.Text.copy(alpha = 0.85f),
+            maxLines = 3,
+            overflow = TextOverflow.Ellipsis,
+            modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp),
+        )
+    }
+}
+
+@Composable
+private fun DescriptionDialog(r: ReleaseDto, onClose: () -> Unit) {
+    val focus = remember { FocusRequester() }
+    Dialog(onDismissRequest = onClose, properties = DialogProperties(usePlatformDefaultWidth = false, decorFitsSystemWindows = false)) {
+        Box(Modifier.fillMaxSize().background(AppColors.Bg.copy(alpha = 0.7f)), contentAlignment = Alignment.Center) {
+            DialogPanel(Modifier.widthIn(max = 640.dp).heightIn(max = 460.dp)) {
+                Column {
+                    Text(r.name.main, style = AppType.H2, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                    Spacer(Modifier.height(12.dp))
+                    // длинный текст прокручивается стрелками: поле фокусируется целиком
+                    androidx.compose.foundation.lazy.LazyColumn(Modifier.weight(1f, fill = false)) {
+                        item {
+                            Text(r.description.orEmpty().trim(), style = AppType.BodyL, color = AppColors.Muted)
+                        }
+                    }
+                    Spacer(Modifier.height(16.dp))
+                    AppButton("Закрыть", onClick = onClose, modifier = Modifier.focusRequester(focus))
+                }
+            }
+        }
+    }
+    LaunchedEffect(Unit) { runCatching { focus.requestFocus() } }
+}
+
+// ——— эпизоды ———
+
+@Composable
+private fun Episodes(
+    r: ReleaseDto,
+    timecodes: Map<String, LocalTimecode>,
+    focusMod: (String) -> Modifier,
+    onPlay: (EpisodeDto) -> Unit,
+    modifier: Modifier,
+) {
+    // больше 50 эпизодов — чипы-диапазоны «1–50», «51–100»… (§4.4)
+    val chunks = r.episodes.chunked(50)
+    var range by rememberSaveable { mutableIntStateOf(0) }
+    val shown = chunks.getOrElse(range) { chunks.first() }
+    Column(modifier) {
+        val total = r.episodesTotal
+        RowHeader("Эпизоды", if (total != null) "${r.episodes.size} из $total" else Format.episodes(r.episodes.size))
+        if (chunks.size > 1) {
+            Spacer(Modifier.height(10.dp))
+            LazyRow(contentPadding = PaddingValues(horizontal = AppDimens.SafeH), horizontalArrangement = spacedBy(8.dp)) {
+                items(chunks.size) { i ->
+                    val from = chunks[i].first().number
+                    val to = chunks[i].last().number
+                    RangeChip("$from–$to", selected = i == range, onClick = { range = i })
+                }
+            }
+        }
+        Spacer(Modifier.height(4.dp))
+        PivotRow(pivot = AppDimens.SafeH) {
+            LazyRow(
+                contentPadding = PaddingValues(horizontal = AppDimens.SafeH, vertical = 12.dp),
+                horizontalArrangement = Arrangement.spacedBy(AppDimens.CardGap),
+                modifier = Modifier.fillMaxWidth().focusRestorer(),
+            ) {
+                items(shown, key = { it.id }) { ep ->
+                    val tc = timecodes[ep.id]
+                    val dur = tc?.durationSec?.takeIf { it > 0 } ?: ep.duration ?: 0
+                    val watched = tc != null && (tc.watched || PlaybackRules.isWatched(tc.positionSec, dur))
+                    EpisodeCard(
+                        preview = ImageUrlResolver.resolve(ep.preview?.best()),
+                        title = "Эпизод ${ep.number}",
+                        subtitle = ep.name?.takeIf { it.isNotBlank() },
+                        chip = if (dur > 0) listOf(Format.minutes(dur)) else emptyList(),
+                        progress = tc?.let { if (dur > 0) it.positionSec.toFloat() / dur else null },
+                        watched = watched,
+                        onClick = { onPlay(ep) },
+                        modifier = focusMod("ep:${ep.id}"),
+                    )
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun RangeChip(text: String, selected: Boolean, onClick: () -> Unit) {
+    Surface(
+        onClick = onClick,
+        shape = ClickableSurfaceDefaults.shape(CircleShape),
+        scale = ClickableSurfaceDefaults.scale(focusedScale = FocusScale.Button),
+        colors = ClickableSurfaceDefaults.colors(
+            containerColor = if (selected) AppColors.Brand else Color.White.copy(alpha = 0.1f),
+            contentColor = AppColors.Text,
+            focusedContainerColor = AppColors.Text,
+            focusedContentColor = AppColors.Bg,
+        ),
+    ) {
+        Text(text, style = AppType.Label, maxLines = 1, modifier = Modifier.padding(horizontal = 14.dp, vertical = 6.dp))
+    }
+}
+
+// ——— ниже: франшиза, похожие, оценки, QR ———
+
+@Composable
+private fun More(data: ReleaseData, focusMod: (String) -> Modifier, onOpenRelease: (String) -> Unit, modifier: Modifier) {
+    val r = data.release
+    Row(modifier.fillMaxWidth().padding(end = AppDimens.SafeH)) {
+        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(AppDimens.RowGap)) {
+            val parts = data.franchise?.releases?.sortedBy { it.sortOrder }?.mapNotNull { it.release }?.filter { it.id != r.id }.orEmpty()
+            if (parts.isNotEmpty()) {
+                PosterRow("Франшиза", data.franchise?.name, parts, focusMod, onOpenRelease)
+            }
+            if (data.similar.isNotEmpty()) PosterRow("Похожие", null, data.similar, focusMod, onOpenRelease)
+            val nothingFocusable = parts.isEmpty() && data.similar.isEmpty()
+            if (nothingFocusable) Spacer(Modifier.height(1.dp))
+        }
+        Column(Modifier.width(340.dp), verticalArrangement = Arrangement.spacedBy(20.dp)) {
+            r.rating?.takeIf { it.votes > 0 && it.distribution.isNotEmpty() }?.let { RatingCard(it.average ?: 0.0, it.votes, it.distribution) }
+            QrCard(siteUrl(r), focusable = data.franchise == null && data.similar.isEmpty(), focusMod = focusMod)
+        }
+    }
+}
+
+@Composable
+private fun PosterRow(title: String, subtitle: String?, items: List<ReleaseDto>, focusMod: (String) -> Modifier, onOpen: (String) -> Unit) {
+    Column {
+        RowHeader(title, subtitle)
+        Spacer(Modifier.height(4.dp))
+        PivotRow(pivot = AppDimens.SafeH) {
+            LazyRow(
+                contentPadding = PaddingValues(horizontal = AppDimens.SafeH, vertical = 12.dp),
+                horizontalArrangement = Arrangement.spacedBy(AppDimens.CardGap),
+                modifier = Modifier.fillMaxWidth().focusRestorer(),
+            ) {
+                items(items, key = { it.id }) { x ->
+                    PosterCard(
+                        title = x.name.main,
+                        poster = ImageUrlResolver.resolve(x.poster?.best()),
+                        rating = x.rating?.average,
+                        onClick = { onOpen(x.alias.ifEmpty { x.id.toString() }) },
+                        modifier = focusMod("$title:${x.id}"),
+                    )
+                }
+            }
+        }
+    }
+}
+
+/** Гистограмма оценок 10 → 1 (§13.1 п.7, макет 07). */
+@Composable
+private fun RatingCard(average: Double, votes: Int, distribution: Map<String, Int>) {
+    val max = (distribution.values.maxOrNull() ?: 0).coerceAtLeast(1)
+    Column(
+        Modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(AppDimens.RadiusPanel))
+            .background(AppColors.Surface.copy(alpha = 0.92f))
+            .border(1.dp, AppColors.Hairline, RoundedCornerShape(AppDimens.RadiusPanel))
+            .padding(20.dp),
+    ) {
+        Row(verticalAlignment = Alignment.Bottom) {
+            Text(String.format(Locale.US, "%.1f", average), style = AppType.H1, maxLines = 1)
+            Spacer(Modifier.width(10.dp))
+            Text(votesText(votes), style = AppType.Body, color = AppColors.Muted, maxLines = 2, modifier = Modifier.padding(bottom = 4.dp))
+        }
+        Spacer(Modifier.height(12.dp))
+        for (score in 10 downTo 1) {
+            val n = distribution[score.toString()] ?: 0
+            Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.height(16.dp)) {
+                Text("$score", style = AppType.Caption, color = AppColors.Muted, maxLines = 1, modifier = Modifier.width(22.dp))
+                Box(Modifier.weight(1f).height(6.dp).clip(CircleShape).background(Color.White.copy(alpha = 0.1f))) {
+                    Box(Modifier.fillMaxWidth(n.toFloat() / max).height(6.dp).clip(CircleShape).background(if (n * 3 >= max) AppColors.Brand else AppColors.Brand.copy(alpha = 0.6f)))
+                }
+                Text("$n", style = AppType.Caption, color = AppColors.Muted, maxLines = 1, modifier = Modifier.width(40.dp).padding(start = 10.dp))
+            }
+        }
+    }
+}
+
+/** QR «Открыть на телефоне» (§4.4). Фокусируется, только если ниже нет рядов: иначе до него не дойти. */
+@Composable
+private fun QrCard(url: String, focusable: Boolean, focusMod: (String) -> Modifier) {
+    val content: @Composable () -> Unit = {
+        Row(Modifier.padding(16.dp), verticalAlignment = Alignment.CenterVertically) {
+            QrCode(url, 96.dp)
+            Spacer(Modifier.width(16.dp))
+            Column {
+                Text("Открыть на телефоне", style = AppType.BodyStrong.copy(fontSize = 18.sp), maxLines = 2)
+                Spacer(Modifier.height(4.dp))
+                Text("Страница релиза на сайте: комментарии, торренты, поделиться", style = AppType.Caption, color = AppColors.Muted)
+            }
+        }
+    }
+    val shape = RoundedCornerShape(AppDimens.RadiusPanel)
+    if (focusable) {
+        val interaction = remember { MutableInteractionSource() }
+        Surface(
+            onClick = {},
+            interactionSource = interaction,
+            modifier = focusMod("qr").fillMaxWidth().tvFocus(FocusScale.Wide, shape, interaction = interaction),
+            shape = ClickableSurfaceDefaults.shape(shape),
+            scale = ClickableSurfaceDefaults.scale(focusedScale = 1f),
+            colors = ClickableSurfaceDefaults.colors(containerColor = AppColors.Surface, focusedContainerColor = AppColors.Surface),
+        ) { content() }
+    } else {
+        Box(
+            Modifier.fillMaxWidth().clip(shape).background(AppColors.Surface.copy(alpha = 0.92f))
+                .border(1.dp, AppColors.Hairline, shape),
+        ) { content() }
+    }
+}
+
+@Composable
+private fun ReleaseSkeleton() {
+    Row(Modifier.fillMaxSize().padding(start = AppDimens.SafeH, top = AppDimens.SafeV + 20.dp)) {
+        Skeleton(Modifier.size(180.dp, 256.dp))
+        Spacer(Modifier.width(30.dp))
+        Column {
+            Skeleton(Modifier.width(360.dp).height(28.dp))
+            Spacer(Modifier.height(16.dp))
+            Skeleton(Modifier.width(460.dp).height(44.dp))
+            Spacer(Modifier.height(14.dp))
+            Skeleton(Modifier.width(380.dp).height(18.dp))
+            Spacer(Modifier.height(22.dp))
+            Skeleton(Modifier.width(300.dp).height(40.dp))
+        }
+    }
+}

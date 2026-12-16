@@ -24,6 +24,9 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.ExperimentalComposeUiApi
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.geometry.Rect
+import androidx.compose.ui.layout.boundsInRoot
+import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.FocusRequester
@@ -71,6 +74,8 @@ fun NavRail(
     modifier: Modifier = Modifier,
     forceExpanded: Boolean = false,
     dotOn: RailItem? = null,
+    onLogoPlaced: (Rect) -> Unit = {},
+    logoHidden: Boolean = false,
 ) {
     var hasFocus by remember { mutableStateOf(false) }
     val expanded = hasFocus || forceExpanded
@@ -99,7 +104,8 @@ fun NavRail(
                 .fillMaxHeight()
                 .padding(vertical = AppDimens.SafeV),
         ) {
-            AppLogoBadge(size = 36.dp, modifier = Modifier.padding(start = 18.dp))
+            // границы значка нужны заставке: логотип приземляется точно на него (§4.1 п.9)
+            AppLogoBadge(size = 36.dp, modifier = Modifier.padding(start = 18.dp).onGloballyPositioned { onLogoPlaced(it.boundsInRoot()) }.alpha(if (logoHidden) 0f else 1f))
             Spacer(Modifier.height(40.dp))
             Column(
                 Modifier

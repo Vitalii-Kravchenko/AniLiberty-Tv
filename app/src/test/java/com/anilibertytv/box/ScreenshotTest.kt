@@ -15,12 +15,8 @@ import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.anilibertytv.box.core.designsystem.AniLibertyTheme
 import com.anilibertytv.box.core.util.UiState
 import com.anilibertytv.box.feature.home.HomeContent
-import com.anilibertytv.box.feature.home.HomeData
 import com.anilibertytv.box.navigation.AppScaffold
 import com.anilibertytv.box.navigation.RailItem
-import com.anilibertytv.shared.model.NameDto
-import com.anilibertytv.shared.model.ReleaseShortDto
-import com.anilibertytv.shared.model.ValueDto
 import com.github.takahirom.roborazzi.captureRoboImage
 import org.junit.Rule
 import org.junit.Test
@@ -39,20 +35,7 @@ class ScreenshotTest {
 
     @get:Rule val compose = createComposeRule()
 
-    private val sample = HomeData(
-        mirror = "https://aniliberty.top",
-        country = "Украина",
-        latest = listOf(
-            "Магическая битва" to "ТВ",
-            "Поднятие уровня в одиночку: Восстание из тени — очень длинное название для проверки" to "ТВ",
-            "Провожающая в последний путь Фрирен" to "ТВ",
-            "Ван-Пис" to "ТВ",
-            "Клинок, рассекающий демонов" to "Фильм",
-            "Дандадан" to "ТВ",
-            "Атака титанов" to "ТВ",
-            "Семья шпиона" to "ТВ",
-        ).mapIndexed { i, (n, t) -> ReleaseShortDto(id = i, name = NameDto(n), year = 2024 + i % 2, type = ValueDto("TV", t)) },
-    )
+    private val sample = Samples.home
 
     private fun shot(name: String, fontScale: Float = 1f, focus: (() -> Unit)? = null, content: @Composable () -> Unit) {
         compose.setContent {
@@ -69,35 +52,35 @@ class ScreenshotTest {
     }
 
     @Test fun homeContent() = shot("home") {
-        AppScaffold(RailItem.Home, {}) { HomeContent(UiState.Content(sample), {}) }
+        AppScaffold(RailItem.Home, {}) { HomeContent(UiState.Content(sample), Samples.continueItems, loginHint = false, onRetry = {}) }
     }
 
     @Test fun homeRailExpanded() = shot("home-rail-expanded") {
-        AppScaffold(RailItem.Home, {}, forceExpanded = true) { HomeContent(UiState.Content(sample), {}) }
+        AppScaffold(RailItem.Home, {}, forceExpanded = true) { HomeContent(UiState.Content(sample), Samples.continueItems, loginHint = false, onRetry = {}) }
     }
 
     @Test fun homeError() = shot("home-error") {
-        AppScaffold(RailItem.Home, {}) { HomeContent(UiState.Error("Unable to resolve host aniliberty.top"), {}) }
+        AppScaffold(RailItem.Home, {}) { HomeContent(UiState.Error("Unable to resolve host aniliberty.top"), emptyList(), false, {}) }
     }
 
     @Test fun homeFont130() = shot("home-font130", fontScale = 1.3f) {
-        AppScaffold(RailItem.Home, {}) { HomeContent(UiState.Content(sample), {}) }
+        AppScaffold(RailItem.Home, {}) { HomeContent(UiState.Content(sample), Samples.continueItems, loginHint = false, onRetry = {}) }
     }
 
     @Test fun railExpandedFont130() = shot("rail-expanded-font130", fontScale = 1.3f) {
-        AppScaffold(RailItem.Settings, {}, forceExpanded = true) { HomeContent(UiState.Error("timeout"), {}) }
+        AppScaffold(RailItem.Settings, {}, forceExpanded = true) { HomeContent(UiState.Error("timeout"), emptyList(), false, {}) }
     }
 
     @Test fun homeCardFocused() = shot("home-card-focused", focus = {
-        clickable(sample.latest[1].name.main).requestFocus()
+        clickable(sample.latest[2].name.main).requestFocus()
     }) {
-        AppScaffold(RailItem.Home, {}) { HomeContent(UiState.Content(sample), {}) }
+        AppScaffold(RailItem.Home, {}) { HomeContent(UiState.Content(sample), Samples.continueItems, loginHint = false, onRetry = {}) }
     }
 
     @Test fun railFocused() = shot("rail-focused", focus = {
         clickable("Каталог").requestFocus()
     }) {
-        AppScaffold(RailItem.Home, {}) { HomeContent(UiState.Content(sample), {}) }
+        AppScaffold(RailItem.Home, {}) { HomeContent(UiState.Content(sample), Samples.continueItems, loginHint = false, onRetry = {}) }
     }
 
     /**
@@ -116,7 +99,7 @@ class ScreenshotTest {
     private fun bothScales(name: String) {
         for (scale in listOf(1f, 1.3f)) {
             shotOnce(name + if (scale > 1f) "-font130" else "", scale) {
-                AppScaffold(RailItem.Home, {}) { HomeContent(UiState.Content(sample), {}) }
+                AppScaffold(RailItem.Home, {}) { HomeContent(UiState.Content(sample), Samples.continueItems, loginHint = false, onRetry = {}) }
             }
         }
     }
