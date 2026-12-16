@@ -1,5 +1,7 @@
 package com.anilibertytv.box.core.designsystem
 
+import androidx.compose.runtime.withFrameNanos
+import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.interaction.MutableInteractionSource
@@ -73,3 +75,12 @@ fun Modifier.tvFocus(
         )
 }
 
+
+/**
+ * Запрос фокуса после ближайшего кадра. Элементы ленивых списков (LazyColumn/LazyRow) появляются
+ * только при размещении, и запрос до первого кадра молча не срабатывает. true — фокус встал.
+ */
+suspend fun FocusRequester.requestFocusAfterFrame(): Boolean {
+    withFrameNanos { }
+    return runCatching { requestFocus() }.getOrDefault(false)
+}

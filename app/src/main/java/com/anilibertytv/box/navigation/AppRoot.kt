@@ -1,5 +1,13 @@
 package com.anilibertytv.box.navigation
 
+import com.anilibertytv.box.core.designsystem.Motion
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.delay
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.foundation.focusGroup
+import androidx.compose.ui.focus.onFocusChanged
+import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.focus.FocusRequester
 import com.anilibertytv.box.R
 import androidx.compose.ui.res.stringResource
 import androidx.activity.compose.LocalActivity
@@ -113,10 +121,14 @@ fun AppRoot(
         return
     }
 
+    val pageStart = remember { PageStart() }
     Box(Modifier.fillMaxSize().onPreviewKeyEvent { splashing && it.key != Key.Back }) {
+      CompositionLocalProvider(LocalPageStart provides pageStart) {
         AppScaffold(
             selected = selected,
             onSelect = { item ->
+                // экран вкладки сам поставит фокус на свой первый элемент (OnPageStart)
+                pageStart.request(item)
                 nav.navigate(item.route) {
                     popUpTo(nav.graph.findStartDestination().id) { saveState = true }
                     launchSingleTop = true
@@ -164,6 +176,7 @@ fun AppRoot(
                 composable<SettingsRoute> { SettingsScreen(onOverscan = { calibrating = true }) }
             }
         }
+      }
         UpdatedToast(justUpdated, m::consumeJustUpdated, Modifier.align(Alignment.BottomEnd))
         if (splashing) {
             SplashOverlay(fast = fastStart, ready = homeReady, target = railLogo, onFinished = { splashing = false })
@@ -227,6 +240,22 @@ fun AppScaffold(
     content: @Composable () -> Unit,
 ) {
     val hold = rememberDpadHoldState()
+    val contentFocus = remember { FocusRequester() }
+    var railFocused by remember { mutableStateOf(false) }
+    // фокус хоть раз уходил из меню после последнего выбора вкладки
+    var leftRail by remember { mutableStateOf(true) }
+    val scope = rememberCoroutineScope()
+    val select: (RailItem) -> Unit = { item ->
+        leftRail = false
+        onSelect(item)
+        // запасной путь: если экран не забрал фокус сам (§4.2), уводим его из меню
+        // на первый элемент справа — после смены экрана, чтобы не попасть в уходящий.
+        // Если фокус уже уходил на экран и пользователь сам вернулся в меню — не трогаем.
+        scope.launch {
+            delay(Motion.ScreenFallbackMs)
+            if (!leftRail && railFocused) runCatching { contentFocus.requestFocus() }
+        }
+    }
     BoxWithConstraints(Modifier.fillMaxSize().background(AppColors.Bg)) {
         // «Поля экрана» (§3.7 п.7): обычные экраны целиком отодвигаются от краёв,
         // полноэкранные (плеер) рисуют кадр до краёв и сдвигают только свой оверлей
@@ -234,8 +263,13 @@ fun AppScaffold(
         val pad = if (showRail) os else DpSize(0.dp, 0.dp)
         CompositionLocalProvider(LocalDpadHold provides hold, LocalOverscanPadding provides (if (showRail) DpSize(0.dp, 0.dp) else os)) {
             Box(Modifier.fillMaxSize().padding(horizontal = pad.width, vertical = pad.height).dpadHold(hold)) {
-                Box(Modifier.fillMaxSize().padding(start = if (showRail) AppDimens.RailCollapsed else 0.dp)) { content() }
-                if (showRail) NavRail(selected = selected, onSelect = onSelect, forceExpanded = forceExpanded, dotOn = dotOn, onLogoPlaced = onLogoPlaced, logoHidden = logoHidden)
+                Box(
+                    Modifier
+                        .fillMaxSize()
+                        .padding(start = if (showRail) AppDimens.RailCollapsed else 0.dp)
+                        .focusRequester(contentFocus),
+                ) { content() }
+                if (showRail) NavRail(selected = selected, onSelect = select, modifier = Modifier.onFocusChanged { railFocused = it.hasFocus; if (!it.hasFocus) leftRail = true }, forceExpanded = forceExpanded, dotOn = dotOn, onLogoPlaced = onLogoPlaced, logoHidden = logoHidden)
             }
         }
     }

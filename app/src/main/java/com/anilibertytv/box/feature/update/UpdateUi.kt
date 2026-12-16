@@ -1,5 +1,13 @@
 package com.anilibertytv.box.feature.update
 
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
+import androidx.compose.animation.core.RepeatMode
+import androidx.compose.animation.core.LinearEasing
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.core.infiniteRepeatable
+import androidx.compose.animation.core.animateFloat
+import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.ui.platform.LocalResources
 import com.anilibertytv.box.R
 import androidx.compose.ui.res.stringResource
@@ -76,66 +84,124 @@ class UpdateActions(
  * Карточка обновления в «О приложении» (макеты 38 и 40): одно состояние — одна карточка.
  * [installable] = false в отладочной сборке: её нельзя обновить релизом.
  */
-@OptIn(ExperimentalLayoutApi::class)
+/** Кнопка карточки обновления. */
+private class CardAction(val text: String, val onClick: () -> Unit, val icon: ImageVector? = null)
+
 @Composable
 fun UpdateCard(state: UpdateState, channel: UpdateChannel, installable: Boolean, actions: UpdateActions, modifier: Modifier = Modifier) {
     val channelName = stringResource(if (channel == UpdateChannel.Stable) R.string.update_channel_stable else R.string.update_channel_beta)
     val res = LocalResources.current
+    val checkNow = CardAction(stringResource(R.string.update_check_now), actions.check, AppIcons.Refresh)
+    val whatsNew = CardAction(stringResource(R.string.update_whats_new), actions.showNotes)
+    val skip = CardAction(stringResource(R.string.action_skip), actions.skip)
+
+    var icon = AppIcons.Download
+    var tint = AppColors.Muted
+    var accent: Color? = null
+    val title: String
+    val subtitle: String
+    // null — полосы нет; NaN — неопределённая (идёт проверка)
+    var bar: Float? = null
+    var bytes: String? = null
+    val buttons: List<CardAction>
+    var debugNote = false
+
     when (state) {
-        UpdateState.Idle -> Card(modifier, null) {
-            Title(AppIcons.Refresh, AppColors.Muted, stringResource(R.string.update_title), stringResource(R.string.update_never_checked, channelName))
-            Buttons { AppButton(stringResource(R.string.update_check_now), actions.check, icon = AppIcons.Refresh) }
+        UpdateState.Idle -> {
+            icon = AppIcons.Refresh
+            title = stringResource(R.string.update_title)
+            subtitle = stringResource(R.string.update_never_checked, channelName)
+            buttons = listOf(checkNow)
         }
-        UpdateState.Checking -> Card(modifier, null) {
-            Title(AppIcons.Refresh, AppColors.Muted, stringResource(R.string.update_checking), stringResource(R.string.update_checking_text))
-            Spacer(Modifier.height(12.dp))
-            Bar(null)
+        UpdateState.Checking -> {
+            icon = AppIcons.Refresh
+            title = stringResource(R.string.update_checking)
+            subtitle = stringResource(R.string.update_checking_text)
+            bar = Float.NaN
+            // кнопка остаётся на месте: фокус не улетает в меню, пока идёт проверка
+            buttons = listOf(CardAction(stringResource(R.string.update_checking_button), {}, AppIcons.Refresh))
         }
-        is UpdateState.UpToDate -> Card(modifier, null) {
-            Title(AppIcons.Check, AppColors.Success, stringResource(R.string.update_latest), stringResource(R.string.update_checked, Format.ago(res, state.checkedAt), channelName))
-            Buttons { AppButton(stringResource(R.string.update_check_now), actions.check, icon = AppIcons.Refresh) }
+        is UpdateState.UpToDate -> {
+            icon = AppIcons.Check
+            tint = AppColors.Success
+            title = stringResource(R.string.update_latest)
+            subtitle = stringResource(R.string.update_checked, Format.ago(res, state.checkedAt), channelName)
+            buttons = listOf(checkNow)
         }
-        is UpdateState.Available -> Card(modifier, AppColors.Brand) {
-            Title(AppIcons.Download, AppColors.Brand, stringResource(R.string.update_available, state.info.versionName), stringResource(R.string.update_not_downloaded, Format.megabytes(res, state.info.size)))
-            if (installable) Buttons {
-                AppButton(stringResource(R.string.update_download_install), actions.download, icon = AppIcons.Download)
-                AppButton(stringResource(R.string.update_whats_new), actions.showNotes)
-                if (!state.mandatory) AppButton(stringResource(R.string.action_skip), actions.skip)
-            } else DebugNote()
+        is UpdateState.Available -> {
+            tint = AppColors.Brand
+            accent = AppColors.Brand
+            title = stringResource(R.string.update_available, state.info.versionName)
+            subtitle = stringResource(R.string.update_not_downloaded, Format.megabytes(res, state.info.size))
+            debugNote = !installable
+            buttons = if (!installable) emptyList() else listOfNotNull(
+                CardAction(stringResource(R.string.update_download_install), actions.download, AppIcons.Download),
+                whatsNew,
+                skip.takeIf { !state.mandatory },
+            )
         }
-        is UpdateState.Downloading -> Card(modifier, null) {
-            Title(AppIcons.Download, AppColors.Muted, stringResource(R.string.update_downloading, state.info.versionName), stringResource(R.string.update_downloading_text))
-            Spacer(Modifier.height(12.dp))
-            val p = if (state.total > 0) state.bytes.toFloat() / state.total else 0f
-            Bar(p)
-            Row(Modifier.fillMaxWidth().padding(top = 6.dp)) {
-                Text(stringResource(R.string.update_progress, Format.megabytesNumber(state.bytes), Format.megabytes(res, state.total)), style = AppType.Caption, color = AppColors.Muted, modifier = Modifier.weight(1f))
-                Text("${(p * 100).toInt()}%", style = AppType.Caption, color = AppColors.Muted)
-            }
-            Buttons { AppButton(stringResource(R.string.update_cancel), actions.cancel, icon = AppIcons.Close) }
+        is UpdateState.Downloading -> {
+            title = stringResource(R.string.update_downloading, state.info.versionName)
+            subtitle = stringResource(R.string.update_downloading_text)
+            bar = if (state.total > 0) state.bytes.toFloat() / state.total else 0f
+            bytes = stringResource(R.string.update_progress, Format.megabytesNumber(state.bytes), Format.megabytes(res, state.total))
+            buttons = listOf(CardAction(stringResource(R.string.update_cancel), actions.cancel, AppIcons.Close))
         }
-        is UpdateState.Ready -> Card(modifier, AppColors.Brand) {
-            Title(AppIcons.Download, AppColors.Brand, stringResource(R.string.update_available, state.info.versionName), stringResource(R.string.update_ready, Format.megabytes(res, state.info.size)))
-            Buttons {
-                AppButton(stringResource(R.string.action_install), actions.install, icon = AppIcons.Download)
-                AppButton(stringResource(R.string.update_whats_new), actions.showNotes)
-                if (!state.mandatory) AppButton(stringResource(R.string.action_skip), actions.skip)
-            }
+        is UpdateState.Ready -> {
+            tint = AppColors.Brand
+            accent = AppColors.Brand
+            title = stringResource(R.string.update_available, state.info.versionName)
+            subtitle = stringResource(R.string.update_ready, Format.megabytes(res, state.info.size))
+            buttons = listOfNotNull(
+                CardAction(stringResource(R.string.action_install), actions.install, AppIcons.Download),
+                whatsNew,
+                skip.takeIf { !state.mandatory },
+            )
         }
-        is UpdateState.Installing -> Card(modifier, null) {
-            Title(AppIcons.Download, AppColors.Muted, stringResource(R.string.update_installing, state.info.versionName), stringResource(R.string.update_installing_text))
+        is UpdateState.Installing -> {
+            title = stringResource(R.string.update_installing, state.info.versionName)
+            subtitle = stringResource(R.string.update_installing_text)
+            // если окно системы закрыли случайно, «Установить» открывает его снова
+            buttons = listOf(CardAction(stringResource(R.string.action_install), actions.install, AppIcons.Download))
         }
-        is UpdateState.Failed -> Card(modifier, Warn) {
+        is UpdateState.Failed -> {
+            icon = AppIcons.Alert
+            tint = Warn
+            accent = Warn
             val (t, d, b) = when (state.reason) {
-                UpdateState.Reason.Network -> Triple(stringResource(R.string.update_err_network), stringResource(R.string.update_err_network_text), stringResource(R.string.action_retry))
-                UpdateState.Reason.BadFile -> Triple(stringResource(R.string.update_err_file), stringResource(R.string.update_err_file_text), stringResource(R.string.update_download_again))
-                UpdateState.Reason.NoSpace -> Triple(stringResource(R.string.update_err_space), stringResource(R.string.update_err_space_text, Format.megabytes(res, (state.info?.size ?: 0) * 2)), stringResource(R.string.action_retry))
-                UpdateState.Reason.InstallFailed -> Triple(stringResource(R.string.update_err_install), stringResource(R.string.update_err_install_text), stringResource(R.string.action_retry))
+                UpdateState.Reason.Network -> Triple(R.string.update_err_network, stringResource(R.string.update_err_network_text), R.string.action_retry)
+                UpdateState.Reason.BadFile -> Triple(R.string.update_err_file, stringResource(R.string.update_err_file_text), R.string.update_download_again)
+                UpdateState.Reason.NoSpace -> Triple(
+                    R.string.update_err_space,
+                    stringResource(R.string.update_err_space_text, Format.megabytes(res, (state.info?.size ?: 0) * 2)),
+                    R.string.action_retry,
+                )
+                UpdateState.Reason.InstallFailed -> Triple(R.string.update_err_install, stringResource(R.string.update_err_install_text), R.string.action_retry)
             }
-            Title(AppIcons.Alert, Warn, t, d)
-            Buttons {
-                AppButton(b, if (state.info != null && state.reason != UpdateState.Reason.Network) actions.download else actions.check, icon = AppIcons.Refresh)
+            title = stringResource(t)
+            subtitle = d
+            val retry = if (state.info != null && state.reason != UpdateState.Reason.Network) actions.download else actions.check
+            buttons = listOf(CardAction(stringResource(b), retry, AppIcons.Refresh))
+        }
+    }
+
+    Card(modifier, accent) {
+        Title(icon, tint, title, subtitle)
+        bar?.let { p ->
+            Spacer(Modifier.height(12.dp))
+            Bar(p.takeUnless { it.isNaN() })
+            bytes?.let {
+                Row(Modifier.fillMaxWidth().padding(top = 6.dp)) {
+                    Text(it, style = AppType.Caption, color = AppColors.Muted, modifier = Modifier.weight(1f))
+                    Text("${(p * 100).toInt()}%", style = AppType.Caption, color = AppColors.Muted)
+                }
             }
+        }
+        if (debugNote) DebugNote()
+        // одно место для кнопок во всех состояниях: кнопка в фокусе меняет текст,
+        // но остаётся тем же элементом, и фокус не теряется (Проверить → Проверяем… → Скачать)
+        Buttons {
+            buttons.forEachIndexed { i, b -> key(i) { AppButton(b.text, b.onClick, icon = b.icon) } }
         }
     }
 }
@@ -193,7 +259,20 @@ private fun Bar(progress: Float?) {
         if (progress != null) {
             Box(Modifier.fillMaxWidth(progress.coerceIn(0f, 1f)).height(6.dp).background(AppColors.Brand))
         } else {
-            Box(Modifier.fillMaxWidth(0.4f).height(6.dp).background(Color(0xFF666666)))
+            // бегущий отрезок, как на заставке: видно, что проверка идёт
+            val run = rememberInfiniteTransition(label = "checking")
+            val x by run.animateFloat(0f, 1f, infiniteRepeatable(tween(1100, easing = LinearEasing), RepeatMode.Restart), label = "x")
+            Box(
+                Modifier
+                    .fillMaxWidth(0.35f)
+                    .height(6.dp)
+                    .graphicsLayer {
+                        // от левого края за полосой до правого края за полосой
+                        val full = size.width / 0.35f
+                        translationX = -size.width + (full + size.width) * x
+                    }
+                    .background(AppColors.Brand),
+            )
         }
     }
 }

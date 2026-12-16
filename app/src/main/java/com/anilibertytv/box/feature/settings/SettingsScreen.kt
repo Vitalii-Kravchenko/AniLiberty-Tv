@@ -1,5 +1,11 @@
 package com.anilibertytv.box.feature.settings
 
+import androidx.compose.ui.focus.focusRestorer
+import com.anilibertytv.box.core.designsystem.requestFocusAfterFrame
+import androidx.compose.runtime.remember
+import androidx.compose.ui.focus.FocusRequester
+import com.anilibertytv.box.navigation.RailItem
+import com.anilibertytv.box.navigation.OnPageStart
 import androidx.annotation.StringRes
 import com.anilibertytv.box.R
 import androidx.compose.ui.res.stringResource
@@ -113,14 +119,23 @@ fun SettingsContent(
 ) {
     var section by rememberSaveable { mutableStateOf(initial) }
     var showNotes by rememberSaveable { mutableStateOf(false) }
+    // «Настройки» выбраны в боковом меню (§4.2): фокус на открытый раздел
+    val sectionFocus = remember { FocusRequester() }
+    OnPageStart(RailItem.Settings) {
+        sectionFocus.requestFocusAfterFrame()
+    }
     Row(Modifier.fillMaxSize().padding(start = AppDimens.SafeH, top = AppDimens.SafeV, end = AppDimens.SafeH)) {
         // левая колонка: разделы; фокус на разделе сразу показывает его справа
         Column(Modifier.width(300.dp).fillMaxHeight()) {
             Text(stringResource(R.string.settings_title), style = AppType.H1, maxLines = 1)
             Spacer(Modifier.height(14.dp))
-            LazyColumn(Modifier.focusGroup(), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+            // вход в список (→ из меню, ← из раздела) — всегда на открытый раздел, а не на ближайший по высоте
+            LazyColumn(Modifier.focusRestorer(sectionFocus).focusGroup(), verticalArrangement = Arrangement.spacedBy(2.dp)) {
                 items(SettingsSection.entries) { s ->
-                    SectionItem(s, selected = s == section, dot = s == SettingsSection.About && update.hasNewVersion) { section = s }
+                    SectionItem(
+                        s, selected = s == section, dot = s == SettingsSection.About && update.hasNewVersion,
+                        modifier = if (s == section) Modifier.focusRequester(sectionFocus) else Modifier,
+                    ) { section = s }
                 }
             }
         }
@@ -149,10 +164,10 @@ private fun UpdateActions.copyWith(showNotes: () -> Unit) =
     UpdateActions(check, download, cancel, install, showNotes, skip)
 
 @Composable
-private fun SectionItem(s: SettingsSection, selected: Boolean, dot: Boolean, onFocus: () -> Unit) {
+private fun SectionItem(s: SettingsSection, selected: Boolean, dot: Boolean, modifier: Modifier = Modifier, onFocus: () -> Unit) {
     Surface(
         onClick = onFocus,
-        modifier = Modifier.fillMaxWidth().height(42.dp).onFocusChanged { if (it.isFocused) onFocus() },
+        modifier = modifier.fillMaxWidth().height(42.dp).onFocusChanged { if (it.isFocused) onFocus() },
         shape = ClickableSurfaceDefaults.shape(RoundedCornerShape(9.dp)),
         scale = ClickableSurfaceDefaults.scale(focusedScale = 1f),
         colors = ClickableSurfaceDefaults.colors(

@@ -1,5 +1,6 @@
 package com.anilibertytv.box.feature.release
 
+import com.anilibertytv.box.core.designsystem.requestFocusAfterFrame
 import android.content.res.Resources
 import androidx.compose.ui.platform.LocalResources
 import com.anilibertytv.box.R
@@ -162,8 +163,9 @@ private fun ReleaseLoaded(
     }
 
     LaunchedEffect(Unit) {
-        val ok = lastFocus?.let { runCatching { restore.requestFocus() }.isSuccess } == true
-        if (!ok) runCatching { main.requestFocus() }
+        // фокус — туда, где был до плеера; иначе на главную кнопку
+        val ok = lastFocus != null && restore.requestFocusAfterFrame()
+        if (!ok) main.requestFocusAfterFrame()
     }
 
     val playable = r.episodes.filter { it.hasHls }

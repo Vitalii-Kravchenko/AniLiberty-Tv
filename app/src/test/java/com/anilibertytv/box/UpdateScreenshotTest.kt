@@ -47,10 +47,12 @@ class UpdateScreenshotTest {
     )
 
     private val states = listOf(
+        "checking" to UpdateState.Checking,
         "uptodate" to UpdateState.UpToDate(System.currentTimeMillis() - 3 * 60_000),
         "available" to UpdateState.Available(info, mandatory = false),
         "downloading" to UpdateState.Downloading(info, false, 12_000_000, info.size),
         "ready" to UpdateState.Ready(info, false, File("x.apk")),
+        "installing" to UpdateState.Installing(info),
         "nospace" to UpdateState.Failed(UpdateState.Reason.NoSpace, info),
         "network" to UpdateState.Failed(UpdateState.Reason.Network),
     )

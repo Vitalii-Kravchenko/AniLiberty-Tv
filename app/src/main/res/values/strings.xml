@@ -235,6 +235,7 @@
     <string name="update_never_checked">Ещё не проверяли · канал %1$s</string>
     <string name="update_check_now">Проверить сейчас</string>
     <string name="update_checking">Проверяем обновления…</string>
+    <string name="update_checking_button">Проверяем…</string>
     <string name="update_checking_text">Ищем новую версию в релизах GitHub</string>
     <string name="update_latest">Установлена последняя версия</string>
     <string name="update_checked">Проверено %1$s · канал %2$s</string>

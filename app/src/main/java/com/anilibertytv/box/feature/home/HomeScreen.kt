@@ -1,5 +1,8 @@
 package com.anilibertytv.box.feature.home
 
+import com.anilibertytv.box.core.designsystem.requestFocusAfterFrame
+import com.anilibertytv.box.navigation.RailItem
+import com.anilibertytv.box.navigation.OnPageStart
 import com.anilibertytv.box.core.util.AppLocale
 import android.content.res.Resources
 import androidx.compose.ui.platform.LocalResources
@@ -214,8 +217,15 @@ private fun HomeLoaded(
         }
     }
     LaunchedEffect(Unit) {
-        val ok = lastFocus?.let { runCatching { restore.requestFocus() }.isSuccess } == true
-        if (!ok) runCatching { watch.requestFocus() }
+        // фокус — туда, где был до релиза или плеера; иначе на «Смотреть»
+        val ok = lastFocus != null && restore.requestFocusAfterFrame()
+        if (!ok) watch.requestFocusAfterFrame()
+    }
+    // «Главная» выбрана в боковом меню (§4.2): наверх, первый слайд, фокус на «Смотреть»
+    OnPageStart(RailItem.Home) {
+        slide = 0
+        listState.scrollToItem(0)
+        watch.requestFocusAfterFrame()
     }
 
     val res = LocalResources.current
