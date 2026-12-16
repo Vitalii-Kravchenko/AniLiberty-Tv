@@ -40,6 +40,7 @@ object AppIcons {
     val Settings: ImageVector by lazy { icon("Settings", "M4 21v-7M4 10V3M12 21v-9M12 8V3M20 21v-5M20 12V3M1 14h6M9 8h6M17 16h6") }
     val User: ImageVector by lazy { icon("User", "M8,8a4,4 0 1,0 8,0a4,4 0 1,0 -8,0", "M4 21a8 8 0 0 1 16 0") }
     val Refresh: ImageVector by lazy { icon("Refresh", "M3 12a9 9 0 0 1 9-9 9.75 9.75 0 0 1 6.74 2.74L21 8", "M21 3v5h-5M21 12a9 9 0 0 1-9 9 9.75 9.75 0 0 1-6.74-2.74L3 16", "M8 16H3v5") }
+    val ChevronDown: ImageVector by lazy { icon("ChevronDown", "m6 9 6 6 6-6") }
     val ChevronRight: ImageVector by lazy { icon("ChevronRight", "M9 18l6-6-6-6") }
     val Alert: ImageVector by lazy { icon("Alert", "M10.3 3.9 1.8 18a2 2 0 0 0 1.7 3h17a2 2 0 0 0 1.7-3L13.7 3.9a2 2 0 0 0-3.4 0z", "M12 9v4M12 17h.01") }
     val Download: ImageVector by lazy { icon("Download", "M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4M7 10l5 5 5-5M12 15V3") }

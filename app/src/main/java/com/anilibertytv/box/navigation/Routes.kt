@@ -18,6 +18,9 @@ import kotlinx.serialization.Serializable
 /** Все эпизоды релиза (§4.5). */
 @Serializable data class EpisodesRoute(val idOrAlias: String)
 
+/** Команда AniLiberty (§4.14). */
+@Serializable data object TeamRoute
+
 /** Релизы жанра. */
 @Serializable data class GenreRoute(val id: Int, val name: String)
 

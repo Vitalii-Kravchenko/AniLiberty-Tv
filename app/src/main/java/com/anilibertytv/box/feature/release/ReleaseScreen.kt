@@ -68,6 +68,9 @@ import androidx.tv.material3.Surface
 import androidx.tv.material3.Text
 import coil3.compose.AsyncImage
 import com.anilibertytv.box.core.designsystem.AllTile
+import com.anilibertytv.box.feature.team.MemberSheet
+import com.anilibertytv.box.feature.team.ReleaseTeam
+import com.anilibertytv.shared.model.MemberDto
 import com.anilibertytv.box.core.designsystem.AppButton
 import com.anilibertytv.box.core.designsystem.AppColors
 import com.anilibertytv.box.core.designsystem.AppDimens
@@ -111,11 +114,12 @@ fun ReleaseScreen(
     onLogin: () -> Unit,
     onEpisodes: (String) -> Unit = {},
     onFranchise: (String) -> Unit = {},
+    onTeam: () -> Unit = {},
     viewModel: ReleaseViewModel = hiltViewModel(),
 ) {
     val state by viewModel.state.collectAsStateWithLifecycle()
     val tc by viewModel.timecodes.collectAsStateWithLifecycle()
-    ReleaseContent(state, tc, viewModel::load, onPlay, onOpenRelease, onLogin, onEpisodes, onFranchise)
+    ReleaseContent(state, tc, viewModel::load, onPlay, onOpenRelease, onLogin, onEpisodes, onFranchise, onTeam)
 }
 
 @Composable
@@ -128,6 +132,7 @@ fun ReleaseContent(
     onLogin: () -> Unit = {},
     onEpisodes: (String) -> Unit = {},
     onFranchise: (String) -> Unit = {},
+    onTeam: () -> Unit = {},
 ) {
     when (state) {
         UiState.Loading, UiState.Empty -> ReleaseSkeleton()
@@ -137,7 +142,7 @@ fun ReleaseContent(
             onRetry,
             details = state.message,
         )
-        is UiState.Content -> ReleaseLoaded(state.data, timecodes, onPlay, onOpenRelease, onLogin, onEpisodes, onFranchise)
+        is UiState.Content -> ReleaseLoaded(state.data, timecodes, onPlay, onOpenRelease, onLogin, onEpisodes, onFranchise, onTeam)
     }
 }
 
@@ -150,6 +155,7 @@ private fun ReleaseLoaded(
     onLogin: () -> Unit,
     onEpisodes: (String) -> Unit,
     onFranchise: (String) -> Unit,
+    onTeam: () -> Unit,
 ) {
     val r = data.release
     val key = r.alias.ifEmpty { r.id.toString() }
@@ -161,6 +167,7 @@ private fun ReleaseLoaded(
     val restore = remember { FocusRequester() }
     var lastFocus by rememberSaveable { mutableStateOf<String?>(null) }
     var fullText by remember { mutableStateOf(false) }
+    var member by remember { mutableStateOf<MemberDto?>(null) }
 
     fun focusMod(k: String): Modifier =
         (if (k == lastFocus) Modifier.focusRequester(restore) else Modifier)
@@ -206,6 +213,16 @@ private fun ReleaseLoaded(
                         )
                     }
                 }
+                if (r.members.isNotEmpty()) {
+                    item(key = "team") {
+                        ReleaseTeam(
+                            r.members,
+                            onMember = { member = it },
+                            chipModifier = ::focusMod,
+                            modifier = Modifier.padding(top = AppDimens.RowGap).onFocusChanged { if (it.hasFocus) reveal("team") },
+                        )
+                    }
+                }
                 item(key = "more") {
                     More(
                         data, focusMod = ::focusMod, onOpenRelease = onOpenRelease, onFranchise = onFranchise,
@@ -216,6 +233,10 @@ private fun ReleaseLoaded(
         }
     }
     if (fullText) DescriptionDialog(r, onClose = { fullText = false })
+    member?.let { m ->
+        val roles = r.members.filter { it.nickname.equals(m.nickname, ignoreCase = true) }.mapNotNull { it.role?.description }.distinct()
+        MemberSheet(m, roles, data.team, onTeam = { member = null; onTeam() }, onClose = { member = null })
+    }
 }
 
 // ——— верх страницы ———

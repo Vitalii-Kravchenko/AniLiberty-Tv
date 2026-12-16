@@ -437,4 +437,20 @@
     </string-array>
     <string name="video_qr_title">Откройте ролик на телефоне</string>
     <string name="video_qr_text">На этом устройстве нет приложения YouTube и браузера.</string>
+    <string name="team_title">Команда AniLiberty</string>
+    <string name="team_all">Все</string>
+    <string name="team_all_roles">Все роли</string>
+    <string name="team_roles_title">Роли</string>
+    <string name="team_more">%1$s +%2$d</string>
+    <string name="team_intern">Стажёр</string>
+    <string name="team_vacation">В отпуске</string>
+    <string name="team_empty">Никого с такой ролью</string>
+    <string name="team_error_title">Не удалось загрузить команду</string>
+    <string name="release_team">Команда</string>
+    <string name="member_roles">РОЛИ</string>
+    <string name="member_in_release">В ЭТОМ РЕЛИЗЕ</string>
+    <string name="member_all_team">Вся команда</string>
+    <string name="about_team">Команда AniLiberty</string>
+    <string name="about_team_text">Лиги, роли и участники озвучки</string>
+    <string name="about_project">Проект</string>
 </resources>

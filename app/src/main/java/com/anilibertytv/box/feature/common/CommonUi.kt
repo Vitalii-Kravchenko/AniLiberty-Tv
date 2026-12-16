@@ -123,7 +123,7 @@ fun ConfirmDialog(
  */
 @Composable
 fun SideSheet(
-    title: String,
+    title: String?,
     onClose: () -> Unit,
     modifier: Modifier = Modifier,
     width: androidx.compose.ui.unit.Dp = 520.dp,
@@ -141,8 +141,10 @@ fun SideSheet(
                     .background(AppColors.Surface)
                     .padding(start = 36.dp, end = AppDimens.SafeH, top = AppDimens.SafeV + 8.dp, bottom = AppDimens.SafeV),
             ) {
-                Text(title, style = AppType.H2, maxLines = 2, overflow = TextOverflow.Ellipsis)
-                Spacer(Modifier.height(16.dp))
+                if (title != null) {
+                    Text(title, style = AppType.H2, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                    Spacer(Modifier.height(16.dp))
+                }
                 Column(
                     Modifier
                         .weight(1f, fill = false)

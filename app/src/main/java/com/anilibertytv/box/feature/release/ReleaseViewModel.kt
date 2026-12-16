@@ -28,11 +28,15 @@ import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 import javax.inject.Inject
+import com.anilibertytv.box.core.data.ContentRepository
+import com.anilibertytv.shared.team.TeamDirectory
 
 data class ReleaseData(
     val release: ReleaseDto,
     val franchise: FranchiseDto?,
     val similar: List<ReleaseDto>,
+    /** Команда AniLiberty — для карточки участника; null, если не загрузилась. */
+    val team: TeamDirectory? = null,
 )
 
 @OptIn(ExperimentalCoroutinesApi::class)
@@ -41,6 +45,7 @@ class ReleaseViewModel @Inject constructor(
     savedState: SavedStateHandle,
     private val api: AniLibertyApi,
     progress: ProgressRepository,
+    private val content: ContentRepository,
 ) : ViewModel() {
     private val idOrAlias = savedState.toRoute<ReleaseRoute>().idOrAlias
 
@@ -64,8 +69,11 @@ class ReleaseViewModel @Inject constructor(
                 coroutineScope {
                     val fr = async { runCatching { api.franchisesOf(r.id).firstOrNull() }.getOrNull() }
                     val sim = async { runCatching { api.recommended(r.id, 12) }.getOrDefault(emptyList()) }
-                    val sorted = r.copy(episodes = PlaybackRules.ordered(r.episodes))
-                    UiState.Content(ReleaseData(sorted, fr.await(), sim.await().filter { it.id != r.id }))
+                    val team = async { runCatching { content.team() }.getOrNull() }
+                    // участники обычно приходят с релизом; если нет — отдельным запросом
+                    val members = async { r.members.ifEmpty { runCatching { api.releaseMembers(r.id) }.getOrDefault(emptyList()) } }
+                    val sorted = r.copy(episodes = PlaybackRules.ordered(r.episodes), members = members.await())
+                    UiState.Content(ReleaseData(sorted, fr.await(), sim.await().filter { it.id != r.id }, team.await()))
                 }
             } catch (e: CancellationException) {
                 throw e

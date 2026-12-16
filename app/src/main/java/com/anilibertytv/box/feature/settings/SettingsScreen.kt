@@ -83,7 +83,7 @@ enum class SettingsSection(@StringRes val title: Int, val icon: ImageVector, val
 }
 
 @Composable
-fun SettingsScreen(onOverscan: () -> Unit = {}, vm: UpdateViewModel = hiltViewModel(), root: RootViewModel = hiltViewModel()) {
+fun SettingsScreen(onOverscan: () -> Unit = {}, onTeam: () -> Unit = {}, vm: UpdateViewModel = hiltViewModel(), root: RootViewModel = hiltViewModel()) {
     val overscan by root.saved.collectAsStateWithLifecycle()
     val state by vm.state.collectAsStateWithLifecycle()
     val settings by vm.settings.collectAsStateWithLifecycle()
@@ -101,6 +101,7 @@ fun SettingsScreen(onOverscan: () -> Unit = {}, vm: UpdateViewModel = hiltViewMo
         onChannel = { m.setChannel(it) },
         overscan = overscan,
         onOverscan = onOverscan,
+        onTeam = onTeam,
     )
 }
 
@@ -116,6 +117,7 @@ fun SettingsContent(
     initial: SettingsSection = SettingsSection.About,
     overscan: Overscan = Overscan.None,
     onOverscan: () -> Unit = {},
+    onTeam: () -> Unit = {},
 ) {
     var section by rememberSaveable { mutableStateOf(initial) }
     var showNotes by rememberSaveable { mutableStateOf(false) }
@@ -142,7 +144,7 @@ fun SettingsContent(
         Spacer(Modifier.width(30.dp))
         Box(Modifier.weight(1f).fillMaxHeight()) {
             if (section == SettingsSection.About) {
-                AboutPane(update, settings, installable, actions.copyWith(showNotes = { showNotes = true }), onAutoCheck, onAutoDownload, onChannel)
+                AboutPane(update, settings, installable, actions.copyWith(showNotes = { showNotes = true }), onAutoCheck, onAutoDownload, onChannel, onTeam)
             } else if (section == SettingsSection.Interface) {
                 InterfacePane(overscan, onOverscan)
             } else {
@@ -214,6 +216,7 @@ private fun AboutPane(
     onAutoCheck: (Boolean) -> Unit,
     onAutoDownload: (Boolean) -> Unit,
     onChannel: (UpdateChannel) -> Unit,
+    onTeam: () -> Unit,
 ) {
     Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(bottom = AppDimens.SafeV)) {
         Row(verticalAlignment = Alignment.CenterVertically) {
@@ -236,6 +239,8 @@ private fun AboutPane(
             RowTrailing.Value(stringResource(if (stable) R.string.about_channel_stable else R.string.about_channel_beta)),
             { onChannel(if (stable) UpdateChannel.Beta else UpdateChannel.Stable) },
         )
+        SectionHeader(stringResource(R.string.about_project))
+        SettingsRow(stringResource(R.string.about_team), stringResource(R.string.about_team_text), RowTrailing.Chevron, onTeam)
     }
 }
 

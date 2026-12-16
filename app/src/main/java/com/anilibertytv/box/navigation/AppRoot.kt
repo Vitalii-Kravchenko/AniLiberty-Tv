@@ -70,6 +70,7 @@ import com.anilibertytv.box.feature.genres.FranchiseScreen
 import com.anilibertytv.box.feature.genres.GenreScreen
 import com.anilibertytv.box.feature.genres.GenresScreen
 import com.anilibertytv.box.feature.schedule.ScheduleScreen
+import com.anilibertytv.box.feature.team.TeamScreen
 import androidx.compose.ui.input.key.KeyEventType
 import androidx.compose.ui.input.key.type
 import com.anilibertytv.box.feature.release.ReleaseScreen
@@ -212,8 +213,10 @@ fun AppRoot(
                         onLogin = { nav.navigate(LoginRoute) },
                         onEpisodes = { nav.navigate(EpisodesRoute(it)) },
                         onFranchise = { nav.navigate(FranchiseRoute(it)) },
+                        onTeam = { nav.navigate(TeamRoute) },
                     )
                 }
+                composable<TeamRoute> { TeamScreen() }
                 composable<EpisodesRoute> { EpisodesScreen(onPlay = { nav.navigate(it) }) }
                 composable<GenreRoute> { GenreScreen(onOpenRelease = { nav.navigate(ReleaseRoute(it)) }) }
                 composable<FranchiseRoute> { FranchiseScreen(onOpenRelease = { nav.navigate(ReleaseRoute(it)) }) }
@@ -241,7 +244,7 @@ fun AppRoot(
                         onOpenFranchise = { nav.navigate(FranchiseRoute(it)) },
                     )
                 }
-                composable<SettingsRoute> { SettingsScreen(onOverscan = { calibrating = true }) }
+                composable<SettingsRoute> { SettingsScreen(onOverscan = { calibrating = true }, onTeam = { nav.navigate(TeamRoute) }) }
             }
         }
       }
