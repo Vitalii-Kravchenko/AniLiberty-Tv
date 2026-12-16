@@ -8,6 +8,7 @@ import json
 import os
 import re
 import sys
+from datetime import datetime, timezone
 
 version, apk, notes_path, url = sys.argv[1:5]
 nums = version.split("-")[0].split(".")
@@ -39,7 +40,8 @@ print(json.dumps({
     "apkUrl": url,
     "size": os.path.getsize(apk),
     "sha256": sha.hexdigest(),
-    "publishedAt": os.environ.get("PUBLISHED_AT"),
+    "publishedAt": os.environ.get("PUBLISHED_AT")
+    or datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ"),
     "notes": notes or ["Исправления и улучшения"],
     "minSupportedVersionCode": int(os.environ.get("MIN_SUPPORTED_VERSION_CODE", "0")),
 }, ensure_ascii=False, indent=2))
