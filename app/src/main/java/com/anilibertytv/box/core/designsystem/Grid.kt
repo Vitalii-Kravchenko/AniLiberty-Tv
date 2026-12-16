@@ -84,6 +84,7 @@ fun GridPoster(
     metaShort: String? = null,
     releaseId: Int = 0,
     newEpisode: Boolean = false,
+    progress: Float? = null,
 ) {
     val shape = RoundedCornerShape(AppDimens.RadiusCard)
     val interaction = remember { MutableInteractionSource() }
@@ -109,6 +110,7 @@ fun GridPoster(
                 DeferredImage(poster, Modifier.fillMaxSize())
                 if (isNew) NewBadge(Modifier.align(Alignment.TopStart).padding(6.dp))
                 PosterCorner(rating, releaseId, Modifier.align(Alignment.TopEnd).padding(6.dp))
+                if (progress != null) ProgressLine(progress, Modifier.align(Alignment.BottomCenter))
                 if (newEpisode) NewEpisodeBadge(Modifier.align(Alignment.BottomStart).padding(start = 6.dp, end = 6.dp, bottom = 14.dp), width - 12.dp)
                 if (label.isNotEmpty()) {
                     ImageChip(label, Modifier.align(Alignment.BottomStart).padding(6.dp), maxWidth = width - 12.dp)

@@ -36,6 +36,9 @@ class ProgressRepository(private val dao: TimecodeDao) {
     /** Изменения от зрителя (не от синхронизации): плеер, меню эпизода, «Отметить все». */
     val changes: SharedFlow<ProgressChange> = _changes.asSharedFlow()
 
+    /** releaseId → что видели; одна выборка GROUP BY на все постеры «Моё» и главной. */
+    val seen: Flow<Map<Int, ReleaseSeen>> = dao.observeSeen().map { list -> list.associateBy { it.releaseId } }
+
     /** Таймкоды одного релиза: episodeId → таймкод. */
     fun release(releaseId: Int): Flow<Map<String, LocalTimecode>> =
         dao.observeRelease(releaseId).map { list -> list.associate { it.episodeId to it.toModel() } }

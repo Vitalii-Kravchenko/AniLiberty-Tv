@@ -50,6 +50,14 @@ data class TimecodeEntity(
     }
 }
 
+/** Что зритель видел в релизе (для «Эпизод 4 из 12», полосы прогресса и «НОВАЯ СЕРИЯ»). */
+data class ReleaseSeen(
+    val releaseId: Int,
+    val lastNumber: Double?,
+    val watchedCount: Int,
+    val lastAt: Long,
+)
+
 @Dao
 interface TimecodeDao {
     @Upsert
@@ -75,6 +83,13 @@ interface TimecodeDao {
 
     @Query("SELECT * FROM timecodes")
     suspend fun all(): List<TimecodeEntity>
+
+    /** Сводка по релизам: последний начатый эпизод, сколько досмотрено, когда смотрели. */
+    @Query(
+        "SELECT releaseId, MAX(CAST(episodeNumber AS REAL)) AS lastNumber, SUM(watched) AS watchedCount, " +
+            "MAX(updatedAt) AS lastAt FROM timecodes GROUP BY releaseId",
+    )
+    fun observeSeen(): Flow<List<ReleaseSeen>>
 
     @Query("SELECT * FROM timecodes WHERE episodeId IN (:ids)")
     suspend fun getAll(ids: List<String>): List<TimecodeEntity>

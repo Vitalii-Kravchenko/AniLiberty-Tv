@@ -1,0 +1,214 @@
+package com.anilibertytv.box.feature.my
+
+import androidx.lifecycle.SavedStateHandle
+import androidx.lifecycle.ViewModel
+import androidx.lifecycle.viewModelScope
+import com.anilibertytv.box.core.account.LibraryRepository
+import com.anilibertytv.box.core.account.Session
+import com.anilibertytv.box.core.account.SessionRepository
+import com.anilibertytv.box.core.account.SyncRepository
+import com.anilibertytv.box.core.database.ProgressRepository
+import com.anilibertytv.box.core.database.ReleaseSeen
+import com.anilibertytv.box.core.util.PagedState
+import com.anilibertytv.box.core.util.Pager
+import com.anilibertytv.shared.account.AccountApi
+import com.anilibertytv.shared.account.CollectionType
+import com.anilibertytv.shared.account.FavoriteSort
+import com.anilibertytv.shared.account.HistoryItemDto
+import com.anilibertytv.shared.account.HistoryPeriod
+import com.anilibertytv.shared.account.NewEpisodes
+import com.anilibertytv.shared.model.PageDto
+import com.anilibertytv.shared.model.PageMetaDto
+import com.anilibertytv.shared.model.ReleaseDto
+import dagger.hilt.android.lifecycle.HiltViewModel
+import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.SharingStarted
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.drop
+import kotlinx.coroutines.flow.flatMapLatest
+import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.stateIn
+import kotlinx.coroutines.launch
+import javax.inject.Inject
+
+/** Вкладки «Моё» (§4.10) в порядке макета 20. */
+enum class MyTab(val collection: CollectionType? = null) {
+    Favorites,
+    Watching(CollectionType.Watching),
+    Planned(CollectionType.Planned),
+    Watched(CollectionType.Watched),
+    Postponed(CollectionType.Postponed),
+    Abandoned(CollectionType.Abandoned),
+    History,
+}
+
+/** Постер «Моё»: релиз и то, что зритель в нём видел. */
+data class MyRelease(
+    val release: ReleaseDto,
+    /** Последний начатый эпизод на устройстве (после синхронизации — и с других устройств). */
+    val lastNumber: Int?,
+    /** Досмотренных эпизодов из всех вышедших: полоса внизу постера. */
+    val progress: Float?,
+    /** Вышла серия новее последней просмотренной (только «Избранное» и «Смотрю»). */
+    val newEpisode: Boolean,
+)
+
+/** Что показывает открытая вкладка. */
+data class MyPage(
+    val tab: MyTab,
+    val releases: PagedState<MyRelease> = PagedState(),
+    val history: PagedState<HistoryItemDto> = PagedState(),
+)
+
+@OptIn(ExperimentalCoroutinesApi::class)
+@HiltViewModel
+class MyViewModel @Inject constructor(
+    private val saved: SavedStateHandle,
+    private val api: AccountApi,
+    private val library: LibraryRepository,
+    private val sync: SyncRepository,
+    progress: ProgressRepository,
+    session: SessionRepository,
+) : ViewModel() {
+
+    val signedIn: StateFlow<Boolean?> = session.session
+        .map { if (it is Session.Unknown) null else it.isUser }
+        .stateIn(viewModelScope, SharingStarted.Eagerly, null)
+
+    private val _tab = MutableStateFlow(saved.get<String>(KEY_TAB)?.let { n -> MyTab.entries.firstOrNull { it.name == n } } ?: MyTab.Favorites)
+    val tab: StateFlow<MyTab> = _tab
+
+    private val _sort = MutableStateFlow(saved.get<String>(KEY_SORT)?.let { n -> FavoriteSort.entries.firstOrNull { it.name == n } } ?: FavoriteSort.FreshDesc)
+    val sort: StateFlow<FavoriteSort> = _sort
+
+    private val _period = MutableStateFlow<HistoryPeriod?>(null)
+    val period: StateFlow<HistoryPeriod?> = _period
+
+    /** Счётчики на вкладках: из ID в памяти, без запросов. */
+    val counts: StateFlow<Map<MyTab, Int>> = combine(library.favorites, library.collections) { favs, cols ->
+        val byType = cols.values.groupingBy { it }.eachCount()
+        MyTab.entries.mapNotNull { t ->
+            when {
+                t == MyTab.Favorites -> t to favs.size
+                t.collection != null -> t to (byType[t.collection] ?: 0)
+                else -> null
+            }
+        }.toMap()
+    }.stateIn(viewModelScope, SharingStarted.Eagerly, emptyMap())
+
+    // Страницы каждой вкладки живут, пока жив экран: вернуться на вкладку — мгновенно (§10.1)
+    private val pagers = HashMap<MyTab, Pager<ReleaseDto>>()
+    private var historyPager: Pager<HistoryItemDto>? = null
+    /** Вкладки, которые надо перечитать при следующем показе: что-то поменяли на другом экране. */
+    private val stale = HashSet<MyTab>()
+
+    private fun pager(t: MyTab): Pager<ReleaseDto> = pagers.getOrPut(t) {
+        Pager<ReleaseDto>(viewModelScope, key = { it.id }) { page ->
+            val type = t.collection
+            if (type == null) api.favorites(page, PAGE, _sort.value) else api.collection(type, page, PAGE)
+        }.also { it.reset() }
+    }
+
+    // одна карточка на релиз: история идёт от свежих, поэтому остаётся последний просмотренный эпизод
+    private fun history(): Pager<HistoryItemDto> = historyPager ?: Pager<HistoryItemDto>(viewModelScope, key = { it.episode?.releaseId ?: it.id }) { page ->
+        val h = api.history(page, PAGE, _period.value)
+        PageDto(h.data.filter { it.episode?.release != null }, PageMetaDto(h.meta.pagination))
+    }.also { historyPager = it; it.reset() }
+
+    val page: StateFlow<MyPage> = combine(_tab, signedIn) { t, user -> t to user }
+        .flatMapLatest { (t, user) ->
+            if (user != true) {
+                kotlinx.coroutines.flow.flowOf(MyPage(t))
+            } else if (t == MyTab.History) {
+                history().state.map { MyPage(t, history = it) }
+            } else {
+                // убранное на другом экране исчезает сразу, без перезагрузки
+                combine(pager(t).state, library.favorites, library.collections, progress.seen) { st, favs, cols, seen ->
+                    val keep: (ReleaseDto) -> Boolean = when (val type = t.collection) {
+                        null -> { r -> r.id in favs }
+                        else -> { r -> cols[r.id] == type }
+                    }
+                    val flagNew = t == MyTab.Favorites || t == MyTab.Watching
+                    MyPage(t, releases = PagedState(st.items.filter(keep).map { it.toMy(seen[it.id], flagNew) }, st.total, st.loading, st.error, st.end))
+                }
+            }
+        }
+        .stateIn(viewModelScope, SharingStarted.Eagerly, MyPage(_tab.value))
+
+    init {
+        // новое в избранном или коллекциях (♥ на релизе, вход): вкладки перечитаются при показе
+        viewModelScope.launch {
+            library.version.drop(1).collect {
+                stale += MyTab.entries
+                refreshIfStale()
+            }
+        }
+        // вошли под другим аккаунтом или вышли — старые страницы не годятся
+        viewModelScope.launch {
+            signedIn.drop(1).collect {
+                pagers.clear()
+                historyPager = null
+            }
+        }
+    }
+
+    fun select(t: MyTab) {
+        if (_tab.value == t) return
+        _tab.value = t
+        saved[KEY_TAB] = t.name
+        refreshIfStale()
+    }
+
+    fun setSort(s: FavoriteSort) {
+        if (_sort.value == s) return
+        _sort.value = s
+        saved[KEY_SORT] = s.name
+        pagers[MyTab.Favorites]?.reset()
+    }
+
+    fun setPeriod(p: HistoryPeriod?) {
+        if (_period.value == p) return
+        _period.value = p
+        historyPager?.reset()
+    }
+
+    fun loadMore() {
+        val t = _tab.value
+        if (t == MyTab.History) historyPager?.loadMore() else pagers[t]?.loadMore()
+    }
+
+    fun retry() {
+        val t = _tab.value
+        if (t == MyTab.History) historyPager?.retry() else pagers[t]?.retry()
+    }
+
+    /** Экран снова виден: свежий прогресс с сервера (не чаще раза в 2 мин) и перечитать устаревшее. */
+    fun onShown() {
+        viewModelScope.launch { runCatching { sync.pullRecent(force = false) } }
+        refreshIfStale()
+    }
+
+    private fun refreshIfStale() {
+        val t = _tab.value
+        if (!stale.remove(t)) return
+        if (t == MyTab.History) historyPager?.reset() else pagers[t]?.reset()
+    }
+
+    companion object {
+        private const val PAGE = 30
+        private const val KEY_TAB = "my_tab"
+        private const val KEY_SORT = "my_sort"
+
+        fun ReleaseDto.toMy(seen: ReleaseSeen?, flagNew: Boolean): MyRelease {
+            val out = latestEpisode?.ordinal?.takeIf { it > 0 } ?: episodesTotal?.toDouble()
+            val total = episodesTotal?.takeIf { it > 0 } ?: out?.toInt()
+            val prog = if (seen != null && total != null && total > 0) (seen.watchedCount.toFloat() / total).coerceIn(0f, 1f) else null
+            val isNew = flagNew && seen?.lastNumber != null && NewEpisodes.hasNew(
+                latestEpisode?.ordinal, SyncRepository.parseMs(freshAt), NewEpisodes.LastSeen(seen.lastNumber, seen.lastAt),
+            )
+            return MyRelease(this, seen?.lastNumber?.toInt(), prog, isNew)
+        }
+    }
+}

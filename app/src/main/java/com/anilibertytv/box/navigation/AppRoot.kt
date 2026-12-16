@@ -2,6 +2,7 @@ package com.anilibertytv.box.navigation
 
 import com.anilibertytv.box.core.designsystem.AppIcons
 import com.anilibertytv.box.feature.update.HintToast
+import com.anilibertytv.box.feature.my.MyScreen
 import com.anilibertytv.box.core.designsystem.AppDialog
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.scaleIn
@@ -79,7 +80,6 @@ import androidx.compose.ui.input.key.KeyEventType
 import androidx.compose.ui.input.key.type
 import com.anilibertytv.box.feature.release.ReleaseScreen
 import com.anilibertytv.box.feature.player.PlayerScreen
-import com.anilibertytv.box.feature.placeholder.PlaceholderScreen
 import com.anilibertytv.box.feature.login.LoginScreen
 import com.anilibertytv.box.feature.profile.ProfileAvatar
 import com.anilibertytv.box.feature.profile.ProfileScreen
@@ -281,7 +281,13 @@ fun AppRoot(
                 }
                 composable<CatalogRoute> { CatalogScreen(onOpenRelease = { nav.navigate(ReleaseRoute(it)) }) }
                 composable<ScheduleRoute> { ScheduleScreen(onOpenRelease = { nav.navigate(ReleaseRoute(it)) }) }
-                composable<MyRoute> { PlaceholderScreen(stringResource(R.string.rail_my), 4) }
+                composable<MyRoute> {
+                    MyScreen(
+                        onOpenRelease = { nav.navigate(ReleaseRoute(it)) },
+                        onPlay = { nav.navigate(it) },
+                        onLogin = { nav.navigate(LoginRoute) { launchSingleTop = true } },
+                    )
+                }
                 composable<GenresRoute> {
                     GenresScreen(
                         onOpenGenre = { g -> nav.navigate(GenreRoute(g.id, g.name)) },

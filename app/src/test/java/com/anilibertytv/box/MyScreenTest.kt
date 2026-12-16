@@ -1,0 +1,145 @@
+package com.anilibertytv.box
+
+import androidx.activity.ComponentActivity
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.ui.input.key.Key
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.test.hasClickAction
+import androidx.compose.ui.test.hasText
+import androidx.compose.ui.test.isRoot
+import androidx.compose.ui.test.junit4.createAndroidComposeRule
+import androidx.compose.ui.test.onLast
+import androidx.compose.ui.test.performKeyInput
+import androidx.compose.ui.test.pressKey
+import androidx.compose.ui.test.requestFocus
+import androidx.compose.ui.unit.Density
+import androidx.test.ext.junit.runners.AndroidJUnit4
+import com.anilibertytv.box.core.database.ReleaseSeen
+import com.anilibertytv.box.core.designsystem.AniLibertyTheme
+import com.anilibertytv.box.core.util.PagedState
+import com.anilibertytv.box.feature.my.MyActions
+import com.anilibertytv.box.feature.my.MyContent
+import com.anilibertytv.box.feature.my.MyPage
+import com.anilibertytv.box.feature.my.MyTab
+import com.anilibertytv.box.feature.my.MyViewModel.Companion.toMy
+import com.anilibertytv.box.navigation.AppScaffold
+import com.anilibertytv.box.navigation.RailItem
+import com.anilibertytv.shared.account.FavoriteSort
+import com.anilibertytv.shared.account.HistoryEpisodeDto
+import com.anilibertytv.shared.account.HistoryItemDto
+import com.anilibertytv.shared.model.EpisodeDto
+import com.github.takahirom.roborazzi.captureScreenRoboImage
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
+import org.junit.Rule
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.annotation.Config
+import org.robolectric.annotation.GraphicsMode
+
+/** «Моё»: вкладки, «Эпизод 4 из 12», «НОВАЯ СЕРИЯ», история, гость (этап 3, макет 20). */
+@RunWith(AndroidJUnit4::class)
+@GraphicsMode(GraphicsMode.Mode.NATIVE)
+@Config(sdk = [35], qualifiers = "ru-w960dp-h540dp-land-television-xhdpi")
+class MyScreenTest {
+    @get:Rule val compose = createAndroidComposeRule<ComponentActivity>()
+
+    private fun shot(name: String) = captureScreenRoboImage("build/outputs/roborazzi/$name.png")
+
+    private val counts = mapOf(MyTab.Favorites to 18, MyTab.Watching to 7, MyTab.Planned to 23, MyTab.Watched to 64, MyTab.Postponed to 3, MyTab.Abandoned to 1)
+
+    private val day = 86_400_000L
+    private val now = System.currentTimeMillis()
+
+    /** Вышла 12-я серия, смотрели до 9-й, позавчера: «НОВАЯ СЕРИЯ». */
+    private val releases = (listOf(Samples.release) + Samples.others).mapIndexed { i, r ->
+        val fresh = java.time.Instant.ofEpochMilli(now - day).toString()
+        val rel = r.copy(episodesTotal = 12, freshAt = fresh, latestEpisode = EpisodeDto(id = "l$i", ordinal = 12.0))
+        val seen = when (i % 3) {
+            0 -> ReleaseSeen(rel.id, 9.0, 8, now - 2 * day)
+            1 -> ReleaseSeen(rel.id, 12.0, 12, now)
+            else -> null
+        }
+        rel.toMy(seen, flagNew = true)
+    }
+
+    private fun my(page: MyPage, signedIn: Boolean? = true, fontScale: Float = 1f) {
+        compose.setContent {
+            val d = LocalDensity.current
+            CompositionLocalProvider(LocalDensity provides Density(d.density, fontScale)) {
+                AniLibertyTheme {
+                    AppScaffold(RailItem.My, {}) { MyContent(signedIn, page, counts, FavoriteSort.FreshDesc, null, MyActions()) }
+                }
+            }
+        }
+        compose.waitForIdle()
+    }
+
+    private val watching = MyPage(MyTab.Watching, releases = PagedState(releases, total = releases.size, loading = false, end = true))
+
+    @Test fun newEpisodeRule() {
+        assertTrue(releases[0].newEpisode)
+        assertEquals(9, releases[0].lastNumber)
+        assertEquals(8f / 12, releases[0].progress!!, 0.001f)
+        // досмотрели последнюю — не новая; ничего не смотрели — не новая
+        assertFalse(releases[1].newEpisode)
+        assertFalse(releases[2].newEpisode)
+        // серия вышла раньше, чем смотрели: зритель просто отстаёт
+        val old = Samples.release.copy(freshAt = java.time.Instant.ofEpochMilli(now - 5 * day).toString(), latestEpisode = EpisodeDto(id = "x", ordinal = 12.0))
+        assertFalse(old.toMy(ReleaseSeen(1, 9.0, 9, now - day), flagNew = true).newEpisode)
+        // в «Запланировано» бейджа нет
+        assertFalse(releases[0].release.toMy(ReleaseSeen(1, 9.0, 8, now - 2 * day), flagNew = false).newEpisode)
+    }
+
+    @Test fun watchingTab() {
+        my(watching)
+        assertTrue(compose.onAllNodes(hasText("Эпизод 9 из 12")).fetchSemanticsNodes().isNotEmpty())
+        compose.onAllNodes(hasText("НОВАЯ", substring = true)).fetchSemanticsNodes().let { assertTrue(it.isNotEmpty()) }
+        shot("my-watching")
+    }
+
+    @Test fun watchingFont130() { my(watching, fontScale = 1.3f); shot("my-watching-font130") }
+
+    @Config(qualifiers = "ru-w960dp-h540dp-land-television-tvdpi")
+    @Test fun watching720p() { my(watching); shot("my-watching-720p") }
+
+    @Config(qualifiers = "ru-w1260dp-h540dp-land-television-xhdpi")
+    @Test fun watching21x9() { my(watching); shot("my-watching-21x9") }
+
+    @Test fun favoritesSortSheet() {
+        my(watching.copy(tab = MyTab.Favorites))
+        compose.onNode(hasText("Обновлены недавно") and hasClickAction()).requestFocus()
+        compose.waitForIdle()
+        compose.onAllNodes(isRoot()).onLast().performKeyInput { pressKey(Key.DirectionCenter) }
+        compose.waitForIdle()
+        compose.onNode(hasText("Сортировка избранного")).assertExists()
+        compose.onNode(hasText("Год: сначала старые")).assertExists()
+        shot("my-favorites-sort")
+    }
+
+    @Test fun historyTab() {
+        val items = releases.take(6).mapIndexed { i, m ->
+            HistoryItemDto(
+                id = i.toLong(), time = 312.0 + i * 100, isWatched = i % 2 == 0, episodeId = "e$i",
+                episode = HistoryEpisodeDto("e$i", ordinal = (i + 1).toDouble(), duration = 1420, releaseId = m.release.id, release = m.release),
+            )
+        }
+        my(MyPage(MyTab.History, history = PagedState(items, total = items.size, loading = false, end = true)))
+        // в узкой колонке подпись сокращается до «Эпизод N», полная — если влезает
+        assertTrue(compose.onAllNodes(hasText("Эпизод 1", substring = true)).fetchSemanticsNodes().isNotEmpty())
+        shot("my-history")
+    }
+
+    @Test fun emptyTab() {
+        my(MyPage(MyTab.Postponed, releases = PagedState(emptyList(), total = 0, loading = false, end = true)))
+        compose.onNode(hasText("В этой коллекции пока пусто", substring = true)).assertExists()
+        shot("my-empty")
+    }
+
+    @Test fun guest() {
+        my(MyPage(MyTab.Favorites), signedIn = false)
+        compose.onNode(hasText("Войти") and hasClickAction()).assertExists()
+        shot("my-guest")
+    }
+}
