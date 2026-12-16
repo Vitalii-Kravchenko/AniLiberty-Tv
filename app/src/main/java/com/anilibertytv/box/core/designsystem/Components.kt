@@ -31,6 +31,7 @@ import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
@@ -41,11 +42,15 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import androidx.tv.material3.Button
 import androidx.tv.material3.ButtonDefaults
 import androidx.tv.material3.ClickableSurfaceDefaults
 import androidx.tv.material3.Icon
+import androidx.tv.material3.IconButton
+import androidx.tv.material3.IconButtonDefaults
 import androidx.tv.material3.LocalContentColor
 import androidx.tv.material3.Surface
 import androidx.tv.material3.Text
@@ -61,10 +66,34 @@ fun AppButton(
     modifier: Modifier = Modifier,
     icon: ImageVector? = null,
     primary: Boolean = false,
+    iconTint: Color? = null,
+    iconModifier: Modifier = Modifier,
+    trailingIcon: ImageVector? = null,
+    contentDescription: String? = null,
+    extra: String? = null,
 ) {
+    val desc = if (contentDescription != null) Modifier.semantics { this.contentDescription = contentDescription } else Modifier
+    if (text.isEmpty() && icon != null) {
+        // кнопка-значок («Эпизоды» на релизе): у Button минимальная ширина 58 dp, у IconButton — нет
+        IconButton(
+            onClick = onClick,
+            modifier = modifier.size(44.dp, 40.dp).then(desc),
+            scale = IconButtonDefaults.scale(focusedScale = FocusScale.Button),
+            shape = IconButtonDefaults.shape(RoundedCornerShape(AppDimens.RadiusButton)),
+            colors = IconButtonDefaults.colors(
+                containerColor = Color.White.copy(alpha = 0.1f),
+                contentColor = AppColors.Text,
+                focusedContainerColor = AppColors.Text,
+                focusedContentColor = AppColors.Bg,
+                pressedContainerColor = AppColors.Text,
+                pressedContentColor = AppColors.Bg,
+            ),
+        ) { Icon(icon, contentDescription = null, tint = iconTint ?: LocalContentColor.current, modifier = iconModifier.size(20.dp)) }
+        return
+    }
     Button(
         onClick = onClick,
-        modifier = modifier.heightIn(min = 40.dp),
+        modifier = modifier.heightIn(min = 40.dp).then(desc),
         contentPadding = PaddingValues(horizontal = 18.dp, vertical = 8.dp),
         scale = ButtonDefaults.scale(focusedScale = FocusScale.Button),
         shape = ButtonDefaults.shape(RoundedCornerShape(AppDimens.RadiusButton)),
@@ -78,10 +107,19 @@ fun AppButton(
         ),
     ) {
         if (icon != null) {
-            Icon(icon, contentDescription = null, modifier = Modifier.size(20.dp))
-            Spacer(Modifier.width(10.dp))
+            Icon(icon, contentDescription = null, tint = iconTint ?: LocalContentColor.current, modifier = iconModifier.size(20.dp))
+            if (text.isNotEmpty()) Spacer(Modifier.width(10.dp))
         }
-        Text(text, style = AppType.Label, maxLines = 1)
+        if (text.isNotEmpty()) Text(text, style = AppType.Label, maxLines = 1)
+        // приглушённое дополнение: «Продолжить  Э5 · 12:31» (макет 05)
+        if (extra != null) {
+            Spacer(Modifier.width(8.dp))
+            Text(extra, style = AppType.Label.copy(fontWeight = androidx.compose.ui.text.font.FontWeight.Normal), color = LocalContentColor.current.copy(alpha = 0.6f), maxLines = 1)
+        }
+        if (trailingIcon != null) {
+            Spacer(Modifier.width(4.dp))
+            Icon(trailingIcon, contentDescription = null, modifier = Modifier.size(16.dp))
+        }
     }
 }
 

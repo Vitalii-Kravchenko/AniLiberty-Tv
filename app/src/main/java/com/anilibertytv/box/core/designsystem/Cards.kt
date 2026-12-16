@@ -153,6 +153,7 @@ fun PosterCard(
     label: List<String> = emptyList(),
     progress: Float? = null,
     onFocused: () -> Unit = {},
+    releaseId: Int = 0,
 ) {
     val shape = RoundedCornerShape(AppDimens.RadiusCard)
     val interaction = remember { MutableInteractionSource() }
@@ -177,7 +178,7 @@ fun PosterCard(
         Box(Modifier.fillMaxSize()) {
             DeferredImage(poster, Modifier.fillMaxSize())
             if (isNew) NewBadge(Modifier.align(Alignment.TopStart).padding(8.dp))
-            if (rating != null && rating > 0) RatingBadge(rating, Modifier.align(Alignment.TopEnd).padding(8.dp))
+            PosterCorner(rating, releaseId, Modifier.align(Alignment.TopEnd).padding(8.dp))
             if (label.isNotEmpty()) {
                 ImageChip(label, Modifier.align(Alignment.BottomStart).padding(8.dp), maxWidth = AppDimens.PosterW - 16.dp)
             }

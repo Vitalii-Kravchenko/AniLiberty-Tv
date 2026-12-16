@@ -134,6 +134,7 @@ fun FranchiseContent(state: UiState<FranchiseDto>, onOpen: (String) -> Unit, onR
                 poster = ImageUrlResolver.resolve(r.poster?.best()),
                 width = w,
                 rating = r.rating?.average,
+                releaseId = r.id,
                 // в узкой колонке тип уступает место числу эпизодов: «2025 • 12 эп.»
                 meta = listOfNotNull(base.ifEmpty { null }, eps?.let { stringResource(R.string.fmt_episodes_short, it) }).joinToString(" • "),
                 metaShort = listOfNotNull(r.year?.toString(), eps?.let { stringResource(R.string.fmt_episodes_short, it) }).joinToString(" • ").ifEmpty { null },

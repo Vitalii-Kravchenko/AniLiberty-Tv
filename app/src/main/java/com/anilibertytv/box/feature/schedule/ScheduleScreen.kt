@@ -190,6 +190,7 @@ fun ScheduleContent(week: UiState<Week>, today: Int, onOpen: (String) -> Unit, o
                             poster = ImageUrlResolver.resolve(r.poster?.best()),
                             width = w,
                             rating = r.rating?.average,
+                            releaseId = r.id,
                             meta = meta ?: r.yearAndType(),
                             metaAccent = accent,
                             metaShort = if (!accent && next != null && next > 0) stringResource(R.string.schedule_waiting_open, next) else null,

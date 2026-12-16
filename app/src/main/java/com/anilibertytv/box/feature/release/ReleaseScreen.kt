@@ -105,6 +105,15 @@ import com.anilibertytv.shared.progress.LocalTimecode
 import kotlinx.coroutines.launch
 import java.util.Locale
 
+/** Действия аккаунта на странице релиза. */
+data class AccountActions(
+    val toggleFavorite: () -> Unit = {},
+    val setCollection: (com.anilibertytv.shared.account.CollectionType?) -> Unit = {},
+    val setRating: (Int?) -> Unit = {},
+)
+
+private enum class AccountSheet { None, Collection, Rating }
+
 /** Адрес релиза на сайте (QR «Открыть на телефоне»). */
 fun siteUrl(r: ReleaseDto) = "https://aniliberty.top/anime/releases/release/${r.alias}"
 
@@ -120,7 +129,9 @@ fun ReleaseScreen(
 ) {
     val state by viewModel.state.collectAsStateWithLifecycle()
     val tc by viewModel.timecodes.collectAsStateWithLifecycle()
-    ReleaseContent(state, tc, viewModel::load, onPlay, onOpenRelease, onLogin, onEpisodes, onFranchise, onTeam)
+    val account by viewModel.account.collectAsStateWithLifecycle()
+    val actions = remember(viewModel) { AccountActions(viewModel::toggleFavorite, viewModel::setCollection, viewModel::setRating) }
+    ReleaseContent(state, tc, viewModel::load, onPlay, onOpenRelease, onLogin, onEpisodes, onFranchise, onTeam, account, actions)
 }
 
 @Composable
@@ -134,6 +145,8 @@ fun ReleaseContent(
     onEpisodes: (String) -> Unit = {},
     onFranchise: (String) -> Unit = {},
     onTeam: () -> Unit = {},
+    account: ReleaseAccount = ReleaseAccount(),
+    actions: AccountActions = AccountActions(),
 ) {
     when (state) {
         UiState.Loading, UiState.Empty -> ReleaseSkeleton()
@@ -143,7 +156,7 @@ fun ReleaseContent(
             onRetry,
             details = state.message,
         )
-        is UiState.Content -> ReleaseLoaded(state.data, timecodes, onPlay, onOpenRelease, onLogin, onEpisodes, onFranchise, onTeam)
+        is UiState.Content -> ReleaseLoaded(state.data, timecodes, onPlay, onOpenRelease, onLogin, onEpisodes, onFranchise, onTeam, account, actions)
     }
 }
 
@@ -157,6 +170,8 @@ private fun ReleaseLoaded(
     onEpisodes: (String) -> Unit,
     onFranchise: (String) -> Unit,
     onTeam: () -> Unit,
+    account: ReleaseAccount,
+    actions: AccountActions,
 ) {
     val r = data.release
     val key = r.alias.ifEmpty { r.id.toString() }
@@ -169,6 +184,9 @@ private fun ReleaseLoaded(
     var lastFocus by rememberSaveable { mutableStateOf<String?>(null) }
     var fullText by remember { mutableStateOf(false) }
     var member by remember { mutableStateOf<MemberDto?>(null) }
+    var sheet by remember { mutableStateOf(AccountSheet.None) }
+    // гость: любая кнопка аккаунта ведёт ко входу
+    fun ifUser(block: () -> Unit) { if (account.signedIn) block() else onLogin() }
 
     fun focusMod(k: String): Modifier =
         (if (k == lastFocus) Modifier.focusRequester(restore) else Modifier)
@@ -200,7 +218,10 @@ private fun ReleaseLoaded(
                         focusMod = ::focusMod,
                         onPlay = onPlay,
                         onEpisodes = { onEpisodes(key) },
-                        onLogin = onLogin,
+                        account = account,
+                        onFavorite = { ifUser(actions.toggleFavorite) },
+                        onCollection = { ifUser { sheet = AccountSheet.Collection } },
+                        onRate = { ifUser { sheet = AccountSheet.Rating } },
                         onDescription = { fullText = true },
                         modifier = Modifier.onFocusChanged { if (it.hasFocus) scope.launch { list.animateScrollToItem(0) } },
                     )
@@ -234,6 +255,11 @@ private fun ReleaseLoaded(
         }
     }
     if (fullText) DescriptionDialog(r, onClose = { fullText = false })
+    when (sheet) {
+        AccountSheet.Collection -> CollectionSheet(r, account.collection, onPick = { actions.setCollection(it); sheet = AccountSheet.None }, onClose = { sheet = AccountSheet.None })
+        AccountSheet.Rating -> RatingSheet(account.rating, onPick = { actions.setRating(it); sheet = AccountSheet.None }, onClose = { sheet = AccountSheet.None })
+        AccountSheet.None -> Unit
+    }
     member?.let { m ->
         val roles = r.members.filter { it.nickname.equals(m.nickname, ignoreCase = true) }.mapNotNull { it.role?.description }.distinct()
         MemberSheet(m, roles, data.team, onTeam = { member = null; onTeam() }, onClose = { member = null })
@@ -252,7 +278,10 @@ private fun Header(
     focusMod: (String) -> Modifier,
     onPlay: (PlayerRoute) -> Unit,
     onEpisodes: () -> Unit,
-    onLogin: () -> Unit,
+    account: ReleaseAccount,
+    onFavorite: () -> Unit,
+    onCollection: () -> Unit,
+    onRate: () -> Unit,
     onDescription: () -> Unit,
     modifier: Modifier,
 ) {
@@ -282,11 +311,12 @@ private fun Header(
 
             // кнопки: «Продолжить» / «Смотреть», «Эпизоды», избранное
             val cont = ContinueWatching.forRelease(timecodes.values.toList(), r.id)
-            FlowRow(horizontalArrangement = Arrangement.spacedBy(12.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 val first = playable.firstOrNull()
                 when {
                     cont != null && !cont.isNext -> AppButton(
-                        stringResource(R.string.release_continue, cont.episodeNumber, PlaybackRules.clock(cont.positionSec.toLong())),
+                        stringResource(R.string.release_continue),
+                        extra = stringResource(R.string.release_continue_at, cont.episodeNumber, PlaybackRules.clock(cont.positionSec.toLong())),
                         onClick = { onPlay(PlayerRoute(key, cont.episodeId, startSec = cont.positionSec)) },
                         icon = AppIcons.Play, primary = true,
                         modifier = Modifier.focusRequester(mainRequester).then(focusMod("play")),
@@ -306,18 +336,19 @@ private fun Header(
                 }
                 if (r.episodes.isNotEmpty()) {
                     AppButton(
-                        stringResource(R.string.release_episodes), onClick = onEpisodes, icon = AppIcons.List,
+                        "", onClick = onEpisodes, icon = AppIcons.List, contentDescription = stringResource(R.string.release_episodes),
                         modifier = (if (first == null) Modifier.focusRequester(mainRequester) else Modifier).then(focusMod("episodesBtn")),
                     )
                 }
-                AppButton(Format.thousands(r.favorites), onClick = onLogin, icon = AppIcons.Heart, modifier = focusMod("fav"))
+                FavoriteButton(account.favorite, if (account.signedIn) account.favorites else r.favorites, onClick = onFavorite, modifier = focusMod("fav"))
+                CollectionButton(account.collection, onClick = onCollection, modifier = focusMod("collection"))
             }
             if (playable.isEmpty() && r.episodes.isNotEmpty()) {
                 Spacer(Modifier.height(10.dp))
                 Banner(stringResource(R.string.release_external_only))
             }
             Spacer(Modifier.height(18.dp))
-            Ratings(r)
+            Ratings(r, rateButton = { RateButton(account.rating, onClick = onRate, modifier = focusMod("rate")) })
             r.description?.takeIf { it.isNotBlank() }?.let { d ->
                 Spacer(Modifier.height(14.dp))
                 Description(d, onDescription, focusMod("desc"))
@@ -398,9 +429,11 @@ private fun Banner(text: String) {
 }
 
 /** «9.4 · 241 оценка зрителей | Шикимори 7.75 | MAL 8.30». */
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
-private fun Ratings(r: ReleaseDto) {
-    Row(verticalAlignment = Alignment.CenterVertically) {
+private fun Ratings(r: ReleaseDto, rateButton: @Composable () -> Unit) {
+    // с крупным текстом кнопка оценки переносится на следующую строку, а не сжимается
+    FlowRow(itemVerticalAlignment = Alignment.CenterVertically, verticalArrangement = Arrangement.spacedBy(10.dp)) {
         val avg = r.rating?.average
         if (avg != null && avg > 0) {
             Column {
@@ -417,6 +450,8 @@ private fun Ratings(r: ReleaseDto) {
                 Text(String.format(Locale.US, "%.2f", v), style = AppType.H2, maxLines = 1)
             }
         }
+        Spacer(Modifier.width(4.dp))
+        rateButton()
     }
 }
 
@@ -608,6 +643,7 @@ private fun PosterRow(
                         title = x.name.main,
                         poster = ImageUrlResolver.resolve(x.poster?.best()),
                         rating = x.rating?.average,
+                        releaseId = x.id,
                         onClick = { onOpen(x.alias.ifEmpty { x.id.toString() }) },
                         modifier = entry.item(i).then(focusMod("$title:${x.id}")),
                     )

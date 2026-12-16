@@ -26,7 +26,16 @@ class RootViewModel @Inject constructor(
     private val prefs: UiPrefs,
     private val motion: AppMotion,
     account: SessionRepository,
+    library: com.anilibertytv.box.core.account.LibraryRepository,
 ) : ViewModel() {
+
+    /** ♥ и коллекции для значков на постерах (§4.3). */
+    val favorites = library.favorites
+    val collections = library.collections
+
+    /** ♥, коллекция или оценка не сохранились. */
+    val saveFailed = library.failures
+
 
     /** Гость или вошедший зритель: меню показывает «Войти» или аватар (§4.2). */
     val session: StateFlow<Session> = account.session

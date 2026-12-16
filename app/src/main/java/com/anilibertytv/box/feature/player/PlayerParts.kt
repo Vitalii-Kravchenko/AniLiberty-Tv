@@ -917,6 +917,7 @@ fun FinishedScreen(ui: PlayerUi, focus: PlayerFocus, actions: PlayerActions, onB
                             title = s.name.main,
                             poster = ImageUrlResolver.resolve(s.poster?.best()),
                             rating = s.rating?.average,
+                            releaseId = s.id,
                             onClick = { onOpenRelease(s.alias.ifEmpty { s.id.toString() }) },
                         )
                     }

@@ -28,6 +28,8 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
+import com.anilibertytv.box.core.designsystem.LibraryMarks
+import com.anilibertytv.box.core.designsystem.LocalLibraryMarks
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -134,6 +136,9 @@ fun AppRoot(
     val loginScreen = entry?.destination?.hasRoute(LoginRoute::class) == true
     val session by root.session.collectAsStateWithLifecycle()
     val user = session as? Session.User
+    val favorites = root.favorites.collectAsStateWithLifecycle()
+    val collections = root.collections.collectAsStateWithLifecycle()
+    val marks = remember(favorites, collections) { LibraryMarks(favorites, collections) }
     var welcome by remember { mutableStateOf<String?>(null) }
     val overscan by root.overscan.collectAsStateWithLifecycle()
     val askOverscan by root.askOverscan.collectAsStateWithLifecycle()
@@ -176,7 +181,7 @@ fun AppRoot(
             }
         },
     ) {
-      CompositionLocalProvider(LocalPageStart provides pageStart) {
+      CompositionLocalProvider(LocalPageStart provides pageStart, LocalLibraryMarks provides marks) {
         AppScaffold(
             selected = selected,
             onSelect = { item ->
@@ -309,6 +314,18 @@ fun AppRoot(
             icon = AppIcons.Info,
             tint = AppColors.Warning,
             onDone = { expired = false },
+            modifier = Modifier.align(Alignment.BottomEnd),
+        )
+        // ♥, коллекция или оценка не сохранились — значок уже вернулся назад
+        var saveFailed by remember { mutableStateOf(false) }
+        LaunchedEffect(Unit) { root.saveFailed.collect { saveFailed = true } }
+        HintToast(
+            shown = saveFailed && !fullScreen,
+            title = stringResource(R.string.account_save_failed_title),
+            text = stringResource(R.string.account_save_failed_text),
+            icon = AppIcons.Alert,
+            tint = AppColors.Warning,
+            onDone = { saveFailed = false },
             modifier = Modifier.align(Alignment.BottomEnd),
         )
         // «Анимации: Авто» стали «Упрощёнными»: приставка не успевала (§3.5 п.10)

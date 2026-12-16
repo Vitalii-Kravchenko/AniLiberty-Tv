@@ -81,6 +81,26 @@ class LibraryRepository(
         _version.update { it + 1 }
     }
 
+    /** Не получилось сохранить изменение: корень показывает подсказку (сеть, сервер). */
+    private val _failures = kotlinx.coroutines.flow.MutableSharedFlow<Unit>(extraBufferCapacity = 1)
+    val failures: kotlinx.coroutines.flow.SharedFlow<Unit> = _failures
+
+    /**
+     * То же, но в фоне репозитория: запрос не отменяется, если экран закрыли сразу после нажатия.
+     * Ошибка откатывает значок и сообщается через [failures].
+     */
+    fun launch(block: suspend LibraryRepository.() -> Unit) {
+        scope.launch {
+            try {
+                block()
+            } catch (e: kotlinx.coroutines.CancellationException) {
+                throw e
+            } catch (_: Exception) {
+                _failures.tryEmit(Unit)
+            }
+        }
+    }
+
     suspend fun rating(releaseId: Int): Int? = api.rating(releaseId)
 
     /** Оценка 1..10; null — снять оценку. */

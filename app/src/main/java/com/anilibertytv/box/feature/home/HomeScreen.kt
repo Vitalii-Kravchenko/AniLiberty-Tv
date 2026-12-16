@@ -424,6 +424,7 @@ private fun HomeLoaded(
                                 title = r.name.main,
                                 poster = ImageUrlResolver.resolve(r.poster?.best()),
                                 rating = r.rating?.average,
+                                releaseId = r.id,
                                 onClick = { onOpenRelease(r.alias.ifEmpty { r.id.toString() }) },
                                 modifier = entry.item(i).then(focusMod("s:${r.id}") { cardInfo = heroOf(res, r, res.getString(R.string.home_over_season), HomeViewModel.backdropOf(r)) }),
                             )
@@ -437,6 +438,7 @@ private fun HomeLoaded(
                                 title = r.name.main,
                                 poster = ImageUrlResolver.resolve(r.poster?.best()),
                                 rating = r.rating?.average,
+                                releaseId = r.id,
                                 onClick = { onOpenRelease(r.alias.ifEmpty { r.id.toString() }) },
                                 modifier = entry.item(i).then(focusMod("r:${r.id}") { cardInfo = heroOf(res, r, res.getString(R.string.home_over_recommended), HomeViewModel.backdropOf(r)) }),
                             )
@@ -650,6 +652,7 @@ private fun LatestCard(r: ReleaseDto, onOpen: (String) -> Unit, modifier: Modifi
         title = r.name.main,
         poster = ImageUrlResolver.resolve(r.poster?.best()),
         rating = r.rating?.average,
+        releaseId = r.id,
         isNew = Format.daysAgo(r.freshAt) == 0L,
         label = if (ep == null) emptyList() else listOfNotNull(
             day?.let { res.getString(R.string.home_latest_label, ep, it) },
@@ -684,6 +687,7 @@ private fun ScheduleCard(s: ScheduleItemDto, onOpen: (String) -> Unit, modifier:
         title = r.name.main,
         poster = ImageUrlResolver.resolve(r.poster?.best()),
         rating = r.rating?.average,
+        releaseId = r.id,
         isNew = published != null,
         label = label,
         onClick = { onOpen(r.alias.ifEmpty { r.id.toString() }) },

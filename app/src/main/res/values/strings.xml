@@ -25,6 +25,8 @@
     <string name="cd_selected">Выбрано</string>
     <string name="cd_qr">QR-код: %1$s</string>
     <string name="badge_new">НОВОЕ</string>
+    <string name="badge_new_episode">НОВАЯ СЕРИЯ</string>
+    <string name="badge_new_episode_short">НОВАЯ</string>
     <string name="stage_placeholder">Раздел появится на этапе %1$d</string>
 
     <!-- Боковое меню -->
@@ -138,7 +140,8 @@
     <string name="release_minutes_approx">~%1$d мин</string>
     <string name="release_geo_blocked">Недоступно в вашем регионе</string>
     <string name="release_copyright_blocked">Недоступно по требованию правообладателя</string>
-    <string name="release_continue">Продолжить · Э%1$s · %2$s</string>
+    <string name="release_continue">Продолжить</string>
+    <string name="release_continue_at">Э%1$s · %2$s</string>
     <string name="release_watch_episode">Смотреть Э%1$s</string>
     <string name="release_episodes">Эпизоды</string>
     <string name="release_external_only">Этот релиз доступен только во внешнем плеере — откройте его на сайте по QR-коду ниже</string>
@@ -522,4 +525,15 @@
     <string name="collection_postponed">Отложено</string>
     <string name="collection_abandoned">Брошено</string>
     <string name="my_favorites">Избранное</string>
+    <string name="release_collection_add">В коллекцию</string>
+    <string name="release_rate">Оценить</string>
+    <string name="release_your_rating">Ваша оценка %1$d</string>
+    <string name="collection_sheet_title">Добавить в коллекцию</string>
+    <string name="collection_count_hint">Число — сколько зрителей держат релиз в этой коллекции</string>
+    <string name="collection_remove">Убрать из коллекции</string>
+    <string name="rating_sheet_title">Ваша оценка</string>
+    <string name="rating_hint">Оценка видна на сайте и входит в рейтинг релиза</string>
+    <string name="rating_remove">Снять оценку</string>
+    <string name="account_save_failed_title">Не получилось сохранить</string>
+    <string name="account_save_failed_text">Проверьте интернет и попробуйте ещё раз</string>
 </resources>

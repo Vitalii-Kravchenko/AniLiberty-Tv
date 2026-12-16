@@ -122,6 +122,7 @@ fun ReleaseGridCard(r: ReleaseDto, width: Dp, onOpen: (String) -> Unit, modifier
         poster = ImageUrlResolver.resolve(r.poster?.best()),
         width = width,
         rating = r.rating?.average,
+        releaseId = r.id,
         meta = r.yearAndType(),
         label = label,
         isNew = isNew,

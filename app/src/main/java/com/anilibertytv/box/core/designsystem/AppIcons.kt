@@ -73,6 +73,10 @@ object AppIcons {
     val Gauge: ImageVector by lazy { icon("Gauge", "m12 14 4-4", "M3.34 19a10 10 0 1 1 17.32 0") }
     val Quality: ImageVector by lazy { icon("Quality", "M5,5h14a2,2 0 0 1 2,2v10a2,2 0 0 1 -2,2h-14a2,2 0 0 1 -2,-2v-10a2,2 0 0 1 2,-2z", "M7 9v6M11 9v6M7 12h4M14 9v6h1.5a2.5 2.5 0 0 0 0-6z") }
     val Frame: ImageVector by lazy { icon("Frame", "M8 3H5a2 2 0 0 0-2 2v3m18 0V5a2 2 0 0 0-2-2h-3m0 18h3a2 2 0 0 0 2-2v-3M3 16v3a2 2 0 0 0 2 2h3") }
+    // ── Этап 3: аккаунт ──
+    val HeartFilled: ImageVector by lazy { filled("HeartFilled", "M19 14c1.49-1.46 3-3.21 3-5.5A5.5 5.5 0 0 0 16.5 3c-1.76 0-3 .5-4.5 2-1.5-1.5-2.74-2-4.5-2A5.5 5.5 0 0 0 2 8.5c0 2.3 1.5 4.05 3 5.5l7 7Z") }
+    val Bookmark: ImageVector by lazy { icon("Bookmark", "m19 21-7-4-7 4V5a2 2 0 0 1 2-2h10a2 2 0 0 1 2 2v16z") }
+    val Logout: ImageVector by lazy { icon("Logout", "M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4", "m16 17 5-5-5-5", "M21 12H9") }
     val Clock: ImageVector by lazy { icon("Clock", circle(12f, 12f, 10f), "M12 6v6l4 2") }
 
     // ── Этап 2: каталог, поиск, клавиатура, команда ──
