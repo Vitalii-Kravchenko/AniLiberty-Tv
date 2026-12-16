@@ -84,7 +84,7 @@ interface AdActions {
 const val AD_TAKING_LONG_MS = 4_000L
 
 /**
- * Реклама перед эпизодом (PLAN §7.6) — раскладка и тексты плеера сайта в режиме ТВ: внизу кнопка
+ * Реклама перед эпизодом (PLAN §7.6) — тексты плеера сайта в режиме ТВ: внизу справа кнопка
  * пропуска, заголовок «Реклама N из M» с рекламодателем, маркировка, оставшееся время, золотая шкала
  * с отметкой пропуска и благодарность. Переход по клику на ТВ не предлагается — как на сайте.
  *
@@ -202,8 +202,9 @@ private fun Toolbar(
             .padding(horizontal = AppDimens.SafeH + os.width)
             .padding(bottom = AppDimens.SafeV + os.height),
     ) {
-        // место кнопки занято всегда — строки ниже не прыгают, когда кнопка появляется
-        Box(Modifier.heightIn(min = 44.dp), contentAlignment = Alignment.CenterStart) {
+        // место кнопки занято всегда — строки ниже не прыгают, когда кнопка появляется;
+        // кнопка справа, над временем: на ТВ её ищут там, и она не сливается с текстом рекламы
+        Box(Modifier.fillMaxWidth().heightIn(min = 44.dp), contentAlignment = Alignment.CenterEnd) {
             when {
                 showEscape -> AdButton(
                     text = stringResource(R.string.ad_continue_without),
