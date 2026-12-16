@@ -52,6 +52,7 @@ body{background:#050505;color:var(--text);font-family:Inter,system-ui,sans-serif
 .rail .it.on::before{content:"";position:absolute;left:-28px;top:22px;bottom:22px;width:6px;border-radius:6px;background:var(--brand)}
 .rail .sp{flex:1}
 .rail .ava{width:72px;height:72px;border-radius:50%;background:linear-gradient(135deg,#5b5bd6,#c2416b);display:grid;place-items:center;font-weight:700;font-size:30px;margin-bottom:54px}
+.rail .ava.guest{background:rgba(255,255,255,.1);border:2px solid rgba(255,255,255,.22);font-size:36px;color:#EDEDED}
 .rail.wide{width:500px;align-items:stretch;padding-left:56px;padding-right:40px;background:linear-gradient(90deg,#121212 0%,#121212 78%,rgba(18,18,18,0))}
 .rail.wide .logo{margin-left:8px}
 .rail.wide .it{width:auto;height:88px;display:flex;justify-content:flex-start;gap:28px;padding:0 24px;font-size:44px}
@@ -229,8 +230,11 @@ const AL_PATHS=`<path d="M698 245c0-7 8-12 14-9l169 77c4 2 6 6 6 9v395c0 6 4 10 
 const alSvg=(st)=>`<svg viewBox="0 0 1174 1174" style="${st}">${AL_PATHS}</svg>`;
 const logo=`<div class="logo">${alSvg('width:46px;height:46px;fill:#fff')}</div>`;
 const RAIL=[['search','Поиск'],['home','Главная'],['grid','Каталог'],['cal','Расписание'],['heart','Моё'],['tag','Жанры'],['sliders','Настройки']];
-function rail(active,wide=false,focusIdx=-1,dot=''){
-  return `<div class="rail ${wide?'wide':''}">${logo}${RAIL.map(([k,l],i)=>`<div class="it ${k===active?'on':''} ${i===focusIdx?'focus':''}" style="position:relative">${k===dot?'<i class="udot"></i>':''}${ic(k)}${wide?`<span>${l}</span>`:''}</div>`).join('')}<div class="sp"></div>${wide?`<div class="avarow"><div class="ava">A</div><div><b>Animeshnik</b><small>Профиль</small></div></div>`:`<div class="ava">A</div>`}</div>`;
+function rail(active,wide=false,focusIdx=-1,dot='',guest=false){
+  const me=guest
+    ?(wide?`<div class="avarow"><div class="ava guest">${ic('user')}</div><div><b>Войти</b><small>код с телефона или пароль</small></div></div>`:`<div class="ava guest">${ic('user')}</div>`)
+    :(wide?`<div class="avarow"><div class="ava">A</div><div><b>Animeshnik</b><small>Профиль</small></div></div>`:`<div class="ava">A</div>`);
+  return `<div class="rail ${wide?'wide':''}">${logo}${RAIL.map(([k,l],i)=>`<div class="it ${k===active?'on':''} ${i===focusIdx?'focus':''}" style="position:relative">${k===dot?'<i class="udot"></i>':''}${ic(k)}${wide?`<span>${l}</span>`:''}</div>`).join('')}<div class="sp"></div>${me}</div>`;
 }
 function pc(r,{focus=false,cap=true,ep=true,prog=0,sm=false,capE=null,hot=false,newb=false,epb=false,fav=false,col=null,ns=false,when=null}={}){
   return `<div class="pc ${focus?'focus':''} ${sm?'sm':''}"><div class="img" style="background-image:url(${r.poster}),url(${r.lqip||''})">${rb(r.rating)}${newb?'<div class="newbadge">НОВОЕ</div>':''}${ns?'<div class="nsbadge">НОВАЯ СЕРИЯ</div>':''}${epb&&r.ep?`<div class="epbadge">${r.ep} эпизод${when?' · '+when:''}</div>`:''}${fav?`<div class="mark fav">${ic('heart')}</div>`:''}${col?`<div class="mark" style="${fav?'top:120px':''}">${ic(col)}</div>`:''}${prog?`<div class="prog"><b style="width:${prog}%"></b></div>`:''}</div>${cap?`<div class="cap"><div class="e ${hot?'hot':''}">${capE??(ep&&r.ep?r.ep+' эпизод':(r.year+' • '+tp(r.type||'')))}</div><div class="n">${esc(r.name)}</div></div>`:''}</div>`;
@@ -319,6 +323,50 @@ function add(id,title,size,note,html){S.push({id,title,size,note,html})}
    <div class="row hr" style="margin-top:22px;gap:40px">${DATA.season.map(r=>pc(r,{cap:false})).join('')}</div>
  </div>
  <div class="fade-r" style="top:40px;height:1040px"></div><div class="fade-b" style="left:144px;height:160px"></div>`);
+}
+/* ---------- 1e. FIRST LAUNCH: overscan question ---------- */
+{
+ const f=L[2];
+ const ix=96, iy=54; // безопасная зона 48×27 dp
+ const corner=(v,h)=>`<div class="abs" style="${v}:${iy}px;${h}:${ix}px;width:80px;height:80px;border-${v}:8px solid var(--brand);border-${h}:8px solid var(--brand);border-${v}-${h}-radius:8px;z-index:9"></div>`;
+ add('home-first','1e. Первый запуск · края экрана','один раз, без входа',
+ `Показывается <b>один раз</b> — при самом первом запуске, сразу после заставки, поверх затемнённой главной (меню и hero под затемнением не рисуем, чтобы ничего не лежало под уголками). Красные уголки стоят по краю безопасной зоны: если все четыре видны целиком, телевизор ничего не обрезает. Фокус на «Все уголки видны» — это ответ для большинства телевизоров, и OK сразу закрывает окно. «Края обрезаются» открывает калибровку (экран 9d) и после неё возвращает на главную. Назад = «Все уголки видны». <b>Внизу всегда строка, где выбор поменять потом</b> — общее правило для всех подсказок первого запуска (PLAN §3.8). Подсказка о входе в этот раз не показывается: на первом запуске — только один вопрос.`,
+ `<div class="bgimg" style="background-image:url(${heroOf(f.id)}),url(${f.lqip})"></div><div class="grad-left"></div><div class="grad-bottom"></div>
+ <div class="dim" style="background:rgba(0,0,0,.72)"></div>
+ ${corner('top','left')}${corner('top','right')}${corner('bottom','left')}${corner('bottom','right')}
+ <div class="abs" style="left:50%;top:50%;transform:translate(-50%,-50%);z-index:9;width:1040px;background:#181818;border:2px solid var(--hair);border-radius:32px;padding:52px 56px;box-shadow:0 40px 100px rgba(0,0,0,.6)">
+   <div class="mont" style="font-size:44px;font-weight:700">Видны все четыре красных уголка?</div>
+   <div class="muted" style="font-size:28px;margin-top:16px;line-height:1.45">Некоторые телевизоры обрезают края картинки. Если какой-то уголок виден не целиком, отодвинем интерфейс от краёв, чтобы ничего не пропало.</div>
+   <div class="btns" style="margin-top:40px;display:flex;flex-wrap:wrap;gap:20px"><div class="btn focus">${ic('check')}Все уголки видны</div><div class="btn">Края обрезаются</div></div>
+   <div class="faint" style="font-size:24px;margin-top:30px;line-height:1.4">Это можно изменить в любой момент: Настройки → Интерфейс → Поля экрана.</div>
+ </div>`);
+}
+/* ---------- 1f. HOME as guest: repeat launch ---------- */
+{
+ const f=L[3];
+ add('home-guest','1f. Главная без входа','повторный запуск гостя',
+ `Повторный запуск без входа: заставка короче (~0,7 с), сразу главная, фокус на «Смотреть». <b>«Продолжить просмотр» есть и у гостя</b>: прогресс хранится на этой приставке (подпись «на этом устройстве»); после входа он переносится в аккаунт и подпись пропадает. <b>Подсказка о входе</b> — узкая плашка между промо и рядами, со второго запуска, пока гость не вошёл или не нажал «Скрыть». Фокус она не забирает: до неё доходят стрелкой ↓. Внизу меню вместо аватара кнопка «Войти» (развёрнутое меню: «Войти · код с телефона или пароль»). Рядов «Вышли новые серии» и «Обновления в избранном» у гостя нет — им нужен аккаунт.`,
+ `<div class="bgimg" style="background-image:url(${heroOf(f.id)}),url(${f.lqip})"></div><div class="grad-left"></div><div class="grad-bottom"></div>
+ ${rail('home',false,-1,'',true)}
+ <div class="abs" style="left:240px;top:80px;right:0;display:flex;flex-direction:column">
+ <div style="width:1050px">
+   <div class="over">Рекомендуем</div>
+   <div class="h-display" style="margin-top:12px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis">${esc(f.name)}</div>
+   <div class="meta" style="margin-top:18px"><span>${f.year}</span><i></i><span>${tp(f.type)}</span><i></i><span>${f.age}</span></div>
+   <div class="desc" style="margin-top:18px;display:-webkit-box;-webkit-line-clamp:2;hyphens:auto;hyphenate-limit-chars:10 4 4;overflow-wrap:break-word;-webkit-box-orient:vertical;overflow:hidden;width:960px">${esc(f.desc)}</div>
+   <div class="btns" style="margin-top:32px"><div class="btn cta focus">${ic('play')}Смотреть</div><div class="btn">${ic('info')}Подробнее</div><div class="btn icon">${ic('heart')}</div></div>
+ </div>
+ <div style="margin:42px 96px 0 0;min-height:96px;border-radius:24px;background:rgba(24,24,24,.92);border:2px solid var(--hair);display:flex;align-items:center;gap:28px;padding:14px 18px 14px 28px;z-index:3">
+   <div style="width:60px;height:60px;flex:none;border-radius:50%;background:rgba(233,64,87,.16);color:var(--brand);display:grid;place-items:center;font-size:34px">${ic('user')}</div>
+   <div style="flex:1;min-width:0;line-height:1.3"><div style="font-size:28px;font-weight:600">Войдите, чтобы сохранять прогресс на сайте и отключить рекламу</div><div class="faint" style="font-size:22px;margin-top:4px">Скрытую подсказку можно вернуть: Настройки → Главная страница</div></div>
+   <div style="display:flex;gap:14px;flex:none"><div class="btn" style="height:72px;padding:0 32px;font-size:28px">Войти</div><div class="btn" style="height:72px;padding:0 32px;font-size:28px">Скрыть</div></div>
+ </div>
+ <div style="margin-top:28px">
+   <div class="rowt" style="font-size:40px">Продолжить просмотр <small>на этом устройстве</small></div>
+   <div class="row" style="margin-top:22px">${R.episodes.slice(0,4).map((e,i)=>`<div class="ec m"><div class="img" style="background-image:url(${e.img})"><div class="dur">${[2,14,22,13,8][i]} мин осталось</div><div class="prog"><b style="width:${[92,48,18,52,70][i]}%"></b></div></div><div class="cap"><b>${esc(R.name)}</b> <span>· Э${e.o}</span></div></div>`).join('')}</div>
+ </div>
+ </div>
+ <div class="fade-r" style="top:690px;height:390px"></div>`);
 }
 /* ---------- 2. RELEASE ---------- */
 {
@@ -1090,7 +1138,7 @@ function kbd({lay='ru',w=54,h=64,g=10,focus=null,shift=false,form=false,fs=28}){
    <div class="faint" style="font-size:22px;margin-top:26px;line-height:1.45">Если кнопка не сработала: Настройки → Приложения → Специальный доступ → Установка неизвестных приложений → AniLiberty.</div>
  </div>`);
 }
-const order=['system','home','home-start','home-hero','home-rows','release','release-collection','release-more','release-member','release-episode','player','player-episodes','player-next','player-ad','player-pause','catalog','search','search-voice','search-voice-error','schedule','my','team','login','login-password','settings','account','states','settings-interface','settings-overscan','tv-home','settings-storage','settings-storage-limit','settings-storage-low','settings-about','update-dialog','update-states','update-permission'];
+const order=['system','home','home-start','home-hero','home-rows','release','release-collection','release-more','release-member','release-episode','player','player-episodes','player-next','player-ad','player-pause','catalog','search','search-voice','search-voice-error','schedule','my','team','login','login-password','settings','account','states','settings-interface','settings-overscan','tv-home','settings-storage','settings-storage-limit','settings-storage-low','settings-about','update-dialog','update-states','update-permission','home-first','home-guest'];
 const app=document.getElementById('app');
 app.innerHTML=`<header><h1>AniLiberty для ТВ · макеты экранов</h1><p>Xiaomi TV Box S (3rd Gen), Google TV, 1920×1080 (960×540 dp). Стиль взят с сайта aniliberty.top, данные на макетах реальные, из API (релизы, постеры, расписание, поиск). Полное описание логики, архитектуры и управления с пульта — в <b>PLAN.md</b>.</p>
 <div class="toc">${order.map(id=>{const s=S.find(x=>x.id===id);return `<a href="#f-${id}">${s.title}</a>`}).join('')}</div></header>`+

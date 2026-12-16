@@ -21,6 +21,7 @@
 | [`design/34-screensaver.png`](design/34-screensaver.png) | Заставка телевізора без спойлерів: три стилі, вигляд на різних екранах і правила |
 | [`design/35`](design/35-settings-storage.png)–[`37`](design/37-settings-storage-low.png) | «Память и кэш»: серії заздалегідь, вибір місця під серії, стан «мало місця» |
 | [`design/38`](design/38-settings-about.png)–[`41`](design/41-update-permission.png) | Оновлення застосунку: «О приложении», вікно «Доступно обновление», усі стани, дозвіл на встановлення |
+| [`design/42`](design/42-home-first.png), [`43`](design/43-home-guest.png) | Перший запуск (питання про краї екрана) і головна без входу (прогрес на цьому пристрої, підказка про вхід) |
 | [`design/index.html`](design/index.html) | Усі макети на одній сторінці з поясненнями |
 | [`design/mockup-source.html`](design/mockup-source.html) | Шаблон, з якого збираються макети |
 
