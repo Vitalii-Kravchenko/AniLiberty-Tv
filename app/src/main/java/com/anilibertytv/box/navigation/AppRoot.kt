@@ -1,5 +1,12 @@
 package com.anilibertytv.box.navigation
 
+import com.anilibertytv.box.core.designsystem.AppDialog
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.scaleIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.ExitTransition
+import androidx.compose.animation.EnterTransition
 import com.anilibertytv.box.core.designsystem.Motion
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.delay
@@ -34,8 +41,6 @@ import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.input.key.key
 import androidx.compose.ui.input.key.onPreviewKeyEvent
 import com.anilibertytv.box.feature.splash.SplashOverlay
-import androidx.compose.ui.window.Dialog
-import androidx.compose.ui.window.DialogProperties
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.navigation.NavDestination.Companion.hasRoute
@@ -101,6 +106,8 @@ fun AppRoot(
     // заставка (§4.1): только при холодном запуске без ссылки; пульт на ней игнорируется, кроме Назад
     var splashing by rememberSaveable { mutableStateOf(splash && link == null) }
     var homeReady by remember { mutableStateOf(false) }
+    // пока играет вступление заставки, главная не собирается (плавность на слабых приставках)
+    var splashIntro by remember { mutableStateOf(splashing) }
     var railLogo by remember { mutableStateOf<Rect?>(null) }
     val fastStart by root.repeatLaunch.collectAsStateWithLifecycle()
     val update by updates.state.collectAsStateWithLifecycle()
@@ -142,7 +149,17 @@ fun AppRoot(
             // пока летит логотип заставки, настоящий значок скрыт — иначе видно два логотипа
             logoHidden = splashing,
         ) {
-            NavHost(navController = nav, startDestination = HomeRoute, modifier = Modifier.fillMaxSize()) {
+            NavHost(
+                navController = nav,
+                startDestination = HomeRoute,
+                modifier = Modifier.fillMaxSize(),
+                // fade-through (§3.5): старый экран гаснет за 150 мс, новый проявляется за 250 мс
+                // со scale 0.98 → 1. Стандартный crossfade 700 мс держал оба экрана на кадре — дёргалось
+                enterTransition = { ScreenEnter },
+                exitTransition = { ScreenExit },
+                popEnterTransition = { ScreenEnter },
+                popExitTransition = { ScreenExit },
+            ) {
                 composable<HomeRoute> {
                     HomeScreen(
                         onOpenRelease = { nav.navigate(ReleaseRoute(it)) },
@@ -150,6 +167,7 @@ fun AppRoot(
                         onLogin = { nav.navigate(LoginRoute) },
                         onExit = { activity?.finish() },
                         onReady = { homeReady = true },
+                        holdContent = splashIntro,
                     )
                 }
                 composable<LoginRoute> { PlaceholderScreen(stringResource(R.string.screen_login), 3) }
@@ -179,7 +197,7 @@ fun AppRoot(
       }
         UpdatedToast(justUpdated, m::consumeJustUpdated, Modifier.align(Alignment.BottomEnd))
         if (splashing) {
-            SplashOverlay(fast = fastStart, ready = homeReady, target = railLogo, onFinished = { splashing = false })
+            SplashOverlay(fast = fastStart, ready = homeReady, target = railLogo, onFinished = { splashing = false }, onIntroDone = { splashIntro = false })
             BackHandler { activity?.finish() }
         }
     }
@@ -192,10 +210,7 @@ fun AppRoot(
     }
     dialog?.let { d ->
         val later = { dialog = null; m.snooze(); Unit }
-        Dialog(
-            onDismissRequest = { if (d.mandatory) activity?.finish() else later() },
-            properties = DialogProperties(usePlatformDefaultWidth = false, decorFitsSystemWindows = false),
-        ) {
+        AppDialog(onDismissRequest = { if (d.mandatory) activity?.finish() else later() }) {
             UpdateDialog(
                 info = d.info,
                 currentVersion = BuildConfig.VERSION_NAME,
@@ -274,3 +289,9 @@ fun AppScaffold(
         }
     }
 }
+
+private val ScreenEnter: EnterTransition =
+    fadeIn(tween(Motion.Medium, delayMillis = Motion.ScreenOverlap, easing = Motion.Decelerate)) +
+        scaleIn(tween(Motion.Medium, delayMillis = Motion.ScreenOverlap, easing = Motion.Decelerate), initialScale = 0.98f)
+
+private val ScreenExit: ExitTransition = fadeOut(tween(Motion.Short, easing = Motion.Standard))

@@ -1,5 +1,6 @@
 package com.anilibertytv.box.feature.overscan
 
+import com.anilibertytv.box.core.designsystem.AppDialog
 import com.anilibertytv.box.R
 import androidx.compose.ui.res.stringResource
 import androidx.compose.foundation.Canvas
@@ -44,8 +45,6 @@ import androidx.compose.ui.graphics.drawscope.clipRect
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.window.Dialog
-import androidx.compose.ui.window.DialogProperties
 import androidx.tv.material3.ClickableSurfaceDefaults
 import androidx.tv.material3.Surface
 import androidx.tv.material3.Text
@@ -116,7 +115,7 @@ private fun DrawScope.hatchOutside(x: Float, y: Float, w: Float, h: Float) {
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun OverscanQuestion(onAllVisible: () -> Unit, onCropped: () -> Unit) {
-    Dialog(onDismissRequest = onAllVisible, properties = DialogProperties(usePlatformDefaultWidth = false, decorFitsSystemWindows = false)) {
+    AppDialog(onDismissRequest = onAllVisible) {
         OverscanQuestionContent(onAllVisible, onCropped)
     }
 }
@@ -168,7 +167,7 @@ fun OverscanCalibration(
     onSave: (Overscan) -> Unit,
     onCancel: () -> Unit,
 ) {
-    Dialog(onDismissRequest = onCancel, properties = DialogProperties(usePlatformDefaultWidth = false, decorFitsSystemWindows = false)) {
+    AppDialog(onDismissRequest = onCancel) {
         OverscanCalibrationContent(current, onPreview, onSave)
     }
 }

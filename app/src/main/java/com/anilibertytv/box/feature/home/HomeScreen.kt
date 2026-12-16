@@ -1,5 +1,10 @@
 package com.anilibertytv.box.feature.home
 
+import com.anilibertytv.box.core.designsystem.prefetchBackdrop
+import androidx.compose.ui.platform.LocalWindowInfo
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.runtime.derivedStateOf
+import androidx.compose.runtime.withFrameNanos
 import com.anilibertytv.box.core.designsystem.requestFocusAfterFrame
 import com.anilibertytv.box.navigation.RailItem
 import com.anilibertytv.box.navigation.OnPageStart
@@ -36,6 +41,7 @@ import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -89,6 +95,8 @@ import com.anilibertytv.box.core.designsystem.toTop
 import com.anilibertytv.box.core.designsystem.LocalDpadHold
 import com.anilibertytv.box.core.designsystem.Motion
 import com.anilibertytv.box.core.designsystem.PivotRow
+import com.anilibertytv.box.core.designsystem.RowEntry
+import com.anilibertytv.box.core.designsystem.rememberRowEntry
 import com.anilibertytv.box.core.designsystem.PosterCard
 import com.anilibertytv.box.core.designsystem.Skeleton
 import com.anilibertytv.box.core.util.Format
@@ -121,23 +129,38 @@ fun HomeScreen(
     onLogin: () -> Unit,
     onExit: () -> Unit,
     onReady: () -> Unit = {},
+    holdContent: Boolean = false,
     viewModel: HomeViewModel = hiltViewModel(),
 ) {
     val state by viewModel.state.collectAsStateWithLifecycle()
-    // заставка ждёт данные главной (или ошибку), §4.1 п.3
-    LaunchedEffect(state !is UiState.Loading) { if (state !is UiState.Loading) onReady() }
+    val shown = !holdContent && state !is UiState.Loading
+    // заставка ждёт данные главной (или ошибку), §4.1 п.3. Сигнал — через два кадра после
+    // появления главной: первая сборка экрана тяжёлая и не должна совпасть с полётом логотипа
+    LaunchedEffect(shown) {
+        if (shown) {
+            withFrameNanos { }
+            withFrameNanos { }
+            onReady()
+        }
+    }
     val cont by viewModel.continueWatching.collectAsStateWithLifecycle()
     val hint by viewModel.loginHint.collectAsStateWithLifecycle()
-    HomeContent(
-        state = state,
-        continueItems = cont,
-        loginHint = hint,
-        onRetry = viewModel::load,
-        onOpenRelease = onOpenRelease,
-        onPlay = onPlay,
-        onLogin = onLogin,
-        onHideHint = viewModel::hideLoginHint,
-    )
+    // пока идёт вступление заставки, главная под ней не собирается: данные грузятся,
+    // а тяжёлая первая сборка экрана ждёт паузы после вступления
+    if (holdContent) {
+        Box(Modifier.fillMaxSize())
+    } else {
+        HomeContent(
+            state = state,
+            continueItems = cont,
+            loginHint = hint,
+            onRetry = viewModel::load,
+            onOpenRelease = onOpenRelease,
+            onPlay = onPlay,
+            onLogin = onLogin,
+            onHideHint = viewModel::hideLoginHint,
+        )
+    }
     // Назад на главной — «Выйти?» (§2.1, §4.3)
     var askExit by remember { mutableStateOf(false) }
     BackHandler { askExit = true }
@@ -203,9 +226,18 @@ private fun HomeLoaded(
     val slides = data.slides
     if (slide >= slides.size) slide = 0
     // карточка в фокусе попадает в hero через 300 мс: при быстром листании лишнее не грузим (§4.3, §3.5)
+    // фон заранее: за 300 мс он успевает загрузиться и декодироваться. При удержании стрелки — нет
+    val context = LocalContext.current
+    val window = LocalWindowInfo.current.containerSize
     LaunchedEffect(cardInfo) {
-        delay(300)
+        delay(120)
+        if (hold?.holding != true) prefetchBackdrop(context, cardInfo?.backdrop, window)
+        delay(180)
         shownCard = cardInfo
+    }
+    // и фон следующего слайда — до автосмены
+    LaunchedEffect(slide, slides.size) {
+        if (slides.size > 1) prefetchBackdrop(context, slides[(slide + 1) % slides.size].backdrop, window)
     }
     // автосмена слайдов каждые 8 с, только пока фокус в hero
     LaunchedEffect(heroFocused, slides.size) {
@@ -237,6 +269,8 @@ private fun HomeLoaded(
     val fadeFrom = with(density) { infoHeight - 24.dp.toPx() }
     val fadeTo = with(density) { infoHeight + 4.dp.toPx() }
 
+    val underText by remember { derivedStateOf { listState.firstVisibleItemIndex > 0 || listState.firstVisibleItemScrollOffset > 0 } }
+
     /** Поставить ряд [key] сразу под hero. При удержании стрелки — без анимации. */
     fun bringRow(key: String) {
         scope.launch { listState.toTop(key, hold?.holding == true) }
@@ -255,11 +289,12 @@ private fun HomeLoaded(
                 verticalArrangement = Arrangement.spacedBy(AppDimens.RowGap),
                 modifier = Modifier
                     .fillMaxSize()
-                    // ряды, уехавшие вверх, растворяются под текстом hero
-                    .graphicsLayer(compositingStrategy = CompositingStrategy.Offscreen)
+                    // ряды, уехавшие вверх, растворяются под текстом hero. Маске нужен отдельный
+                    // слой во весь экран — включаем его, только когда ряды правда заехали под текст
+                    .graphicsLayer { compositingStrategy = if (underText) CompositingStrategy.Offscreen else CompositingStrategy.Auto }
                     .drawWithContent {
                         drawContent()
-                        if (infoHeight > 0) {
+                        if (underText && infoHeight > 0) {
                             drawRect(
                                 Brush.verticalGradient(listOf(Color.Transparent, Color.Black), startY = fadeFrom, endY = fadeTo),
                                 blendMode = BlendMode.DstIn,
@@ -292,35 +327,35 @@ private fun HomeLoaded(
                     }
                 }
                 if (continueItems.isNotEmpty()) {
-                    row("continue", res.getString(R.string.home_row_continue), res.getString(R.string.home_row_continue_hint), ::bringRow) {
-                        items(continueItems, key = { it.episodeId }) { c ->
-                            ContinueCard(c, onPlay, focusMod("c:${c.episodeId}") { cardInfo = c.heroInfo(res) })
+                    row("continue", res.getString(R.string.home_row_continue), res.getString(R.string.home_row_continue_hint), ::bringRow) { entry ->
+                        itemsIndexed(continueItems, key = { _, c -> c.episodeId }) { i, c ->
+                            ContinueCard(c, onPlay, entry.item(i).then(focusMod("c:${c.episodeId}") { cardInfo = c.heroInfo(res) }))
                         }
                     }
                 }
                 if (data.latest.isNotEmpty()) {
-                    row("latest", res.getString(R.string.home_row_latest), res.getString(R.string.home_row_latest_hint), ::bringRow) {
-                        items(data.latest, key = { it.id }) { r ->
-                            LatestCard(r, onOpenRelease, focusMod("l:${r.id}") { cardInfo = r.latestInfo(res) })
+                    row("latest", res.getString(R.string.home_row_latest), res.getString(R.string.home_row_latest_hint), ::bringRow) { entry ->
+                        itemsIndexed(data.latest, key = { _, r -> r.id }) { i, r ->
+                            LatestCard(r, onOpenRelease, entry.item(i).then(focusMod("l:${r.id}") { cardInfo = r.latestInfo(res) }))
                         }
                     }
                 }
                 if (data.today.isNotEmpty()) {
-                    row("today", res.getString(R.string.home_row_today), null, ::bringRow) {
-                        items(data.today, key = { it.release.id }) { s ->
-                            ScheduleCard(s, onOpenRelease, focusMod("t:${s.release.id}") { cardInfo = heroOf(res, s.release, res.getString(R.string.home_over_today), HomeViewModel.backdropOf(s.release)) })
+                    row("today", res.getString(R.string.home_row_today), null, ::bringRow) { entry ->
+                        itemsIndexed(data.today, key = { _, s -> s.release.id }) { i, s ->
+                            ScheduleCard(s, onOpenRelease, entry.item(i).then(focusMod("t:${s.release.id}") { cardInfo = heroOf(res, s.release, res.getString(R.string.home_over_today), HomeViewModel.backdropOf(s.release)) }))
                         }
                     }
                 }
                 if (data.recommended.isNotEmpty()) {
-                    row("recommended", res.getString(R.string.home_row_recommended), null, ::bringRow) {
-                        items(data.recommended, key = { it.id }) { r ->
+                    row("recommended", res.getString(R.string.home_row_recommended), null, ::bringRow) { entry ->
+                        itemsIndexed(data.recommended, key = { _, r -> r.id }) { i, r ->
                             PosterCard(
                                 title = r.name.main,
                                 poster = ImageUrlResolver.resolve(r.poster?.best()),
                                 rating = r.rating?.average,
                                 onClick = { onOpenRelease(r.alias.ifEmpty { r.id.toString() }) },
-                                modifier = focusMod("r:${r.id}") { cardInfo = heroOf(res, r, res.getString(R.string.home_over_recommended), HomeViewModel.backdropOf(r)) },
+                                modifier = entry.item(i).then(focusMod("r:${r.id}") { cardInfo = heroOf(res, r, res.getString(R.string.home_over_recommended), HomeViewModel.backdropOf(r)) }),
                             )
                         }
                     }
@@ -337,19 +372,21 @@ private fun LazyListScope.row(
     title: String,
     subtitle: String?,
     bring: (String) -> Unit,
-    content: LazyListScope.() -> Unit,
+    content: LazyListScope.(RowEntry) -> Unit,
 ) {
     item(key = key) {
+        val entry = rememberRowEntry()
         Column(Modifier.onFocusChanged { if (it.hasFocus) bring(key) }) {
             RowHeader(title, subtitle)
             Spacer(Modifier.height(4.dp))
             PivotRow(pivot = AppDimens.SafeH) {
                 LazyRow(
+                    state = entry.state,
                     // запас сверху/снизу, чтобы увеличенная карточка и рамка не обрезались
                     contentPadding = PaddingValues(horizontal = AppDimens.SafeH, vertical = 12.dp),
                     horizontalArrangement = Arrangement.spacedBy(AppDimens.CardGap),
-                    modifier = Modifier.fillMaxWidth().focusRestorer(),
-                    content = content,
+                    modifier = Modifier.fillMaxWidth().then(entry.rowModifier),
+                    content = { content(entry) },
                 )
             }
         }

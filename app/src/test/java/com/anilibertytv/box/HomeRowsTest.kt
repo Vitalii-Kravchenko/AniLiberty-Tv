@@ -1,0 +1,72 @@
+package com.anilibertytv.box
+
+import androidx.activity.ComponentActivity
+import androidx.compose.ui.input.key.Key
+import androidx.compose.ui.semantics.SemanticsProperties
+import androidx.compose.ui.semantics.getOrNull
+import androidx.compose.ui.test.ExperimentalTestApi
+import androidx.compose.ui.test.isFocused
+import androidx.compose.ui.test.junit4.createAndroidComposeRule
+import androidx.compose.ui.test.onRoot
+import androidx.compose.ui.test.performKeyInput
+import androidx.compose.ui.test.pressKey
+import androidx.test.ext.junit.runners.AndroidJUnit4
+import com.anilibertytv.box.core.designsystem.AniLibertyTheme
+import com.anilibertytv.box.core.util.UiState
+import com.anilibertytv.box.feature.home.HomeContent
+import org.junit.Assert.assertEquals
+import org.junit.Rule
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.annotation.Config
+import org.robolectric.annotation.GraphicsMode
+
+/**
+ * Жалоба с приставки: ряды «Новые эпизоды» и «Рекомендуемые» начинались с 5-й–6-й карточки —
+ * фокус из кнопки справа («Войти») уходил на карточку под ней. Вход в ряд — с первой карточки,
+ * возврат в ряд — туда, где был фокус (§4.2).
+ */
+@OptIn(ExperimentalTestApi::class)
+@RunWith(AndroidJUnit4::class)
+@GraphicsMode(GraphicsMode.Mode.NATIVE)
+@Config(sdk = [35], qualifiers = "ru-w960dp-h540dp-land-television-xhdpi")
+class HomeRowsTest {
+    @get:Rule val compose = createAndroidComposeRule<ComponentActivity>()
+
+    private fun press(key: Key, times: Int = 1) = repeat(times) { compose.onRoot().performKeyInput { pressKey(key) }; compose.waitForIdle() }
+
+    /** Текст карточки в фокусе. */
+    private fun focused(): String {
+        val c = compose.onNode(isFocused()).fetchSemanticsNode().config
+        return (c.getOrNull(SemanticsProperties.ContentDescription).orEmpty() + c.getOrNull(SemanticsProperties.Text).orEmpty().map { it.text }).joinToString(" ")
+    }
+
+    @Test fun rowsStartFromFirstCard() {
+        compose.setContent { AniLibertyTheme { HomeContent(UiState.Content(Samples.home), emptyList(), true, {}) } }
+        compose.waitForIdle()
+        assertEquals("Смотреть", focused())
+        press(Key.DirectionDown)
+        assert(focused().startsWith("Войти")) { focused() }
+        // «Войти» справа, но ряд начинается с первой карточки
+        press(Key.DirectionDown)
+        assert(focused().startsWith(Samples.home.latest[0].name.main)) { focused() }
+        press(Key.DirectionDown)
+        assert(focused().startsWith(Samples.home.today[0].release.name.main)) { focused() }
+        press(Key.DirectionDown)
+        assert(focused().startsWith(Samples.home.recommended[0].name.main)) { focused() }
+    }
+
+    @Test fun returnToRowRestoresCard() {
+        compose.setContent { AniLibertyTheme { HomeContent(UiState.Content(Samples.home), emptyList(), false, {}) } }
+        compose.waitForIdle()
+        press(Key.DirectionDown)
+        assert(focused().startsWith(Samples.home.latest[0].name.main)) { focused() }
+        press(Key.DirectionRight, 3)
+        assert(focused().startsWith(Samples.home.latest[3].name.main)) { focused() }
+        // вниз — следующий ряд с первой карточки; вверх — та же карточка, где были
+        press(Key.DirectionDown)
+        assert(focused().startsWith(Samples.home.today[0].release.name.main)) { focused() }
+        press(Key.DirectionUp)
+        assert(focused().startsWith(Samples.home.latest[3].name.main)) { focused() }
+    }
+}

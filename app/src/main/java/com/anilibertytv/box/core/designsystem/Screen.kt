@@ -1,5 +1,11 @@
 package com.anilibertytv.box.core.designsystem
 
+import androidx.compose.ui.graphics.CompositingStrategy
+import coil3.size.Scale
+import coil3.request.ImageRequest
+import coil3.imageLoader
+import androidx.compose.ui.unit.IntSize
+import android.content.Context
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
@@ -53,6 +59,21 @@ suspend fun LazyListState.toTop(key: Any, instant: Boolean) {
     if (instant) scrollBy(distance) else animateScrollBy(distance, tween(Motion.Medium, easing = Motion.Standard))
 }
 
+/**
+ * Загрузить и декодировать фон hero заранее (§3.5 п.8), пока фокус ещё не остановился:
+ * crossfade фона потом берёт картинку из кэша памяти, не ожидая сети и декодера.
+ */
+fun prefetchBackdrop(context: Context, url: String?, size: IntSize) {
+    if (url == null || size.width <= 0 || size.height <= 0) return
+    context.imageLoader.enqueue(
+        ImageRequest.Builder(context)
+            .data(ImageUrlResolver.resolve(url))
+            .size(size.width, size.height)
+            .scale(Scale.FILL)
+            .build(),
+    )
+}
+
 /** Фон hero (главная, релиз): кадр справа, слева и снизу уходит в цвет фона (§3.3). */
 @Composable
 fun HeroBackdrop(url: String?, modifier: Modifier = Modifier, dim: Float = 0f) {
@@ -63,7 +84,8 @@ fun HeroBackdrop(url: String?, modifier: Modifier = Modifier, dim: Float = 0f) {
                 contentDescription = null,
                 contentScale = ContentScale.Crop,
                 alignment = Alignment.TopEnd,
-                modifier = Modifier.fillMaxSize().graphicsLayer { alpha = 0.9f - dim },
+                // ModulateAlpha: прозрачность прямо в отрисовке картинки, без отдельного слоя во весь экран
+                modifier = Modifier.fillMaxSize().graphicsLayer { alpha = 0.9f - dim; compositingStrategy = CompositingStrategy.ModulateAlpha },
             )
         }
         Box(

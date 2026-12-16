@@ -1,5 +1,8 @@
 package com.anilibertytv.box.feature.common
 
+import com.anilibertytv.box.core.designsystem.AppDialog
+import com.anilibertytv.box.core.designsystem.requestFocusAfterFrame
+import androidx.compose.ui.text.style.TextAlign
 import com.anilibertytv.box.R
 import androidx.compose.ui.res.stringResource
 import androidx.compose.foundation.background
@@ -26,8 +29,6 @@ import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.window.Dialog
-import androidx.compose.ui.window.DialogProperties
 import androidx.tv.material3.Icon
 import androidx.tv.material3.Text
 import com.anilibertytv.box.core.designsystem.AppButton
@@ -69,7 +70,11 @@ fun DialogPanel(modifier: Modifier = Modifier, content: @Composable () -> Unit) 
     ) { content() }
 }
 
-/** Диалог «Выйти?» и подобные: заголовок, необязательный текст и две кнопки (фокус на безопасной). */
+/**
+ * Диалог «Выйти?» и подобные: компактный, всё по центру — заголовок, необязательный текст и две
+ * кнопки. Фокус на безопасной («Остаться»). Действие [confirm] красное, как главная кнопка
+ * на сайте; в фокусе любая кнопка белая — так фокус виден одинаково во всём приложении.
+ */
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun ConfirmDialog(
@@ -81,23 +86,27 @@ fun ConfirmDialog(
     text: String? = null,
 ) {
     val focus = remember { FocusRequester() }
-    Dialog(onDismissRequest = onDismiss, properties = DialogProperties(usePlatformDefaultWidth = false, decorFitsSystemWindows = false)) {
+    AppDialog(onDismissRequest = onDismiss) {
         Box(Modifier.fillMaxSize().background(AppColors.Bg.copy(alpha = 0.6f)), contentAlignment = Alignment.Center) {
-            DialogPanel {
-                Column {
-                    Text(title, style = AppType.H2)
+            DialogPanel(Modifier.widthIn(min = 380.dp)) {
+                Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                    Text(title, style = AppType.H2, textAlign = TextAlign.Center)
                     if (text != null) {
                         Spacer(Modifier.height(10.dp))
-                        Text(text, style = AppType.Body, color = AppColors.Muted)
+                        Text(text, style = AppType.Body, color = AppColors.Muted, textAlign = TextAlign.Center)
                     }
-                    Spacer(Modifier.height(22.dp))
-                    FlowRow(horizontalArrangement = Arrangement.spacedBy(12.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                    Spacer(Modifier.height(24.dp))
+                    FlowRow(
+                        horizontalArrangement = Arrangement.spacedBy(12.dp, Alignment.CenterHorizontally),
+                        verticalArrangement = Arrangement.spacedBy(12.dp),
+                    ) {
                         AppButton(dismiss, onClick = onDismiss, modifier = Modifier.focusRequester(focus))
-                        AppButton(confirm, onClick = onConfirm)
+                        AppButton(confirm, onClick = onConfirm, primary = true)
                     }
                 }
             }
         }
     }
-    LaunchedEffect(Unit) { runCatching { focus.requestFocus() } }
+    // до первого кадра запрос фокуса молча не срабатывает — ставим после него
+    LaunchedEffect(Unit) { focus.requestFocusAfterFrame() }
 }

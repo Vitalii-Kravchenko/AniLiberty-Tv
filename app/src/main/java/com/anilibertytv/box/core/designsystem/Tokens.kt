@@ -55,8 +55,10 @@ object Motion {
     const val Short = 150
     const val Medium = 250
     const val Long = 400
-    /** Смена экрана в NavHost (crossfade 700 мс) уже закончилась. */
-    const val ScreenFallbackMs = 750L
+    /** Новый экран начинает проявляться, когда старый почти погас (fade-through, §3.5). */
+    const val ScreenOverlap = 100
+    /** Смена экрана в NavHost (100 + 250 мс) уже закончилась. */
+    const val ScreenFallbackMs = 450L
     val Standard = CubicBezierEasing(0.2f, 0f, 0f, 1f)
     val Decelerate = CubicBezierEasing(0f, 0f, 0f, 1f)
 }

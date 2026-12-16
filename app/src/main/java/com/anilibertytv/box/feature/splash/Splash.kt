@@ -95,20 +95,24 @@ private fun lerp(a: Float, b: Float, f: Float) = a + (b - a) * f
  * реальной ширины окна (21:9, DCI). Логотип приземляется на значок бокового меню [target]
  * (его границы в px из раскладки), поэтому садится точно при любых полях экрана и плотности.
  *
- * [ready] — главная загрузила данные; [fast] — повторный запуск.
+ * [ready] — главная загрузила данные и уже нарисована; [fast] — повторный запуск;
+ * [onIntroDone] — вступление доиграно, под заставкой можно собирать главную.
  */
 @Composable
-fun SplashOverlay(fast: Boolean, ready: Boolean, target: Rect?, onFinished: () -> Unit) {
+fun SplashOverlay(fast: Boolean, ready: Boolean, target: Rect?, onFinished: () -> Unit, onIntroDone: () -> Unit = {}) {
     val k = if (fast) SplashMotion.FAST else 1f
     val time = remember { Animatable(0f) }
     val exit = remember { Animatable(0f) }
     var waitingMs by remember { mutableLongStateOf(0L) }
     val readyNow by rememberUpdatedState(ready)
     val finish by rememberUpdatedState(onFinished)
+    val introDone by rememberUpdatedState(onIntroDone)
 
     LaunchedEffect(Unit) {
         val minShow = SplashMotion.MIN_SHOW * k
         time.animateTo(minShow, tween(minShow.toInt(), easing = LinearEasing))
+        // вступление доиграно: теперь главная может собираться под неподвижной заставкой
+        introDone()
         // анимация запуск не задерживает: дальше ждём только данные, не дольше 8 с
         val started = System.currentTimeMillis()
         withTimeoutOrNull((SplashMotion.GIVE_UP - minShow).toLong()) {

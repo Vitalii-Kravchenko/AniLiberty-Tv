@@ -1,5 +1,6 @@
 package com.anilibertytv.box.feature.release
 
+import com.anilibertytv.box.core.designsystem.AppDialog
 import com.anilibertytv.box.core.designsystem.requestFocusAfterFrame
 import android.content.res.Resources
 import androidx.compose.ui.platform.LocalResources
@@ -30,6 +31,7 @@ import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -58,8 +60,6 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import androidx.compose.ui.window.Dialog
-import androidx.compose.ui.window.DialogProperties
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.tv.material3.ClickableSurfaceDefaults
@@ -78,6 +78,7 @@ import com.anilibertytv.box.core.designsystem.HeroBackdrop
 import com.anilibertytv.box.core.designsystem.LocalDpadHold
 import com.anilibertytv.box.core.designsystem.NoAutoScroll
 import com.anilibertytv.box.core.designsystem.PivotRow
+import com.anilibertytv.box.core.designsystem.rememberRowEntry
 import com.anilibertytv.box.core.designsystem.PosterCard
 import com.anilibertytv.box.core.designsystem.Skeleton
 import com.anilibertytv.box.core.designsystem.reveal
@@ -426,7 +427,7 @@ private fun Description(text: String, onOpen: () -> Unit, modifier: Modifier) {
 @Composable
 private fun DescriptionDialog(r: ReleaseDto, onClose: () -> Unit) {
     val focus = remember { FocusRequester() }
-    Dialog(onDismissRequest = onClose, properties = DialogProperties(usePlatformDefaultWidth = false, decorFitsSystemWindows = false)) {
+    AppDialog(onDismissRequest = onClose) {
         Box(Modifier.fillMaxSize().background(AppColors.Bg.copy(alpha = 0.7f)), contentAlignment = Alignment.Center) {
             DialogPanel(Modifier.widthIn(max = 640.dp).heightIn(max = 460.dp)) {
                 Column {
@@ -475,13 +476,15 @@ private fun Episodes(
             }
         }
         Spacer(Modifier.height(4.dp))
+        val entry = rememberRowEntry()
         PivotRow(pivot = AppDimens.SafeH) {
             LazyRow(
+                state = entry.state,
                 contentPadding = PaddingValues(horizontal = AppDimens.SafeH, vertical = 12.dp),
                 horizontalArrangement = Arrangement.spacedBy(AppDimens.CardGap),
-                modifier = Modifier.fillMaxWidth().focusRestorer(),
+                modifier = Modifier.fillMaxWidth().then(entry.rowModifier),
             ) {
-                items(shown, key = { it.id }) { ep ->
+                itemsIndexed(shown, key = { _, ep -> ep.id }) { i, ep ->
                     val tc = timecodes[ep.id]
                     val dur = tc?.durationSec?.takeIf { it > 0 } ?: ep.duration ?: 0
                     val watched = tc != null && (tc.watched || PlaybackRules.isWatched(tc.positionSec, dur))
@@ -493,7 +496,7 @@ private fun Episodes(
                         progress = tc?.let { if (dur > 0) it.positionSec.toFloat() / dur else null },
                         watched = watched,
                         onClick = { onPlay(ep) },
-                        modifier = focusMod("ep:${ep.id}"),
+                        modifier = entry.item(i).then(focusMod("ep:${ep.id}")),
                     )
                 }
             }
@@ -545,19 +548,21 @@ private fun PosterRow(title: String, subtitle: String?, items: List<ReleaseDto>,
     Column {
         RowHeader(title, subtitle)
         Spacer(Modifier.height(4.dp))
+        val entry = rememberRowEntry()
         PivotRow(pivot = AppDimens.SafeH) {
             LazyRow(
+                state = entry.state,
                 contentPadding = PaddingValues(horizontal = AppDimens.SafeH, vertical = 12.dp),
                 horizontalArrangement = Arrangement.spacedBy(AppDimens.CardGap),
-                modifier = Modifier.fillMaxWidth().focusRestorer(),
+                modifier = Modifier.fillMaxWidth().then(entry.rowModifier),
             ) {
-                items(items, key = { it.id }) { x ->
+                itemsIndexed(items, key = { _, x -> x.id }) { i, x ->
                     PosterCard(
                         title = x.name.main,
                         poster = ImageUrlResolver.resolve(x.poster?.best()),
                         rating = x.rating?.average,
                         onClick = { onOpen(x.alias.ifEmpty { x.id.toString() }) },
-                        modifier = focusMod("$title:${x.id}"),
+                        modifier = entry.item(i).then(focusMod("$title:${x.id}")),
                     )
                 }
             }
