@@ -1,5 +1,6 @@
 package com.anilibertytv.box
 
+import android.app.SearchManager
 import android.content.Context
 import android.content.Intent
 import android.os.Bundle
@@ -30,7 +31,13 @@ class MainActivity : ComponentActivity() {
 
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
-        DeepLinks.parse(intent.dataString)?.let { link.value = it }
+        parseIntent(intent)?.let { link.value = it }
+    }
+
+    /** Ссылка на релиз или запрос поиска от Google Assistant (§3.6). */
+    private fun parseIntent(intent: Intent?): LinkTarget? = when (intent?.action) {
+        Intent.ACTION_SEARCH, SEARCH_ACTION -> DeepLinks.search(intent.getStringExtra(SearchManager.QUERY))
+        else -> DeepLinks.parse(intent?.dataString)
     }
 
     override fun onResume() {
@@ -48,11 +55,16 @@ class MainActivity : ComponentActivity() {
         // дальше анимированная заставка начинается с того же кадра (§4.1 п.1)
         system.setKeepOnScreenCondition { !root.loaded.value }
         // после пересоздания активности по ссылке уже перешли — граф навигации восстановится сам
-        if (savedInstanceState == null) link.value = DeepLinks.parse(intent?.dataString)
+        if (savedInstanceState == null) link.value = parseIntent(intent)
         val coldStart = savedInstanceState == null
         setContent {
             val target by link.collectAsStateWithLifecycle()
             AniLibertyTheme { AppRoot(link = target, onLinkHandled = { link.value = null }, splash = coldStart, root = root) }
         }
+    }
+
+    private companion object {
+        /** Действие Google Assistant «найди … в приложении». */
+        const val SEARCH_ACTION = "com.google.android.gms.actions.SEARCH_ACTION"
     }
 }

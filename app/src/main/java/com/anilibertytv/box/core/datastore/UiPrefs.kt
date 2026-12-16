@@ -9,6 +9,7 @@ import androidx.datastore.preferences.core.edit
 import androidx.datastore.preferences.core.floatPreferencesKey
 import androidx.datastore.preferences.core.intPreferencesKey
 import androidx.datastore.preferences.core.stringPreferencesKey
+import com.anilibertytv.shared.input.SearchHistory
 import com.anilibertytv.shared.player.Quality
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -48,6 +49,8 @@ class UiPrefs(private val context: Context) {
         val skipOp = stringPreferencesKey("pl_skip_op")
         val skipEd = stringPreferencesKey("pl_skip_ed")
         val pauseSaver = booleanPreferencesKey("pl_pause_saver")
+        val searchHistory = stringPreferencesKey("search_history")
+        val searchLatin = booleanPreferencesKey("search_latin")
     }
 
     val overscan: Flow<Overscan> = context.appPrefs.data
@@ -90,6 +93,18 @@ class UiPrefs(private val context: Context) {
 
     /** Скорость одна для всех эпизодов, как на сайте. */
     suspend fun setSpeed(v: Float) = edit { it[K.speed] = v }
+
+    /** История поиска (§3.6): до 20 запросов, только на устройстве. */
+    val searchHistory: Flow<List<String>> = context.appPrefs.data
+        .map { SearchHistory.decode(it[K.searchHistory]) }
+        .distinctUntilChanged()
+
+    suspend fun updateSearchHistory(change: (List<String>) -> List<String>) =
+        edit { it[K.searchHistory] = SearchHistory.encode(change(SearchHistory.decode(it[K.searchHistory]))) }
+
+    /** Последний язык клавиатуры в поиске: true — QWERTY. */
+    suspend fun searchLatin(): Boolean = context.appPrefs.data.first()[K.searchLatin] == true
+    suspend fun setSearchLatin(v: Boolean) = edit { it[K.searchLatin] = v }
 
     private suspend fun edit(block: (MutablePreferences) -> Unit) {
         context.appPrefs.edit { block(it) }

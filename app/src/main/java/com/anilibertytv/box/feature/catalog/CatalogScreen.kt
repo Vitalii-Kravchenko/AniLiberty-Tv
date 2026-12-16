@@ -67,6 +67,7 @@ import com.anilibertytv.box.core.designsystem.AppIcons
 import com.anilibertytv.box.core.designsystem.AppType
 import com.anilibertytv.box.core.designsystem.FilterChip
 import com.anilibertytv.box.core.designsystem.JustifiedFlow
+import com.anilibertytv.box.core.designsystem.edgeFade
 import com.anilibertytv.box.core.designsystem.FocusScale
 import com.anilibertytv.box.core.designsystem.GridDimens
 import com.anilibertytv.box.core.designsystem.Skeleton
@@ -574,24 +575,3 @@ private fun SheetFooter(onClose: () -> Unit, onClear: (() -> Unit)?) {
         if (onClear != null) AppButton(stringResource(R.string.catalog_reset), onClick = onClear, icon = AppIcons.Close)
     }
 }
-
-/** Плавное затухание краёв горизонтального ряда, если в ту сторону есть ещё элементы. */
-private fun Modifier.edgeFade(state: androidx.compose.foundation.lazy.LazyListState, width: androidx.compose.ui.unit.Dp = 40.dp): Modifier =
-    this
-        .graphicsLayer { compositingStrategy = CompositingStrategy.Offscreen }
-        .drawWithContent {
-            drawContent()
-            val w = width.toPx()
-            if (state.canScrollForward) {
-                drawRect(
-                    Brush.horizontalGradient(listOf(Color.Black, Color.Transparent), startX = size.width - w, endX = size.width),
-                    blendMode = BlendMode.DstIn,
-                )
-            }
-            if (state.canScrollBackward) {
-                drawRect(
-                    Brush.horizontalGradient(listOf(Color.Transparent, Color.Black), startX = 0f, endX = w),
-                    blendMode = BlendMode.DstIn,
-                )
-            }
-        }

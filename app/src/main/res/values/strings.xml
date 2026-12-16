@@ -335,4 +335,40 @@
     <string name="catalog_more_error">Не удалось загрузить продолжение</string>
     <string name="catalog_offline_title">Каталог не загрузился</string>
     <string name="catalog_offline_text">Проверьте интернет и попробуйте ещё раз.</string>
+
+    <!-- Экранная клавиатура (§3.6) -->
+    <string name="kb_backspace">Стереть</string>
+    <string name="kb_system">Системная клавиатура</string>
+    <string name="kb_mic">Голосовой ввод</string>
+    <string name="kb_shift">Заглавные</string>
+    <string name="kb_space">пробел</string>
+
+    <!-- Поиск (§4.8, макеты 16–18) -->
+    <string name="search_hint">Название аниме</string>
+    <string name="search_recent">Недавно искали</string>
+    <string name="search_clear_history">Очистить</string>
+    <string name="search_results">Результаты</string>
+    <string name="search_popular">Популярное</string>
+    <string name="search_popular_hint">Онгоинги с высоким рейтингом</string>
+    <string name="search_type_more">Ещё буква — и начнём искать</string>
+    <string name="search_empty_title">Ничего не нашли по запросу «%1$s»</string>
+    <string name="search_empty_text">Проверьте раскладку или попробуйте другое название — русское, английское или японское.</string>
+    <string name="search_error_title">Поиск не отвечает</string>
+    <string name="search_system_hint">Печатайте системной клавиатурой или с телефона: приложение Google TV → «Пульт» → клавиатура. Назад — вернуться к своей клавиатуре.</string>
+    <string name="voice_listening">Говорите · Русский · OK — готово · Back — отмена</string>
+    <string name="voice_again">Не расслышали, скажите ещё раз</string>
+    <string name="voice_permission">Нужен доступ к микрофону пульта для голосового поиска</string>
+    <string name="voice_no_sound_title">Не слышно микрофон</string>
+    <string name="voice_no_sound_text">Возможно, в пульте нет микрофона</string>
+    <string name="voice_unavailable_title">Голосовой ввод сейчас недоступен</string>
+    <string name="voice_unavailable_text">Сервис распознавания речи не отвечает. Попробуйте позже или наберите запрос.</string>
+    <string name="voice_no_match_title">Не расслышали</string>
+    <string name="voice_no_match_text">Попробуйте сказать ещё раз, чуть ближе к пульту.</string>
+    <string name="voice_no_permission_text">Микрофон запрещён. Разрешить: Настройки Android → Приложения → AniLiberty → Разрешения.</string>
+    <string name="voice_retry">Повторить</string>
+    <string name="voice_system">Системный голосовой ввод</string>
+    <string name="voice_system_note">окно Google</string>
+    <string name="voice_phone">Ввести с телефона</string>
+    <string name="voice_phone_note">приложение Google TV</string>
+    <string name="voice_keyboard">Набрать на клавиатуре</string>
 </resources>

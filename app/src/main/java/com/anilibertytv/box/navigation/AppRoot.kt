@@ -63,6 +63,10 @@ import com.anilibertytv.box.core.update.UpdateState
 import com.anilibertytv.box.core.update.hasNewVersion
 import com.anilibertytv.box.feature.home.HomeScreen
 import com.anilibertytv.box.feature.catalog.CatalogScreen
+import com.anilibertytv.box.feature.search.SearchRequest
+import com.anilibertytv.box.feature.search.SearchScreen
+import androidx.compose.ui.input.key.KeyEventType
+import androidx.compose.ui.input.key.type
 import com.anilibertytv.box.feature.release.ReleaseScreen
 import com.anilibertytv.box.feature.player.PlayerScreen
 import com.anilibertytv.box.feature.placeholder.PlaceholderScreen
@@ -83,11 +87,24 @@ fun AppRoot(
     root: RootViewModel = hiltViewModel(),
 ) {
     val nav = rememberNavController()
+    val pageStart = remember { PageStart() }
+    // запрос поиска снаружи (Assistant, кнопка поиска пульта) ждёт, пока экран поиска его заберёт
+    var searchRequest by remember { mutableStateOf<SearchRequest?>(null) }
+    val openSearch: (SearchRequest) -> Unit = { r ->
+        searchRequest = r
+        pageStart.request(RailItem.Search)
+        nav.navigate(SearchRoute) {
+            popUpTo(nav.graph.findStartDestination().id) { saveState = true }
+            launchSingleTop = true
+            restoreState = true
+        }
+    }
     // ссылка на релиз или эпизод (§6.5): поверх главной, Назад возвращает на неё
     LaunchedEffect(link) {
         when (link) {
             is LinkTarget.Release -> nav.navigate(ReleaseRoute(link.alias))
             is LinkTarget.Player -> nav.navigate(PlayerRoute(link.alias, link.episodeId, startSec = link.startSec))
+            is LinkTarget.Search -> openSearch(SearchRequest(link.query, link.voice))
             null -> return@LaunchedEffect
         }
         onLinkHandled()
@@ -129,8 +146,19 @@ fun AppRoot(
         return
     }
 
-    val pageStart = remember { PageStart() }
-    Box(Modifier.fillMaxSize().onPreviewKeyEvent { splashing && it.key != Key.Back }) {
+    Box(
+        Modifier.fillMaxSize().onPreviewKeyEvent { e ->
+            when {
+                splashing -> e.key != Key.Back
+                // кнопка поиска пульта: поиск и сразу голос (§3.6); в плеере не мешаем просмотру
+                e.key == Key.Search && !fullScreen -> {
+                    if (e.type == KeyEventType.KeyUp) openSearch(SearchRequest(voice = true))
+                    true
+                }
+                else -> false
+            }
+        },
+    ) {
       CompositionLocalProvider(LocalPageStart provides pageStart) {
         AppScaffold(
             selected = selected,
@@ -187,7 +215,13 @@ fun AppRoot(
                         },
                     )
                 }
-                composable<SearchRoute> { PlaceholderScreen(stringResource(R.string.rail_search), 3) }
+                composable<SearchRoute> {
+                    SearchScreen(
+                        onOpenRelease = { nav.navigate(ReleaseRoute(it)) },
+                        request = searchRequest,
+                        onRequestHandled = { searchRequest = null },
+                    )
+                }
                 composable<CatalogRoute> { CatalogScreen(onOpenRelease = { nav.navigate(ReleaseRoute(it)) }) }
                 composable<ScheduleRoute> { PlaceholderScreen(stringResource(R.string.rail_schedule), 3) }
                 composable<MyRoute> { PlaceholderScreen(stringResource(R.string.rail_my), 4) }

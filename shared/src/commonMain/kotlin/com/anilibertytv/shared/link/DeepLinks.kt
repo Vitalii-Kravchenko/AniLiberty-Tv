@@ -4,6 +4,8 @@ package com.anilibertytv.shared.link
 sealed interface LinkTarget {
     data class Release(val alias: String) : LinkTarget
     data class Player(val alias: String, val episodeId: String, val startSec: Int = -1) : LinkTarget
+    /** Поиск: запрос от Google Assistant («найди … в AniLiberty») или кнопка поиска пульта ([voice] — сразу слушать). */
+    data class Search(val query: String? = null, val voice: Boolean = false) : LinkTarget
 }
 
 /**
@@ -15,6 +17,9 @@ sealed interface LinkTarget {
 object DeepLinks {
     private val siteHosts = setOf("aniliberty.top", "anilibria.top")
     private val aliasRe = Regex("^[A-Za-z0-9._-]{1,200}$")
+
+    /** Запрос поиска из интента `SEARCH` / `SEARCH_ACTION`: обрезаем пробелы и длину. */
+    fun search(query: String?): LinkTarget.Search = LinkTarget.Search(query?.trim()?.take(100)?.ifEmpty { null })
 
     fun parse(url: String?): LinkTarget? {
         if (url.isNullOrBlank()) return null

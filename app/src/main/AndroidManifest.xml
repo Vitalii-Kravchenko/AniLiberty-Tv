@@ -5,10 +5,24 @@
     <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
     <!-- обновление приложения из GitHub Releases (PLAN §6.9) -->
     <uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES" />
+    <!-- голосовой поиск микрофоном пульта (§3.6); спрашиваем при первом 🎤 -->
+    <uses-permission android:name="android.permission.RECORD_AUDIO" />
 
     <!-- Приложение для ТВ: сенсорный экран не нужен, Leanback обязателен -->
     <uses-feature android:name="android.software.leanback" android:required="true" />
     <uses-feature android:name="android.hardware.touchscreen" android:required="false" />
+    <!-- микрофон не обязателен: без него поиск работает с клавиатуры -->
+    <uses-feature android:name="android.hardware.microphone" android:required="false" />
+
+    <!-- Android 11+: увидеть сервис распознавания речи и системное окно Google -->
+    <queries>
+        <intent>
+            <action android:name="android.speech.RecognitionService" />
+        </intent>
+        <intent>
+            <action android:name="android.speech.action.RECOGNIZE_SPEECH" />
+        </intent>
+    </queries>
 
     <application
         android:name=".AniLibertyApp"
@@ -40,6 +54,15 @@
                 <data android:host="anilibria.top" />
                 <data android:host="www.anilibria.top" />
                 <data android:pathPrefix="/anime/releases/release/" />
+            </intent-filter>
+            <!-- «Окей, Google, найди … в AniLiberty» (§3.6): открываем поиск с запросом -->
+            <intent-filter>
+                <action android:name="android.intent.action.SEARCH" />
+                <category android:name="android.intent.category.DEFAULT" />
+            </intent-filter>
+            <intent-filter>
+                <action android:name="com.google.android.gms.actions.SEARCH_ACTION" />
+                <category android:name="android.intent.category.DEFAULT" />
             </intent-filter>
             <!-- своя схема: anilibertytv://release/{alias}?episode={id}&t={сек} -->
             <intent-filter>
