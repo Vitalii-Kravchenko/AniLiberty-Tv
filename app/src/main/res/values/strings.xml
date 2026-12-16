@@ -425,6 +425,8 @@
     <string name="schedule_waiting_open">Ждём %1$d-й</string>
     <string name="schedule_released">%1$d эпизод</string>
     <string name="schedule_complete">Сезон вышел целиком</string>
+    <string name="schedule_mine">Только мои</string>
+    <string name="schedule_empty_mine">В этот день ничего из избранного, «Смотрю» и «Запланировано»</string>
     <string name="schedule_empty">В этот день новых серий нет</string>
     <string name="schedule_error_title">Не удалось загрузить расписание</string>
     <string name="episodes_sort_asc">Сначала первые</string>

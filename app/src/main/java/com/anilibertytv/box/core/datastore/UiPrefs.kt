@@ -46,6 +46,7 @@ class UiPrefs(private val context: Context) {
         val animationsSlow = booleanPreferencesKey("ui_animations_slow")
         val launches = intPreferencesKey("ui_launches")
         val loginHintHidden = booleanPreferencesKey("ui_login_hint_hidden")
+        val scheduleMine = booleanPreferencesKey("ui_schedule_mine")
         val quality = stringPreferencesKey("pl_quality")
         val speed = floatPreferencesKey("pl_speed")
         val autoNext = booleanPreferencesKey("pl_auto_next")
@@ -88,6 +89,10 @@ class UiPrefs(private val context: Context) {
 
     val loginHintHidden: Flow<Boolean> = context.appPrefs.data.map { it[K.loginHintHidden] == true }
     suspend fun setLoginHintHidden(v: Boolean) = edit { it[K.loginHintHidden] = v }
+
+    /** Чип «Только мои» в расписании (§4.9): состояние запоминается. */
+    val scheduleMineOnly: Flow<Boolean> = context.appPrefs.data.map { it[K.scheduleMine] == true }
+    suspend fun setScheduleMineOnly(v: Boolean) = edit { it[K.scheduleMine] = v }
 
     val player: Flow<PlayerSettings> = context.appPrefs.data.map { p ->
         PlayerSettings(

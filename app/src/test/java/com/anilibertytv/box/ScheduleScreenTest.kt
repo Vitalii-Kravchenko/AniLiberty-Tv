@@ -25,6 +25,12 @@ import com.anilibertytv.shared.model.ScheduleItemDto
 import com.anilibertytv.shared.schedule.groupByDay
 import com.github.takahirom.roborazzi.captureScreenRoboImage
 import org.junit.Assert.assertEquals
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.test.assertCountEquals
+import androidx.compose.ui.test.onLast
+import androidx.compose.ui.test.performKeyInput
+import androidx.compose.ui.test.pressKey
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -54,12 +60,13 @@ class ScheduleScreenTest {
         return (c.getOrNull(SemanticsProperties.Text).orEmpty().map { it.text } + c.getOrNull(SemanticsProperties.ContentDescription).orEmpty()).joinToString(" ")
     }
 
-    private fun show(state: UiState<Week> = UiState.Content(week), fontScale: Float = 1f) {
+    private fun show(state: UiState<Week> = UiState.Content(week), fontScale: Float = 1f, mine: Set<Int>? = null, mineOnly: Boolean = false) {
         compose.setContent {
             val d = LocalDensity.current
+            var only by androidx.compose.runtime.remember { androidx.compose.runtime.mutableStateOf(mineOnly) }
             CompositionLocalProvider(LocalDensity provides Density(d.density, fontScale)) {
                 AniLibertyTheme {
-                    AppScaffold(RailItem.Schedule, {}) { ScheduleContent(state, today = 2, onOpen = {}, onRetry = {}) }
+                    AppScaffold(RailItem.Schedule, {}) { ScheduleContent(state, today = 2, onOpen = {}, onRetry = {}, mine = mine, mineOnly = only, onToggleMine = { only = !only }) }
                 }
             }
         }
@@ -109,4 +116,46 @@ class ScheduleScreenTest {
         focusTab("Четверг")
         compose.onNode(hasText("В этот день новых серий нет")).assertExists()
     }
+
+    /** «Только мои» (§4.9): избранное и «Смотрю» / «Запланировано» — 900, 901 во вторник и 909 в среду. */
+    private val mine = setOf(900, 901, 909)
+
+    private fun mineShots(name: String, fontScale: Float = 1f) {
+        show(fontScale = fontScale, mine = mine, mineOnly = true)
+        compose.onNode(hasText("Вторник · сегодня")).requestFocus()
+        compose.waitForIdle()
+        compose.mainClock.advanceTimeBy(400)
+        captureScreenRoboImage("build/outputs/roborazzi/$name.png")
+    }
+
+    @Test fun mineOnly() {
+        mineShots("schedule-mine")
+        compose.onNode(hasText("Только мои")).assertExists()
+        compose.onAllNodes(hasText("3")).onFirst().assertExists()
+        val tuesday = week.getValue(2)
+        compose.onAllNodes(hasContentDescription(tuesday[0].release.name.main, substring = true)).onFirst().assertExists()
+        compose.onAllNodes(hasContentDescription(tuesday[3].release.name.main, substring = true)).assertCountEquals(0)
+        // выключили чип — снова все релизы дня
+        compose.onNode(hasText("Только мои")).requestFocus()
+        compose.waitForIdle()
+        compose.onAllNodes(androidx.compose.ui.test.isRoot()).onLast().performKeyInput { pressKey(androidx.compose.ui.input.key.Key.DirectionCenter) }
+        compose.waitForIdle()
+        compose.onAllNodes(hasContentDescription(tuesday[3].release.name.main, substring = true)).onFirst().assertExists()
+    }
+
+    @Test fun mineOnlyEmptyDay() {
+        show(mine = mine, mineOnly = true)
+        focusTab("Пятница")
+        compose.onNode(hasText("ничего из избранного", substring = true)).assertExists()
+    }
+
+    @Test fun mineGuestHasNoChip() {
+        show()
+        compose.onNode(hasText("Только мои")).assertDoesNotExist()
+    }
+
+    @Test fun mineFont130() = mineShots("schedule-mine-font130", 1.3f)
+
+    @Config(qualifiers = "ru-w960dp-h540dp-land-television-tvdpi")
+    @Test fun mine720p() = mineShots("schedule-mine-720p")
 }

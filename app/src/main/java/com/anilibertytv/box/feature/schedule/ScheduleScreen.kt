@@ -41,6 +41,14 @@ import androidx.lifecycle.viewModelScope
 import androidx.tv.material3.Icon
 import androidx.tv.material3.Text
 import com.anilibertytv.box.R
+import com.anilibertytv.box.core.account.LibraryRepository
+import com.anilibertytv.box.core.account.SessionRepository
+import com.anilibertytv.box.core.datastore.UiPrefs
+import com.anilibertytv.shared.account.CollectionType
+import kotlinx.coroutines.flow.SharingStarted
+import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.stateIn
+import androidx.compose.ui.Alignment
 import com.anilibertytv.box.core.designsystem.AppColors
 import com.anilibertytv.box.core.designsystem.AppDimens
 import com.anilibertytv.box.core.designsystem.AppIcons
@@ -77,12 +85,32 @@ typealias Week = Map<Int, List<ScheduleItemDto>>
 
 /** Расписание (§4.9): `/anime/schedule/week`, сгруппированное по дню выхода. */
 @HiltViewModel
-class ScheduleViewModel @Inject constructor(private val api: AniLibertyApi) : ViewModel() {
+class ScheduleViewModel @Inject constructor(
+    private val api: AniLibertyApi,
+    private val prefs: UiPrefs,
+    session: SessionRepository,
+    library: LibraryRepository,
+) : ViewModel() {
     private val _week = MutableStateFlow<UiState<Week>>(UiState.Loading)
     val week: StateFlow<UiState<Week>> = _week.asStateFlow()
 
     /** Сегодня: 1 — понедельник … 7 — воскресенье. */
     val today: Int = LocalDate.now().dayOfWeek.value
+
+    /**
+     * «Мои» релизы для чипа «Только мои» (§4.9): избранное и коллекции «Смотрю» / «Запланировано».
+     * `null` — гость, чипа нет.
+     */
+    val mine: StateFlow<Set<Int>?> = combine(session.session, library.favorites, library.collections) { s, fav, col ->
+        if (!s.isUser) null
+        else fav + col.filterValues { it == CollectionType.Watching || it == CollectionType.Planned }.keys
+    }.stateIn(viewModelScope, SharingStarted.Eagerly, null)
+
+    val mineOnly: StateFlow<Boolean> = prefs.scheduleMineOnly.stateIn(viewModelScope, SharingStarted.Eagerly, false)
+
+    fun toggleMine() {
+        viewModelScope.launch { prefs.setScheduleMineOnly(!mineOnly.value) }
+    }
 
     init {
         load()
@@ -105,18 +133,28 @@ class ScheduleViewModel @Inject constructor(private val api: AniLibertyApi) : Vi
 @Composable
 fun ScheduleScreen(onOpenRelease: (String) -> Unit, viewModel: ScheduleViewModel = hiltViewModel()) {
     val week by viewModel.week.collectAsStateWithLifecycle()
-    ScheduleContent(week, viewModel.today, onOpenRelease, viewModel::load)
+    val mine by viewModel.mine.collectAsStateWithLifecycle()
+    val mineOnly by viewModel.mineOnly.collectAsStateWithLifecycle()
+    ScheduleContent(week, viewModel.today, onOpenRelease, viewModel::load, mine, mineOnly, viewModel::toggleMine)
 }
 
 /**
  * Расписание (макет 19): заголовок с подсказкой «±1 день», вкладки дней со счётчиками (сегодня
  * подписано, открыт изначально) и сетка постеров с «Ждём 11-й из 24» или «7 эпизод». День
  * меняется, как только фокус встаёт на вкладку: данные уже загружены, ждать нечего.
- * «Только мои» появится со входом в аккаунт (этап 3).
+ * С аккаунтом справа от заголовка — чип «Только мои» со счётчиком на неделю (§4.9).
  */
 @OptIn(ExperimentalComposeUiApi::class)
 @Composable
-fun ScheduleContent(week: UiState<Week>, today: Int, onOpen: (String) -> Unit, onRetry: () -> Unit) {
+fun ScheduleContent(
+    week: UiState<Week>,
+    today: Int,
+    onOpen: (String) -> Unit,
+    onRetry: () -> Unit,
+    mine: Set<Int>? = null,
+    mineOnly: Boolean = false,
+    onToggleMine: () -> Unit = {},
+) {
     var day by rememberSaveable { mutableIntStateOf(today) }
     var lastFocus by rememberSaveable { mutableStateOf<Int?>(null) }
     val todayTab = remember { FocusRequester() }
@@ -136,13 +174,30 @@ fun ScheduleContent(week: UiState<Week>, today: Int, onOpen: (String) -> Unit, o
     LaunchedEffect(day) { grid.scrollToItem(0) }
 
     Column(Modifier.fillMaxSize().padding(top = AppDimens.SafeV + 8.dp)) {
+        val all = (week as? UiState.Content)?.data
+        // фильтр «Только мои»: считаем один раз на смену недели, списка или чипа, а не на каждый кадр
+        val data = remember(all, mine, mineOnly) {
+            if (all == null || mine == null || !mineOnly) all else all.mapValues { (_, v) -> v.filter { it.release.id in mine } }
+        }
+        val mineCount = remember(all, mine) { if (all == null || mine == null) null else all.values.sumOf { d -> d.count { it.release.id in mine } } }
         Column(Modifier.padding(start = 40.dp, end = AppDimens.SafeH)) {
-            Text(stringResource(R.string.schedule_title), style = AppType.H1, maxLines = 2, overflow = TextOverflow.Ellipsis)
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text(stringResource(R.string.schedule_title), style = AppType.H1, maxLines = 2, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
+                if (mine != null) {
+                    Spacer(Modifier.width(16.dp))
+                    FilterChip(
+                        text = stringResource(R.string.schedule_mine),
+                        selected = mineOnly,
+                        onClick = onToggleMine,
+                        leading = if (mineOnly) AppIcons.HeartFilled else AppIcons.Heart,
+                        trailingText = mineCount?.toString(),
+                    )
+                }
+            }
             Spacer(Modifier.height(6.dp))
             Text(stringResource(R.string.schedule_hint), style = AppType.Body, color = AppColors.Muted, maxLines = 2, overflow = TextOverflow.Ellipsis)
         }
         Spacer(Modifier.height(14.dp))
-        val data = (week as? UiState.Content)?.data
         LazyRow(
             state = tabs,
             horizontalArrangement = Arrangement.spacedBy(10.dp),
@@ -168,12 +223,12 @@ fun ScheduleContent(week: UiState<Week>, today: Int, onOpen: (String) -> Unit, o
         val minCols = gridMinColumns(6)
         when (week) {
             is UiState.Content -> {
-                val items = week.data[day].orEmpty()
+                val items = data?.get(day).orEmpty()
                 if (items.isEmpty()) {
-                    Row(Modifier.padding(start = 40.dp, top = 32.dp)) {
+                    Row(Modifier.padding(start = 40.dp, top = 32.dp, end = AppDimens.SafeH)) {
                         Icon(AppIcons.Schedule, contentDescription = null, tint = AppColors.Faint, modifier = Modifier.size(28.dp))
                         Spacer(Modifier.width(12.dp))
-                        Text(stringResource(R.string.schedule_empty), style = AppType.BodyL, color = AppColors.Muted)
+                        Text(stringResource(if (mineOnly && mine != null) R.string.schedule_empty_mine else R.string.schedule_empty), style = AppType.BodyL, color = AppColors.Muted)
                     }
                 } else {
                     ReleaseGrid(
