@@ -1,0 +1,62 @@
+[
+ {
+  "id": 1085,
+  "url": "https://www.youtube.com/watch?v=ohQuEfC3yTU",
+  "title": "САМЫЕ ОЖИДАЕМЫЕ АНИМЕ ЗИМЫ 2027",
+  "views": 33233,
+  "image": {
+   "preview": "/storage/media/videos/previews/1085/7xD0mHsEvYIoNBab__d193a9411bb2b2f1b297f58ccc00bd1a.jpg",
+   "thumbnail": "/storage/media/videos/previews/1085/7xD0mHsEvYIoNBab__7fba1dd417ddca968bf73230937f0bdb.jpg",
+   "optimized": {
+    "preview": "/storage/media/videos/previews/1085/7xD0mHsEvYIoNBab__3c4bebdf173b8f3b9d8f03f83b694174.webp",
+    "thumbnail": "/storage/media/videos/previews/1085/7xD0mHsEvYIoNBab__403579bec277065d46c377a4533a1bd7.webp"
+   }
+  },
+  "comments": 210,
+  "video_id": "ohQuEfC3yTU",
+  "created_at": "2026-12-15T17:00:31+00:00",
+  "updated_at": "2026-12-16T13:00:03+00:00",
+  "is_announce": false,
+  "origin": {
+   "id": "42fa68ec-8c35-48d6-9313-9ec29ffdc2f1",
+   "url": "https://www.youtube.com/playlist?list=PL8_g6JPJBRgk9KjWRDcxkt9p9uEIBec4O",
+   "type": {
+    "value": "YOUTUBE_PLAYLIST",
+    "description": "Youtube плейлист"
+   },
+   "title": "Anilibria.tv",
+   "description": "Плейлист с основного канала Anilibria.tv",
+   "is_announce": false
+  }
+ },
+ {
+  "id": 1083,
+  "url": "https://www.youtube.com/watch?v=bIkgsQlb-ns",
+  "title": "Как АниЛибрия пишет озвучку «Не слишком ли ты сладкая, Бог соли Сато»",
+  "views": 30609,
+  "image": {
+   "preview": "/storage/media/videos/previews/1083/9Wew6qVmxl9ZWuLm__b8105c924f3b1d929c61d6ec2e1e8f14.jpg",
+   "thumbnail": "/storage/media/videos/previews/1083/9Wew6qVmxl9ZWuLm__a3604075f53ad17fa214c25004687687.jpg",
+   "optimized": {
+    "preview": "/storage/media/videos/previews/1083/9Wew6qVmxl9ZWuLm__4fbceb891b94644c51544adf75f9a9b5.webp",
+    "thumbnail": "/storage/media/videos/previews/1083/9Wew6qVmxl9ZWuLm__b76d0880343bb81de437683bb670f56f.webp"
+   }
+  },
+  "comments": 65,
+  "video_id": "bIkgsQlb-ns",
+  "created_at": "2026-12-03T11:00:02+00:00",
+  "updated_at": "2026-12-16T13:00:03+00:00",
+  "is_announce": false,
+  "origin": {
+   "id": "ea26e61b-e762-47dc-a547-739b11d8034d",
+   "url": "https://www.youtube.com/playlist?list=PLz2rVVzs4DtR3irN_TDhM60hzUdzeqId5",
+   "type": {
+    "value": "YOUTUBE_PLAYLIST",
+    "description": "Youtube плейлист"
+   },
+   "title": "Sharon [AniLibria.TV]",
+   "description": "Плейлист с канал Шарона",
+   "is_announce": false
+  }
+ }
+]

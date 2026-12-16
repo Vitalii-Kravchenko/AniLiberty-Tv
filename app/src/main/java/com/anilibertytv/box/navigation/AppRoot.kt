@@ -62,6 +62,7 @@ import com.anilibertytv.box.core.designsystem.rememberDpadHoldState
 import com.anilibertytv.box.core.update.UpdateState
 import com.anilibertytv.box.core.update.hasNewVersion
 import com.anilibertytv.box.feature.home.HomeScreen
+import com.anilibertytv.box.feature.catalog.CatalogScreen
 import com.anilibertytv.box.feature.release.ReleaseScreen
 import com.anilibertytv.box.feature.player.PlayerScreen
 import com.anilibertytv.box.feature.placeholder.PlaceholderScreen
@@ -187,7 +188,7 @@ fun AppRoot(
                     )
                 }
                 composable<SearchRoute> { PlaceholderScreen(stringResource(R.string.rail_search), 3) }
-                composable<CatalogRoute> { PlaceholderScreen(stringResource(R.string.rail_catalog), 3) }
+                composable<CatalogRoute> { CatalogScreen(onOpenRelease = { nav.navigate(ReleaseRoute(it)) }) }
                 composable<ScheduleRoute> { PlaceholderScreen(stringResource(R.string.rail_schedule), 3) }
                 composable<MyRoute> { PlaceholderScreen(stringResource(R.string.rail_my), 4) }
                 composable<GenresRoute> { PlaceholderScreen(stringResource(R.string.rail_genres), 3) }

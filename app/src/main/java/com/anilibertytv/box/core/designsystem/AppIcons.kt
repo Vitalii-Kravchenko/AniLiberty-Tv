@@ -73,4 +73,19 @@ object AppIcons {
     val Quality: ImageVector by lazy { icon("Quality", "M5,5h14a2,2 0 0 1 2,2v10a2,2 0 0 1 -2,2h-14a2,2 0 0 1 -2,-2v-10a2,2 0 0 1 2,-2z", "M7 9v6M11 9v6M7 12h4M14 9v6h1.5a2.5 2.5 0 0 0 0-6z") }
     val Frame: ImageVector by lazy { icon("Frame", "M8 3H5a2 2 0 0 0-2 2v3m18 0V5a2 2 0 0 0-2-2h-3m0 18h3a2 2 0 0 0 2-2v-3M3 16v3a2 2 0 0 0 2 2h3") }
     val Clock: ImageVector by lazy { icon("Clock", circle(12f, 12f, 10f), "M12 6v6l4 2") }
+
+    // ── Этап 2: каталог, поиск, клавиатура, команда ──
+    val Shuffle: ImageVector by lazy { icon("Shuffle", "M2 18h1.4c1.3 0 2.5-.6 3.3-1.7l6.1-8.6c.7-1.1 2-1.7 3.3-1.7H22", "m18 2 4 4-4 4", "M2 6h1.9c1.5 0 2.9.9 3.6 2.2", "M22 18h-5.9c-1.3 0-2.6-.7-3.3-1.8l-.5-.8", "m18 14 4 4-4 4") }
+    val History: ImageVector by lazy { icon("History", "M3 12a9 9 0 1 0 9-9 9.75 9.75 0 0 0-6.74 2.74L3 8", "M3 3v5h5", "M12 7v5l4 2") }
+    val Backspace: ImageVector by lazy { icon("Backspace", "M10 5a2 2 0 0 0-1.344.519l-6.328 5.74a1 1 0 0 0 0 1.481l6.328 5.741A2 2 0 0 0 10 19h10a2 2 0 0 0 2-2V7a2 2 0 0 0-2-2z", "m12 9 6 6", "m18 9-6 6") }
+    val Keyboard: ImageVector by lazy { icon("Keyboard", "M4,4h16a2,2 0 0 1 2,2v12a2,2 0 0 1 -2,2h-16a2,2 0 0 1 -2,-2v-12a2,2 0 0 1 2,-2z", "M10 8h.01M12 12h.01M14 8h.01M16 12h.01M18 8h.01M6 8h.01M7 16h10M8 12h.01") }
+    val Mic: ImageVector by lazy { icon("Mic", "M12,2a3,3 0 0 1 3,3v7a3,3 0 0 1 -6,0v-7a3,3 0 0 1 3,-3z", "M19 10v2a7 7 0 0 1-14 0v-2", "M12 19v3") }
+    val MicOff: ImageVector by lazy { icon("MicOff", "M2 2l20 20", "M18.89 13.23A7.12 7.12 0 0 0 19 12v-2", "M5 10v2a7 7 0 0 0 12 5", "M15 9.34V5a3 3 0 0 0-5.68-1.33", "M9 9v3a3 3 0 0 0 5.12 2.12", "M12 19v3") }
+    val Users: ImageVector by lazy { icon("Users", "M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2", circle(9f, 7f, 4f), "M22 21v-2a4 4 0 0 0-3-3.87", "M16 3.13a4 4 0 0 1 0 7.75") }
+    val Sort: ImageVector by lazy { icon("Sort", "m21 16-4 4-4-4", "M17 20V4", "m3 8 4-4 4 4", "M7 4v16") }
+    val Phone: ImageVector by lazy { icon("Phone", "M7,2h10a2,2 0 0 1 2,2v16a2,2 0 0 1 -2,2h-10a2,2 0 0 1 -2,-2v-16a2,2 0 0 1 2,-2z", "M12 18h.01") }
+    val Eye: ImageVector by lazy { icon("Eye", "M2.062 12.348a1 1 0 0 1 0-.696 10.75 10.75 0 0 1 19.876 0 1 1 0 0 1 0 .696 10.75 10.75 0 0 1-19.876 0", circle(12f, 12f, 3f)) }
+    val Shift: ImageVector by lazy { icon("Shift", "M9 18v-6H5l7-7 7 7h-4v6H9z") }
+    val ShiftLocked: ImageVector by lazy { filled("ShiftLocked", "M8 18v-5H3.6L12 4.2l8.4 8.8H16v5zM8 20h8v2H8z") }
+    val Layers: ImageVector by lazy { icon("Layers", "M12.83 2.18a2 2 0 0 0-1.66 0L2.6 6.08a1 1 0 0 0 0 1.83l8.58 3.91a2 2 0 0 0 1.66 0l8.58-3.9a1 1 0 0 0 0-1.83Z", "m22 17.65-9.17 4.16a2 2 0 0 1-1.66 0L2 17.65", "m22 12.65-9.17 4.16a2 2 0 0 1-1.66 0L2 12.65") }
 }

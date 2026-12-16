@@ -1,0 +1,68 @@
+[
+ {
+  "id": "4e69cf24-7fe4-4038-924f-6466db74eadf",
+  "nickname": "RadiationX",
+  "is_intern": false,
+  "sort_order": 1,
+  "is_vacation": false,
+  "user": null,
+  "team": {
+   "id": "baee450f-4358-499c-bc09-21c1ca2b66d3",
+   "title": "Не поддаётся классификации лиговой системы",
+   "sort_order": 7,
+   "description": null
+  },
+  "roles": [
+   {
+    "id": "5ed4d976-2d35-4641-97c0-933890c20b36",
+    "title": "Разработчик приложения",
+    "color": null,
+    "sort_order": 17
+   }
+  ]
+ },
+ {
+  "id": "559278bc-b560-4f38-8779-c555f0e04022",
+  "nickname": "Itashi",
+  "is_intern": false,
+  "sort_order": 1,
+  "is_vacation": false,
+  "user": null,
+  "team": {
+   "id": "417fbac6-095f-4362-b922-621a3baf12f3",
+   "title": "II Лига",
+   "sort_order": 2,
+   "description": "Высшая"
+  },
+  "roles": [
+   {
+    "id": "5abda221-2500-4493-97b2-9412d12f30e2",
+    "title": "Актёр",
+    "color": "#339966",
+    "sort_order": 3
+   }
+  ]
+ },
+ {
+  "id": "9f19330f-5b89-4e86-8f3a-419143c4fecd",
+  "nickname": "Akkakken",
+  "is_intern": true,
+  "sort_order": 1,
+  "is_vacation": false,
+  "user": null,
+  "team": {
+   "id": "2fad3856-5896-47ab-9371-84831939f18c",
+   "title": "Академия",
+   "sort_order": 6,
+   "description": null
+  },
+  "roles": [
+   {
+    "id": "5abda221-2500-4493-97b2-9412d12f30e2",
+    "title": "Актёр",
+    "color": "#339966",
+    "sort_order": 3
+   }
+  ]
+ }
+]

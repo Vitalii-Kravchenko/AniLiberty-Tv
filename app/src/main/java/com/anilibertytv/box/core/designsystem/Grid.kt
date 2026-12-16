@@ -1,0 +1,170 @@
+package com.anilibertytv.box.core.designsystem
+
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.remember
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.focus.onFocusChanged
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.selected
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.style.Hyphens
+import androidx.compose.ui.text.style.LineBreak
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.dp
+import androidx.tv.material3.Border
+import androidx.tv.material3.ClickableSurfaceDefaults
+import androidx.tv.material3.Icon
+import androidx.tv.material3.Surface
+import androidx.tv.material3.Text
+import com.anilibertytv.shared.model.ReleaseDto
+
+/** Сетка постеров (каталог, поиск, расписание, жанр): зазор, при котором фокус не задевает соседа (§3.2). */
+object GridDimens {
+    val Gap = 18.dp
+    val RowGap = 22.dp
+    /** Самая узкая карточка; если влезает больше колонок — их становится больше (21:9). */
+    val MinCard = 96.dp
+    /** Самая широкая карточка: на узкой сетке колонок меньше, но постеры не разрастаются. */
+    val MaxCard = AppDimens.PosterW
+    /** Запас вокруг сетки: увеличенная карточка и рамка фокуса не обрезаются. */
+    val FocusRoom = 12.dp
+}
+
+/** Колонки и ширина карточки для сетки шириной [width]: не меньше [minColumns] колонок (§4.7: «5 в ряд»). */
+fun gridLayout(width: Dp, minColumns: Int, gap: Dp = GridDimens.Gap, minCard: Dp = GridDimens.MinCard): Pair<Int, Dp> {
+    val fit = ((width + gap) / (minCard + gap)).toInt()
+    val cols = maxOf(minColumns, fit, 1)
+    val card = ((width - gap * (cols - 1)) / cols).coerceAtMost(GridDimens.MaxCard)
+    return cols to card
+}
+
+/** «2027 • ТВ» под постером. */
+fun ReleaseDto.yearAndType(): String = listOfNotNull(year?.toString(), type?.description).joinToString(" • ")
+
+/**
+ * Постер в сетке (макеты 15, 16, 19): картинка 132:190 с рейтингом и плашкой, под ней год и тип
+ * и название в две строки. Ширина — от сетки.
+ */
+@Composable
+fun GridPoster(
+    title: String,
+    poster: String?,
+    width: Dp,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+    rating: Double? = null,
+    meta: String? = null,
+    label: List<String> = emptyList(),
+    isNew: Boolean = false,
+    onFocused: () -> Unit = {},
+) {
+    val shape = RoundedCornerShape(AppDimens.RadiusCard)
+    val interaction = remember { MutableInteractionSource() }
+    val height = width * (AppDimens.PosterH / AppDimens.PosterW)
+    Column(modifier.width(width)) {
+        Surface(
+            onClick = onClick,
+            interactionSource = interaction,
+            modifier = Modifier
+                .size(width, height)
+                .onFocusChanged { if (it.isFocused) onFocused() }
+                .tvFocus(FocusScale.Poster, shape, interaction = interaction)
+                .semantics { contentDescription = listOfNotNull(title, meta).joinToString(", ") },
+            shape = ClickableSurfaceDefaults.shape(shape),
+            scale = ClickableSurfaceDefaults.scale(focusedScale = 1f, pressedScale = 1f),
+            colors = ClickableSurfaceDefaults.colors(
+                containerColor = AppColors.Card,
+                focusedContainerColor = AppColors.Card,
+                pressedContainerColor = AppColors.Card,
+            ),
+        ) {
+            Box(Modifier.fillMaxSize()) {
+                DeferredImage(poster, Modifier.fillMaxSize())
+                if (isNew) NewBadge(Modifier.align(Alignment.TopStart).padding(6.dp))
+                if (rating != null && rating > 0) RatingBadge(rating, Modifier.align(Alignment.TopEnd).padding(6.dp))
+                if (label.isNotEmpty()) {
+                    ImageChip(label, Modifier.align(Alignment.BottomStart).padding(6.dp), maxWidth = width - 12.dp)
+                }
+            }
+        }
+        Spacer(Modifier.height(10.dp))
+        if (!meta.isNullOrEmpty()) {
+            Text(meta, style = AppType.Caption, color = AppColors.Faint, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            Spacer(Modifier.height(2.dp))
+        }
+        // узкая колонка: длинные слова переносим по слогам, а не рвём посреди
+        Text(title, style = AppType.BodyStrong.copy(hyphens = Hyphens.Auto, lineBreak = LineBreak.Paragraph), maxLines = 2, overflow = TextOverflow.Ellipsis)
+    }
+}
+
+/**
+ * Чип фильтра (макет 15): выбранный — тёмно-красный с красной обводкой, как на сайте; в фокусе
+ * любой чип белый с тёмным текстом. [trailing] — «×» у активных фильтров, «›» у ссылок на панель.
+ */
+@Composable
+fun FilterChip(
+    text: String,
+    selected: Boolean,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+    leading: ImageVector? = null,
+    trailing: ImageVector? = null,
+    trailingText: String? = null,
+) {
+    val shape = RoundedCornerShape(50)
+    Surface(
+        onClick = onClick,
+        modifier = modifier
+            .heightIn(min = 36.dp)
+            .semantics { this.selected = selected },
+        shape = ClickableSurfaceDefaults.shape(shape),
+        scale = ClickableSurfaceDefaults.scale(focusedScale = FocusScale.Button),
+        border = ClickableSurfaceDefaults.border(
+            border = Border(BorderStroke(1.5.dp, if (selected) AppColors.Brand else AppColors.Border), shape = shape),
+            focusedBorder = Border(BorderStroke(1.5.dp, Color.White), shape = shape),
+            pressedBorder = Border(BorderStroke(1.5.dp, Color.White), shape = shape),
+        ),
+        colors = ClickableSurfaceDefaults.colors(
+            containerColor = if (selected) AppColors.Brand.copy(alpha = 0.18f) else AppColors.Fill,
+            contentColor = AppColors.Text,
+            focusedContainerColor = Color.White,
+            focusedContentColor = AppColors.Bg,
+            pressedContainerColor = Color.White,
+            pressedContentColor = AppColors.Bg,
+        ),
+    ) {
+        Row(Modifier.padding(horizontal = 15.dp, vertical = 7.dp), verticalAlignment = Alignment.CenterVertically) {
+            if (leading != null) {
+                Icon(leading, contentDescription = null, modifier = Modifier.size(18.dp))
+                Spacer(Modifier.width(8.dp))
+            }
+            Text(text, style = AppType.Label, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.widthIn(max = 360.dp))
+            if (trailingText != null) {
+                Spacer(Modifier.width(8.dp))
+                Text(trailingText, style = AppType.Label, maxLines = 1)
+            }
+            if (trailing != null) {
+                Spacer(Modifier.width(8.dp))
+                Icon(trailing, contentDescription = null, modifier = Modifier.size(16.dp))
+            }
+        }
+    }
+}

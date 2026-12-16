@@ -1,0 +1,266 @@
+{
+ "data": [
+  {
+   "id": 515,
+   "type": {
+    "value": "OVA",
+    "description": "OVA"
+   },
+   "year": 2011,
+   "name": {
+    "main": "Бродяга Кэнсин OVA-3",
+    "english": "Kenshin OVA 3",
+    "alternative": null
+   },
+   "alias": "brodyagakenshinova3",
+   "season": {
+    "value": null,
+    "description": null
+   },
+   "shikimori": {
+    "id": null,
+    "url": null,
+    "votes": null,
+    "rating": null
+   },
+   "mal": {
+    "id": null,
+    "url": null,
+    "votes": null,
+    "rating": null
+   },
+   "rating": {
+    "average": 10,
+    "votes": 1,
+    "distribution": {
+     "1": 0,
+     "2": 0,
+     "3": 0,
+     "4": 0,
+     "5": 0,
+     "6": 0,
+     "7": 0,
+     "8": 0,
+     "9": 0,
+     "10": 1
+    }
+   },
+   "poster": {
+    "src": "/storage/releases/posters/515/4YCVkG992r0PUE08Tx4Wh3WFSgIjmPFW.jpg",
+    "preview": "/storage/releases/posters/515/4YCVkG992r0PUE08Tx4Wh3WFSgIjmPFW.jpg",
+    "thumbnail": "/storage/releases/posters/515/8dPZcduNycYL6a3VibF3aQvhYllmyaQd.jpg",
+    "optimized": {
+     "src": "/storage/releases/posters/515/pSFDtYHzcd2fZseZZjGFOs5HC0qyKbzS.webp",
+     "preview": "/storage/releases/posters/515/pSFDtYHzcd2fZseZZjGFOs5HC0qyKbzS.webp",
+     "thumbnail": "/storage/releases/posters/515/Q9UpgKs8Mqh2fIuAUKj69CoFbQA9Bwbv.webp"
+    }
+   },
+   "fresh_at": "2015-06-11T23:08:39+00:00",
+   "created_at": "2015-06-11T23:08:39+00:00",
+   "updated_at": "2024-08-02T19:50:46+00:00",
+   "is_ongoing": false,
+   "age_rating": {
+    "value": "R16_PLUS",
+    "label": "16+",
+    "is_adult": false,
+    "description": "Для людей, достигших возраста шестнадцати лет (16+)"
+   },
+   "publish_day": {
+    "value": 1,
+    "description": "Понедельник"
+   },
+   "notification": null,
+   "episodes_total": 2,
+   "external_player": "",
+   "is_in_production": false,
+   "is_blocked_by_geo": false,
+   "is_blocked_by_copyrights": false,
+   "is_comments_closed": false,
+   "comments_count": 6,
+   "added_in_users_favorites": 396,
+   "average_duration_of_episode": 45,
+   "added_in_planned_collection": 36,
+   "added_in_watched_collection": 92,
+   "added_in_watching_collection": 4,
+   "added_in_postponed_collection": 2,
+   "added_in_abandoned_collection": 3,
+   "genres": [
+    {
+     "id": 14,
+     "name": "Экшен",
+     "image": {
+      "preview": "/storage/anime/genres/images/14/J9ou9G24zn52rBT56xS97d6edBtCKuhk.jpg",
+      "thumbnail": "/storage/anime/genres/images/14/CTkgLBcRUdQpGmpWo83NzYDCNt2icSg7.jpg",
+      "optimized": {
+       "preview": "/storage/anime/genres/images/14/Go3wt8lgNzQ3kYpqqsvnUgEGdsPtg1aa.webp",
+       "thumbnail": "/storage/anime/genres/images/14/e4z8TrllSofFxu7urymxIJjgX4e5xP6D.webp"
+      }
+     },
+     "total_releases": 720
+    },
+    {
+     "id": 8,
+     "name": "Драма",
+     "image": {
+      "preview": "/storage/anime/genres/images/8/wKIdBnc5dWmIqWxZssGDtNISZBTSeecL.jpg",
+      "thumbnail": "/storage/anime/genres/images/8/ayf1eE1bSvIE39WmqWkD9xoP9HDAZBX1.jpg",
+      "optimized": {
+       "preview": "/storage/anime/genres/images/8/pNGtnScVZRSeBqCxZL37nqMPxqJwh55H.webp",
+       "thumbnail": "/storage/anime/genres/images/8/sHY3Qyor1tLBRV0kvG5aGZA71MnA9HPv.webp"
+      }
+     },
+     "total_releases": 377
+    },
+    {
+     "id": 15,
+     "name": "Боевые искусства",
+     "image": {
+      "preview": "/storage/anime/genres/images/15/TCBCUg75q5ujCzzB5MJ6luwNlkDpT5vd.jpg",
+      "thumbnail": "/storage/anime/genres/images/15/vwuXJGnNmWCWpW0Yh8ip36LmHPL3Bvm9.jpg",
+      "optimized": {
+       "preview": "/storage/anime/genres/images/15/ZqubeHesnSs09PMeJgf3U7sxn9pK5xDZ.webp",
+       "thumbnail": "/storage/anime/genres/images/15/WCD3QJDBxdCU7luGv0JZyDrJhrL4DdPm.webp"
+      }
+     },
+     "total_releases": 23
+    }
+   ]
+  },
+  {
+   "id": 442,
+   "type": {
+    "value": "OVA",
+    "description": "OVA"
+   },
+   "year": 2001,
+   "name": {
+    "main": "Бродяга Кэнсин OVA-2",
+    "english": "Kenshin Ova 2",
+    "alternative": null
+   },
+   "alias": "kenshin-ova2",
+   "season": {
+    "value": "winter",
+    "description": "Зима"
+   },
+   "shikimori": {
+    "id": null,
+    "url": null,
+    "votes": null,
+    "rating": null
+   },
+   "mal": {
+    "id": null,
+    "url": null,
+    "votes": null,
+    "rating": null
+   },
+   "rating": {
+    "average": null,
+    "votes": 0,
+    "distribution": {
+     "1": 0,
+     "2": 0,
+     "3": 0,
+     "4": 0,
+     "5": 0,
+     "6": 0,
+     "7": 0,
+     "8": 0,
+     "9": 0,
+     "10": 0
+    }
+   },
+   "poster": {
+    "src": "/storage/releases/posters/442/wQVq2amhVg6Uk1pphpdi4LuFOYzFgWWw.jpg",
+    "preview": "/storage/releases/posters/442/wQVq2amhVg6Uk1pphpdi4LuFOYzFgWWw.jpg",
+    "thumbnail": "/storage/releases/posters/442/djRCwBbJnczLThzJ6ZN4CiqRIWolnoNr.jpg",
+    "optimized": {
+     "src": "/storage/releases/posters/442/KL0UBTHlo1uJROJR5lxqKP23CMvqeQ5m.webp",
+     "preview": "/storage/releases/posters/442/KL0UBTHlo1uJROJR5lxqKP23CMvqeQ5m.webp",
+     "thumbnail": "/storage/releases/posters/442/SbEuMtuFdruwVfGW62ZYMnsmZXheIxyv.webp"
+    }
+   },
+   "fresh_at": "2015-09-01T03:55:17+00:00",
+   "created_at": "2015-09-01T03:55:17+00:00",
+   "updated_at": "2024-08-02T19:50:41+00:00",
+   "is_ongoing": false,
+   "age_rating": {
+    "value": "R16_PLUS",
+    "label": "16+",
+    "is_adult": false,
+    "description": "Для людей, достигших возраста шестнадцати лет (16+)"
+   },
+   "publish_day": {
+    "value": 1,
+    "description": "Понедельник"
+   },
+   "notification": null,
+   "episodes_total": 2,
+   "external_player": null,
+   "is_in_production": false,
+   "is_blocked_by_geo": false,
+   "is_blocked_by_copyrights": false,
+   "is_comments_closed": false,
+   "comments_count": 6,
+   "added_in_users_favorites": 476,
+   "average_duration_of_episode": 40,
+   "added_in_planned_collection": 41,
+   "added_in_watched_collection": 100,
+   "added_in_watching_collection": 5,
+   "added_in_postponed_collection": 3,
+   "added_in_abandoned_collection": 7,
+   "genres": [
+    {
+     "id": 14,
+     "name": "Экшен",
+     "image": {
+      "preview": "/storage/anime/genres/images/14/J9ou9G24zn52rBT56xS97d6edBtCKuhk.jpg",
+      "thumbnail": "/storage/anime/genres/images/14/CTkgLBcRUdQpGmpWo83NzYDCNt2icSg7.jpg",
+      "optimized": {
+       "preview": "/storage/anime/genres/images/14/Go3wt8lgNzQ3kYpqqsvnUgEGdsPtg1aa.webp",
+       "thumbnail": "/storage/anime/genres/images/14/e4z8TrllSofFxu7urymxIJjgX4e5xP6D.webp"
+      }
+     },
+     "total_releases": 720
+    },
+    {
+     "id": 8,
+     "name": "Драма",
+     "image": {
+      "preview": "/storage/anime/genres/images/8/wKIdBnc5dWmIqWxZssGDtNISZBTSeecL.jpg",
+      "thumbnail": "/storage/anime/genres/images/8/ayf1eE1bSvIE39WmqWkD9xoP9HDAZBX1.jpg",
+      "optimized": {
+       "preview": "/storage/anime/genres/images/8/pNGtnScVZRSeBqCxZL37nqMPxqJwh55H.webp",
+       "thumbnail": "/storage/anime/genres/images/8/sHY3Qyor1tLBRV0kvG5aGZA71MnA9HPv.webp"
+      }
+     },
+     "total_releases": 377
+    },
+    {
+     "id": 15,
+     "name": "Боевые искусства",
+     "image": {
+      "preview": "/storage/anime/genres/images/15/TCBCUg75q5ujCzzB5MJ6luwNlkDpT5vd.jpg",
+      "thumbnail": "/storage/anime/genres/images/15/vwuXJGnNmWCWpW0Yh8ip36LmHPL3Bvm9.jpg",
+      "optimized": {
+       "preview": "/storage/anime/genres/images/15/ZqubeHesnSs09PMeJgf3U7sxn9pK5xDZ.webp",
+       "thumbnail": "/storage/anime/genres/images/15/WCD3QJDBxdCU7luGv0JZyDrJhrL4DdPm.webp"
+      }
+     },
+     "total_releases": 23
+    }
+   ]
+  }
+ ],
+ "meta": {
+  "pagination": {
+   "total": 2,
+   "count": 2,
+   "per_page": 2,
+   "current_page": 1,
+   "total_pages": 1,
+   "links": {}
+  }
+ }
+}

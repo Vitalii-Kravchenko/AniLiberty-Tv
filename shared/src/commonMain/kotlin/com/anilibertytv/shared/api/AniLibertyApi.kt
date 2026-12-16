@@ -1,8 +1,20 @@
 package com.anilibertytv.shared.api
 
+import com.anilibertytv.shared.catalog.CatalogFilter
 import com.anilibertytv.shared.mirror.MirrorManager
 import com.anilibertytv.shared.model.AdEventDto
 import com.anilibertytv.shared.model.AdMarkingDto
+import com.anilibertytv.shared.model.AgeRatingDto
+import com.anilibertytv.shared.model.GenreDto
+import com.anilibertytv.shared.model.MemberDto
+import com.anilibertytv.shared.model.PageDto
+import com.anilibertytv.shared.model.ScheduleItemDto
+import com.anilibertytv.shared.model.SortingDto
+import com.anilibertytv.shared.model.TeamDto
+import com.anilibertytv.shared.model.TeamRoleDto
+import com.anilibertytv.shared.model.TeamUserDto
+import com.anilibertytv.shared.model.ValueDto
+import com.anilibertytv.shared.model.VideoDto
 import com.anilibertytv.shared.model.AppStatusDto
 import com.anilibertytv.shared.model.EpisodeDto
 import com.anilibertytv.shared.model.FranchiseDto
@@ -64,6 +76,68 @@ class AniLibertyApi(
 
     /** Франшизы, в которые входит релиз (обычно одна или ни одной). */
     suspend fun franchisesOf(releaseId: Int): List<FranchiseDto> = get("/anime/franchises/release/$releaseId")
+
+    // ── Этап 2: каталог, поиск, расписание, жанры, франшизы, видео, команда ──
+
+    /** Страница каталога (§4.7): [filter] — параметры `f[...]`, для сетки без описаний и эпизодов. */
+    suspend fun catalog(filter: CatalogFilter, page: Int, limit: Int = 30): PageDto<ReleaseDto> =
+        get("/anime/catalog/releases") {
+            parameter("page", page)
+            parameter("limit", limit)
+            parameter("exclude", CatalogFilter.GRID_EXCLUDE)
+            filter.queryParams().forEach { (k, v) -> parameter(k, v) }
+        }
+
+    suspend fun catalogGenres(): List<GenreDto> = get("/anime/catalog/references/genres")
+    suspend fun catalogTypes(): List<ValueDto> = get("/anime/catalog/references/types")
+    suspend fun catalogSeasons(): List<ValueDto> = get("/anime/catalog/references/seasons")
+    suspend fun catalogSorting(): List<SortingDto> = get("/anime/catalog/references/sorting")
+    suspend fun catalogAgeRatings(): List<AgeRatingDto> = get("/anime/catalog/references/age-ratings")
+    suspend fun catalogPublishStatuses(): List<ValueDto> = get("/anime/catalog/references/publish-statuses")
+    suspend fun catalogProductionStatuses(): List<ValueDto> = get("/anime/catalog/references/production-statuses")
+    suspend fun catalogYears(): List<Int> = get("/anime/catalog/references/years")
+
+    /** Живой поиск по названиям (§4.8). */
+    suspend fun search(query: String): List<ReleaseDto> = get("/app/search/releases") { parameter("query", query) }
+
+    /** «Мне повезёт» (§4.7): случайные релизы; фильтров API здесь не принимает. */
+    suspend fun randomReleases(limit: Int = 1): List<ReleaseDto> = get("/anime/releases/random") { parameter("limit", limit) }
+
+    /** Расписание на неделю (§4.9): группировка по `release.publish_day.value`. */
+    suspend fun scheduleWeek(): List<ScheduleItemDto> = get("/anime/schedule/week")
+
+    /** Все жанры с картинками и количеством релизов (§4.11). */
+    suspend fun genres(): List<GenreDto> = get("/anime/genres")
+
+    suspend fun genre(id: Int): GenreDto = get("/anime/genres/$id")
+
+    /** Релизы жанра постранично. */
+    suspend fun genreReleases(id: Int, page: Int, limit: Int = 30): PageDto<ReleaseDto> =
+        get("/anime/genres/$id/releases") {
+            parameter("page", page)
+            parameter("limit", limit)
+            parameter("exclude", CatalogFilter.GRID_EXCLUDE)
+        }
+
+    /** Все франшизы (без списка частей). */
+    suspend fun franchises(): List<FranchiseDto> = get("/anime/franchises")
+
+    /** Франшиза со всеми частями по порядку. */
+    suspend fun franchise(id: String): FranchiseDto = get("/anime/franchises/$id")
+
+    /** Ролики «Видео AniLiberty» (§4.3), новые сверху. */
+    suspend fun videos(limit: Int = 20): List<VideoDto> = get("/media/videos") { parameter("limit", limit) }
+
+    /** Команда релиза: озвучка, перевод, тайминг… (§4.4). */
+    suspend fun releaseMembers(releaseId: Int): List<MemberDto> = get("/anime/releases/$releaseId/members")
+
+    /** Лиги проекта (§4.14). */
+    suspend fun teams(): List<TeamDto> = get("/teams/")
+
+    suspend fun teamRoles(): List<TeamRoleDto> = get("/teams/roles")
+
+    /** Все участники команды AniLiberty (~164), §4.14. */
+    suspend fun teamUsers(): List<TeamUserDto> = get("/teams/users")
 
     /** Маркировка рекламных объявлений: erid, ИНН и название рекламодателя (§7.6). */
     suspend fun adMarkings(): List<AdMarkingDto> = get("/media/vasts")

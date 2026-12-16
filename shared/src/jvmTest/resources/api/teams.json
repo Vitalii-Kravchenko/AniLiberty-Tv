@@ -1,0 +1,20 @@
+[
+ {
+  "id": "f3a74564-5427-456d-bf57-d89d5749c718",
+  "title": "0 Лига",
+  "sort_order": 0,
+  "description": "Руководство проекта"
+ },
+ {
+  "id": "e28a628a-a594-4270-af36-3dcb52a7431b",
+  "title": "I Лига",
+  "sort_order": 1,
+  "description": "Совет"
+ },
+ {
+  "id": "417fbac6-095f-4362-b922-621a3baf12f3",
+  "title": "II Лига",
+  "sort_order": 2,
+  "description": "Высшая"
+ }
+]

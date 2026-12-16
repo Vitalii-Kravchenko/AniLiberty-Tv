@@ -1,0 +1,84 @@
+[
+ {
+  "id": "a2de72cc-ee3e-460f-aea3-c268f1b6dd22",
+  "role": {
+   "value": "voicing",
+   "description": "Озвучка"
+  },
+  "nickname": "Crowley",
+  "user": null
+ },
+ {
+  "id": "a2de7304-8127-4b4d-b383-a4f37894bfc5",
+  "role": {
+   "value": "voicing",
+   "description": "Озвучка"
+  },
+  "nickname": "SlivciS",
+  "user": null
+ },
+ {
+  "id": "a2de7326-a197-49d3-bcc9-34fc89a3ad22",
+  "role": {
+   "value": "voicing",
+   "description": "Озвучка"
+  },
+  "nickname": "Lobanow",
+  "user": null
+ },
+ {
+  "id": "a2de734e-00ee-4fd5-ad11-87d03aa18954",
+  "role": {
+   "value": "voicing",
+   "description": "Озвучка"
+  },
+  "nickname": "Макоха",
+  "user": null
+ },
+ {
+  "id": "a2de73c8-4ec7-46b3-b596-156f7926d325",
+  "role": {
+   "value": "timing",
+   "description": "Работа со звуком"
+  },
+  "nickname": "Den Sato",
+  "user": null
+ },
+ {
+  "id": "a2de746f-db85-4a5b-a8b1-913b9e5652cc",
+  "role": {
+   "value": "translating",
+   "description": "Перевод и адаптация"
+  },
+  "nickname": "Morikami",
+  "user": null
+ },
+ {
+  "id": "a2de73b3-ba4a-4e87-a24d-25c8b243378b",
+  "role": {
+   "value": "decorating",
+   "description": "Оформление"
+  },
+  "nickname": "Flir",
+  "user": null
+ },
+ {
+  "id": "a31709d7-47e8-4cc3-8ad7-dce852c17f10",
+  "role": {
+   "value": "hevc",
+   "description": "Кодирование HEVC"
+  },
+  "nickname": "Tuxoid",
+  "user": {
+   "id": 281637,
+   "avatar": {
+    "preview": null,
+    "thumbnail": null,
+    "optimized": {
+     "preview": null,
+     "thumbnail": null
+    }
+   }
+  }
+ }
+]

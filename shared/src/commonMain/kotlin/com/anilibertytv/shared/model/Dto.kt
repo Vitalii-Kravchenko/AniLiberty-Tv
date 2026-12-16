@@ -66,7 +66,12 @@ data class RatingDto(
 data class ExternalRatingDto(val rating: Double? = null, val votes: Int? = null, val url: String? = null)
 
 @Serializable
-data class GenreDto(val id: Int, val name: String = "", val image: ImageSetDto? = null)
+data class GenreDto(
+    val id: Int,
+    val name: String = "",
+    val image: ImageSetDto? = null,
+    @SerialName("total_releases") val totalReleases: Int? = null,
+)
 
 /** Отрезок опенинга/эндинга в секундах; `start`/`stop` бывают null — тогда пропуска нет. */
 @Serializable
@@ -201,6 +206,7 @@ data class FranchiseDto(
     @SerialName("last_year") val lastYear: Int? = null,
     @SerialName("total_episodes") val totalEpisodes: Int? = null,
     @SerialName("total_releases") val totalReleases: Int? = null,
+    @SerialName("total_duration") val totalDuration: String? = null,
     val image: ImageSetDto? = null,
     @SerialName("franchise_releases") val releases: List<FranchiseReleaseDto> = emptyList(),
 )
@@ -220,4 +226,70 @@ data class AdMarkingDto(
     @SerialName("ad_erid") val erid: String? = null,
     @SerialName("ad_company_itn") val companyItn: String? = null,
     @SerialName("ad_company_name") val companyName: String? = null,
+)
+
+/** Страница списка: `{ data: [...], meta: { pagination } }` (каталог, релизы жанра). */
+@Serializable
+data class PageDto<T>(
+    val data: List<T> = emptyList(),
+    val meta: PageMetaDto = PageMetaDto(),
+)
+
+@Serializable
+data class PageMetaDto(val pagination: PaginationDto = PaginationDto())
+
+@Serializable
+data class PaginationDto(
+    val total: Int = 0,
+    val count: Int = 0,
+    @SerialName("per_page") val perPage: Int = 0,
+    @SerialName("current_page") val currentPage: Int = 1,
+    @SerialName("total_pages") val totalPages: Int = 1,
+)
+
+/** Вариант сортировки каталога: `{ value: "RATING_DESC", label: "Самый высокий рейтинг" }`. */
+@Serializable
+data class SortingDto(val value: String, val label: String = "", val description: String? = null)
+
+/** Ролик «Видео AniLiberty» (`/media/videos`), §4.3: открывается в приложении YouTube. */
+@Serializable
+data class VideoDto(
+    val id: Int,
+    val url: String? = null,
+    val title: String = "",
+    val views: Int = 0,
+    val image: ImageSetDto? = null,
+    @SerialName("video_id") val videoId: String? = null,
+    @SerialName("is_announce") val isAnnounce: Boolean = false,
+    @SerialName("created_at") val createdAt: String? = null,
+)
+
+/** Лига (команда) проекта: «0 Лига», «I Лига», «Академия»… (`/teams/`), §4.14. */
+@Serializable
+data class TeamDto(
+    val id: String,
+    val title: String = "",
+    @SerialName("sort_order") val sortOrder: Int = 0,
+    val description: String? = null,
+)
+
+/** Роль участника: «Актёр», «Звукорежиссёр»… (`/teams/roles`). */
+@Serializable
+data class TeamRoleDto(
+    val id: String,
+    val title: String = "",
+    val color: String? = null,
+    @SerialName("sort_order") val sortOrder: Int = 0,
+)
+
+/** Участник команды AniLiberty (`/teams/users`). Аватаров API не отдаёт. */
+@Serializable
+data class TeamUserDto(
+    val id: String,
+    val nickname: String = "",
+    @SerialName("is_intern") val isIntern: Boolean = false,
+    @SerialName("is_vacation") val isVacation: Boolean = false,
+    @SerialName("sort_order") val sortOrder: Int = 0,
+    val team: TeamDto? = null,
+    val roles: List<TeamRoleDto> = emptyList(),
 )

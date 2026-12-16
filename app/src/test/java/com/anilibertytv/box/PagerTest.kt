@@ -1,0 +1,76 @@
+package com.anilibertytv.box
+
+import com.anilibertytv.box.core.util.Pager
+import com.anilibertytv.shared.model.PageDto
+import com.anilibertytv.shared.model.PageMetaDto
+import com.anilibertytv.shared.model.PaginationDto
+import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.test.TestScope
+import kotlinx.coroutines.test.UnconfinedTestDispatcher
+import kotlinx.coroutines.test.runCurrent
+import kotlinx.coroutines.test.runTest
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertTrue
+import org.junit.Test
+
+/** Бесконечная подгрузка каталога (§4.7): страницы, конец списка, ошибка, сброс без смешивания ответов. */
+@OptIn(ExperimentalCoroutinesApi::class)
+class PagerTest {
+    private fun page(items: List<Int>, page: Int, pages: Int, total: Int = 70) =
+        PageDto(items, PageMetaDto(PaginationDto(total = total, currentPage = page, totalPages = pages)))
+
+    @Test fun loadsPagesUntilEnd() = runTest(UnconfinedTestDispatcher()) {
+        val pager = Pager<Int>(this, key = { it }) { p -> page(((p - 1) * 30 until minOf(p * 30, 70)).toList(), p, 3) }
+        pager.reset()
+        assertEquals(30, pager.state.value.items.size)
+        assertEquals(70, pager.state.value.total)
+        pager.loadMore()
+        pager.loadMore()
+        assertEquals(70, pager.state.value.items.size)
+        assertTrue(pager.state.value.end)
+        pager.loadMore()
+        assertEquals(70, pager.state.value.items.size)
+    }
+
+    @Test fun duplicatesBetweenPagesDropped() = runTest(UnconfinedTestDispatcher()) {
+        val pager = Pager<Int>(this, key = { it }) { p -> page(if (p == 1) listOf(1, 2, 3) else listOf(3, 4), p, 2) }
+        pager.reset()
+        pager.loadMore()
+        assertEquals(listOf(1, 2, 3, 4), pager.state.value.items)
+    }
+
+    @Test fun errorThenRetry() = runTest(UnconfinedTestDispatcher()) {
+        var fail = true
+        val pager = Pager<Int>(this, key = { it }) { p ->
+            if (p == 2 && fail) error("сеть")
+            page(listOf(p), p, 3)
+        }
+        pager.reset()
+        pager.loadMore()
+        assertNotNull(pager.state.value.error)
+        pager.loadMore() // при ошибке сам не повторяет
+        assertEquals(listOf(1), pager.state.value.items)
+        fail = false
+        pager.retry()
+        assertEquals(listOf(1, 2), pager.state.value.items)
+    }
+
+    @Test fun resetCancelsOldRequest() = runTest {
+        val slow = CompletableDeferred<PageDto<Int>>()
+        var source = 0
+        val pager = Pager<Int>(this, key = { it }) { p -> if (source == 0) slow.await() else page(listOf(100 + p), p, 1) }
+        pager.reset()
+        runCurrent()
+        assertTrue(pager.state.value.firstLoad)
+        source = 1
+        pager.reset()
+        runCurrent()
+        slow.complete(page(listOf(1, 2, 3), 1, 1))
+        runCurrent()
+        assertEquals(listOf(101), pager.state.value.items)
+        assertFalse(pager.state.value.loading)
+    }
+}

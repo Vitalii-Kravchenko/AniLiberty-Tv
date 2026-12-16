@@ -1,0 +1,158 @@
+package com.anilibertytv.box.feature.common
+
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.calculateEndPadding
+import androidx.compose.foundation.layout.calculateStartPadding
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.lazy.grid.GridCells
+import androidx.compose.foundation.lazy.grid.GridItemSpan
+import androidx.compose.foundation.lazy.grid.LazyGridScope
+import androidx.compose.foundation.lazy.grid.LazyGridState
+import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
+import androidx.compose.foundation.lazy.grid.itemsIndexed
+import androidx.compose.foundation.lazy.grid.rememberLazyGridState
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.snapshotFlow
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalLayoutDirection
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.dp
+import androidx.tv.material3.Text
+import com.anilibertytv.box.R
+import com.anilibertytv.box.core.designsystem.AppButton
+import com.anilibertytv.box.core.designsystem.AppColors
+import com.anilibertytv.box.core.designsystem.AppDimens
+import com.anilibertytv.box.core.designsystem.AppIcons
+import com.anilibertytv.box.core.designsystem.AppType
+import com.anilibertytv.box.core.designsystem.GridDimens
+import com.anilibertytv.box.core.designsystem.GridPoster
+import com.anilibertytv.box.core.designsystem.Skeleton
+import com.anilibertytv.box.core.designsystem.gridLayout
+import com.anilibertytv.box.core.designsystem.yearAndType
+import com.anilibertytv.shared.image.ImageUrlResolver
+import com.anilibertytv.shared.model.ReleaseDto
+import kotlinx.coroutines.flow.distinctUntilChanged
+
+/** Не меньше 5 колонок (§4.7); с крупным текстом — 4, иначе названия под постерами не читаются. */
+@Composable
+fun gridMinColumns(normal: Int = 5): Int = if (LocalDensity.current.fontScale > 1.15f) normal - 1 else normal
+
+/** Ключ релиза для маршрута: alias, а если его нет — id. */
+val ReleaseDto.routeKey: String get() = alias.ifEmpty { id.toString() }
+
+/**
+ * Сетка постеров с подгрузкой (каталог, жанр): когда фокус подходит к последним трём рядам,
+ * вызывается [onNearEnd]. Внизу — плашки загрузки или «Повторить», если страница не пришла.
+ * [card] рисует карточку шириной, которую выбрала сетка.
+ */
+@Composable
+fun ReleaseGrid(
+    items: List<ReleaseDto>,
+    modifier: Modifier = Modifier,
+    state: LazyGridState = rememberLazyGridState(),
+    minColumns: Int = gridMinColumns(),
+    contentPadding: PaddingValues = PaddingValues(start = GridDimens.FocusRoom, end = AppDimens.SafeH, top = GridDimens.FocusRoom, bottom = AppDimens.SafeV + 24.dp),
+    loadingMore: Boolean = false,
+    moreError: Boolean = false,
+    onRetryMore: () -> Unit = {},
+    onNearEnd: () -> Unit = {},
+    header: (LazyGridScope.(columns: Int) -> Unit)? = null,
+    card: @Composable (release: ReleaseDto, index: Int, width: Dp) -> Unit,
+) {
+    val near by rememberUpdatedState(onNearEnd)
+    val dir = LocalLayoutDirection.current
+    BoxWithConstraints(modifier) {
+        val inner = maxWidth - contentPadding.calculateStartPadding(dir) - contentPadding.calculateEndPadding(dir)
+        val (cols, cardW) = gridLayout(inner, minColumns)
+        LaunchedEffect(state, items.size, cols) {
+            snapshotFlow { state.layoutInfo.visibleItemsInfo.lastOrNull()?.index ?: 0 }
+                .distinctUntilChanged()
+                .collect { last -> if (items.isNotEmpty() && last >= items.size - cols * 3) near() }
+        }
+        LazyVerticalGrid(
+            columns = GridCells.Fixed(cols),
+            state = state,
+            contentPadding = contentPadding,
+            horizontalArrangement = Arrangement.spacedBy(GridDimens.Gap, Alignment.Start),
+            verticalArrangement = Arrangement.spacedBy(GridDimens.RowGap),
+        ) {
+            header?.invoke(this, cols)
+            itemsIndexed(items, key = { _, r -> r.id }) { i, r -> card(r, i, cardW) }
+            if (loadingMore) {
+                items(cols, key = { "more$it" }) { SkeletonPoster(cardW) }
+            }
+            if (moreError) {
+                item(key = "moreError", span = { GridItemSpan(maxLineSpan) }) {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Text(stringResource(R.string.catalog_more_error), style = AppType.Body, color = AppColors.Muted)
+                        Spacer(Modifier.width(16.dp))
+                        AppButton(stringResource(R.string.action_retry), onClick = onRetryMore, icon = AppIcons.Refresh)
+                    }
+                }
+            }
+        }
+    }
+}
+
+/** Обычная карточка релиза в сетке: постер, рейтинг, «2027 • ТВ» и название. */
+@Composable
+fun ReleaseGridCard(r: ReleaseDto, width: Dp, onOpen: (String) -> Unit, modifier: Modifier = Modifier, label: List<String> = emptyList(), isNew: Boolean = false) {
+    GridPoster(
+        title = r.name.main,
+        poster = ImageUrlResolver.resolve(r.poster?.best()),
+        width = width,
+        rating = r.rating?.average,
+        meta = r.yearAndType(),
+        label = label,
+        isNew = isNew,
+        onClick = { onOpen(r.routeKey) },
+        modifier = modifier,
+    )
+}
+
+/** Плашка-заглушка постера с местом под подпись. */
+@Composable
+fun SkeletonPoster(width: Dp) {
+    Column(Modifier.width(width)) {
+        Skeleton(Modifier.size(width, width * (AppDimens.PosterH / AppDimens.PosterW)))
+        Spacer(Modifier.height(10.dp))
+        Skeleton(Modifier.fillMaxWidth(0.5f).height(12.dp))
+        Spacer(Modifier.height(6.dp))
+        Skeleton(Modifier.fillMaxWidth(0.85f).height(14.dp))
+    }
+}
+
+/** Скелет сетки на время первой загрузки (§4.15). */
+@Composable
+fun GridSkeleton(
+    modifier: Modifier = Modifier,
+    minColumns: Int = gridMinColumns(),
+    contentPadding: PaddingValues = PaddingValues(start = GridDimens.FocusRoom, end = AppDimens.SafeH, top = GridDimens.FocusRoom),
+    rows: Int = 2,
+) {
+    BoxWithConstraints(modifier.padding(contentPadding)) {
+        val (cols, cardW) = gridLayout(maxWidth, minColumns)
+        Column(verticalArrangement = Arrangement.spacedBy(GridDimens.RowGap)) {
+            repeat(rows) {
+                Row(horizontalArrangement = Arrangement.spacedBy(GridDimens.Gap)) {
+                    repeat(cols) { SkeletonPoster(cardW) }
+                }
+            }
+        }
+    }
+}

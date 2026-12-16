@@ -14,6 +14,9 @@ import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -111,4 +114,48 @@ fun ConfirmDialog(
     }
     // до первого кадра запрос фокуса молча не срабатывает — ставим после него
     LaunchedEffect(Unit) { focus.requestFocusAfterFrame() }
+}
+
+/**
+ * Боковая панель справа поверх затемнённого экрана (фильтры каталога, карточка участника):
+ * заголовок, прокручиваемое содержимое и [footer] внизу. Back закрывает. Фокус внутрь ставит
+ * сам вызывающий — LaunchedEffect внутри [content], иначе запрос уйдёт до появления окна.
+ */
+@Composable
+fun SideSheet(
+    title: String,
+    onClose: () -> Unit,
+    modifier: Modifier = Modifier,
+    width: androidx.compose.ui.unit.Dp = 520.dp,
+    footer: (@Composable () -> Unit)? = null,
+    content: @Composable androidx.compose.foundation.layout.ColumnScope.() -> Unit,
+) {
+    AppDialog(onDismissRequest = onClose) {
+        Box(Modifier.fillMaxSize().background(AppColors.Bg.copy(alpha = 0.6f)), contentAlignment = Alignment.CenterEnd) {
+            Column(
+                modifier
+                    .fillMaxHeight()
+                    // сначала доля экрана, потом предел: иначе 60% брались от предела, а не от экрана
+                    .fillMaxWidth(0.6f)
+                    .widthIn(max = width)
+                    .background(AppColors.Surface)
+                    .padding(start = 36.dp, end = AppDimens.SafeH, top = AppDimens.SafeV + 8.dp, bottom = AppDimens.SafeV),
+            ) {
+                Text(title, style = AppType.H2, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                Spacer(Modifier.height(16.dp))
+                Column(
+                    Modifier
+                        .weight(1f, fill = false)
+                        .verticalScroll(androidx.compose.foundation.rememberScrollState())
+                        // запас для увеличения элемента в фокусе
+                        .padding(vertical = 6.dp, horizontal = 4.dp),
+                    content = content,
+                )
+                if (footer != null) {
+                    Spacer(Modifier.height(16.dp))
+                    footer()
+                }
+            }
+        }
+    }
 }

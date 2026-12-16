@@ -1,0 +1,499 @@
+[
+ {
+  "release": {
+   "id": 8452,
+   "type": {
+    "value": "TV",
+    "description": "ТВ"
+   },
+   "year": 2004,
+   "name": {
+    "main": "Блич",
+    "english": "Bleach",
+    "alternative": "отбеливатель, белизна, bleach"
+   },
+   "alias": "bleach",
+   "season": {
+    "value": "autumn",
+    "description": "Осень"
+   },
+   "shikimori": {
+    "id": 269,
+    "url": "https://shikimori.io/animes/269",
+    "votes": 67229,
+    "rating": 8.26
+   },
+   "mal": {
+    "id": 269,
+    "url": "https://myanimelist.net/anime/269",
+    "votes": 1297093,
+    "rating": 8.01
+   },
+   "rating": {
+    "average": 9.31,
+    "votes": 91,
+    "distribution": {
+     "1": 3,
+     "2": 1,
+     "3": 0,
+     "4": 0,
+     "5": 1,
+     "6": 0,
+     "7": 2,
+     "8": 4,
+     "9": 9,
+     "10": 71
+    }
+   },
+   "poster": {
+    "src": "/storage/releases/posters/8452/bJotddCEwNlavuWUX6yUPCCP173Nxc8e.jpg",
+    "preview": "/storage/releases/posters/8452/bJotddCEwNlavuWUX6yUPCCP173Nxc8e.jpg",
+    "thumbnail": "/storage/releases/posters/8452/TZmbgSnfXHEjQaeu3yDVkbNVWUs93Wc9.jpg",
+    "optimized": {
+     "src": "/storage/releases/posters/8452/RN4oqgBiCnFwJHQCJ5JE8ZJuvNbioxQa.webp",
+     "preview": "/storage/releases/posters/8452/RN4oqgBiCnFwJHQCJ5JE8ZJuvNbioxQa.webp",
+     "thumbnail": "/storage/releases/posters/8452/SGNbbiOrKQebDOkuhTVZIXr8f9AnDPMK.webp"
+    }
+   },
+   "fresh_at": "2026-12-13T18:12:36+00:00",
+   "created_at": "2021-12-26T21:50:13+00:00",
+   "updated_at": "2026-12-13T18:35:37+00:00",
+   "is_ongoing": false,
+   "age_rating": {
+    "value": "R16_PLUS",
+    "label": "16+",
+    "is_adult": false,
+    "description": "Для людей, достигших возраста шестнадцати лет (16+)"
+   },
+   "publish_day": {
+    "value": 7,
+    "description": "Воскресенье"
+   },
+   "notification": "выход серий задержится на неопределённый срок",
+   "episodes_total": 366,
+   "external_player": "//kodik.info/serial/19210/99af716b81b31a65f7e31035f5bba353/720p?translations=false",
+   "is_in_production": true,
+   "is_blocked_by_geo": false,
+   "is_blocked_by_copyrights": false,
+   "is_comments_closed": false,
+   "comments_count": 4053,
+   "added_in_users_favorites": 26214,
+   "average_duration_of_episode": 25,
+   "added_in_planned_collection": 976,
+   "added_in_watched_collection": 1800,
+   "added_in_watching_collection": 2020,
+   "added_in_postponed_collection": 243,
+   "added_in_abandoned_collection": 171,
+   "genres": [
+    {
+     "id": 1,
+     "name": "Комедия",
+     "image": {
+      "preview": "/storage/anime/genres/images/1/aBe0ct683jz0oBokJwALzUzCrv7THlAY.jpg",
+      "thumbnail": "/storage/anime/genres/images/1/ZN3c3YBEaezmX2Kp3vqUOGq6peU7HEL4.jpg",
+      "optimized": {
+       "preview": "/storage/anime/genres/images/1/TbMEsc7JlXMNNctV0e0cMctK1IeBuO2J.webp",
+       "thumbnail": "/storage/anime/genres/images/1/AOzQuWl8Ctp1zBs5i5SOOQYGrUFnFe9c.webp"
+      }
+     },
+     "total_releases": 698
+    },
+    {
+     "id": 4,
+     "name": "Сёнен",
+     "image": {
+      "preview": "/storage/anime/genres/images/4/oAQLJ2m8Avg6WjnP8Rog5Y5jrhakGDcn.jpg",
+      "thumbnail": "/storage/anime/genres/images/4/cUHVpvCoFBu21g9jvg1i84o1sSrEcmjo.jpg",
+      "optimized": {
+       "preview": "/storage/anime/genres/images/4/O1OfljPnCHTbJBDMFGQ5gGRkoKUPqDhc.webp",
+       "thumbnail": "/storage/anime/genres/images/4/Ht1MUCZDOvpeQzqLJmFwLU8Mb7TDEI4n.webp"
+      }
+     },
+     "total_releases": 336
+    },
+    {
+     "id": 14,
+     "name": "Экшен",
+     "image": {
+      "preview": "/storage/anime/genres/images/14/J9ou9G24zn52rBT56xS97d6edBtCKuhk.jpg",
+      "thumbnail": "/storage/anime/genres/images/14/CTkgLBcRUdQpGmpWo83NzYDCNt2icSg7.jpg",
+      "optimized": {
+       "preview": "/storage/anime/genres/images/14/Go3wt8lgNzQ3kYpqqsvnUgEGdsPtg1aa.webp",
+       "thumbnail": "/storage/anime/genres/images/14/e4z8TrllSofFxu7urymxIJjgX4e5xP6D.webp"
+      }
+     },
+     "total_releases": 720
+    },
+    {
+     "id": 21,
+     "name": "Супер сила",
+     "image": {
+      "preview": "/storage/anime/genres/images/21/609AFi7r5gd5EOOF4REWMJBGU9n1ubHh.jpg",
+      "thumbnail": "/storage/anime/genres/images/21/mwdSGdJoDKkENxjHdVQKvXhXaI21cYCw.jpg",
+      "optimized": {
+       "preview": "/storage/anime/genres/images/21/aomcNQFNCul9InqT0DeJ4nnNUCrtURVx.webp",
+       "thumbnail": "/storage/anime/genres/images/21/ZOoAOPBFoh54WoXqnmo93yH5fwE0AzW3.webp"
+      }
+     },
+     "total_releases": 52
+    },
+    {
+     "id": 27,
+     "name": "Приключения",
+     "image": {
+      "preview": "/storage/anime/genres/images/27/SipPQD2f9OYVPNuz0iypbdwAlBhjNDd0.jpg",
+      "thumbnail": "/storage/anime/genres/images/27/5wAx4co2PHxfSYvw64UM5dzcqghVVAI9.jpg",
+      "optimized": {
+       "preview": "/storage/anime/genres/images/27/LdwX1GMAMSMbUFuHQmFVLz6t11Kgd1a5.webp",
+       "thumbnail": "/storage/anime/genres/images/27/tBnpVE2StmLBJ5KMC4VS25ln9NMlwxNe.webp"
+      }
+     },
+     "total_releases": 471
+    },
+    {
+     "id": 28,
+     "name": "Сверхъестественное",
+     "image": {
+      "preview": "/storage/anime/genres/images/28/aD6t9qRO6L67dnCBB1DdyTZlk9qKDqqT.jpg",
+      "thumbnail": "/storage/anime/genres/images/28/7Mb1SPriItVJvMxuR6p2vf9uU7kqvPRf.jpg",
+      "optimized": {
+       "preview": "/storage/anime/genres/images/28/9kAwOJWQHTlGKDzsHkTnnqUZcY670H0F.webp",
+       "thumbnail": "/storage/anime/genres/images/28/DgwHuwN5q14uKWl7HkKGiOqdgp7AQl0o.webp"
+      }
+     },
+     "total_releases": 308
+    },
+    {
+     "id": 29,
+     "name": "Фэнтези",
+     "image": {
+      "preview": "/storage/anime/genres/images/29/vyOYB0L4jJwFb516b9quO2lEpy8KEtMC.jpg",
+      "thumbnail": "/storage/anime/genres/images/29/qNtG9jaiatt2p5h52BwLtVshcbZ1vNDz.jpg",
+      "optimized": {
+       "preview": "/storage/anime/genres/images/29/s5zVD6pLFle5lQUAtvj5wqh91W8Ru6jW.webp",
+       "thumbnail": "/storage/anime/genres/images/29/ovvC3ScNQCz2Dxf90cACkfCYxMMNBjaz.webp"
+      }
+     },
+     "total_releases": 646
+    }
+   ]
+  },
+  "full_season_is_released": false,
+  "published_release_episode": null,
+  "next_release_episode_number": 362
+ },
+ {
+  "release": {
+   "id": 8986,
+   "type": {
+    "value": "ONA",
+    "description": "ОNA"
+   },
+   "year": 2009,
+   "name": {
+    "main": "Хеталия и страны Оси",
+    "english": "Hetalia Axis Powers",
+    "alternative": null
+   },
+   "alias": "hetalia-axis-powers",
+   "season": {
+    "value": "winter",
+    "description": "Зима"
+   },
+   "shikimori": {
+    "id": 5060,
+    "url": "https://shikimori.io/animes/5060",
+    "votes": 6341,
+    "rating": 7.54
+   },
+   "mal": {
+    "id": 5060,
+    "url": "https://myanimelist.net/anime/5060",
+    "votes": 132529,
+    "rating": 7.25
+   },
+   "rating": {
+    "average": 8.57,
+    "votes": 7,
+    "distribution": {
+     "1": 1,
+     "2": 0,
+     "3": 0,
+     "4": 0,
+     "5": 0,
+     "6": 0,
+     "7": 0,
+     "8": 0,
+     "9": 1,
+     "10": 5
+    }
+   },
+   "poster": {
+    "src": "/storage/releases/posters/8986/kGkczxTwJDjAuuK5Ss2nHk1YiaHqiTit.jpg",
+    "preview": "/storage/releases/posters/8986/kGkczxTwJDjAuuK5Ss2nHk1YiaHqiTit.jpg",
+    "thumbnail": "/storage/releases/posters/8986/gvKecPiDoz2LDk6txdhlPZNTKe7hJFoS.jpg",
+    "optimized": {
+     "src": "/storage/releases/posters/8986/Ey3SLZSnwhRuIINXV2UqAYd9J8COhgAy.webp",
+     "preview": "/storage/releases/posters/8986/Ey3SLZSnwhRuIINXV2UqAYd9J8COhgAy.webp",
+     "thumbnail": "/storage/releases/posters/8986/OmLLsUVMietF0NjWLlbtuU3wx8acE9Ao.webp"
+    }
+   },
+   "fresh_at": "2026-10-24T15:51:55+00:00",
+   "created_at": null,
+   "updated_at": "2026-10-24T15:11:02+00:00",
+   "is_ongoing": false,
+   "age_rating": {
+    "value": "R16_PLUS",
+    "label": "16+",
+    "is_adult": false,
+    "description": "Для людей, достигших возраста шестнадцати лет (16+)"
+   },
+   "publish_day": {
+    "value": 1,
+    "description": "Понедельник"
+   },
+   "notification": "новые серии по мере готовности",
+   "episodes_total": 52,
+   "external_player": null,
+   "is_in_production": true,
+   "is_blocked_by_geo": false,
+   "is_blocked_by_copyrights": false,
+   "is_comments_closed": false,
+   "comments_count": 7,
+   "added_in_users_favorites": 674,
+   "average_duration_of_episode": 5,
+   "added_in_planned_collection": 48,
+   "added_in_watched_collection": 7,
+   "added_in_watching_collection": 35,
+   "added_in_postponed_collection": 6,
+   "added_in_abandoned_collection": 8,
+   "genres": [
+    {
+     "id": 1,
+     "name": "Комедия",
+     "image": {
+      "preview": "/storage/anime/genres/images/1/aBe0ct683jz0oBokJwALzUzCrv7THlAY.jpg",
+      "thumbnail": "/storage/anime/genres/images/1/ZN3c3YBEaezmX2Kp3vqUOGq6peU7HEL4.jpg",
+      "optimized": {
+       "preview": "/storage/anime/genres/images/1/TbMEsc7JlXMNNctV0e0cMctK1IeBuO2J.webp",
+       "thumbnail": "/storage/anime/genres/images/1/AOzQuWl8Ctp1zBs5i5SOOQYGrUFnFe9c.webp"
+      }
+     },
+     "total_releases": 698
+    },
+    {
+     "id": 4,
+     "name": "Сёнен",
+     "image": {
+      "preview": "/storage/anime/genres/images/4/oAQLJ2m8Avg6WjnP8Rog5Y5jrhakGDcn.jpg",
+      "thumbnail": "/storage/anime/genres/images/4/cUHVpvCoFBu21g9jvg1i84o1sSrEcmjo.jpg",
+      "optimized": {
+       "preview": "/storage/anime/genres/images/4/O1OfljPnCHTbJBDMFGQ5gGRkoKUPqDhc.webp",
+       "thumbnail": "/storage/anime/genres/images/4/Ht1MUCZDOvpeQzqLJmFwLU8Mb7TDEI4n.webp"
+      }
+     },
+     "total_releases": 336
+    },
+    {
+     "id": 26,
+     "name": "Исторический",
+     "image": {
+      "preview": "/storage/anime/genres/images/26/N2mHXpT821qICYDswGy1cBb3BMybQIId.jpg",
+      "thumbnail": "/storage/anime/genres/images/26/gSxzHqoURPmdgjdCS7uHD3WoByTD6pZA.jpg",
+      "optimized": {
+       "preview": "/storage/anime/genres/images/26/1yl8v4KfJ5YOHUBqsVkp6ZBzZNXBnn7Q.webp",
+       "thumbnail": "/storage/anime/genres/images/26/9TFEDaJNxOnKdtHaV3yzZRvNnZEsDfOu.webp"
+      }
+     },
+     "total_releases": 97
+    }
+   ]
+  },
+  "full_season_is_released": false,
+  "published_release_episode": null,
+  "next_release_episode_number": 26
+ },
+ {
+  "release": {
+   "id": 10268,
+   "type": {
+    "value": "TV",
+    "description": "ТВ"
+   },
+   "year": 2026,
+   "name": {
+    "main": "Небеса у берегов Красной реки",
+    "english": "Sora wa Akai Kawa no Hotori",
+    "alternative": "Anatolia Story, Heaven by the Red River, Orontes Renka, Orontes Love Song, Where the Sky and the Red River Meet, Красная река"
+   },
+   "alias": "sora-wa-akai-kawa-no-hotori",
+   "season": {
+    "value": "summer",
+    "description": "Лето"
+   },
+   "shikimori": {
+    "id": 63489,
+    "url": "https://shikimori.io/animes/63489",
+    "votes": 212,
+    "rating": 7.46
+   },
+   "mal": {
+    "id": 63489,
+    "url": "https://myanimelist.net/anime/63489",
+    "votes": 3620,
+    "rating": 5.65
+   },
+   "rating": {
+    "average": 7.09,
+    "votes": 35,
+    "distribution": {
+     "1": 5,
+     "2": 0,
+     "3": 1,
+     "4": 0,
+     "5": 2,
+     "6": 4,
+     "7": 2,
+     "8": 6,
+     "9": 6,
+     "10": 9
+    }
+   },
+   "poster": {
+    "src": "/storage/releases/posters/10268/4aYdzqma70s3KGr5eYNh83kOuD8GRREy.jpg",
+    "preview": "/storage/releases/posters/10268/4aYdzqma70s3KGr5eYNh83kOuD8GRREy.jpg",
+    "thumbnail": "/storage/releases/posters/10268/SKrUQZjC4vjJ5Gdtoe3y3s2YRxklPNlo.jpg",
+    "optimized": {
+     "src": "/storage/releases/posters/10268/sdQ1r6GQVX7zsjGRM8sD3jdCJP5JpTWC.webp",
+     "preview": "/storage/releases/posters/10268/sdQ1r6GQVX7zsjGRM8sD3jdCJP5JpTWC.webp",
+     "thumbnail": "/storage/releases/posters/10268/if0AkHZKT1a00C01NtJMRnKeQN13ZUqu.webp"
+    }
+   },
+   "fresh_at": "2026-12-13T11:31:05+00:00",
+   "created_at": "2026-05-21T01:08:41+00:00",
+   "updated_at": "2026-12-14T02:50:22+00:00",
+   "is_ongoing": true,
+   "age_rating": {
+    "value": "R16_PLUS",
+    "label": "16+",
+    "is_adult": false,
+    "description": "Для людей, достигших возраста шестнадцати лет (16+)"
+   },
+   "publish_day": {
+    "value": 5,
+    "description": "Пятница"
+   },
+   "notification": null,
+   "episodes_total": 24,
+   "external_player": null,
+   "is_in_production": true,
+   "is_blocked_by_geo": false,
+   "is_blocked_by_copyrights": false,
+   "is_comments_closed": false,
+   "comments_count": 9,
+   "added_in_users_favorites": 2570,
+   "average_duration_of_episode": 24,
+   "added_in_planned_collection": 242,
+   "added_in_watched_collection": 9,
+   "added_in_watching_collection": 252,
+   "added_in_postponed_collection": 29,
+   "added_in_abandoned_collection": 37,
+   "genres": [
+    {
+     "id": 8,
+     "name": "Драма",
+     "image": {
+      "preview": "/storage/anime/genres/images/8/wKIdBnc5dWmIqWxZssGDtNISZBTSeecL.jpg",
+      "thumbnail": "/storage/anime/genres/images/8/ayf1eE1bSvIE39WmqWkD9xoP9HDAZBX1.jpg",
+      "optimized": {
+       "preview": "/storage/anime/genres/images/8/pNGtnScVZRSeBqCxZL37nqMPxqJwh55H.webp",
+       "thumbnail": "/storage/anime/genres/images/8/sHY3Qyor1tLBRV0kvG5aGZA71MnA9HPv.webp"
+      }
+     },
+     "total_releases": 377
+    },
+    {
+     "id": 11,
+     "name": "Романтика",
+     "image": {
+      "preview": "/storage/anime/genres/images/11/ZWB3LtjtYI6EdLyQZWjnWTyInHWIPY0Z.jpg",
+      "thumbnail": "/storage/anime/genres/images/11/HobjKFE2to9435kPFL64K4shxZDjclp0.jpg",
+      "optimized": {
+       "preview": "/storage/anime/genres/images/11/FzjmzSHYvfZ1czjdIZ2f2S09n7QTzfte.webp",
+       "thumbnail": "/storage/anime/genres/images/11/gEAknFk5RqY1lsKcW3T7rcXPbqMqyQVq.webp"
+      }
+     },
+     "total_releases": 492
+    },
+    {
+     "id": 14,
+     "name": "Экшен",
+     "image": {
+      "preview": "/storage/anime/genres/images/14/J9ou9G24zn52rBT56xS97d6edBtCKuhk.jpg",
+      "thumbnail": "/storage/anime/genres/images/14/CTkgLBcRUdQpGmpWo83NzYDCNt2icSg7.jpg",
+      "optimized": {
+       "preview": "/storage/anime/genres/images/14/Go3wt8lgNzQ3kYpqqsvnUgEGdsPtg1aa.webp",
+       "thumbnail": "/storage/anime/genres/images/14/e4z8TrllSofFxu7urymxIJjgX4e5xP6D.webp"
+      }
+     },
+     "total_releases": 720
+    },
+    {
+     "id": 20,
+     "name": "Сёдзе",
+     "image": {
+      "preview": "/storage/anime/genres/images/20/l1HUt9umgbsyRu0h1uExUaIQ06bRyVVw.jpg",
+      "thumbnail": "/storage/anime/genres/images/20/gq6oTYkZrOLMbQnz2euOVSBbAMb6sZMb.jpg",
+      "optimized": {
+       "preview": "/storage/anime/genres/images/20/wzYONYpE3ju05VBIlaA9fSBTaNMfmtKv.webp",
+       "thumbnail": "/storage/anime/genres/images/20/DKAuk3DU1x4KV1rWYYnrTvGo7OoAF716.webp"
+      }
+     },
+     "total_releases": 73
+    },
+    {
+     "id": 26,
+     "name": "Исторический",
+     "image": {
+      "preview": "/storage/anime/genres/images/26/N2mHXpT821qICYDswGy1cBb3BMybQIId.jpg",
+      "thumbnail": "/storage/anime/genres/images/26/gSxzHqoURPmdgjdCS7uHD3WoByTD6pZA.jpg",
+      "optimized": {
+       "preview": "/storage/anime/genres/images/26/1yl8v4KfJ5YOHUBqsVkp6ZBzZNXBnn7Q.webp",
+       "thumbnail": "/storage/anime/genres/images/26/9TFEDaJNxOnKdtHaV3yzZRvNnZEsDfOu.webp"
+      }
+     },
+     "total_releases": 97
+    },
+    {
+     "id": 27,
+     "name": "Приключения",
+     "image": {
+      "preview": "/storage/anime/genres/images/27/SipPQD2f9OYVPNuz0iypbdwAlBhjNDd0.jpg",
+      "thumbnail": "/storage/anime/genres/images/27/5wAx4co2PHxfSYvw64UM5dzcqghVVAI9.jpg",
+      "optimized": {
+       "preview": "/storage/anime/genres/images/27/LdwX1GMAMSMbUFuHQmFVLz6t11Kgd1a5.webp",
+       "thumbnail": "/storage/anime/genres/images/27/tBnpVE2StmLBJ5KMC4VS25ln9NMlwxNe.webp"
+      }
+     },
+     "total_releases": 471
+    },
+    {
+     "id": 28,
+     "name": "Сверхъестественное",
+     "image": {
+      "preview": "/storage/anime/genres/images/28/aD6t9qRO6L67dnCBB1DdyTZlk9qKDqqT.jpg",
+      "thumbnail": "/storage/anime/genres/images/28/7Mb1SPriItVJvMxuR6p2vf9uU7kqvPRf.jpg",
+      "optimized": {
+       "preview": "/storage/anime/genres/images/28/9kAwOJWQHTlGKDzsHkTnnqUZcY670H0F.webp",
+       "thumbnail": "/storage/anime/genres/images/28/DgwHuwN5q14uKWl7HkKGiOqdgp7AQl0o.webp"
+      }
+     },
+     "total_releases": 308
+    }
+   ]
+  },
+  "full_season_is_released": false,
+  "published_release_episode": null,
+  "next_release_episode_number": 24
+ }
+]

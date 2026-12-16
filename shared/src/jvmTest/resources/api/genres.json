@@ -1,0 +1,28 @@
+[
+ {
+  "id": 15,
+  "name": "Боевые искусства",
+  "image": {
+   "preview": "/storage/anime/genres/images/15/TCBCUg75q5ujCzzB5MJ6luwNlkDpT5vd.jpg",
+   "thumbnail": "/storage/anime/genres/images/15/vwuXJGnNmWCWpW0Yh8ip36LmHPL3Bvm9.jpg",
+   "optimized": {
+    "preview": "/storage/anime/genres/images/15/ZqubeHesnSs09PMeJgf3U7sxn9pK5xDZ.webp",
+    "thumbnail": "/storage/anime/genres/images/15/WCD3QJDBxdCU7luGv0JZyDrJhrL4DdPm.webp"
+   }
+  },
+  "total_releases": 23
+ },
+ {
+  "id": 24,
+  "name": "Вампиры",
+  "image": {
+   "preview": "/storage/anime/genres/images/24/DmD9DtK1IlALQUeSIyj1n37MhWUKm5SQ.jpg",
+   "thumbnail": "/storage/anime/genres/images/24/6bPPrl7GB1GOZpDTcdwuGYtx3FtoiC5B.jpg",
+   "optimized": {
+    "preview": "/storage/anime/genres/images/24/A9ksHHSoRMteU8tVhmnxn7ooXb0JP5KZ.webp",
+    "thumbnail": "/storage/anime/genres/images/24/2QaWAP3YMp3O6tDUAvSIcv1D6wUyTDj4.webp"
+   }
+  },
+  "total_releases": 47
+ }
+]
