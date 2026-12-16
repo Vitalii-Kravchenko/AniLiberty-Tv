@@ -3,6 +3,9 @@ package com.anilibertytv.box.navigation
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.anilibertytv.box.core.datastore.Overscan
+import com.anilibertytv.box.core.designsystem.AnimationMode
+import com.anilibertytv.box.core.designsystem.AnimationSettings
+import com.anilibertytv.box.core.designsystem.AppMotion
 import com.anilibertytv.box.core.datastore.UiPrefs
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -16,7 +19,19 @@ import javax.inject.Inject
 
 /** Состояние корня: «Поля экрана» и вопрос первого запуска (PLAN §3.7 п.7, §3.8). */
 @HiltViewModel
-class RootViewModel @Inject constructor(private val prefs: UiPrefs) : ViewModel() {
+class RootViewModel @Inject constructor(private val prefs: UiPrefs, private val motion: AppMotion) : ViewModel() {
+
+    /** «Анимации» для настроек (§3.5 п.10). */
+    val animations: StateFlow<AnimationSettings> = combine(motion.choice, motion.systemScale, motion.auto) { c, s, a ->
+        AnimationSettings(choice = c, auto = a, systemOff = s == 0f)
+    }.stateIn(viewModelScope, SharingStarted.Eagerly, AnimationSettings(motion.choice.value, motion.auto.value, motion.systemScale.value == 0f))
+
+    fun setAnimations(m: AnimationMode?) = motion.choose(m)
+
+    /** «Анимации упрощены»: подсказка один раз после вердикта JankStats. */
+    val slowNotice: StateFlow<Boolean> = motion.slowNotice
+
+    fun consumeSlowNotice() { motion.slowNotice.value = false }
 
     /** Сохранённое значение. */
     val saved: StateFlow<Overscan> = prefs.overscan.stateIn(viewModelScope, SharingStarted.Eagerly, Overscan.None)

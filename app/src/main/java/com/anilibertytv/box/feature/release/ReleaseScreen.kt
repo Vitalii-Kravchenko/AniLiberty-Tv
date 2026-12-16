@@ -1,5 +1,6 @@
 package com.anilibertytv.box.feature.release
 
+import com.anilibertytv.box.core.designsystem.rememberImageRequest
 import com.anilibertytv.box.core.designsystem.AppDialog
 import com.anilibertytv.box.core.designsystem.requestFocusAfterFrame
 import android.content.res.Resources
@@ -258,7 +259,7 @@ private fun Header(
     val key = r.alias.ifEmpty { r.id.toString() }
     Row(modifier.padding(start = AppDimens.SafeH, end = AppDimens.SafeH, top = AppDimens.SafeV + 20.dp)) {
         Box(Modifier.size(180.dp, 256.dp).clip(RoundedCornerShape(AppDimens.RadiusCard)).background(AppColors.Card)) {
-            AsyncImage(model = ImageUrlResolver.resolve(r.poster?.best()), contentDescription = null, modifier = Modifier.fillMaxSize(), contentScale = androidx.compose.ui.layout.ContentScale.Crop)
+            AsyncImage(model = rememberImageRequest(ImageUrlResolver.resolve(r.poster?.best())), contentDescription = null, modifier = Modifier.fillMaxSize(), contentScale = androidx.compose.ui.layout.ContentScale.Crop)
         }
         Spacer(Modifier.width(30.dp))
         Column(Modifier.weight(1f).widthIn(max = 680.dp)) {
@@ -602,7 +603,7 @@ private fun PosterRow(
                 horizontalArrangement = Arrangement.spacedBy(AppDimens.CardGap),
                 modifier = Modifier.fillMaxWidth().then(entry.rowModifier),
             ) {
-                itemsIndexed(items, key = { _, x -> x.id }) { i, x ->
+                itemsIndexed(items, key = { _, x -> x.id }, contentType = { _, _ -> "card" }) { i, x ->
                     PosterCard(
                         title = x.name.main,
                         poster = ImageUrlResolver.resolve(x.poster?.best()),
@@ -611,7 +612,7 @@ private fun PosterRow(
                         modifier = entry.item(i).then(focusMod("$title:${x.id}")),
                     )
                 }
-                if (trailing != null) item(key = "trailing") { trailing() }
+                if (trailing != null) item(key = "trailing", contentType = "trailing") { trailing() }
             }
         }
     }

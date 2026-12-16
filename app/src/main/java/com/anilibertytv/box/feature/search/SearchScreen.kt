@@ -1,11 +1,8 @@
 package com.anilibertytv.box.feature.search
 
+import kotlinx.coroutines.delay
 import android.view.KeyEvent as NativeKeyEvent
 import androidx.activity.compose.BackHandler
-import androidx.compose.animation.core.RepeatMode
-import androidx.compose.animation.core.animateFloat
-import androidx.compose.animation.core.infiniteRepeatable
-import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
@@ -406,15 +403,23 @@ private fun QueryField(
     }
 }
 
-/** Курсор: мигает только прозрачностью (§3.5). */
+/**
+ * Курсор: мигает только прозрачностью (§3.5), два раза в секунду по таймеру, а не анимацией
+ * на каждый кадр. При выключенных анимациях бесконечная анимация остановилась бы на «невидим».
+ */
 @Composable
 private fun Caret() {
-    val blink = rememberInfiniteTransition(label = "caret")
-    val a by blink.animateFloat(1f, 0f, infiniteRepeatable(tween(530), RepeatMode.Reverse), label = "caretAlpha")
+    val shown = remember { mutableStateOf(true) }
+    LaunchedEffect(Unit) {
+        while (true) {
+            delay(530)
+            shown.value = !shown.value
+        }
+    }
     Box(
         Modifier
             .size(2.5.dp, 28.dp)
-            .graphicsLayer { alpha = if (a > 0.5f) 1f else 0f }
+            .graphicsLayer { alpha = if (shown.value) 1f else 0f }
             .background(AppColors.Brand),
     )
 }

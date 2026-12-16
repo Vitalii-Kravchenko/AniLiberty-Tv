@@ -1,5 +1,8 @@
 package com.anilibertytv.box.feature.player
 
+import kotlinx.coroutines.withContext
+import com.anilibertytv.box.core.designsystem.RealTimeMotion
+import com.anilibertytv.box.core.designsystem.rememberImageRequest
 import androidx.compose.ui.platform.LocalResources
 import com.anilibertytv.box.R
 import androidx.compose.ui.res.stringResource
@@ -546,8 +549,13 @@ fun NextEpisodeCard(
                 modifier = Modifier.padding(12.dp).clip(RoundedCornerShape(8.dp)).background(Color.Black.copy(alpha = 0.72f)).padding(horizontal = 10.dp, vertical = 5.dp),
             )
             if (countdown) {
-                val p by animateFloatAsState((total - left).toFloat() / total, tween(1_000, easing = LinearEasing), label = "count")
-                ProgressLine(p, Modifier.align(Alignment.BottomCenter))
+                // отсчёт идёт в реальном времени при любом режиме «Анимации» (§3.5 п.10)
+                val p = remember(next.id) { Animatable((total - left).toFloat() / total) }
+                LaunchedEffect(left) {
+                    val target = (total - left).toFloat() / total
+                    if (p.targetValue != target) withContext(RealTimeMotion) { p.animateTo(target, tween(1_000, easing = LinearEasing)) }
+                }
+                ProgressLine(p.value, Modifier.align(Alignment.BottomCenter))
             }
         }
         Column(Modifier.padding(16.dp)) {
@@ -689,7 +697,7 @@ fun EpisodesPanel(
                 verticalArrangement = Arrangement.spacedBy(6.dp),
                 modifier = Modifier.weight(1f),
             ) {
-                itemsIndexed(eps, key = { _, e -> e.id }) { i, ep ->
+                itemsIndexed(eps, key = { _, e -> e.id }, contentType = { _, _ -> "episode" }) { i, ep ->
                     val tc = ui.timecodes[ep.id]
                     val isCurrent = i == current
                     PanelRow(
@@ -730,7 +738,7 @@ fun EpisodesPanel(
                     }
                 }
                 if (total > eps.size) {
-                    item(key = "upcoming") { UpcomingRow(eps.size + 1) }
+                    item(key = "upcoming", contentType = "upcoming") { UpcomingRow(eps.size + 1) }
                 }
             }
         }
@@ -972,7 +980,7 @@ fun PauseScreensaver(ui: PlayerUi, tick: State<Tick>, modifier: Modifier = Modif
         Row(Modifier.align(Alignment.Center).padding(horizontal = 72.dp).then(shift), verticalAlignment = Alignment.CenterVertically) {
             Box(Modifier.size(200.dp, 286.dp).clip(RoundedCornerShape(12.dp)).background(AppColors.Card)) {
                 AsyncImage(
-                    model = ImageUrlResolver.resolve(ui.release?.poster?.best()),
+                    model = rememberImageRequest(ImageUrlResolver.resolve(ui.release?.poster?.best())),
                     contentDescription = null,
                     contentScale = ContentScale.Crop,
                     modifier = Modifier.fillMaxSize(),

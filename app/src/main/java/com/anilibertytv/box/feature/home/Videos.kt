@@ -1,9 +1,9 @@
 package com.anilibertytv.box.feature.home
 
+import androidx.core.net.toUri
 import android.content.ActivityNotFoundException
 import android.content.Context
 import android.content.Intent
-import android.net.Uri
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -43,8 +43,8 @@ fun VideoDto.watchUrl(): String? = url?.takeIf { it.isNotBlank() } ?: videoId?.l
  */
 fun openVideo(context: Context, v: VideoDto): Boolean {
     val intents = listOfNotNull(
-        v.videoId?.let { Intent(Intent.ACTION_VIEW, Uri.parse("vnd.youtube:$it")) },
-        v.watchUrl()?.let { Intent(Intent.ACTION_VIEW, Uri.parse(it)) },
+        v.videoId?.let { Intent(Intent.ACTION_VIEW, "vnd.youtube:$it".toUri()) },
+        v.watchUrl()?.let { Intent(Intent.ACTION_VIEW, it.toUri()) },
     )
     for (i in intents) {
         try {

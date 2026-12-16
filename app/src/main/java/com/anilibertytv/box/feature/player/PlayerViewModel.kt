@@ -1,5 +1,6 @@
 package com.anilibertytv.box.feature.player
 
+import com.anilibertytv.box.core.util.DeviceProfile
 import android.content.res.Resources
 import androidx.annotation.StringRes
 import com.anilibertytv.box.R
@@ -341,16 +342,24 @@ class PlayerViewModel @Inject constructor(
         return if (fast) Quality.P1080 else Quality.P720
     }
 
+    /**
+     * Буфер (§5.2): 15–40 с вперёд и 10 с назад для «← 10 с». На слабой приставке (§1.6 п.5)
+     * не больше 30 с и 32 МБ: 1080p с запасом, а памяти под интерфейс остаётся больше.
+     */
+    private fun loadControl(): DefaultLoadControl {
+        val weak = DeviceProfile.of(context).weak
+        return DefaultLoadControl.Builder()
+            .setBufferDurationsMs(15_000, if (weak) 30_000 else 40_000, 2_500, 5_000)
+            .setBackBuffer(10_000, false)
+            .apply { if (weak) setTargetBufferBytes(32 * 1024 * 1024).setPrioritizeTimeOverSizeThresholds(true) }
+            .build()
+    }
+
     private fun ensurePlayer(): ExoPlayer {
         _player.value?.let { return it }
         val p = ExoPlayer.Builder(context)
             .setRenderersFactory(DefaultRenderersFactory(context).setEnableDecoderFallback(true))
-            .setLoadControl(
-                DefaultLoadControl.Builder()
-                    .setBufferDurationsMs(15_000, 40_000, 2_500, 5_000)
-                    .setBackBuffer(10_000, false)
-                    .build(),
-            )
+            .setLoadControl(loadControl())
             .setMediaSourceFactory(mediaSourceFactory)
             .setAudioAttributes(
                 AudioAttributes.Builder().setUsage(C.USAGE_MEDIA).setContentType(C.AUDIO_CONTENT_TYPE_MOVIE).build(),

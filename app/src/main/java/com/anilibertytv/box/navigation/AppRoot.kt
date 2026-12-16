@@ -1,5 +1,7 @@
 package com.anilibertytv.box.navigation
 
+import com.anilibertytv.box.core.designsystem.AppIcons
+import com.anilibertytv.box.feature.update.HintToast
 import com.anilibertytv.box.core.designsystem.AppDialog
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.scaleIn
@@ -249,6 +251,17 @@ fun AppRoot(
         }
       }
         UpdatedToast(justUpdated, m::consumeJustUpdated, Modifier.align(Alignment.BottomEnd))
+        // «Анимации: Авто» стали «Упрощёнными»: приставка не успевала (§3.5 п.10)
+        val slowNotice by root.slowNotice.collectAsStateWithLifecycle()
+        HintToast(
+            shown = slowNotice && justUpdated == null,
+            title = stringResource(R.string.anim_slow_title),
+            text = stringResource(R.string.anim_slow_text),
+            icon = AppIcons.Info,
+            tint = AppColors.Info,
+            onDone = root::consumeSlowNotice,
+            modifier = Modifier.align(Alignment.BottomEnd),
+        )
         if (splashing) {
             SplashOverlay(fast = fastStart, ready = homeReady, target = railLogo, onFinished = { splashing = false }, onIntroDone = { splashIntro = false })
             BackHandler { activity?.finish() }

@@ -9,6 +9,7 @@ import androidx.datastore.preferences.core.edit
 import androidx.datastore.preferences.core.floatPreferencesKey
 import androidx.datastore.preferences.core.intPreferencesKey
 import androidx.datastore.preferences.core.stringPreferencesKey
+import com.anilibertytv.box.core.designsystem.AnimationMode
 import com.anilibertytv.shared.input.SearchHistory
 import com.anilibertytv.shared.player.Quality
 import kotlinx.coroutines.flow.Flow
@@ -41,6 +42,8 @@ class UiPrefs(private val context: Context) {
     private object K {
         val overscan = stringPreferencesKey("ui_overscan")
         val overscanAsked = booleanPreferencesKey("ui_overscan_asked")
+        val animations = stringPreferencesKey("ui_animations")
+        val animationsSlow = booleanPreferencesKey("ui_animations_slow")
         val launches = intPreferencesKey("ui_launches")
         val loginHintHidden = booleanPreferencesKey("ui_login_hint_hidden")
         val quality = stringPreferencesKey("pl_quality")
@@ -58,6 +61,17 @@ class UiPrefs(private val context: Context) {
         .distinctUntilChanged()
 
     suspend fun setOverscan(v: Overscan) = edit { it[K.overscan] = v.name }
+
+    /** «Анимации» (§3.5 п.10): null — «Авто» (по приставке). */
+    val animations: Flow<AnimationMode?> = context.appPrefs.data
+        .map { p -> p[K.animations]?.let { runCatching { AnimationMode.valueOf(it) }.getOrNull() } }
+        .distinctUntilChanged()
+
+    suspend fun setAnimations(v: AnimationMode?) = edit { if (v == null) it.remove(K.animations) else it[K.animations] = v.name }
+
+    /** Приставка не успевала за «Полными» (JankStats): «Авто» здесь — «Упрощённые». */
+    val animationsSlow: Flow<Boolean> = context.appPrefs.data.map { it[K.animationsSlow] == true }.distinctUntilChanged()
+    suspend fun setAnimationsSlow(v: Boolean) = edit { it[K.animationsSlow] = v }
 
     /** Калибровка: ←/→ сразу меняют поля на живом интерфейсе, но сохраняет только OK (макет 28). */
     val overscanPreview = MutableStateFlow<Overscan?>(null)

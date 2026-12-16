@@ -11,7 +11,14 @@ import com.anilibertytv.box.navigation.RootViewModel
 import androidx.compose.runtime.getValue
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.core.splashscreen.SplashScreen.Companion.installSplashScreen
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.metrics.performance.JankStats
+import androidx.compose.ui.InternalComposeUiApi
+import androidx.compose.ui.platform.compositionContext
+import androidx.compose.ui.platform.createLifecycleAwareWindowRecomposer
 import com.anilibertytv.box.core.designsystem.AniLibertyTheme
+import com.anilibertytv.box.core.designsystem.AppMotion
+import com.anilibertytv.box.core.designsystem.LocalAnimationMode
 import com.anilibertytv.box.navigation.AppRoot
 import com.anilibertytv.box.core.update.UpdateManager
 import com.anilibertytv.box.core.util.AppLocale
@@ -24,6 +31,7 @@ import javax.inject.Inject
 @AndroidEntryPoint
 class MainActivity : ComponentActivity() {
     @Inject lateinit var updates: UpdateManager
+    @Inject lateinit var motion: AppMotion
     private val root: RootViewModel by viewModels()
 
     /** Ссылка, по которой открыли приложение (§6.5); AppRoot переходит по ней и сбрасывает. */
@@ -40,8 +48,18 @@ class MainActivity : ComponentActivity() {
         else -> DeepLinks.parse(intent?.dataString)
     }
 
+    /** Подсчёт подёргиваний для «Анимации: Авто» (§3.5 п.10). */
+    private var jankStats: JankStats? = null
+
+    override fun onPause() {
+        super.onPause()
+        jankStats?.isTrackingEnabled = false
+        motion.onFramesPaused()
+    }
+
     override fun onResume() {
         super.onResume()
+        jankStats?.isTrackingEnabled = true
         // вернулись из системных настроек «Установка неизвестных приложений» — продолжаем установку
         updates.onPermissionScreenResumed()
     }
@@ -57,10 +75,26 @@ class MainActivity : ComponentActivity() {
         // после пересоздания активности по ссылке уже перешли — граф навигации восстановится сам
         if (savedInstanceState == null) link.value = parseIntent(intent)
         val coldStart = savedInstanceState == null
+        installMotionScale()
         setContent {
             val target by link.collectAsStateWithLifecycle()
-            AniLibertyTheme { AppRoot(link = target, onLinkHandled = { link.value = null }, splash = coldStart, root = root) }
+            val mode by motion.mode.collectAsStateWithLifecycle()
+            CompositionLocalProvider(LocalAnimationMode provides mode) {
+                AniLibertyTheme { AppRoot(link = target, onLinkHandled = { link.value = null }, splash = coldStart, root = root) }
+            }
         }
+        jankStats = runCatching { JankStats.createAndTrack(window) { f -> motion.onFrame(f.frameStartNanos, f.isJank) } }.getOrNull()
+    }
+
+    /**
+     * «Анимации» (§3.5 п.10): свой Recomposer окна с общим множителем длительностей —
+     * так «Упрощённые» и «Выключены» действуют на все анимации Compose и библиотек сразу.
+     * Системный «Масштаб анимации» учитывается внутри множителя.
+     */
+    @OptIn(InternalComposeUiApi::class)
+    private fun installMotionScale() {
+        val decor = window.decorView
+        decor.compositionContext = decor.createLifecycleAwareWindowRecomposer(motion.scale, lifecycle)
     }
 
     private companion object {

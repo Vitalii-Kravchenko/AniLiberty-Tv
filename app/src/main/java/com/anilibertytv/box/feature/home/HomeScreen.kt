@@ -450,7 +450,7 @@ private fun LazyListScope.row(
     icon: ImageVector? = null,
     content: LazyListScope.(RowEntry) -> Unit,
 ) {
-    item(key = key) {
+    item(key = key, contentType = key) {
         val entry = rememberRowEntry()
         Column(Modifier.onFocusChanged { if (it.hasFocus) bring(key) }) {
             RowHeader(title, subtitle, icon)

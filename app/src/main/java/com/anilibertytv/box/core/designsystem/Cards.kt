@@ -1,5 +1,8 @@
 package com.anilibertytv.box.core.designsystem
 
+import coil3.request.ImageRequest
+import coil3.request.crossfade
+import coil3.compose.LocalPlatformContext
 import com.anilibertytv.box.R
 import androidx.compose.ui.res.stringResource
 import androidx.compose.foundation.background
@@ -120,8 +123,19 @@ fun DeferredImage(url: String?, modifier: Modifier = Modifier) {
     var allowed by remember { mutableStateOf(hold?.holding != true) }
     LaunchedEffect(hold?.holding) { if (hold?.holding != true) allowed = true }
     if (allowed && url != null) {
-        AsyncImage(model = url, contentDescription = null, contentScale = ContentScale.Crop, modifier = modifier)
+        AsyncImage(model = rememberImageRequest(url), contentDescription = null, contentScale = ContentScale.Crop, modifier = modifier)
     }
+}
+
+/**
+ * Запрос картинки: crossfade с плейсхолдера только в «Полных» анимациях (§3.5, «Картинки»).
+ * Из кэша памяти Coil показывает сразу, без crossfade, в любом режиме.
+ */
+@Composable
+fun rememberImageRequest(url: String?): ImageRequest? {
+    val context = LocalPlatformContext.current
+    val fade = LocalAnimationMode.current.rich
+    return remember(url, fade) { url?.let { ImageRequest.Builder(context).data(it).crossfade(fade).build() } }
 }
 
 /**

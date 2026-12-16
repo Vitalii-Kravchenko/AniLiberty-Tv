@@ -9,6 +9,9 @@ import coil3.disk.DiskCache
 import coil3.memory.MemoryCache
 import coil3.network.okhttp.OkHttpNetworkFetcherFactory
 import coil3.request.crossfade
+import coil3.request.allowRgb565
+import coil3.bitmapFactoryMaxParallelism
+import com.anilibertytv.box.core.util.DeviceProfile
 import com.anilibertytv.box.core.update.UpdateManager
 import com.anilibertytv.box.core.update.UpdateWorker
 import com.anilibertytv.box.core.util.AppLocale
@@ -32,9 +35,20 @@ class AniLibertyApp : Application(), SingletonImageLoader.Factory {
         UpdateWorker.schedule(this)
     }
 
-    /** Картинки (PLAN §6.4): память ~15% heap, диск 250 МБ, тот же OkHttp, что и у API. */
+    /**
+     * Картинки (PLAN §6.4): память ~15% heap, диск 250 МБ, тот же OkHttp, что и у API.
+     * На слабой приставке (§1.6 п.5): картинки без прозрачности — в RGB_565 (вдвое меньше памяти),
+     * и не больше двух декодеров одновременно, чтобы декодирование не отнимало ядра у интерфейса.
+     * crossfade по умолчанию включён, но экраны выключают его в «Упрощённых» анимациях (rememberImageRequest).
+     */
     override fun newImageLoader(context: PlatformContext): ImageLoader = ImageLoader.Builder(context)
         .components { add(OkHttpNetworkFetcherFactory(callFactory = { okHttp })) }
+        .apply {
+            if (DeviceProfile.of(context).weak) {
+                allowRgb565(true)
+                bitmapFactoryMaxParallelism(2)
+            }
+        }
         .memoryCache { MemoryCache.Builder().maxSizePercent(context, 0.15).build() }
         .diskCache {
             DiskCache.Builder()

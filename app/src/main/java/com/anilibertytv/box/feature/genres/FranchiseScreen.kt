@@ -124,7 +124,7 @@ fun FranchiseContent(state: UiState<FranchiseDto>, onOpen: (String) -> Unit, onR
             minColumns = minCols,
             contentPadding = pad,
             header = { _ ->
-                item(key = "header", span = { GridItemSpan(maxLineSpan) }) { FranchiseHeader(state.data) }
+                item(key = "header", span = { GridItemSpan(maxLineSpan) }, contentType = "header") { FranchiseHeader(state.data) }
             },
         ) { r, i, w ->
             val eps = r.episodesTotal?.takeIf { it > 0 } ?: r.episodes.size.takeIf { it > 0 }

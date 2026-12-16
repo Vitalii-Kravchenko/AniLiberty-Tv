@@ -244,7 +244,7 @@ fun EpisodesContent(
             verticalArrangement = Arrangement.spacedBy(22.dp),
             modifier = Modifier.fillMaxSize(),
         ) {
-            item(key = "header", span = { GridItemSpan(maxLineSpan) }) {
+            item(key = "header", span = { GridItemSpan(maxLineSpan) }, contentType = "header") {
                 Column {
                     Text(stringResource(R.string.release_episodes), style = AppType.H1, maxLines = 1)
                     if (r != null) {
@@ -279,7 +279,7 @@ fun EpisodesContent(
                 }
             }
             if (r == null) {
-                items(cols * 2, key = { "sk$it" }) {
+                items(cols * 2, key = { "sk$it" }, contentType = { "skeleton" }) {
                     Column {
                         Skeleton(Modifier.size(cardW, cardW * (EpisodeCardH / EpisodeCardW)))
                         Spacer(Modifier.height(8.dp))
@@ -287,7 +287,7 @@ fun EpisodesContent(
                     }
                 }
             } else {
-                items(shown, key = { s -> if (s is Slot.Released) s.ep.id else "f${(s as Slot.Future).number}" }) { s ->
+                items(shown, key = { s -> if (s is Slot.Released) s.ep.id else "f${(s as Slot.Future).number}" }, contentType = { s -> if (s is Slot.Released) "episode" else "future" }) { s ->
                     when (s) {
                         is Slot.Released -> {
                             val ep = s.ep

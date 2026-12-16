@@ -33,7 +33,6 @@ fun AniLibertyTheme(content: @Composable () -> Unit) {
         CompositionLocalProvider(
             LocalDensity provides capped,
             LocalContentColor provides AppColors.Text,
-            content = content,
-        )
+        ) { ProvideSkeletonPulse(content) }
     }
 }

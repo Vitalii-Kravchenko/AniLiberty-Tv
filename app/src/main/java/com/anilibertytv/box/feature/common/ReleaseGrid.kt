@@ -96,12 +96,13 @@ fun ReleaseGrid(
             verticalArrangement = Arrangement.spacedBy(GridDimens.RowGap),
         ) {
             header?.invoke(this, cols)
-            itemsIndexed(items, key = { _, r -> r.id }) { i, r -> card(r, i, cardW) }
+            // contentType: ленивая сетка переиспользует карточку только для карточки, а скелет — для скелета
+            itemsIndexed(items, key = { _, r -> r.id }, contentType = { _, _ -> "poster" }) { i, r -> card(r, i, cardW) }
             if (loadingMore) {
-                items(cols, key = { "more$it" }) { SkeletonPoster(cardW) }
+                items(cols, key = { "more$it" }, contentType = { "skeleton" }) { SkeletonPoster(cardW) }
             }
             if (moreError) {
-                item(key = "moreError", span = { GridItemSpan(maxLineSpan) }) {
+                item(key = "moreError", span = { GridItemSpan(maxLineSpan) }, contentType = "error") {
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         Text(stringResource(R.string.catalog_more_error), style = AppType.Body, color = AppColors.Muted)
                         Spacer(Modifier.width(16.dp))

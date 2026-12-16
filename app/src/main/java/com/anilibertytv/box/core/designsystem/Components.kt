@@ -1,5 +1,18 @@
 package com.anilibertytv.box.core.designsystem
 
+import androidx.compose.runtime.setValue
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.animation.core.withInfiniteAnimationFrameNanos
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.Stable
+import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.snapshotFlow
+import androidx.compose.runtime.staticCompositionLocalOf
+import androidx.compose.ui.draw.drawBehind
+import kotlinx.coroutines.flow.collectLatest
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.animateDpAsState
@@ -99,6 +112,8 @@ sealed interface RowTrailing {
     data class Toggle(val checked: Boolean) : RowTrailing
     data class Value(val text: String) : RowTrailing
     data object Chevron : RowTrailing
+    /** Выбранный вариант в списке (✓). */
+    data class Check(val checked: Boolean) : RowTrailing
     data object None : RowTrailing
 }
 
@@ -142,7 +157,8 @@ fun SettingsRow(
                         subtitle,
                         style = AppType.Overline.copy(fontWeight = AppType.Caption.fontWeight, letterSpacing = AppType.Caption.letterSpacing),
                         color = LocalContentColor.current.copy(alpha = 0.65f),
-                        maxLines = 1,
+                        // две строки: длинная подпись переносится, а не обрезается многоточием
+                        maxLines = 2,
                         overflow = TextOverflow.Ellipsis,
                     )
                 }
@@ -154,6 +170,7 @@ fun SettingsRow(
                     Icon(AppIcons.ChevronRight, contentDescription = null, modifier = Modifier.size(16.dp))
                 }
                 RowTrailing.Chevron -> Icon(AppIcons.ChevronRight, contentDescription = null, modifier = Modifier.size(16.dp))
+                is RowTrailing.Check -> if (trailing.checked) Icon(AppIcons.Check, contentDescription = null, modifier = Modifier.size(20.dp))
                 RowTrailing.None -> Unit
             }
         }
@@ -184,15 +201,65 @@ fun NewDot(modifier: Modifier = Modifier, ring: Color = AppColors.Bg) {
 /** Плашка-скелет: пульсирует прозрачностью, как на сайте (§4.15). */
 @Composable
 fun Skeleton(modifier: Modifier = Modifier) {
-    val pulse = androidx.compose.animation.core.rememberInfiniteTransition(label = "skeleton")
-    val a by pulse.animateFloat(
-        initialValue = 0.05f,
-        targetValue = 0.12f,
-        animationSpec = androidx.compose.animation.core.infiniteRepeatable(
-            tween(900, easing = Motion.Standard),
-            androidx.compose.animation.core.RepeatMode.Reverse,
-        ),
-        label = "skeletonAlpha",
+    val pulse = LocalSkeletonPulse.current
+    if (pulse != null) {
+        DisposableEffect(pulse) {
+            pulse.users++
+            onDispose { pulse.users-- }
+        }
+    }
+    // прозрачность читается в фазе рисования: пульс перерисовывает плашки, но не пересобирает экран
+    Box(
+        modifier
+            .clip(RoundedCornerShape(AppDimens.RadiusCard))
+            .drawBehind { drawRect(Color.White, alpha = pulse?.alpha?.floatValue ?: SkeletonPulse.REST) },
     )
-    Box(modifier.clip(RoundedCornerShape(AppDimens.RadiusCard)).background(Color.White.copy(alpha = a)))
+}
+
+/**
+ * Общий пульс всех скелетов (§3.5 п.7): одна анимация на всё приложение и только пока хоть
+ * один скелет на экране. Раньше у каждой плашки была своя бесконечная анимация, и экран
+ * загрузки из 30 плашек пересобирался 60 раз в секунду — на слабой приставке это заметно.
+ * В «Упрощённых» и «Выключенных» анимациях скелет стоит без пульса.
+ */
+@Stable
+class SkeletonPulse {
+    internal var users by mutableIntStateOf(0)
+    internal val alpha = mutableFloatStateOf(REST)
+
+    companion object {
+        const val REST = 0.08f
+        private const val FROM = 0.05f
+        private const val TO = 0.12f
+        private const val HALF_MS = 900L
+    }
+
+    internal suspend fun run(rich: Boolean) {
+        alpha.floatValue = REST
+        if (!rich) return
+        snapshotFlow { users > 0 }.collectLatest { active ->
+            alpha.floatValue = REST
+            if (!active) return@collectLatest
+            var start = -1L
+            while (true) {
+                withInfiniteAnimationFrameNanos { t ->
+                    if (start < 0) start = t
+                    val ms = (t - start) / 1_000_000L % (2 * HALF_MS)
+                    val x = (if (ms < HALF_MS) ms else 2 * HALF_MS - ms).toFloat() / HALF_MS
+                    alpha.floatValue = FROM + (TO - FROM) * Motion.Standard.transform(x)
+                }
+            }
+        }
+    }
+}
+
+val LocalSkeletonPulse = staticCompositionLocalOf<SkeletonPulse?> { null }
+
+/** Источник пульса для скелетов (ставит [AniLibertyTheme]). */
+@Composable
+fun ProvideSkeletonPulse(content: @Composable () -> Unit) {
+    val pulse = remember { SkeletonPulse() }
+    val rich = LocalAnimationMode.current.rich
+    LaunchedEffect(pulse, rich) { pulse.run(rich) }
+    CompositionLocalProvider(LocalSkeletonPulse provides pulse, content = content)
 }

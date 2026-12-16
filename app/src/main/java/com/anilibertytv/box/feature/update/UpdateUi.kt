@@ -416,13 +416,35 @@ fun UpdatePermissionScreen(versionName: String?, onOpenSettings: () -> Unit, onN
 /** Подсказка «Обновлено до X» внизу справа на 6 с, фокус не забирает (макет 40). */
 @Composable
 fun UpdatedToast(version: String?, onDone: () -> Unit, modifier: Modifier = Modifier) {
-    LaunchedEffect(version) {
-        if (version != null) {
+    HintToast(
+        shown = version != null,
+        title = stringResource(R.string.update_done, version.orEmpty()),
+        text = stringResource(R.string.update_done_text),
+        icon = AppIcons.Check,
+        tint = AppColors.Success,
+        onDone = onDone,
+        modifier = modifier,
+    )
+}
+
+/** Тост внизу справа на 6 с, фокус не забирает (макет 40). */
+@Composable
+fun HintToast(
+    shown: Boolean,
+    title: String,
+    text: String,
+    icon: androidx.compose.ui.graphics.vector.ImageVector,
+    tint: Color,
+    onDone: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    LaunchedEffect(shown) {
+        if (shown) {
             kotlinx.coroutines.delay(6000)
             onDone()
         }
     }
-    AnimatedVisibility(version != null, modifier, enter = fadeIn() + slideInVertically { it / 2 }, exit = fadeOut()) {
+    AnimatedVisibility(shown, modifier, enter = fadeIn() + slideInVertically { it / 2 }, exit = fadeOut()) {
         Row(
             Modifier
                 .padding(end = AppDimens.SafeH, bottom = AppDimens.SafeV)
@@ -432,11 +454,11 @@ fun UpdatedToast(version: String?, onDone: () -> Unit, modifier: Modifier = Modi
                 .padding(horizontal = 14.dp, vertical = 10.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            Icon(AppIcons.Check, contentDescription = null, tint = AppColors.Success, modifier = Modifier.size(20.dp))
+            Icon(icon, contentDescription = null, tint = tint, modifier = Modifier.size(20.dp))
             Spacer(Modifier.width(10.dp))
             Column {
-                Text(stringResource(R.string.update_done, version.orEmpty()), style = AppType.BodyStrong)
-                Text(stringResource(R.string.update_done_text), style = AppType.Caption, color = AppColors.Muted)
+                Text(title, style = AppType.BodyStrong)
+                Text(text, style = AppType.Caption, color = AppColors.Muted)
             }
         }
     }

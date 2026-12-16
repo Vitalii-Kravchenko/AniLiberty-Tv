@@ -1,5 +1,6 @@
 package com.anilibertytv.box.feature.home
 
+import com.anilibertytv.box.core.designsystem.rememberImageRequest
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
@@ -98,7 +99,7 @@ fun PromoBlock(p: PromotionDto, modifier: Modifier = Modifier) {
         BoxWithConstraints(Modifier.weight(1f).fillMaxWidth()) {
             val w = minOf(maxWidth, maxHeight * BannerRatio)
             AsyncImage(
-                model = ImageUrlResolver.resolve(p.image?.best()),
+                model = rememberImageRequest(ImageUrlResolver.resolve(p.image?.best())),
                 contentDescription = p.title,
                 contentScale = ContentScale.Crop,
                 modifier = Modifier.width(w).height(w / BannerRatio).clip(RoundedCornerShape(10.dp)).background(AppColors.Card),

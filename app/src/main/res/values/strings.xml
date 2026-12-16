@@ -234,6 +234,20 @@
     <string name="settings_about">О приложении</string>
     <string name="settings_overscan_text">Если телевизор обрезает края картинки, отодвиньте интерфейс от краёв</string>
     <string name="settings_value_percent">%1$s · %2$s</string>
+    <string name="anim_title">Анимации</string>
+    <string name="anim_text">Если интерфейс подтормаживает — «Упрощённые»</string>
+    <string name="anim_auto">Авто</string>
+    <string name="anim_auto_value">Авто · %1$s</string>
+    <string name="anim_auto_text">Подобрано под эту приставку: сейчас «%1$s»</string>
+    <string name="anim_full">Полные</string>
+    <string name="anim_full_text">Все переходы и эффекты</string>
+    <string name="anim_reduced">Упрощённые</string>
+    <string name="anim_reduced_text">Фокус и панели вдвое быстрее, без бликов и плавной смены картинок</string>
+    <string name="anim_off">Выключены</string>
+    <string name="anim_off_text">Всё мгновенно, кроме отсчётов</string>
+    <string name="anim_slow_title">Анимации упрощены</string>
+    <string name="anim_slow_text">Приставка не успевала за полными. Вернуть: Настройки → Интерфейс</string>
+    <string name="anim_system_off">В настройках Android анимации выключены — здесь они тоже выключены</string>
     <string name="settings_interface_later">Остальные настройки раздела появятся на этапе 5</string>
     <string name="about_title">AniLiberty для Android TV</string>
     <string name="about_version">Версия %1$s · неофициальный клиент aniliberty.top</string>
@@ -339,7 +353,6 @@
     <string name="catalog_age">Возраст</string>
     <string name="catalog_publish">Статус выхода</string>
     <string name="catalog_production">Статус озвучки</string>
-    <string name="catalog_years">Годы</string>
     <string name="catalog_year_from">С года</string>
     <string name="catalog_year_to">По год</string>
     <string name="catalog_year_any">Любой</string>
@@ -414,7 +427,6 @@
     <string name="episodes_mark_all">Отметить все просмотренными</string>
     <string name="episodes_unmark_all">Снять отметки</string>
     <string name="episodes_not_yet">Ещё не вышел</string>
-    <string name="release_all_episodes">Все эпизоды</string>
     <string name="franchise_all">Вся франшиза</string>
     <string name="franchise_part">Часть %1$d</string>
     <string name="franchise_error_title">Не удалось открыть франшизу</string>

@@ -48,6 +48,10 @@ import androidx.tv.material3.Surface
 import androidx.tv.material3.Text
 import com.anilibertytv.box.BuildConfig
 import com.anilibertytv.box.core.datastore.Overscan
+import com.anilibertytv.box.core.designsystem.AnimationMode
+import com.anilibertytv.box.core.designsystem.AnimationSettings
+import com.anilibertytv.box.feature.common.SideSheet
+import androidx.compose.runtime.LaunchedEffect
 import com.anilibertytv.box.core.designsystem.AppColors
 import com.anilibertytv.box.navigation.RootViewModel
 import com.anilibertytv.box.core.designsystem.AppDimens
@@ -85,6 +89,7 @@ enum class SettingsSection(@StringRes val title: Int, val icon: ImageVector, val
 @Composable
 fun SettingsScreen(onOverscan: () -> Unit = {}, onTeam: () -> Unit = {}, vm: UpdateViewModel = hiltViewModel(), root: RootViewModel = hiltViewModel()) {
     val overscan by root.saved.collectAsStateWithLifecycle()
+    val animations by root.animations.collectAsStateWithLifecycle()
     val state by vm.state.collectAsStateWithLifecycle()
     val settings by vm.settings.collectAsStateWithLifecycle()
     val m = vm.manager
@@ -102,6 +107,8 @@ fun SettingsScreen(onOverscan: () -> Unit = {}, onTeam: () -> Unit = {}, vm: Upd
         overscan = overscan,
         onOverscan = onOverscan,
         onTeam = onTeam,
+        animations = animations,
+        onAnimations = root::setAnimations,
     )
 }
 
@@ -118,6 +125,8 @@ fun SettingsContent(
     overscan: Overscan = Overscan.None,
     onOverscan: () -> Unit = {},
     onTeam: () -> Unit = {},
+    animations: AnimationSettings = AnimationSettings(),
+    onAnimations: (AnimationMode?) -> Unit = {},
 ) {
     var section by rememberSaveable { mutableStateOf(initial) }
     var showNotes by rememberSaveable { mutableStateOf(false) }
@@ -146,7 +155,7 @@ fun SettingsContent(
             if (section == SettingsSection.About) {
                 AboutPane(update, settings, installable, actions.copyWith(showNotes = { showNotes = true }), onAutoCheck, onAutoDownload, onChannel, onTeam)
             } else if (section == SettingsSection.Interface) {
-                InterfacePane(overscan, onOverscan)
+                InterfacePane(overscan, onOverscan, animations, onAnimations)
             } else {
                 Column {
                     Text(stringResource(section.title), style = AppType.H2)
@@ -189,12 +198,24 @@ private fun SectionItem(s: SettingsSection, selected: Boolean, dot: Boolean, mod
     }
 }
 
-/** «Интерфейс» (макет 27): на этапе 1 — «Поля экрана», остальное — на этапе 5. */
+/** «Интерфейс» (макет 27): «Анимации» и «Поля экрана», остальное — на этапе 5. */
 @Composable
-private fun InterfacePane(overscan: Overscan, onOverscan: () -> Unit) {
+private fun InterfacePane(overscan: Overscan, onOverscan: () -> Unit, animations: AnimationSettings, onAnimations: (AnimationMode?) -> Unit) {
+    var pick by rememberSaveable { mutableStateOf(false) }
     Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(bottom = AppDimens.SafeV)) {
         Text(stringResource(R.string.settings_interface), style = AppType.H2)
         Spacer(Modifier.height(8.dp))
+        val value = when {
+            animations.systemOff -> stringResource(AnimationMode.Off.label)
+            animations.choice == null -> stringResource(R.string.anim_auto_value, stringResource(animations.auto.label))
+            else -> stringResource(animations.choice.label)
+        }
+        SettingsRow(
+            stringResource(R.string.anim_title),
+            stringResource(if (animations.systemOff) R.string.anim_system_off else R.string.anim_text),
+            RowTrailing.Value(value),
+            { pick = true },
+        )
         SettingsRow(
             stringResource(R.string.overscan_title),
             stringResource(R.string.settings_overscan_text),
@@ -203,6 +224,29 @@ private fun InterfacePane(overscan: Overscan, onOverscan: () -> Unit) {
         )
         Spacer(Modifier.height(12.dp))
         Text(stringResource(R.string.settings_interface_later), style = AppType.Body, color = AppColors.Muted)
+    }
+    if (pick) AnimationsSheet(animations, onPick = { onAnimations(it); pick = false }, onClose = { pick = false })
+}
+
+/** Выбор «Анимации» (§3.5 п.10): «Авто» и три режима с пояснениями. */
+@Composable
+private fun AnimationsSheet(animations: AnimationSettings, onPick: (AnimationMode?) -> Unit, onClose: () -> Unit) {
+    val focus = remember { FocusRequester() }
+    SideSheet(stringResource(R.string.anim_title), onClose, width = 560.dp) {
+        Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+            val options: List<AnimationMode?> = listOf(null) + AnimationMode.entries
+            options.forEach { m ->
+                val selected = animations.choice == m
+                SettingsRow(
+                    stringResource(m?.label ?: R.string.anim_auto),
+                    if (m == null) stringResource(R.string.anim_auto_text, stringResource(animations.auto.label)) else stringResource(m.text),
+                    RowTrailing.Check(selected),
+                    { onPick(m) },
+                    modifier = if (selected) Modifier.focusRequester(focus) else Modifier,
+                )
+            }
+        }
+        LaunchedEffect(Unit) { focus.requestFocusAfterFrame() }
     }
 }
 

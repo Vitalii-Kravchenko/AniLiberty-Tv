@@ -26,6 +26,11 @@ import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.unit.DpSize
 import androidx.compose.ui.unit.dp
 import coil3.compose.AsyncImage
+import coil3.request.crossfade
+import androidx.compose.runtime.remember
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalWindowInfo
+import com.anilibertytv.box.core.util.DeviceProfile
 import com.anilibertytv.shared.image.ImageUrlResolver
 
 /** Отключает стандартную вертикальную прокрутку к фокусу: экран двигает список сам. */
@@ -63,7 +68,8 @@ suspend fun LazyListState.toTop(key: Any, instant: Boolean) {
  * Загрузить и декодировать фон hero заранее (§3.5 п.8), пока фокус ещё не остановился:
  * crossfade фона потом берёт картинку из кэша памяти, не ожидая сети и декодера.
  */
-fun prefetchBackdrop(context: Context, url: String?, size: IntSize) {
+fun prefetchBackdrop(context: Context, url: String?, window: IntSize) {
+    val size = backdropSize(window, DeviceProfile.of(context).weak)
     if (url == null || size.width <= 0 || size.height <= 0) return
     context.imageLoader.enqueue(
         ImageRequest.Builder(context)
@@ -74,13 +80,40 @@ fun prefetchBackdrop(context: Context, url: String?, size: IntSize) {
     )
 }
 
+/**
+ * Размер, до которого декодируем фон hero: по окну, но не шире 1920 px (на слабой приставке —
+ * 1280). Под затемнением и градиентами фон 1080p на 4K-окне не отличить, а в памяти он
+ * вчетверо меньше (8 МБ вместо 33) и декодируется быстрее. Тот же размер у prefetch и у
+ * [HeroBackdrop] — иначе фон не нашёлся бы в кэше памяти и декодировался заново.
+ */
+fun backdropSize(window: IntSize, weak: Boolean): IntSize {
+    val max = if (weak) 1280 else 1920
+    if (window.width <= max) return window
+    return IntSize(max, (window.height.toLong() * max / window.width).toInt())
+}
+
 /** Фон hero (главная, релиз): кадр справа, слева и снизу уходит в цвет фона (§3.3). */
 @Composable
 fun HeroBackdrop(url: String?, modifier: Modifier = Modifier, dim: Float = 0f) {
+    val context = LocalContext.current
+    val window = LocalWindowInfo.current.containerSize
+    // crossfade фона — только в «Полных» анимациях (§3.5 п.10)
+    val fade = LocalAnimationMode.current.rich
+    val request = remember(url, window, fade) {
+        url?.let {
+            val size = backdropSize(window, DeviceProfile.of(context).weak)
+            ImageRequest.Builder(context)
+                .data(ImageUrlResolver.resolve(it))
+                .apply { if (size.width > 0 && size.height > 0) size(size.width, size.height) }
+                .scale(Scale.FILL)
+                .crossfade(fade)
+                .build()
+        }
+    }
     Box(modifier.fillMaxSize()) {
-        if (url != null) {
+        if (request != null) {
             AsyncImage(
-                model = ImageUrlResolver.resolve(url),
+                model = request,
                 contentDescription = null,
                 contentScale = ContentScale.Crop,
                 alignment = Alignment.TopEnd,
