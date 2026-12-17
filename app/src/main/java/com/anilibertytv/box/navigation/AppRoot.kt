@@ -526,19 +526,20 @@ fun AppScaffold(
         railLocked = false
         if (!contentFocused && !railFocused) runCatching { contentFocus.requestFocus() }
     }
-    // Окно поверх приложения (вопрос о краях экрана при первом запуске, калибровка) закрылось:
-    // главная под ним ещё ни разу не получала фокус, и Android отдавал его первому, что найдёт,
-    // — меню (оно раскрывалось). Возвращаем фокус экрану, как при обычном запуске
-    var overlayWasShown by remember { mutableStateOf(overlayShown) }
+    // Окно поверх приложения (вопрос о краях экрана при первом запуске, калибровка). Главная под
+    // ним ещё ни разу не получала фокус; когда окно закрывается, Compose сам раздаёт фокус первому,
+    // что найдёт, — меню (оно раскрывалось). Поэтому, пока окно открыто и пока экран не взял фокус
+    // после него, меню фокус не принимает (тот же замок, что при переходах), а фокус — экрану
+    var overlayLock by remember { mutableStateOf(overlayShown) }
     val windowInfo = LocalWindowInfo.current
     LaunchedEffect(overlayShown) {
-        if (overlayShown) { overlayWasShown = true; return@LaunchedEffect }
-        if (!overlayWasShown) return@LaunchedEffect
-        overlayWasShown = false
-        // окно приложения сначала должно снова стать активным: иначе Android раздаст фокус после нас
+        if (overlayShown) { overlayLock = true; return@LaunchedEffect }
+        if (!overlayLock) return@LaunchedEffect
         withTimeoutOrNull(1_000) { snapshotFlow { windowInfo.isWindowFocused }.first { it } }
         withFrameNanos { }
         if (!contentFocused) runCatching { contentFocus.requestFocus() }
+        withTimeoutOrNull(1_500) { snapshotFlow { contentFocused }.first { it } }
+        overlayLock = false
     }
     // фокус хоть раз уходил из меню после последнего выбора вкладки
     var leftRail by remember { mutableStateOf(true) }
@@ -568,7 +569,7 @@ fun AppScaffold(
                         .onFocusChanged { contentFocused = it.hasFocus }
                         .focusRequester(contentFocus),
                 ) { content() }
-                if (showRail) NavRail(selected = selected, onSelect = select, modifier = Modifier.onFocusChanged { railFocused = it.hasFocus; if (!it.hasFocus) leftRail = true }, forceExpanded = forceExpanded, dotOn = dotOn, onLogoPlaced = onLogoPlaced, logoHidden = logoHidden, account = account, focusable = !railLocked)
+                if (showRail) NavRail(selected = selected, onSelect = select, modifier = Modifier.onFocusChanged { railFocused = it.hasFocus; if (!it.hasFocus) leftRail = true }, forceExpanded = forceExpanded, dotOn = dotOn, onLogoPlaced = onLogoPlaced, logoHidden = logoHidden, account = account, focusable = !railLocked && !overlayLock)
             }
         }
     }

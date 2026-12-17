@@ -70,7 +70,7 @@ shot 05-release
 key DPAD_DOWN 3 1.2
 sleep 2
 shot 06-release-episodes
-key DPAD_UP 3 1.2
+# фокус в ряду эпизодов — OK открывает серию
 
 # эпизод: у гостя сначала реклама, как на сайте; потом серия
 key DPAD_CENTER 1 1
