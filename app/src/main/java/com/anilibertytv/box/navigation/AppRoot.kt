@@ -1,6 +1,23 @@
 package com.anilibertytv.box.navigation
 
 import androidx.compose.runtime.snapshotFlow
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.compose.LocalLifecycleOwner
+import com.anilibertytv.box.core.datastore.ScreensaverStyle
+import com.anilibertytv.box.feature.screensaver.SaverKey
+import com.anilibertytv.box.feature.screensaver.SaverState
+import com.anilibertytv.box.feature.screensaver.Screensaver
+import com.anilibertytv.box.feature.screensaver.ScreensaverViewModel
+import com.anilibertytv.box.feature.screensaver.current
+import com.anilibertytv.box.feature.screensaver.saverKey
+import com.anilibertytv.shared.screensaver.SaverPlan
+import kotlinx.coroutines.flow.MutableSharedFlow
+import kotlinx.coroutines.flow.collectLatest
+import kotlinx.coroutines.flow.onStart
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.withTimeoutOrNull
 import com.anilibertytv.box.core.designsystem.AppIcons
@@ -103,6 +120,7 @@ fun AppRoot(
     splash: Boolean = false,
     updates: UpdateViewModel = hiltViewModel(),
     root: RootViewModel = hiltViewModel(),
+    saverVm: ScreensaverViewModel = hiltViewModel(),
 ) {
     val nav = rememberNavController()
     val pageStart = remember { PageStart() }
@@ -172,9 +190,53 @@ fun AppRoot(
         return
     }
 
+    // заставка телевизора (макет 34): 5 мин без кнопок на любом экране, кроме плеера
+    val ui by root.ui.collectAsStateWithLifecycle()
+    val saverStyle = ui.screensaver
+    var saverOn by remember { mutableStateOf(false) }
+    var swallowUp by remember { mutableStateOf(false) }
+    val saverState = remember { SaverState() }
+    val saverItems by saverVm.items.collectAsStateWithLifecycle()
+    val keys = remember { MutableSharedFlow<Unit>(extraBufferCapacity = 1) }
+    val lifecycle = LocalLifecycleOwner.current.lifecycle
+    val idleWatch = saverStyle != ScreensaverStyle.Off && !fullScreen && !splashing && !calibrating
+    LaunchedEffect(idleWatch) {
+        if (!idleWatch) {
+            saverOn = false
+            return@LaunchedEffect
+        }
+        // таймер начинается заново с каждой кнопкой (без опроса); в фоне заставку не включаем
+        keys.onStart { emit(Unit) }.collectLatest {
+            delay(SaverPlan.IDLE_MS)
+            if (lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED)) {
+                saverVm.load(saverStyle)
+                saverState.index = 0
+                saverOn = true
+            }
+        }
+    }
+    LaunchedEffect(link) { if (link != null) saverOn = false }
+
     Box(
         Modifier.fillMaxSize().onPreviewKeyEvent { e ->
+            keys.tryEmit(Unit)
             when {
+                // заставка: OK открывает показанное аниме, любая другая кнопка — выход туда, где были;
+                // нажатие целиком (и отпускание) экрану под ней не достаётся
+                saverOn -> {
+                    if (e.type == KeyEventType.KeyDown) {
+                        val ok = e.key == Key.DirectionCenter || e.key == Key.Enter || e.key == Key.NumPadEnter
+                        val item = saverState.current(saverStyle, saverItems)
+                        saverOn = false
+                        swallowUp = true
+                        if (saverKey(ok, saverStyle) == SaverKey.Open && item != null) nav.navigate(ReleaseRoute(item.alias))
+                    }
+                    true
+                }
+                swallowUp && e.type == KeyEventType.KeyUp -> {
+                    swallowUp = false
+                    true
+                }
                 splashing -> e.key != Key.Back
                 // кнопка поиска пульта: поиск и сразу голос (§3.6); в плеере не мешаем просмотру
                 e.key == Key.Search && !fullScreen -> {
@@ -362,6 +424,9 @@ fun AppRoot(
             onDone = root::consumeSlowNotice,
             modifier = Modifier.align(Alignment.BottomEnd),
         )
+        AnimatedVisibility(saverOn, enter = fadeIn(tween(600)), exit = fadeOut(tween(250))) {
+            Screensaver(saverStyle, saverItems, state = saverState)
+        }
         if (splashing) {
             SplashOverlay(fast = fastStart, ready = homeReady, target = railLogo, onFinished = { splashing = false }, onIntroDone = { splashIntro = false })
             BackHandler { activity?.finish() }

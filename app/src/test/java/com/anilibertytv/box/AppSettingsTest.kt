@@ -23,6 +23,7 @@ import com.anilibertytv.box.core.datastore.KeyboardPref
 import com.anilibertytv.box.core.datastore.PlayerSettings
 import com.anilibertytv.box.core.datastore.SkipMode
 import com.anilibertytv.box.core.datastore.TextSize
+import com.anilibertytv.box.core.datastore.ScreensaverStyle
 import com.anilibertytv.box.core.datastore.UiSettings
 import com.anilibertytv.box.core.datastore.VoicePref
 import com.anilibertytv.box.core.designsystem.AniLibertyTheme
@@ -89,6 +90,7 @@ class AppSettingsTest {
         override fun setKeyboard(v: KeyboardPref) = u { it.copy(keyboard = v) }
         override fun setVoice(v: VoicePref) = u { it.copy(voice = v) }
         override fun setPauseSaver(on: Boolean) = p { it.copy(pauseScreensaver = on) }
+        override fun setScreensaver(v: ScreensaverStyle) = u { it.copy(screensaver = v) }
     }
 
     private fun settings(
@@ -330,6 +332,19 @@ class AppSettingsTest {
         assertEquals(KeyboardPref.System, f.state.ui.keyboard)
         // «Крупный» текст сразу на экране
         shot("settings-interface-large")
+    }
+
+    @Test fun screensaverStyle() {
+        val f = settings(SettingsSection.Interface)
+        compose.onNode(hasText("Заставка") and hasClickAction()).requestFocus()
+        compose.waitForIdle()
+        key(Key.DirectionCenter)
+        compose.onNode(hasText("adb shell settings put secure screensaver_components", substring = true)).assertExists()
+        shot("settings-screensaver")
+        // фокус на «Постеры» (выбрано), ниже «Стена постеров»
+        key(Key.DirectionDown)
+        key(Key.DirectionCenter)
+        assertEquals(ScreensaverStyle.Wall, f.state.ui.screensaver)
     }
 
     @Config(qualifiers = "ru-w960dp-h540dp-land-television-tvdpi")

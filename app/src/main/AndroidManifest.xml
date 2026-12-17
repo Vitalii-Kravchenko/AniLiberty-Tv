@@ -93,5 +93,19 @@
                 <action android:name="android.intent.action.MY_PACKAGE_REPLACED" />
             </intent-filter>
         </receiver>
+        <!-- заставка телевизора (макет 34): «Настройки» Android → «Заставка» → AniLiberty -->
+        <service
+            android:name=".feature.screensaver.ScreensaverDream"
+            android:exported="true"
+            android:label="@string/saver_dream_label"
+            android:permission="android.permission.BIND_DREAM_SERVICE">
+            <intent-filter>
+                <action android:name="android.service.dreams.DreamService" />
+                <category android:name="android.intent.category.DEFAULT" />
+            </intent-filter>
+            <meta-data
+                android:name="android.service.dream"
+                android:resource="@xml/screensaver" />
+        </service>
     </application>
 </manifest>

@@ -39,6 +39,9 @@ import com.anilibertytv.box.core.datastore.HomeRow
 import com.anilibertytv.box.core.datastore.KeyboardPref
 import com.anilibertytv.box.core.datastore.PlayerSettings
 import com.anilibertytv.box.core.datastore.TextSize
+import com.anilibertytv.box.core.datastore.ScreensaverStyle
+import com.anilibertytv.box.BuildConfig
+import com.anilibertytv.box.feature.screensaver.ScreensaverDream
 import com.anilibertytv.box.core.datastore.UiPrefs
 import com.anilibertytv.box.core.datastore.UiSettings
 import com.anilibertytv.box.core.datastore.VoicePref
@@ -91,6 +94,7 @@ interface PrefsActions {
     fun setKeyboard(v: KeyboardPref) {}
     fun setVoice(v: VoicePref) {}
     fun setPauseSaver(on: Boolean) {}
+    fun setScreensaver(v: ScreensaverStyle) {}
 }
 
 object NoPrefsActions : PrefsActions
@@ -127,6 +131,7 @@ class AppPrefsViewModel @Inject constructor(
     override fun setKeyboard(v: KeyboardPref) = save { setKeyboard(v) }
     override fun setVoice(v: VoicePref) = save { setVoice(v) }
     override fun setPauseSaver(on: Boolean) = save { setPauseScreensaver(on) }
+    override fun setScreensaver(v: ScreensaverStyle) = save { setScreensaver(v) }
 
     private companion object {
         /** Подпись системной клавиатуры по умолчанию: «Gboard», «Leanback Keyboard»… */
@@ -335,6 +340,11 @@ internal fun PauseSaverRow(state: PrefsState, actions: PrefsActions) {
     SettingsRow(stringResource(R.string.pref_pause_saver), stringResource(R.string.pref_pause_saver_text), RowTrailing.Toggle(on), { actions.setPauseSaver(!on) })
 }
 
+/** «Заставка» (макет 34): стиль заставки телевизора. */
+@Composable
+internal fun ScreensaverRow(state: PrefsState, onPick: () -> Unit) =
+    SettingsRow(stringResource(R.string.pref_saver), stringResource(R.string.pref_saver_text), RowTrailing.Value(stringResource(state.ui.screensaver.label)), onPick)
+
 @Composable
 internal fun InterfaceSheets(which: String?, state: PrefsState, actions: PrefsActions, onClose: () -> Unit) {
     when (which) {
@@ -355,6 +365,13 @@ internal fun InterfaceSheets(which: String?, state: PrefsState, actions: PrefsAc
             label = { stringResource(it.label) }, text = { stringResource(it.text) },
             onPick = { actions.setVoice(it); onClose() }, onClose = onClose,
         )
+        "saver" -> OptionsSheet(
+            stringResource(R.string.pref_saver), ScreensaverStyle.entries, state.ui.screensaver,
+            label = { stringResource(it.label) }, text = { stringResource(it.text) },
+            onPick = { actions.setScreensaver(it); onClose() }, onClose = onClose,
+            // Google TV: в списке заставок бывает только «Фоновый режим» — подсказка с командой adb
+            footer = stringResource(R.string.pref_saver_note, "${BuildConfig.APPLICATION_ID}/${ScreensaverDream::class.java.name}"),
+        )
     }
 }
 
@@ -368,6 +385,7 @@ internal fun <T> OptionsSheet(
     text: @Composable (T) -> String? = { null },
     onPick: (T) -> Unit,
     onClose: () -> Unit,
+    footer: String? = null,
 ) {
     val focus = remember { FocusRequester() }
     SideSheet(title, onClose, width = 560.dp) {
@@ -378,6 +396,10 @@ internal fun <T> OptionsSheet(
                     label(o), text(o), RowTrailing.Check(isSelected), { onPick(o) },
                     modifier = if (isSelected) Modifier.focusRequester(focus) else Modifier,
                 )
+            }
+            if (footer != null) {
+                Spacer(Modifier.height(12.dp))
+                Text(footer, style = AppType.Caption, color = AppColors.Faint, modifier = Modifier.padding(horizontal = 16.dp))
             }
         }
         LaunchedEffect(Unit) { focus.requestFocusAfterFrame() }

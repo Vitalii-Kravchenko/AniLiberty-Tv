@@ -74,6 +74,14 @@ enum class TextSize(@StringRes val label: Int, val factor: Float) {
     Large(R.string.text_large, 1.2f),
 }
 
+/** «Заставка» (§7.5, макет 34): стиль заставки телевизора; «Выключена» — только внутри приложения. */
+enum class ScreensaverStyle(@StringRes val label: Int, @StringRes val text: Int) {
+    Posters(R.string.saver_posters, R.string.saver_posters_text),
+    Wall(R.string.saver_wall, R.string.saver_wall_text),
+    Frames(R.string.saver_frames, R.string.saver_frames_text),
+    Off(R.string.saver_off, R.string.saver_off_text),
+}
+
 /** Ряды главной (§7.5 «Главная страница»): порядок по умолчанию. */
 enum class HomeRow(@StringRes val label: Int) {
     Continue(R.string.home_row_continue),
@@ -108,6 +116,7 @@ data class UiSettings(
     val keyboard: KeyboardPref = KeyboardPref.Own,
     val voice: VoicePref = VoicePref.Auto,
     val textSize: TextSize = TextSize.Standard,
+    val screensaver: ScreensaverStyle = ScreensaverStyle.Posters,
 )
 
 /** Настройки интерфейса и плеера и состояние первого запуска (§3.8). */
@@ -140,6 +149,7 @@ class UiPrefs(private val context: Context) {
         val keyboard = stringPreferencesKey("ui_keyboard")
         val voice = stringPreferencesKey("ui_voice")
         val textSize = stringPreferencesKey("ui_text_size")
+        val saver = stringPreferencesKey("ui_screensaver")
     }
 
     val overscan: Flow<Overscan> = context.appPrefs.data
@@ -240,6 +250,7 @@ class UiPrefs(private val context: Context) {
             keyboard = p[K.keyboard]?.let { runCatching { KeyboardPref.valueOf(it) }.getOrNull() } ?: KeyboardPref.Own,
             voice = p[K.voice]?.let { runCatching { VoicePref.valueOf(it) }.getOrNull() } ?: VoicePref.Auto,
             textSize = p[K.textSize]?.let { runCatching { TextSize.valueOf(it) }.getOrNull() } ?: TextSize.Standard,
+            screensaver = p[K.saver]?.let { runCatching { ScreensaverStyle.valueOf(it) }.getOrNull() } ?: ScreensaverStyle.Posters,
         )
     }.distinctUntilChanged()
 
@@ -248,6 +259,7 @@ class UiPrefs(private val context: Context) {
     suspend fun setKeyboard(v: KeyboardPref) = edit { it[K.keyboard] = v.name }
     suspend fun setVoice(v: VoicePref) = edit { it[K.voice] = v.name }
     suspend fun setTextSize(v: TextSize) = edit { it[K.textSize] = v.name }
+    suspend fun setScreensaver(v: ScreensaverStyle) = edit { it[K.saver] = v.name }
 
     suspend fun playerNow(): PlayerSettings = player.first()
 

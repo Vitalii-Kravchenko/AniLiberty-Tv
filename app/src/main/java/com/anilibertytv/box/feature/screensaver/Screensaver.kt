@@ -1,0 +1,484 @@
+package com.anilibertytv.box.feature.screensaver
+
+import androidx.compose.animation.Crossfade
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.LinearEasing
+import androidx.compose.animation.core.animateDpAsState
+import androidx.compose.animation.core.snap
+import androidx.compose.animation.core.tween
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.offset
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.layout.wrapContentSize
+import androidx.compose.foundation.layout.wrapContentWidth
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.Stable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawWithContent
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.rememberTextMeasurer
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Constraints
+import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import androidx.tv.material3.Text
+import coil3.compose.AsyncImage
+import coil3.compose.LocalPlatformContext
+import coil3.imageLoader
+import coil3.request.ImageRequest
+import coil3.request.allowRgb565
+import coil3.request.crossfade
+import coil3.size.Size
+import com.anilibertytv.box.R
+import com.anilibertytv.box.core.datastore.ScreensaverStyle
+import com.anilibertytv.box.core.designsystem.AnimationMode
+import com.anilibertytv.box.core.designsystem.AppColors
+import com.anilibertytv.box.core.designsystem.AppLogoBadge
+import com.anilibertytv.box.core.designsystem.AppType
+import com.anilibertytv.box.core.designsystem.LocalAnimationMode
+import com.anilibertytv.box.core.designsystem.Montserrat
+import com.anilibertytv.shared.screensaver.SaverFrame
+import com.anilibertytv.shared.screensaver.SaverItem
+import com.anilibertytv.shared.screensaver.SaverPlan
+import com.anilibertytv.shared.screensaver.SaverSource
+import kotlinx.coroutines.delay
+import java.time.LocalDateTime
+import java.time.format.DateTimeFormatter
+import java.util.Locale
+
+/** Что делает кнопка пульта на заставке: OK открывает показанное аниме, остальные — выход. */
+enum class SaverKey { Open, Exit }
+
+fun saverKey(isOk: Boolean, style: ScreensaverStyle): SaverKey =
+    if (isOk && style != ScreensaverStyle.Wall) SaverKey.Open else SaverKey.Exit
+
+/** Номер показанного кадра: его читает тот, кто открывает аниме по OK. */
+@Stable
+class SaverState(start: Int = 0) {
+    var index by mutableIntStateOf(start)
+    /** Сдвиг часов и текста (OLED): меняется при каждой смене кадра. */
+    var shift by mutableStateOf(0 to 0)
+}
+
+/** Кадры «Кадров без спойлеров»: по одному на аниме, с кадром из 1-й или просмотренной серии. */
+fun frameSlides(items: List<SaverItem>): List<Pair<SaverItem, SaverFrame>> =
+    items.filter { it.frames.isNotEmpty() }.map { it to it.frames.first() }
+
+/** Аниме, которое сейчас на экране (для OK); у «Стены» его нет. */
+fun SaverState.current(style: ScreensaverStyle, items: List<SaverItem>): SaverItem? = when (style) {
+    ScreensaverStyle.Wall, ScreensaverStyle.Off -> null
+    ScreensaverStyle.Frames -> frameSlides(items).takeIf { it.isNotEmpty() }?.let { it[index % it.size].first }
+        ?: items.getOrNull(index % items.size.coerceAtLeast(1))
+    ScreensaverStyle.Posters -> items.getOrNull(index % items.size.coerceAtLeast(1))
+}
+
+/**
+ * Заставка телевизора (макет 34): «Постеры», «Стена постеров» или «Кадры без спойлеров».
+ * Пульт обрабатывает вызывающий ([saverKey]); здесь только картинка, смена и часы.
+ * [ticking] = false — без таймеров (скриншот-тесты).
+ */
+@Composable
+fun Screensaver(
+    style: ScreensaverStyle,
+    items: List<SaverItem>,
+    modifier: Modifier = Modifier,
+    state: SaverState = remember { SaverState() },
+    clock: () -> LocalDateTime = LocalDateTime::now,
+    ticking: Boolean = true,
+) {
+    val mode = LocalAnimationMode.current
+    val slides = remember(items) { frameSlides(items) }
+    // «Кадры» без единого безопасного кадра — показываем постеры
+    val shown = when {
+        style == ScreensaverStyle.Frames && slides.isEmpty() -> ScreensaverStyle.Posters
+        style == ScreensaverStyle.Off -> ScreensaverStyle.Posters
+        else -> style
+    }
+    val count = if (shown == ScreensaverStyle.Frames) slides.size else items.size
+    val context = LocalPlatformContext.current
+    if (ticking && count > 0 && shown != ScreensaverStyle.Wall) {
+        LaunchedEffect(count, shown, mode) {
+            val step = if (mode == AnimationMode.Off) SaverPlan.SWITCH_STILL_MS else SaverPlan.SWITCH_MS
+            while (true) {
+                // следующая картинка декодируется заранее: в памяти не больше двух (текущая и следующая)
+                val next = state.index + 1
+                val url = if (shown == ScreensaverStyle.Frames) slides[next % count].second.url else items[next % count].poster
+                url?.let { context.imageLoader.enqueue(ImageRequest.Builder(context).data(it).build()) }
+                delay(step)
+                state.index = next
+                state.shift = SaverPlan.oledShift()
+            }
+        }
+    }
+    val now = rememberClock(clock, ticking)
+    Box(modifier.fillMaxSize().background(AppColors.Bg)) {
+        when {
+            items.isEmpty() -> ClockOnly(now, state)
+            shown == ScreensaverStyle.Wall -> PosterWall(items, now, state, ticking)
+            shown == ScreensaverStyle.Frames -> {
+                val (item, frame) = slides[state.index % slides.size]
+                Slides(item to frame, mode) { (i, f) -> FrameSlide(i, f, mode) }
+                Chrome(now, state, hint = R.string.saver_hint_open, dots = slides.size)
+            }
+            else -> {
+                val item = items[state.index % items.size]
+                Slides(item, mode) { PosterSlide(it, mode, state) }
+                Chrome(now, state, hint = R.string.saver_hint_open, dots = items.size)
+            }
+        }
+    }
+}
+
+@Composable
+private fun <T> Slides(target: T, mode: AnimationMode, content: @Composable (T) -> Unit) {
+    val spec = when (mode) {
+        AnimationMode.Full -> tween<Float>(1200)
+        AnimationMode.Reduced -> tween(600)
+        AnimationMode.Off -> snap()
+    }
+    Crossfade(target, animationSpec = spec, label = "saver") { content(it) }
+}
+
+@Composable
+private fun rememberClock(clock: () -> LocalDateTime, ticking: Boolean): LocalDateTime {
+    var now by remember { mutableStateOf(clock()) }
+    if (ticking) {
+        // часы — раз в минуту, ровно на её границе
+        LaunchedEffect(Unit) {
+            while (true) {
+                delay(60_000 - System.currentTimeMillis() % 60_000)
+                now = clock()
+            }
+        }
+    }
+    return now
+}
+
+private val Ru = Locale.forLanguageTag("ru")
+private val TimeFmt = DateTimeFormatter.ofPattern("H:mm", Ru)
+private val DateFmt = DateTimeFormatter.ofPattern("EEEE, d MMMM", Ru)
+
+/** Цифры часов в dp: «табло» не растёт с размером текста (§3.4). */
+@Composable
+private fun dpText(size: Dp): TextStyle = with(LocalDensity.current) {
+    TextStyle(fontFamily = AppType.Body.fontFamily, fontWeight = FontWeight.SemiBold, fontSize = size.toSp(), lineHeight = (size * 1.15f).toSp())
+}
+
+/** Отступ от края: безопасная зона 48 dp + запас под сдвиг OLED (до 24 dp). */
+private val EdgeH = 72.dp
+private val EdgeV = 51.dp
+
+@Composable
+private fun shiftOf(state: SaverState): Pair<Dp, Dp> {
+    val full = LocalAnimationMode.current == AnimationMode.Full
+    val x by animateDpAsState(state.shift.first.dp, if (full) tween(1500) else snap(), label = "shiftX")
+    val y by animateDpAsState(state.shift.second.dp, if (full) tween(1500) else snap(), label = "shiftY")
+    return x to y
+}
+
+/** Логотип слева, часы справа, подсказка и точки внизу. */
+@Composable
+private fun Chrome(now: LocalDateTime, state: SaverState, hint: Int, dots: Int) {
+    val (dx, dy) = shiftOf(state)
+    Box(Modifier.fillMaxSize().padding(horizontal = EdgeH, vertical = EdgeV).offset(dx, dy)) {
+        Row(Modifier.align(Alignment.TopStart), verticalAlignment = Alignment.CenterVertically) {
+            AppLogoBadge(size = 22.dp)
+            Spacer(Modifier.width(8.dp))
+            Text("AniLiberty", style = AppType.Label.copy(fontFamily = Montserrat, fontWeight = FontWeight.Bold), maxLines = 1)
+        }
+        Column(Modifier.align(Alignment.TopEnd), horizontalAlignment = Alignment.End) {
+            Text(now.format(TimeFmt), style = dpText(40.dp), maxLines = 1)
+            Text(now.format(DateFmt), style = AppType.Caption, color = AppColors.Muted, maxLines = 1)
+        }
+        Text(stringResource(hint), style = AppType.Caption, color = AppColors.Faint, maxLines = 1, modifier = Modifier.align(Alignment.BottomStart))
+        if (dots > 1) Dots(dots, state.index, Modifier.align(Alignment.BottomEnd))
+    }
+}
+
+@Composable
+private fun Dots(count: Int, index: Int, modifier: Modifier) {
+    val n = count.coerceAtMost(5)
+    Row(modifier, horizontalArrangement = Arrangement.spacedBy(5.dp), verticalAlignment = Alignment.CenterVertically) {
+        repeat(n) { i ->
+            val on = i == index % n
+            Box(Modifier.size(if (on) 16.dp else 6.dp, 6.dp).clip(CircleShape).background(if (on) Color.White else Color.White.copy(alpha = 0.35f)))
+        }
+    }
+}
+
+/** Яркость картинок не выше 70% (OLED). */
+private fun Modifier.dim(alpha: Float = 0.3f) = drawWithContent {
+    drawContent()
+    drawRect(Color.Black.copy(alpha = alpha))
+}
+
+/** «Медленный наезд» / «дыхание»: масштаб за время показа кадра, только в «Полных» анимациях. */
+@Composable
+private fun breathing(key: Any, mode: AnimationMode, to: Float): Float {
+    val scale = remember(key) { Animatable(1f) }
+    if (mode == AnimationMode.Full) {
+        LaunchedEffect(key) { scale.animateTo(to, tween(SaverPlan.SWITCH_MS.toInt(), easing = LinearEasing)) }
+    }
+    return scale.value
+}
+
+// ── «Постеры» ──
+
+@Composable
+private fun PosterSlide(item: SaverItem, mode: AnimationMode, state: SaverState) {
+    val context = LocalPlatformContext.current
+    Box(Modifier.fillMaxSize()) {
+        // размытый фон без RenderEffect: постер 18×25, растянутый на весь экран (§10.1)
+        val blur = remember(item.posterSmall) {
+            ImageRequest.Builder(context).data(item.posterSmall ?: item.poster).size(Size(18, 25)).crossfade(false).build()
+        }
+        AsyncImage(blur, null, Modifier.fillMaxSize(), contentScale = ContentScale.Crop)
+        Box(Modifier.fillMaxSize().background(Brush.horizontalGradient(listOf(Color.Black.copy(alpha = 0.55f), Color.Black.copy(alpha = 0.78f)))))
+        val (dx, dy) = shiftOf(state)
+        BoxWithConstraints(Modifier.fillMaxSize().padding(horizontal = EdgeH, vertical = EdgeV + 36.dp), contentAlignment = Alignment.Center) {
+            val posterH = (maxHeight * 0.86f).coerceAtMost(320.dp)
+            val posterW = posterH / 1.42f
+            Row(Modifier.widthIn(max = 840.dp).fillMaxWidth().offset(dx, dy), verticalAlignment = Alignment.CenterVertically) {
+                val scale = breathing(item.releaseId, mode, 1.03f)
+                AsyncImage(
+                    item.poster, item.title,
+                    Modifier.size(posterW, posterH).graphicsLayer { scaleX = scale; scaleY = scale }
+                        .clip(RoundedCornerShape(10.dp)).dim(0.12f),
+                    contentScale = ContentScale.Crop,
+                )
+                Spacer(Modifier.width(36.dp))
+                Column(Modifier.weight(1f)) { ItemText(item, showSource = true, maxTextHeight = posterH) }
+            }
+        }
+    }
+}
+
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun ItemText(item: SaverItem, showSource: Boolean, maxTextHeight: Dp, frame: SaverFrame? = null) {
+    FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+        if (frame != null) Pill(stringResource(R.string.saver_frame_episode, frame.episode), filled = false)
+        else {
+            if (showSource) Pill(stringResource(sourceLabel(item.source)), filled = true)
+            item.episode?.let { ep ->
+                val total = item.episodesTotal
+                Pill(
+                    if (total != null) stringResource(R.string.saver_episode_of, ep, total) else stringResource(R.string.saver_episode, ep),
+                    filled = false,
+                )
+            }
+        }
+    }
+    Spacer(Modifier.height(10.dp))
+    SteppedTitle(item.title)
+    val meta = listOfNotNull(
+        item.year?.toString(), item.type,
+        item.episodesTotal?.let { pluralEpisodes(it) }, item.age,
+    ).joinToString(" · ")
+    if (meta.isNotEmpty()) {
+        Spacer(Modifier.height(8.dp))
+        Text(meta, style = AppType.Body, color = AppColors.Muted, maxLines = 1, overflow = TextOverflow.Ellipsis)
+    }
+    if (item.genres.isNotEmpty() && frame == null) {
+        Spacer(Modifier.height(10.dp))
+        Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+            item.genres.forEach { g ->
+                Text(
+                    g, style = AppType.Caption, color = AppColors.Muted, maxLines = 1,
+                    modifier = Modifier.clip(RoundedCornerShape(50)).background(Color.White.copy(alpha = 0.08f))
+                        .border(1.dp, AppColors.Border, RoundedCornerShape(50)).padding(horizontal = 10.dp, vertical = 3.dp),
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun pluralEpisodes(n: Int): String = androidx.compose.ui.res.pluralStringResource(R.plurals.saver_episodes, n, n)
+
+private fun sourceLabel(s: SaverSource): Int = when (s) {
+    SaverSource.Watching -> R.string.saver_src_watching
+    SaverSource.Favorite -> R.string.saver_src_favorite
+    SaverSource.Planned -> R.string.saver_src_planned
+    SaverSource.Season -> R.string.saver_src_season
+    SaverSource.Fresh -> R.string.saver_src_fresh
+    SaverSource.Local -> R.string.saver_src_local
+}
+
+@Composable
+private fun Pill(text: String, filled: Boolean) {
+    Text(
+        text, style = AppType.Caption.copy(fontWeight = FontWeight.SemiBold), maxLines = 1,
+        modifier = Modifier.clip(RoundedCornerShape(50))
+            .background(if (filled) AppColors.Brand else Color.White.copy(alpha = 0.14f))
+            .padding(horizontal = 10.dp, vertical = 3.dp),
+    )
+}
+
+/**
+ * Длинные названия (макет 34, правило 7): шрифт ступенями 38 → 32 → 27 → 23, пока не влезет
+ * в 3 строки; последняя ступень 20 — до 4 строк, дальше «…». Растёт с системным размером текста.
+ */
+@Composable
+private fun SteppedTitle(title: String) {
+    val measurer = rememberTextMeasurer()
+    BoxWithConstraints(Modifier.fillMaxWidth()) {
+        val width = constraints.maxWidth
+        val base = TextStyle(fontFamily = Montserrat, fontWeight = FontWeight.Bold, localeList = AppType.H1.localeList)
+        val style = remember(title, width) {
+            TitleSteps.firstNotNullOfOrNull { size ->
+                val s = base.copy(fontSize = size.sp, lineHeight = (size * 1.18f).sp)
+                val r = measurer.measure(title, s, maxLines = 3, constraints = Constraints(maxWidth = width))
+                s.takeIf { !r.hasVisualOverflow }
+            } ?: base.copy(fontSize = 20.sp, lineHeight = 24.sp)
+        }
+        val last = style.fontSize == 20.sp
+        Text(title, style = style, maxLines = if (last) 4 else 3, overflow = TextOverflow.Ellipsis)
+    }
+}
+
+private val TitleSteps = listOf(38, 32, 27, 23)
+
+/** Рядов на «Стене»: экран закрыт целиком и при наклоне. */
+private const val WallRows = 4
+
+// ── «Кадры без спойлеров» ──
+
+@Composable
+private fun FrameSlide(item: SaverItem, frame: SaverFrame, mode: AnimationMode) {
+    Box(Modifier.fillMaxSize()) {
+        val scale = breathing(frame.url, mode, 1.06f)
+        AsyncImage(
+            frame.url, null,
+            Modifier.fillMaxSize().graphicsLayer { scaleX = scale; scaleY = scale }.dim(),
+            contentScale = ContentScale.Crop,
+        )
+        Box(Modifier.fillMaxSize().background(Brush.verticalGradient(0.45f to Color.Transparent, 1f to Color.Black.copy(alpha = 0.85f))))
+        Column(Modifier.align(Alignment.BottomStart).padding(start = EdgeH, end = EdgeH, bottom = EdgeV + 34.dp).fillMaxWidth(0.62f)) {
+            ItemText(item, showSource = false, maxTextHeight = 200.dp, frame = frame)
+        }
+    }
+}
+
+// ── «Стена постеров» ──
+
+/**
+ * Наклонённые ряды постеров плывут в разные стороны: переезд на один постер раз в 60 с
+ * за 2 с, между переездами кадры не рисуются (§10.1). «Упрощённые» и «Выключены» — без движения.
+ */
+@Composable
+private fun PosterWall(items: List<SaverItem>, now: LocalDateTime, state: SaverState, ticking: Boolean) {
+    val mode = LocalAnimationMode.current
+    val context = LocalPlatformContext.current
+    val density = LocalDensity.current
+    // ряд сдвигается на один постер (0 → 1), потом номера постеров переезжают, а сдвиг — обратно в 0
+    val move = remember { Animatable(0f) }
+    var base by remember { mutableIntStateOf(0) }
+    if (ticking) {
+        LaunchedEffect(mode) {
+            while (true) {
+                delay(60_000)
+                if (mode == AnimationMode.Full) {
+                    move.animateTo(1f, tween(2000))
+                    base++
+                    move.snapTo(0f)
+                }
+                state.shift = SaverPlan.oledShift()
+            }
+        }
+    }
+    BoxWithConstraints(Modifier.fillMaxSize()) {
+        val posterH = maxHeight * 0.3f
+        val posterW = posterH / 1.42f
+        val gap = 12.dp
+        val stride = posterW + gap
+        val stridePx = with(density) { stride.toPx() }
+        // ряды шире экрана с запасом: наклон, переезд на постер и широкие экраны (21:9, DCI)
+        val cols = ((maxWidth * 1.6f) / stride).toInt() + 4
+        val n = items.size
+        Box(Modifier.fillMaxSize().graphicsLayer { rotationZ = -10f; scaleX = 1.2f; scaleY = 1.2f }.dim(0.35f), contentAlignment = Alignment.Center) {
+            Column(Modifier.wrapContentSize(Alignment.Center, unbounded = true), verticalArrangement = Arrangement.spacedBy(gap)) {
+                repeat(WallRows) { row ->
+                    val dir = if (row % 2 == 0) 1 else -1
+                    Row(
+                        Modifier.wrapContentWidth(Alignment.CenterHorizontally, unbounded = true)
+                            .graphicsLayer { translationX = move.value * stridePx * dir },
+                        horizontalArrangement = Arrangement.spacedBy(gap),
+                    ) {
+                        repeat(cols) { c ->
+                            val item = items[Math.floorMod(row * 5 + c - base * dir, n)]
+                            val req = remember(item.posterSmall) {
+                                ImageRequest.Builder(context).data(item.posterSmall ?: item.poster).allowRgb565(true).crossfade(false).build()
+                            }
+                            AsyncImage(req, null, Modifier.size(posterW, posterH).clip(RoundedCornerShape(8.dp)).background(AppColors.Card), contentScale = ContentScale.Crop)
+                        }
+                    }
+                }
+            }
+        }
+        Box(Modifier.fillMaxSize().background(Brush.radialGradient(listOf(Color.Black.copy(alpha = 0.78f), Color.Black.copy(alpha = 0.15f)))))
+        CenterClock(now, state)
+        Text(
+            stringResource(R.string.saver_hint_exit), style = AppType.Caption, color = AppColors.Faint, maxLines = 1,
+            modifier = Modifier.align(Alignment.BottomStart).padding(horizontal = EdgeH, vertical = EdgeV),
+        )
+    }
+}
+
+@Composable
+private fun CenterClock(now: LocalDateTime, state: SaverState) {
+    val (dx, dy) = shiftOf(state)
+    Column(Modifier.fillMaxSize().offset(dx, dy), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center) {
+        AppLogoBadge(size = 44.dp)
+        Spacer(Modifier.height(10.dp))
+        Text(now.format(TimeFmt), style = dpText(72.dp), maxLines = 1)
+        Text(now.format(DateFmt), style = AppType.Body, color = AppColors.Muted, maxLines = 1)
+    }
+}
+
+/** Ни сети, ни кэша: только логотип и часы, они тоже двигаются. */
+@Composable
+private fun ClockOnly(now: LocalDateTime, state: SaverState) {
+    Box(Modifier.fillMaxSize()) {
+        CenterClock(now, state)
+        Text(
+            stringResource(R.string.saver_hint_exit), style = AppType.Caption, color = AppColors.Faint, maxLines = 1,
+            modifier = Modifier.align(Alignment.BottomStart).padding(horizontal = EdgeH, vertical = EdgeV),
+        )
+    }
+}
+

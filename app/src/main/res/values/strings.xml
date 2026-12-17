@@ -739,4 +739,34 @@
     <string name="pref_cache_text">Постеры, кадры и ответы сервера. После очистки загрузятся снова, когда понадобятся; таймкоды, история и настройки не пропадут.</string>
     <string name="pref_cache_button">Картинки и данные · %1$s</string>
     <string name="pref_cache_clearing">Очищаем…</string>
+    <!-- Этап 5: заставка телевизора (макет 34) -->
+    <string name="pref_saver">Заставка</string>
+    <string name="pref_saver_text">Когда телевизор простаивает 5 минут — аниме без спойлеров</string>
+    <string name="pref_saver_note">Её можно выбрать и как заставку телевизора: «Настройки» Android → «Заставка» → AniLiberty. Если на Google TV в списке только «Фоновый режим», включите её командой с компьютера:\nadb shell settings put secure screensaver_components %1$s</string>
+    <string name="saver_posters">Постеры</string>
+    <string name="saver_posters_text">Постер на размытом фоне, название и жанры; смена каждые 15&#160;с</string>
+    <string name="saver_wall">Стена постеров</string>
+    <string name="saver_wall_text">Ряды постеров медленно плывут, по центру часы</string>
+    <string name="saver_frames">Кадры без спойлеров</string>
+    <string name="saver_frames_text">Кадры только из 1-й серии и тех, что уже посмотрели</string>
+    <string name="saver_off">Выключена</string>
+    <string name="saver_off_text">Внутри приложения заставки не будет, дальше — системная</string>
+    <string name="saver_hint_open">OK — открыть · любая кнопка — выйти</string>
+    <string name="saver_hint_exit">Любая кнопка — выйти</string>
+    <string name="saver_episode_of">эпизод %1$s из %2$d</string>
+    <string name="saver_episode">эпизод %1$s</string>
+    <string name="saver_frame_episode">%1$s эпизод</string>
+    <string name="saver_src_watching">Смотрю</string>
+    <string name="saver_src_favorite">Избранное</string>
+    <string name="saver_src_planned">Запланировано</string>
+    <string name="saver_src_season">Аниме сезона</string>
+    <string name="saver_src_fresh">Новое</string>
+    <string name="saver_src_local">Смотрели</string>
+    <string name="saver_dream_label">AniLiberty</string>
+    <plurals name="saver_episodes">
+        <item quantity="one">%d эпизод</item>
+        <item quantity="few">%d эпизода</item>
+        <item quantity="many">%d эпизодов</item>
+        <item quantity="other">%d эпизода</item>
+    </plurals>
 </resources>

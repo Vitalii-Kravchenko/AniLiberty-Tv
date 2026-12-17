@@ -389,6 +389,7 @@ private fun InterfacePane(
         )
         InputRows(prefs, onKeyboard = { sheet = "keyboard" }, onVoice = { sheet = "voice" })
         PauseSaverRow(prefs, prefsActions)
+        ScreensaverRow(prefs) { sheet = "saver" }
         // только где есть системный ряд Watch Next (§1.6 п.3)
         if (watchNext != null) {
             SettingsRow(
