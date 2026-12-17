@@ -360,6 +360,10 @@ fun AppRoot(
                         onOpenRelease = { alias ->
                             nav.navigate(ReleaseRoute(alias)) { popUpTo<PlayerRoute> { inclusive = true } }
                         },
+                        // «Смотреть дальше»: следующий сезон вместо этого плеера, Назад — туда же, откуда пришли
+                        onPlayRelease = { alias ->
+                            nav.navigate(PlayerRoute(alias, exitOnBack = exitOnBack)) { popUpTo<PlayerRoute> { inclusive = true } }
+                        },
                     )
                 }
                 composable<SearchRoute> {

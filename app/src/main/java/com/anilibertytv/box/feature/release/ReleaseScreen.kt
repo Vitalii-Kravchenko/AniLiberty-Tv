@@ -651,10 +651,21 @@ private fun More(data: ReleaseData, focusMod: (String) -> Modifier, onOpenReleas
     val r = data.release
     Row(modifier.fillMaxWidth().padding(end = AppDimens.SafeH)) {
         Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(AppDimens.RowGap)) {
-            val parts = data.franchise?.releases?.sortedBy { it.sortOrder }?.mapNotNull { it.release }?.filter { it.id != r.id }.orEmpty()
+            // все части по порядку сайта, вместе с этой (§4.4): видно, какой это сезон и что дальше
+            val all = data.franchise?.releases?.sortedBy { it.sortOrder }?.mapNotNull { it.release }.orEmpty()
+            val parts = all.filter { it.id != r.id }
             if (parts.isNotEmpty()) {
                 val fr = data.franchise
-                PosterRow(stringResource(R.string.release_franchise), fr?.name, parts, focusMod, onOpenRelease) {
+                val here = stringResource(R.string.release_franchise_here)
+                PosterRow(
+                    stringResource(R.string.release_franchise),
+                    fr?.name,
+                    all.ifEmpty { parts },
+                    focusMod,
+                    onOpenRelease,
+                    current = r.id,
+                    label = { x -> if (x.id == r.id) listOf(here) else partLabel(x) },
+                ) {
                     if (fr != null) {
                         AllTile(
                             stringResource(R.string.franchise_all),
@@ -684,6 +695,8 @@ private fun PosterRow(
     items: List<ReleaseDto>,
     focusMod: (String) -> Modifier,
     onOpen: (String) -> Unit,
+    current: Int? = null,
+    label: (ReleaseDto) -> List<String> = { emptyList() },
     trailing: (@Composable () -> Unit)? = null,
 ) {
     Column {
@@ -703,7 +716,9 @@ private fun PosterRow(
                         poster = ImageUrlResolver.resolve(x.poster?.best()),
                         rating = x.rating?.average,
                         releaseId = x.id,
-                        onClick = { onOpen(x.alias.ifEmpty { x.id.toString() }) },
+                        label = label(x),
+                        // эта же страница: никуда не переходим
+                        onClick = { if (x.id != current) onOpen(x.alias.ifEmpty { x.id.toString() }) },
                         modifier = entry.item(i).then(focusMod("$title:${x.id}"))
                             .then(if (i == items.lastIndex && trailing == null) EndOfRow else Modifier),
                     )
@@ -712,6 +727,12 @@ private fun PosterRow(
             }
         }
     }
+}
+
+/** «2024 · ТВ» на постере части франшизы, а если не влезает — «2024». */
+private fun partLabel(r: ReleaseDto): List<String> {
+    val year = r.year?.toString() ?: return listOfNotNull(r.type?.description)
+    return listOfNotNull(r.type?.description?.let { "$year · $it" }, year)
 }
 
 /** → с последней карточки ряда никуда не ведёт: иначе фокус прыгал по диагонали наверх, на озвучку. */
@@ -737,8 +758,9 @@ private fun RatingCard(average: Double, votes: Int, distribution: Map<String, In
         Spacer(Modifier.height(12.dp))
         for (score in 10 downTo 1) {
             val n = distribution[score.toString()] ?: 0
-            Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.height(16.dp)) {
-                Text("$score", style = AppType.Caption, color = AppColors.Muted, maxLines = 1, modifier = Modifier.width(22.dp))
+            // не меньше 16 dp, но с крупным шрифтом строка растёт: иначе цифры налезают друг на друга
+            Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.heightIn(min = 16.dp)) {
+                Text("$score", style = AppType.Caption, color = AppColors.Muted, maxLines = 1, modifier = Modifier.width(26.dp))
                 Box(Modifier.weight(1f).height(6.dp).clip(CircleShape).background(Color.White.copy(alpha = 0.1f))) {
                     Box(Modifier.fillMaxWidth(n.toFloat() / max).height(6.dp).clip(CircleShape).background(if (n * 3 >= max) AppColors.Brand else AppColors.Brand.copy(alpha = 0.6f)))
                 }

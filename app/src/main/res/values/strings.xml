@@ -160,7 +160,8 @@
     <string name="release_dubbing_done">Озвучка завершена</string>
     <string name="release_announce">Анонс</string>
     <string name="release_shikimori">Шикимори</string>
-    <string name="release_franchise">Франшиза</string>
+    <string name="release_franchise">Сезоны и части</string>
+    <string name="release_franchise_here">Вы здесь</string>
     <string name="release_similar">Похожие</string>
     <string name="release_qr_title">Открыть на телефоне</string>
     <string name="release_qr_text">Страница релиза на сайте: комментарии, торренты, поделиться</string>
@@ -208,6 +209,8 @@
     <string name="player_ongoing_note">Новые эпизоды выходят по мере готовности — они появятся в «Продолжить просмотр».</string>
     <string name="player_thanks">Спасибо, что смотрите с AniLiberty.</string>
     <string name="player_restart">Смотреть с начала</string>
+    <string name="player_next_season_over">Дальше во франшизе</string>
+    <string name="player_watch_next_season">Смотреть дальше</string>
     <string name="player_similar">Похожие</string>
     <string name="player_paused">ПАУЗА</string>
     <string name="player_saver_hint">нажмите любую кнопку, чтобы продолжить</string>

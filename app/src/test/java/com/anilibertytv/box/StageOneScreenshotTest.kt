@@ -152,6 +152,12 @@ class StageOneScreenshotTest {
             shot("s1-player-finished$sfx", fs) {
                 Player(ui = Samples.player.copy(episode = Samples.episodes.last(), finished = true, similar = Samples.others), tick = paused)
             }
+            // досмотрели сезон, а во франшизе есть продолжение: «Смотреть дальше» первой кнопкой
+            shot("s1-player-finished-next$sfx", fs) {
+                val r = Samples.player.release!!
+                val next = r.copy(id = r.id + 1, alias = r.alias + "-2", name = r.name.copy(main = r.name.main + " 2"), year = 2026, episodesTotal = 12)
+                Player(ui = Samples.player.copy(episode = Samples.episodes.last(), finished = true, similar = Samples.others, nextSeason = next), tick = paused)
+            }
             shot("s1-overscan-question$sfx", fs) {
                 AppScaffold(RailItem.Home, {}) { HomeContent(UiState.Content(Samples.home), emptyList(), false, {}) }
                 OverscanQuestionContent({}, {})

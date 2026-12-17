@@ -611,10 +611,11 @@ fun RowHeader(title: String, subtitle: String?, icon: ImageVector? = null) {
             Icon(icon, contentDescription = null, tint = AppColors.Brand, modifier = Modifier.size(28.dp).padding(bottom = 2.dp))
             Spacer(Modifier.width(10.dp))
         }
-        Text(title, style = AppType.RowTitle, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f, fill = false))
+        // заголовок важнее подписи: не влезают оба — сокращается подпись
+        Text(title, style = AppType.RowTitle, maxLines = 1, overflow = TextOverflow.Ellipsis)
         if (subtitle != null) {
             Spacer(Modifier.width(10.dp))
-            Text(subtitle, style = AppType.Body, color = AppColors.Faint, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(bottom = 2.dp))
+            Text(subtitle, style = AppType.Body, color = AppColors.Faint, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f, fill = false).padding(bottom = 2.dp))
         }
     }
 }

@@ -7,7 +7,13 @@ import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.test.hasClickAction
+import androidx.compose.ui.test.hasScrollToNodeAction
+import androidx.compose.ui.test.hasText
+import androidx.compose.ui.test.performScrollToNode
 import androidx.compose.ui.test.isRoot
+import androidx.compose.ui.test.onFirst
+import androidx.compose.ui.test.requestFocus
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.onLast
 import androidx.compose.ui.test.performKeyInput
@@ -44,6 +50,7 @@ import com.anilibertytv.box.navigation.AppScaffold
 import com.anilibertytv.box.navigation.RailItem
 import com.anilibertytv.shared.account.FavoriteSort
 import com.anilibertytv.shared.api.ApiJson
+import com.anilibertytv.shared.model.FranchiseDto
 import com.anilibertytv.shared.model.ReleaseDto
 import com.anilibertytv.shared.model.ScheduleItemDto
 import com.github.takahirom.roborazzi.captureScreenRoboImage
@@ -151,11 +158,24 @@ class LiveShotsTest {
         shot("home-card-$sfx")
     }
 
-    private fun release(r: ReleaseDto, name: String, fs: Float = 1f) {
+    private fun franchise(id: Int): FranchiseDto? =
+        File(dir, "fr$id.json").takeIf { it.exists() }?.let { ApiJson.decodeFromString<List<FranchiseDto>>(it.readText()).firstOrNull() }
+
+    /** Релиз, у которого во франшизе больше одной части. */
+    private val inFranchise by lazy { full.firstOrNull { (franchise(it.id)?.releases?.size ?: 0) > 1 } }
+
+    private fun release(r: ReleaseDto, name: String, fs: Float = 1f, focusText: String? = null) {
         show(fs) {
             AppScaffold(RailItem.Home, {}) {
-                ReleaseContent(UiState.Content(ReleaseData(r, null, latest.filter { it.id != r.id }.take(8))), emptyMap(), {})
+                ReleaseContent(UiState.Content(ReleaseData(r, franchise(r.id), latest.filter { it.id != r.id }.take(8))), emptyMap(), {})
             }
+        }
+        if (focusText != null) {
+            // страница — ленивый список: ряд франшизы появляется только когда до него долистали
+            compose.onAllNodes(hasScrollToNodeAction()).onFirst().performScrollToNode(hasText("Сезоны и части"))
+            settle()
+            compose.onAllNodes(hasClickAction() and hasText(focusText, substring = true)).onFirst().requestFocus()
+            settle()
         }
         shot(name)
     }
@@ -186,6 +206,8 @@ class LiveShotsTest {
     @Test fun release1080() = release(withCover, "release-1080p")
     @Test fun releaseNoCover1080() { assumeTrue(noCover != null); release(noCover!!, "release-nocover-1080p") }
     @Test fun releaseLoading1080() { hold = withCover.backgroundCovers.firstOrNull()?.preview; assumeTrue(hold != null); release(withCover, "release-loading-1080p") }
+    /** Ряд «Сезоны и части» внизу страницы релиза: эта часть подписана «Вы здесь». */
+    @Test fun releaseFranchise1080() { assumeTrue(inFranchise != null); release(inFranchise!!, "release-franchise-1080p", focusText = "Вы здесь") }
     @Test fun episodes1080() = episodes("1080p")
     @Test fun schedule1080() = schedule("1080p")
     @Test fun my1080() = my("1080p")
@@ -195,6 +217,7 @@ class LiveShotsTest {
     @Config(qualifiers = "ru-w960dp-h540dp-land-television-tvdpi") @Test fun home720() = home("720p-font130", small)
     @Config(qualifiers = "ru-w960dp-h540dp-land-television-tvdpi") @Test fun release720() = release(withCover, "release-720p-font130", small)
     @Config(qualifiers = "ru-w960dp-h540dp-land-television-tvdpi") @Test fun releaseNoCover720() { assumeTrue(noCover != null); release(noCover!!, "release-nocover-720p-font130", small) }
+    @Config(qualifiers = "ru-w960dp-h540dp-land-television-tvdpi") @Test fun releaseFranchise720() { assumeTrue(inFranchise != null); release(inFranchise!!, "release-franchise-720p-font130", small, focusText = "Вы здесь") }
     @Config(qualifiers = "ru-w960dp-h540dp-land-television-tvdpi") @Test fun episodes720() = episodes("720p-font130", small)
     @Config(qualifiers = "ru-w960dp-h540dp-land-television-tvdpi") @Test fun schedule720() = schedule("720p-font130", small)
     @Config(qualifiers = "ru-w960dp-h540dp-land-television-tvdpi") @Test fun my720() = my("720p-font130", small)

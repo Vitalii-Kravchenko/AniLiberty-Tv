@@ -103,7 +103,7 @@ enum class PlayerPanel { Episodes, Quality, Speed, Frame }
 
 @OptIn(UnstableApi::class)
 @Composable
-fun PlayerScreen(onBack: () -> Unit, onOpenRelease: (String) -> Unit) {
+fun PlayerScreen(onBack: () -> Unit, onOpenRelease: (String) -> Unit, onPlayRelease: (String) -> Unit = {}) {
     val vm: PlayerViewModel = hiltViewModel()
     // уходим из плеера: видео (SurfaceView не гаснет вместе с экраном) убираем сразу —
     // экран плавно гаснет чёрным, без застывшего кадра поверх анимации перехода
@@ -112,6 +112,8 @@ fun PlayerScreen(onBack: () -> Unit, onOpenRelease: (String) -> Unit) {
     val latestOpen by rememberUpdatedState(onOpenRelease)
     val leaveBack: () -> Unit = remember(vm) { { leaving = true; vm.onLeaving(); latestBack() } }
     val leaveToRelease: (String) -> Unit = remember(vm) { { alias -> leaving = true; vm.onLeaving(); latestOpen(alias) } }
+    val latestPlay by rememberUpdatedState(onPlayRelease)
+    val leaveToPlay: (String) -> Unit = remember(vm) { { alias -> leaving = true; vm.onLeaving(); latestPlay(alias) } }
     val ui by vm.ui.collectAsStateWithLifecycle()
     val tick = vm.tick.collectAsStateWithLifecycle()
     val player by vm.player.collectAsStateWithLifecycle()
@@ -154,6 +156,7 @@ fun PlayerScreen(onBack: () -> Unit, onOpenRelease: (String) -> Unit) {
         actions = actions,
         onBack = leaveBack,
         onOpenRelease = leaveToRelease,
+        onPlayRelease = leaveToPlay,
         video = { scale ->
             if (!leaving) player?.let { ContentFrame(player = it, modifier = Modifier.fillMaxSize(), contentScale = scale) }
         },
@@ -179,6 +182,7 @@ fun PlayerContent(
     actions: PlayerActions,
     onBack: () -> Unit,
     onOpenRelease: (String) -> Unit,
+    onPlayRelease: (String) -> Unit = {},
     video: @Composable (ContentScale) -> Unit = {},
     initialControls: Boolean = false,
     initialPanel: PlayerPanel? = null,
@@ -506,7 +510,7 @@ fun PlayerContent(
         when {
             ui.loading -> Unit
             ui.problem != null -> ProblemScreen(ui, ui.problem, f, actions, onBack)
-            ui.finished -> FinishedScreen(ui, f, actions, onBack, onOpenRelease)
+            ui.finished -> FinishedScreen(ui, f, actions, onBack, onOpenRelease, onPlayRelease)
         }
 
         ui.toast?.let { text ->

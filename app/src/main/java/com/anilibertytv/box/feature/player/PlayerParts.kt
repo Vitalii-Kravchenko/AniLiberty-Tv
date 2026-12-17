@@ -908,7 +908,14 @@ fun ProblemScreen(ui: PlayerUi, problem: Problem, focus: PlayerFocus, actions: P
 /** Последний вышедший эпизод досмотрен (§5.2): «Сезон просмотрен» с рекомендациями. */
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-fun FinishedScreen(ui: PlayerUi, focus: PlayerFocus, actions: PlayerActions, onBack: () -> Unit, onOpenRelease: (String) -> Unit) {
+fun FinishedScreen(
+    ui: PlayerUi,
+    focus: PlayerFocus,
+    actions: PlayerActions,
+    onBack: () -> Unit,
+    onOpenRelease: (String) -> Unit,
+    onPlayRelease: (String) -> Unit = {},
+) {
     val r = ui.release ?: return
     val pad = overlayPadding()
     Box(Modifier.fillMaxSize().background(AppColors.Bg.copy(alpha = 0.94f))) {
@@ -921,9 +928,31 @@ fun FinishedScreen(ui: PlayerUi, focus: PlayerFocus, actions: PlayerActions, onB
                 stringResource(if (r.isOngoing) R.string.player_ongoing_note else R.string.player_thanks),
                 style = AppType.BodyL, color = AppColors.Muted, maxLines = 2, overflow = TextOverflow.Ellipsis,
             )
+            val next = ui.nextSeason
+            if (next != null) {
+                // следующая часть франшизы (§5.2): только предлагаем, сами не включаем — это другой релиз
+                Spacer(Modifier.height(18.dp))
+                Text(stringResource(R.string.player_next_season_over), style = AppType.Overline, color = AppColors.Faint, maxLines = 1)
+                Spacer(Modifier.height(4.dp))
+                Text(next.name.main, style = AppType.H2, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                nextSeasonMeta(next)?.let { Text(it, style = AppType.Body, color = AppColors.Muted, maxLines = 1, overflow = TextOverflow.Ellipsis) }
+            }
             Spacer(Modifier.height(22.dp))
             FlowRow(horizontalArrangement = Arrangement.spacedBy(12.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                AppButton(stringResource(R.string.action_about_release), { onOpenRelease(r.alias) }, Modifier.focusRequester(focus.blocking))
+                if (next != null) {
+                    AppButton(
+                        stringResource(R.string.player_watch_next_season),
+                        { onPlayRelease(next.alias.ifEmpty { next.id.toString() }) },
+                        Modifier.focusRequester(focus.blocking),
+                        primary = true,
+                        icon = AppIcons.Play,
+                    )
+                }
+                AppButton(
+                    stringResource(R.string.action_about_release),
+                    { onOpenRelease(r.alias) },
+                    if (next == null) Modifier.focusRequester(focus.blocking) else Modifier,
+                )
                 AppButton(stringResource(R.string.player_restart), actions::restartRelease, icon = AppIcons.Refresh)
                 AppButton(stringResource(R.string.action_back), onBack)
             }
@@ -945,6 +974,18 @@ fun FinishedScreen(ui: PlayerUi, focus: PlayerFocus, actions: PlayerActions, onB
             }
         }
     }
+}
+
+/** «2026 · ТВ · 12 эпизодов» под названием следующего сезона. */
+@Composable
+private fun nextSeasonMeta(r: ReleaseDto): String? {
+    val res = LocalResources.current
+    val parts = listOfNotNull(
+        r.year?.toString(),
+        r.type?.description,
+        com.anilibertytv.box.feature.home.episodesOf(res, r),
+    )
+    return parts.joinToString(" · ").ifEmpty { null }
 }
 
 @Composable

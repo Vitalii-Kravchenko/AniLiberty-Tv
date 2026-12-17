@@ -50,6 +50,7 @@ import com.anilibertytv.shared.api.ApiConfig
 import com.anilibertytv.shared.image.ImageUrlResolver
 import com.anilibertytv.shared.model.EpisodeDto
 import com.anilibertytv.shared.model.ReleaseDto
+import com.anilibertytv.shared.catalog.NextSeason
 import com.anilibertytv.shared.player.PlaybackRules
 import com.anilibertytv.shared.player.PlaybackRules.Segment
 import com.anilibertytv.shared.player.Quality
@@ -102,6 +103,8 @@ data class PlayerUi(
     /** Последний эпизод досмотрен: экран «Сезон просмотрен». */
     val finished: Boolean = false,
     val similar: List<ReleaseDto> = emptyList(),
+    /** Следующая часть франшизы с вышедшими сериями: «Смотреть дальше» после последней серии. */
+    val nextSeason: ReleaseDto? = null,
     val timecodes: Map<String, LocalTimecode> = emptyMap(),
     val settings: PlayerSettings = PlayerSettings(),
     val toast: String? = null,
@@ -284,6 +287,8 @@ class PlayerViewModel @Inject constructor(
         rebuffers.clear()
         hadPlayed = false
         _tick.value = Tick()
+        // последняя серия: заранее узнаём, есть ли следующий сезон, чтобы к концу кнопка уже была
+        if (PlaybackRules.next(_ui.value.episodes, ep.id) == null) findNextSeason()
 
         if (!ep.hasHls) {
             releasePlayer()
@@ -537,6 +542,19 @@ class PlayerViewModel @Inject constructor(
                     _ui.update { it.copy(similar = sim) }
                 }
             }
+        }
+    }
+
+    private var nextSeasonJob: kotlinx.coroutines.Job? = null
+
+    /** Следующая часть франшизы, если в ней уже есть серии (§5.2). Один раз на релиз. */
+    private fun findNextSeason() {
+        val r = _ui.value.release ?: return
+        if (nextSeasonJob != null) return
+        nextSeasonJob = viewModelScope.launch {
+            val id = runCatching { NextSeason.after(api.franchisesOf(r.id), r.id) }.getOrNull() ?: return@launch
+            val next = runCatching { api.release(id.toString()) }.getOrNull() ?: return@launch
+            if (next.episodes.any { it.hasHls }) _ui.update { it.copy(nextSeason = next) }
         }
     }
 

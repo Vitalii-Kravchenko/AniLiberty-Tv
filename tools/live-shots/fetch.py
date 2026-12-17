@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Свежие данные API для снимков на настоящих данных (LiveShotsTest).
 
-Скачивает «Новые эпизоды», расписание недели, полные релизы из «Новых эпизодов» и все
+Скачивает «Новые эпизоды», расписание недели, полные релизы из «Новых эпизодов», их франшизы и все
 картинки из них (постеры, широкие фоны, кадры серий) в папку вне git:
 
     python3 tools/live-shots/fetch.py [папка]      # по умолчанию app/build/live-shots
@@ -61,6 +61,9 @@ def main() -> None:
         full = json.loads(get(f"{API}/anime/releases/{r['id']}"))
         save_json(os.path.join(out, f"r{r['id']}.json"), full)
         images(full, paths)
+        franchises = json.loads(get(f"{API}/anime/franchises/release/{r['id']}"))
+        save_json(os.path.join(out, f"fr{r['id']}.json"), franchises)
+        images(franchises, paths)
 
     def load(p: str) -> bool:
         dest = os.path.join(img_dir, hashlib.md5(p.encode()).hexdigest())
