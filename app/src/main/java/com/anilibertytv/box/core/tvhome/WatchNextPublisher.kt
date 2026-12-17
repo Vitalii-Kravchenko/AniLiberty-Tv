@@ -192,7 +192,7 @@ class WatchNextWorker(context: Context, params: WorkerParameters) : CoroutineWor
 
 /**
  * Система сообщает: зритель убрал нашу карточку (`WATCH_NEXT_PROGRAM_BROWSABLE_DISABLED`) или
- * просит заполнить ряд заново после установки (`INITIALIZE_PROGRAMS`).
+ * просит заполнить ряды заново после установки (`INITIALIZE_PROGRAMS`): и «Продолжить просмотр», и наш канал.
  */
 class WatchNextReceiver : BroadcastReceiver() {
     override fun onReceive(context: Context, intent: Intent) {
@@ -211,7 +211,10 @@ class WatchNextReceiver : BroadcastReceiver() {
                     }
                 }
             }
-            TvContractCompat.ACTION_INITIALIZE_PROGRAMS -> WatchNextWorker.schedule(context)
+            TvContractCompat.ACTION_INITIALIZE_PROGRAMS -> {
+                WatchNextWorker.schedule(context)
+                ChannelWorker.runNow(context)
+            }
         }
     }
 }

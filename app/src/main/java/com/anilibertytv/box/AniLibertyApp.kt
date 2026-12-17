@@ -39,6 +39,8 @@ class AniLibertyApp : Application(), SingletonImageLoader.Factory {
     @Inject lateinit var library: LibraryRepository
     // «Продолжить просмотр» на главном экране Google TV (§6.6): слушает прогресс
     @Inject lateinit var watchNext: WatchNextPublisher
+    // канал «AniLiberty: новые серии» там же (§6.6)
+    @Inject lateinit var channel: com.anilibertytv.box.core.tvhome.ChannelPublisher
     @Inject lateinit var log: AppLog
     @Inject lateinit var prefetcher: com.anilibertytv.box.core.prefetch.EpisodePrefetcher
     @Inject lateinit var content: ContentRepository
@@ -55,6 +57,7 @@ class AniLibertyApp : Application(), SingletonImageLoader.Factory {
         // «Серии заранее» (§5.5): давно не смотренное и обрывки — при запуске и раз в сутки
         prefetcher.cleanupSoon()
         com.anilibertytv.box.core.prefetch.PrefetchCleanupWorker.schedule(this)
+        channel.start()
     }
 
     /** Система просит память (§14 п.3): отдаём свои кеши; картинки Coil чистит сам. */

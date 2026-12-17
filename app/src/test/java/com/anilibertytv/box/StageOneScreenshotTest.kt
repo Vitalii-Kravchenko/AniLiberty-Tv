@@ -162,7 +162,7 @@ class StageOneScreenshotTest {
             }
             shot("s1-settings-interface$sfx", fs) {
                 AppScaffold(RailItem.Settings, {}) {
-                    SettingsContent(UpdateState.Idle, UpdateSettings(), true, UpdateActions(), {}, {}, {}, initial = SettingsSection.Interface, overscan = Overscan.Small, watchNext = true)
+                    SettingsContent(UpdateState.Idle, UpdateSettings(), true, UpdateActions(), {}, {}, {}, initial = SettingsSection.Interface, overscan = Overscan.Small, watchNext = true, tvChannel = true)
                 }
             }
         }

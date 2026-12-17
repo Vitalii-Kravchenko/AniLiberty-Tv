@@ -146,6 +146,7 @@ class UiPrefs(private val context: Context) {
         val scheduleMine = booleanPreferencesKey("ui_schedule_mine")
         val watchNext = booleanPreferencesKey("ui_watch_next")
         val watchNextHidden = stringSetPreferencesKey("ui_watch_next_hidden")
+        val tvChannel = booleanPreferencesKey("ui_tv_channel")
         val quality = stringPreferencesKey("pl_quality")
         val speed = floatPreferencesKey("pl_speed")
         val autoNext = booleanPreferencesKey("pl_auto_next")
@@ -209,6 +210,10 @@ class UiPrefs(private val context: Context) {
     /** «Продолжить просмотр» в Google TV» (§6.6, §7.5): по умолчанию включено. */
     val watchNext: Flow<Boolean> = context.appPrefs.data.map { it[K.watchNext] != false }
     suspend fun setWatchNext(v: Boolean) = edit { it[K.watchNext] = v }
+
+    /** Канал «AniLiberty: новые серии» на главном экране телевизора (§6.6): по умолчанию включён. */
+    val tvChannel: Flow<Boolean> = context.appPrefs.data.map { it[K.tvChannel] != false }
+    suspend fun setTvChannel(v: Boolean) = edit { it[K.tvChannel] = v }
 
     /**
      * Релизы, чьи карточки зритель убрал с главного экрана Google TV (или вышел из аккаунта):

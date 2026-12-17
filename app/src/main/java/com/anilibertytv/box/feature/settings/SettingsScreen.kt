@@ -128,6 +128,7 @@ fun SettingsScreen(
     val overscan by root.saved.collectAsStateWithLifecycle()
     val animations by root.animations.collectAsStateWithLifecycle()
     val watchNext by root.watchNext.collectAsStateWithLifecycle()
+    val tvChannel by root.tvChannel.collectAsStateWithLifecycle()
     val state by vm.state.collectAsStateWithLifecycle()
     val settings by vm.settings.collectAsStateWithLifecycle()
     val m = vm.manager
@@ -151,6 +152,8 @@ fun SettingsScreen(
         onAnimations = root::setAnimations,
         watchNext = watchNext,
         onWatchNext = root::setWatchNext,
+        tvChannel = tvChannel,
+        onTvChannel = root::setTvChannel,
         account = SettingsAccount(session is Session.User, (session as? Session.User)?.profile, pane),
         accountActions = accountActions,
         onLogin = onLogin,
@@ -193,6 +196,8 @@ fun SettingsContent(
     onAnimations: (AnimationMode?) -> Unit = {},
     watchNext: Boolean? = null,
     onWatchNext: (Boolean) -> Unit = {},
+    tvChannel: Boolean? = null,
+    onTvChannel: (Boolean) -> Unit = {},
     account: SettingsAccount = SettingsAccount(),
     accountActions: AccountPaneActions = NoAccountActions,
     onLogin: () -> Unit = {},
@@ -245,7 +250,7 @@ fun SettingsContent(
             } else if (section == SettingsSection.Ads) {
                 AdsPane(account, accountActions, onLogin)
             } else if (section == SettingsSection.Interface) {
-                InterfacePane(overscan, onOverscan, animations, onAnimations, watchNext, onWatchNext, prefs, prefsActions)
+                InterfacePane(overscan, onOverscan, animations, onAnimations, watchNext, onWatchNext, tvChannel, onTvChannel, prefs, prefsActions)
             } else if (section == SettingsSection.Player) {
                 PlayerPane(prefs, prefsActions)
             } else if (section == SettingsSection.Skips) {
@@ -372,6 +377,8 @@ private fun InterfacePane(
     onAnimations: (AnimationMode?) -> Unit,
     watchNext: Boolean?,
     onWatchNext: (Boolean) -> Unit,
+    tvChannel: Boolean?,
+    onTvChannel: (Boolean) -> Unit,
     prefs: PrefsState,
     prefsActions: PrefsActions,
 ) {
@@ -408,6 +415,14 @@ private fun InterfacePane(
                 stringResource(R.string.settings_watch_next_text),
                 RowTrailing.Toggle(watchNext),
                 { onWatchNext(!watchNext) },
+            )
+        }
+        if (tvChannel != null) {
+            SettingsRow(
+                stringResource(R.string.settings_tv_channel_title),
+                stringResource(R.string.settings_tv_channel_text),
+                RowTrailing.Toggle(tvChannel),
+                { onTvChannel(!tvChannel) },
             )
         }
     }

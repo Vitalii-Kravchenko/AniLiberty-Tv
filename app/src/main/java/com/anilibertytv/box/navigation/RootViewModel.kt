@@ -30,6 +30,7 @@ class RootViewModel @Inject constructor(
     account: SessionRepository,
     library: com.anilibertytv.box.core.account.LibraryRepository,
     tvHome: com.anilibertytv.box.core.tvhome.WatchNextPublisher,
+    channel: com.anilibertytv.box.core.tvhome.ChannelPublisher,
 ) : ViewModel() {
 
     /** «Продолжить просмотр» в Google TV» (§6.6): null — на устройстве нет TvProvider, строки нет. */
@@ -38,6 +39,14 @@ class RootViewModel @Inject constructor(
 
     fun setWatchNext(on: Boolean) {
         viewModelScope.launch { prefs.setWatchNext(on) }
+    }
+
+    /** Канал «AniLiberty: новые серии» (§6.6): null — на устройстве нет TvProvider, строки нет. */
+    val tvChannel: StateFlow<Boolean?> = if (!channel.supported) kotlinx.coroutines.flow.MutableStateFlow(null)
+    else prefs.tvChannel.stateIn(viewModelScope, SharingStarted.Eagerly, true)
+
+    fun setTvChannel(on: Boolean) {
+        viewModelScope.launch { prefs.setTvChannel(on) }
     }
 
     /** ♥ и коллекции для значков на постерах (§4.3). */
