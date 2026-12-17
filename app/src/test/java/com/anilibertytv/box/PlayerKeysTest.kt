@@ -82,12 +82,40 @@ class PlayerKeysTest {
         compose.onNode(hasContentDescription("Пауза"), useUnmergedTree = true).assertDoesNotExist()
     }
 
-    @Test fun downOpensEpisodes() {
+    /** ↓ показывает интерфейс с фокусом на «Эпизоды», список открывает следующий OK. */
+    @Test fun downFocusesEpisodes() {
         start()
         press(Key.DirectionDown)
         compose.mainClock.advanceTimeBy(400)
-        compose.onNode(hasText("О релизе")).assertExists()
+        compose.onNode(hasText("О релизе")).assertDoesNotExist()
+        compose.onNode(isFocused() and hasText("Эпизоды")).assertExists()
+        press(Key.DirectionCenter)
+        compose.mainClock.advanceTimeBy(400)
         compose.onNode(isFocused() and hasText("Ункария", substring = true)).assertExists()
+    }
+
+    /** Жалоба с приставки: OK ставил паузу, а отпускание той же кнопки на «Плей» в фокусе снимало её. */
+    @Test fun okReleaseDoesNotResume() {
+        start()
+        compose.onRoot().performKeyInput { keyDown(Key.DirectionCenter) }
+        compose.mainClock.advanceTimeBy(150)
+        tick.value = tick.value.copy(isPlaying = false)
+        compose.mainClock.advanceTimeBy(150)
+        compose.onRoot().performKeyInput { keyUp(Key.DirectionCenter) }
+        compose.mainClock.advanceTimeBy(300)
+        assertEquals(listOf("pause"), actions.calls)
+    }
+
+    /** Жалоба с приставки: на паузе Назад прятал интерфейс, потом показывал снова и выходил только с третьего раза. */
+    @Test fun pausedBackHidesThenExits() {
+        tick.value = tick.value.copy(isPlaying = false)
+        start()
+        press(Key.DirectionUp)
+        back()
+        compose.onNode(hasContentDescription("Смотреть"), useUnmergedTree = true).assertDoesNotExist()
+        assertEquals(0, backs)
+        back()
+        assertEquals(1, backs)
     }
 
     @Test fun backShowsThenExits() {

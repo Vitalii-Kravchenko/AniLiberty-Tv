@@ -280,8 +280,11 @@ class PlayerViewModel @Inject constructor(
     private fun startContent(start: PendingStart) {
         adJob?.cancel()
         pending = start
-        // прежний эпизод больше не играет и не пишет таймкод, пока решаем про рекламу
-        _player.value?.let { it.pause(); it.clearMediaItems() }
+        // прежний эпизод больше не играет и не пишет таймкод, пока решаем про рекламу.
+        // Сначала stop(): пустой список у подготовленного плеера — это STATE_ENDED, и раньше
+        // смена эпизода выглядела как «эпизод досмотрен»: новый отмечался просмотренным, а
+        // автопереход включал следующий за ним (или экран «Сезон просмотрен» на последнем)
+        _player.value?.let { it.pause(); it.stop(); it.clearMediaItems() }
         if (stopped) return
         adJob = viewModelScope.launch {
             showAdIfNeeded(start.ep)
@@ -460,8 +463,13 @@ class PlayerViewModel @Inject constructor(
         }
     }
 
+    /** Плеер сейчас играет именно выбранный эпизод (а не прежний, пока готовится новый). */
+    private fun playsCurrent(p: Player? = _player.value): Boolean =
+        p != null && pending == null && p.currentMediaItem?.mediaId != null && p.currentMediaItem?.mediaId == _ui.value.episode?.id
+
     private fun onEnded() {
         val ui = _ui.value
+        if (!playsCurrent()) return
         saveNow(ended = true)
         val next = ui.next
         when {
@@ -483,6 +491,12 @@ class PlayerViewModel @Inject constructor(
         tickJob = viewModelScope.launch {
             while (isActive) {
                 val p = _player.value ?: break
+                // пока готовится новый эпизод, у плеера ещё позиция прежнего: её не показываем и не сохраняем
+                if (!playsCurrent(p)) {
+                    _tick.update { it.copy(buffering = true, isPlaying = false, nextCard = false, segment = null) }
+                    delay(250)
+                    continue
+                }
                 val ui = _ui.value
                 val ep = ui.episode
                 val pos = p.currentPosition
@@ -725,6 +739,8 @@ class PlayerViewModel @Inject constructor(
         val ep = ui.episode ?: return
         if (ui.resumeAsk != null) return
         val p = _player.value
+        // позиция плеера относится к прежнему эпизоду — для текущего её не пишем
+        if (p != null && p.currentMediaItem != null && p.currentMediaItem?.mediaId != ep.id) return
         val dur = ((p?.duration?.takeIf { it != C.TIME_UNSET && it > 0 } ?: 0L) / 1000).toInt()
             .takeIf { it > 0 } ?: (ep.duration ?: 0)
         val pos = if (ended) dur else ((p?.currentPosition ?: resumeAfterStartMs) / 1000).toInt()

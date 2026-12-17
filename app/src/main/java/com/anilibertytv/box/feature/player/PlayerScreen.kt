@@ -308,9 +308,16 @@ fun PlayerContent(
             hasTarget -> actions.cancelScrub()
             controls && shownByBack -> latestOnBack()
             controls -> hideControls()
+            // на паузе выйти случайно нельзя: картинка стоит, интерфейс только что скрыли сами —
+            // второе Назад выходит сразу, без повторного показа интерфейса
+            !isPlaying -> latestOnBack()
             else -> { showControls(); shownByBack = true }
         }
     }
+
+    // OK при скрытом интерфейсе срабатывает на нажатие, а кнопка Play в фокусе — на отпускание той
+    // же клавиши: без этого флага пауза тут же снималась (значок мигал). Отпускание проглатываем
+    var swallowOkUp by remember { mutableStateOf(false) }
 
     /** Кнопки при скрытом интерфейсе (§2.2). */
     fun hiddenKey(e: KeyEvent, allowOk: Boolean): Boolean {
@@ -323,6 +330,7 @@ fun PlayerContent(
                     if (isPlaying) actions.pause()
                     showControls()
                 }
+                swallowOkUp = true
                 true
             }
             Key.DirectionLeft, Key.DirectionRight -> {
@@ -333,7 +341,8 @@ fun PlayerContent(
                 true
             }
             Key.DirectionUp -> { showControls(); true }
-            Key.DirectionDown -> { showControls(null); openPanel(PlayerPanel.Episodes); true }
+            // ↓ — интерфейс с фокусом на «Эпизоды»: список открывается следующим OK, а не сразу
+            Key.DirectionDown -> { showControls(f.episodes); true }
             else -> false
         }
     }
@@ -351,6 +360,10 @@ fun PlayerContent(
                         showControls()
                     }
                     return@onPreviewKeyEvent e.key != Key.Back
+                }
+                if (swallowOkUp && e.type == KeyEventType.KeyUp && e.key in OkKeys) {
+                    swallowOkUp = false
+                    return@onPreviewKeyEvent true
                 }
                 if (e.type != KeyEventType.KeyDown || blocking) return@onPreviewKeyEvent false
                 when (e.key) {
@@ -509,3 +522,5 @@ fun episodeLine(ep: EpisodeDto?): String {
     val res = LocalResources.current
     return ep?.let { PlayerViewModel.episodeTitle(res, it) }.orEmpty()
 }
+
+private val OkKeys = setOf(Key.DirectionCenter, Key.Enter, Key.NumPadEnter)

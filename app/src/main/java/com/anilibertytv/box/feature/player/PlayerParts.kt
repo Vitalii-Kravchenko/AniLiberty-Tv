@@ -396,7 +396,8 @@ private fun SeekBar(
                 if (t.durationMs > 0 && ep != null) {
                     val notch = 2.dp.toPx()
                     listOfNotNull(ep.opening, ep.ending).filter { it.isValid }.forEach { s ->
-                        listOf(s.start!!, s.stop!!).forEach { sec ->
+                        // засечка только между частями: в самом начале и в конце эпизода (эндинг до финала) её нет
+                        listOf(s.start!!, s.stop!!).filter { sec -> sec * 1000L in 1_000L..(t.durationMs - 1_000L) }.forEach { sec ->
                             drawRect(Color.Black.copy(alpha = 0.35f), Offset(x(sec * 1000L) - notch / 2, y - h / 2), Size(notch, h))
                         }
                     }
