@@ -151,4 +151,40 @@ class PlayerKeysTest {
         assertEquals(listOf("dismissNext"), actions.calls)
         assertEquals(0, backs)
     }
+
+    /**
+     * Жалоба с приставки: пауза → «Плей», меню ещё видно → Назад прятал меню, следующее Назад
+     * снова показывало меню, и выйти получалось только с третьего раза.
+     */
+    @Test fun playingBackHidesThenExits() {
+        start()
+        press(Key.DirectionUp)
+        compose.onNode(hasContentDescription("Пауза"), useUnmergedTree = true).assertExists()
+        back()
+        compose.onNode(hasContentDescription("Пауза"), useUnmergedTree = true).assertDoesNotExist()
+        assertEquals(0, backs)
+        back()
+        assertEquals(1, backs)
+    }
+
+    /** После скрытия меню другая кнопка (перемотка) возвращает защиту: Назад снова сначала показывает меню. */
+    @Test fun backAfterOtherKeyShowsControlsFirst() {
+        start()
+        press(Key.DirectionUp)
+        back()
+        press(Key.DirectionRight)
+        back()
+        assertEquals(0, backs)
+        compose.onNode(hasContentDescription("Пауза"), useUnmergedTree = true).assertExists()
+    }
+
+    /** Жалоба с приставки: на эндинге → с «Смотреть сейчас» уводил фокус на «Пропустить эндинг» под карточкой. */
+    @Test fun nextCardOverEndingKeepsFocusInCard() {
+        tick.value = tick.value.copy(positionMs = 1_420_000, nextCard = true, segment = PlaybackRules.Segment.Ending)
+        start(Samples.player.copy(episode = Samples.episodes[3]))
+        compose.onNode(isFocused() and hasText("Смотреть сейчас")).assertExists()
+        compose.onNode(hasText("Пропустить эндинг")).assertDoesNotExist()
+        press(Key.DirectionRight)
+        compose.onNode(isFocused() and hasText("Отмена")).assertExists()
+    }
 }

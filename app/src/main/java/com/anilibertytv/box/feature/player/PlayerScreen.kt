@@ -177,6 +177,8 @@ fun PlayerContent(
 ) {
     var controls by remember { mutableStateOf(initialControls) }
     var shownByBack by remember { mutableStateOf(false) }
+    // меню только что скрыли кнопкой Назад: следующее Назад сразу выходит, а не показывает меню снова
+    var hiddenByBackAt by remember { mutableLongStateOf(0L) }
     var seekMini by remember { mutableStateOf(false) }
     var panel by remember { mutableStateOf(initialPanel) }
     var saver by remember { mutableStateOf(initialSaver) }
@@ -193,8 +195,10 @@ fun PlayerContent(
 
     val blocking = ui.problem != null || ui.finished || ui.loading
     val dialog = ui.resumeAsk != null
-    val showSkip = segment != null && !blocking && !dialog && panel == null
     val showNext = nextCard && !blocking && !dialog && panel == null && ui.next != null
+    // пока видна карточка «Следующая серия», «Пропустить эндинг» не показываем: она лежала под
+    // карточкой и забирала фокус по → с «Смотреть»; дальше эндинга и так только следующая серия
+    val showSkip = segment != null && !blocking && !dialog && panel == null && !showNext
 
     fun focusIdle() = if (showSkip) f.skip else if (showNext) f.next else f.root
 
@@ -307,10 +311,12 @@ fun PlayerContent(
             showNext && !controls -> actions.dismissNext()
             hasTarget -> actions.cancelScrub()
             controls && shownByBack -> latestOnBack()
-            controls -> hideControls()
+            controls -> { hideControls(); hiddenByBackAt = System.nanoTime() }
             // на паузе выйти случайно нельзя: картинка стоит, интерфейс только что скрыли сами —
-            // второе Назад выходит сразу, без повторного показа интерфейса
+            // второе Назад выходит сразу, без повторного показа интерфейса. Так же, если меню
+            // только что (≤ 5 с, без других кнопок) скрыли этим же Назад во время просмотра
             !isPlaying -> latestOnBack()
+            hiddenByBackAt != 0L && System.nanoTime() - hiddenByBackAt < BACK_EXIT_WINDOW_NS -> latestOnBack()
             else -> { showControls(); shownByBack = true }
         }
     }
@@ -353,6 +359,7 @@ fun PlayerContent(
             .background(Color.Black)
             .onPreviewKeyEvent { e ->
                 lastInput = System.nanoTime()
+                if (e.key != Key.Back) hiddenByBackAt = 0L
                 if (saver) {
                     // любая кнопка возвращает интерфейс; Back обработает BackHandler
                     if (e.key != Key.Back && e.type == KeyEventType.KeyDown) {
@@ -525,3 +532,6 @@ fun episodeLine(ep: EpisodeDto?): String {
 }
 
 private val OkKeys = setOf(Key.DirectionCenter, Key.Enter, Key.NumPadEnter)
+
+/** Сколько после «Назад, меню скрыто» следующее Назад выходит из плеера сразу. */
+private const val BACK_EXIT_WINDOW_NS = 5_000_000_000L
