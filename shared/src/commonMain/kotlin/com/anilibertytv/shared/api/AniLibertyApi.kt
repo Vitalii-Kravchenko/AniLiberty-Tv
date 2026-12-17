@@ -169,6 +169,12 @@ class AniLibertyApi(
             parameter("exclude", CatalogFilter.GRID_EXCLUDE)
         }
 
+    /** Случайные жанры — ряд «Жанры» на главной (§4.3 п.10). */
+    suspend fun randomGenres(limit: Int = 12): List<GenreDto> = get("/anime/genres/random") { parameter("limit", limit) }
+
+    /** Случайные франшизы — ряд «Франшизы» на главной (§4.3 п.9). */
+    suspend fun randomFranchises(limit: Int = 12): List<FranchiseDto> = get("/anime/franchises/random") { parameter("limit", limit) }
+
     /** Все франшизы (без списка частей). */
     suspend fun franchises(): List<FranchiseDto> = get("/anime/franchises")
 

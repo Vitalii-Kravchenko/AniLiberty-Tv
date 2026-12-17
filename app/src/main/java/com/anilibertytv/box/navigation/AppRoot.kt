@@ -307,6 +307,8 @@ fun AppRoot(
                         onExit = { activity?.finish() },
                         onReady = { homeReady = true },
                         holdContent = splashIntro,
+                        onOpenGenre = { g -> nav.navigate(GenreRoute(g.id, g.name)) },
+                        onOpenFranchise = { nav.navigate(FranchiseRoute(it)) },
                     )
                 }
                 composable<LoginRoute> {

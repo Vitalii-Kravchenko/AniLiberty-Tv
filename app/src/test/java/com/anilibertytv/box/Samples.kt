@@ -77,6 +77,22 @@ object Samples {
         seasonKey = com.anilibertytv.box.feature.home.SeasonKey(3, 2026),
     )
 
+    /** Ряды «Франшизы» и «Жанры» (§4.3 п.9–10). */
+    val homeAll = homeFull.copy(
+        franchises = listOf(
+            Triple("Дом теней", 2021 to 2022, 2), Triple("Магическая битва", 2020 to 2025, 4),
+            Triple("Провожающая в последний путь Фрирен", 2023 to 2026, 2), Triple("Атака титанов", 2013 to 2023, 7),
+            Triple("Моб Психо 100", 2016 to 2022, 3),
+        ).mapIndexed { i, (n, y, parts) ->
+            com.anilibertytv.shared.model.FranchiseDto(
+                id = "fr$i", name = n, nameEnglish = "Franchise $i", firstYear = y.first, lastYear = y.second,
+                totalReleases = parts, totalEpisodes = parts * 12,
+            )
+        },
+        genres = listOf("Магия" to 110, "Драма" to 862, "Комедия" to 1_204, "Психологическое" to 147, "Фэнтези" to 731, "Сэйнэн" to 288, "Спорт" to 64)
+            .mapIndexed { i, (n, c) -> GenreDto(100 + i, n, totalReleases = c) },
+    )
+
     val continueItems = listOf(
         ContinueItem(1, "fool-night", "Ночь дурака", null, "ep5", "5", "Ункария клювовидная", null, 751, 1_579, false, 3),
         ContinueItem(10, "r0", "Магическая битва", null, "x4", "4", null, null, 0, 0, true, 2),

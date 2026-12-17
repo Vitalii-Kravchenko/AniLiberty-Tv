@@ -139,4 +139,50 @@ class HomeRowsTest {
 
     @Config(qualifiers = "ru-w960dp-h540dp-land-television-tvdpi")
     @Test fun newEpisodes720p() = newEpisodesRow("home-new-episodes-720p")
+
+    /** «Обновления в избранном», «Франшизы», «Жанры» (§4.3 п.7, 9, 10): вход в ряд, OK открывает. */
+    private fun browseRows(name: String, fontScale: Float = 1f) {
+        val opened = mutableListOf<String>()
+        compose.setContent {
+            val d = androidx.compose.ui.platform.LocalDensity.current
+            androidx.compose.runtime.CompositionLocalProvider(androidx.compose.ui.platform.LocalDensity provides androidx.compose.ui.unit.Density(d.density, fontScale)) {
+                AniLibertyTheme {
+                    com.anilibertytv.box.navigation.AppScaffold(com.anilibertytv.box.navigation.RailItem.Home, {}) {
+                        HomeContent(
+                            UiState.Content(Samples.homeAll), emptyList(), false, {}, deviceOnly = false,
+                            onOpenRelease = { opened += "release:$it" },
+                            rows = listOf(com.anilibertytv.box.core.datastore.HomeRow.FavoriteUpdates, com.anilibertytv.box.core.datastore.HomeRow.Franchises, com.anilibertytv.box.core.datastore.HomeRow.Genres),
+                            favoriteUpdates = Samples.others.take(6),
+                            onOpenGenre = { opened += "genre:${it.id}" },
+                            onOpenFranchise = { opened += "franchise:$it" },
+                        )
+                    }
+                }
+            }
+        }
+        compose.waitForIdle()
+        compose.onNode(androidx.compose.ui.test.hasText("Обновления в избранном")).assertExists()
+        press(Key.DirectionDown)
+        assert(focused().startsWith(Samples.others[0].name.main)) { focused() }
+        press(Key.DirectionCenter)
+        press(Key.DirectionDown)
+        assert(focused().contains("Дом теней")) { focused() }
+        press(Key.DirectionRight)
+        compose.mainClock.advanceTimeBy(1000)
+        compose.onRoot().captureRoboImage("build/outputs/roborazzi/$name-franchises.png")
+        press(Key.DirectionCenter)
+        press(Key.DirectionDown)
+        assert(focused().startsWith("Магия")) { focused() }
+        compose.mainClock.advanceTimeBy(1000)
+        compose.onRoot().captureRoboImage("build/outputs/roborazzi/$name-genres.png")
+        press(Key.DirectionCenter)
+        assertEquals(listOf("release:r0", "franchise:fr1", "genre:100"), opened)
+    }
+
+    @Test fun browseRows() = browseRows("home-browse")
+
+    @Test fun browseRowsFont130() = browseRows("home-browse-font130", 1.3f)
+
+    @Config(qualifiers = "ru-w960dp-h540dp-land-television-tvdpi")
+    @Test fun browseRows720p() = browseRows("home-browse-720p")
 }

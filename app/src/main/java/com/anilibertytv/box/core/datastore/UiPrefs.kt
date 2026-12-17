@@ -90,7 +90,10 @@ enum class HomeRow(@StringRes val label: Int) {
     NewEpisodes(R.string.home_row_new_episodes),
     Videos(R.string.home_row_videos),
     Season(R.string.home_row_season_short),
+    FavoriteUpdates(R.string.home_row_favorites),
     Recommended(R.string.home_row_recommended),
+    Franchises(R.string.home_row_franchises),
+    Genres(R.string.home_row_genres),
     ;
 
     companion object {

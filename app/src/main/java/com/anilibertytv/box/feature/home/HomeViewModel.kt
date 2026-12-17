@@ -21,6 +21,10 @@ import com.anilibertytv.box.core.datastore.HomeRow
 import com.anilibertytv.box.core.util.UiState
 import com.anilibertytv.shared.ads.AdAccount
 import com.anilibertytv.shared.api.AniLibertyApi
+import com.anilibertytv.shared.account.AccountApi
+import com.anilibertytv.shared.account.FavoriteSort
+import com.anilibertytv.shared.model.FranchiseDto
+import com.anilibertytv.shared.model.GenreDto
 import com.anilibertytv.shared.model.PromotionDto
 import com.anilibertytv.shared.model.ReleaseDto
 import com.anilibertytv.shared.model.ScheduleItemDto
@@ -68,6 +72,9 @@ data class HomeData(
     /** «Аниме сезона»: онгоинги текущего сезона по рейтингу (§13 №2). */
     val season: List<ReleaseDto> = emptyList(),
     val seasonKey: SeasonKey? = null,
+    /** «Франшизы» и «Жанры» (§4.3 п.9–10): случайные, как на сайте. */
+    val franchises: List<FranchiseDto> = emptyList(),
+    val genres: List<GenreDto> = emptyList(),
 )
 
 /** Сезон ряда «Аниме сезона»: [index] 0 — зима … 3 — осень. */
@@ -81,6 +88,7 @@ class HomeViewModel @Inject constructor(
     private val session: SessionRepository,
     private val sync: SyncRepository,
     library: LibraryRepository,
+    private val account: AccountApi,
 ) : ViewModel() {
 
     /** Вошёл ли зритель: подсказка о входе и подпись «на этом устройстве» — только гостю (§3.8). */
@@ -90,6 +98,24 @@ class HomeViewModel @Inject constructor(
     /** Последние просмотры аккаунта в «Продолжить просмотр» (в фоне, экран читает Room). */
     fun refreshAccount() {
         viewModelScope.launch { runCatching { sync.pullRecent(force = false) } }
+        if (signedIn.value && System.currentTimeMillis() - favoritesAt > FAVORITES_EVERY_MS) loadFavorites()
+    }
+
+    private val _favoriteUpdates = MutableStateFlow<List<ReleaseDto>>(emptyList())
+
+    /**
+     * «Обновления в избранном» (§4.3 п.7, только с аккаунтом): избранное, где недавно вышли серии,
+     * свежие сверху. Один запрос при входе и при возврате на главную, не чаще раза в 2 мин.
+     */
+    val favoriteUpdates: StateFlow<List<ReleaseDto>> = _favoriteUpdates.asStateFlow()
+    private var favoritesAt = 0L
+
+    private fun loadFavorites() {
+        favoritesAt = System.currentTimeMillis()
+        viewModelScope.launch {
+            val list = runCatching { account.favorites(1, FAVORITES_LIMIT, FavoriteSort.FreshDesc).data }.getOrNull() ?: return@launch
+            if (signedIn.value) _favoriteUpdates.value = list
+        }
     }
 
 
@@ -137,6 +163,11 @@ class HomeViewModel @Inject constructor(
         viewModelScope.launch { launch.value = prefs.countLaunch() }
         load()
         viewModelScope.launch {
+            signedIn.collect { user ->
+                if (user) loadFavorites() else _favoriteUpdates.value = emptyList()
+            }
+        }
+        viewModelScope.launch {
             combine(session.session.map { it.adAccount().withContentAds }, prefs.ui.map { it.projectPromos }) { a, b -> a to b }
                 .distinctUntilChanged().drop(1).collect { (_, project) ->
                     val c = _state.value as? UiState.Content ?: return@collect
@@ -165,6 +196,8 @@ class HomeViewModel @Inject constructor(
                     val season = async {
                         runCatching { api.catalog(seasonOngoingFilter(now.year, now.monthValue), page = 1, limit = 20).data }.getOrDefault(emptyList())
                     }
+                    val franchises = async { runCatching { api.randomFranchises(12) }.getOrDefault(emptyList()) }
+                    val genres = async { runCatching { api.randomGenres(12) }.getOrDefault(emptyList()) }
                     val l = latest.await()
                     promos = promo.await()
                     HomeData(
@@ -172,6 +205,8 @@ class HomeViewModel @Inject constructor(
                         videos = videos.await(),
                         season = season.await(),
                         seasonKey = SeasonKey(AnimeSeason.ofMonth(now.monthValue).ordinal, now.year),
+                        franchises = franchises.await(),
+                        genres = genres.await(),
                     )
                 }
                 if (data.latest.isEmpty() && data.slides.isEmpty()) UiState.Empty else UiState.Content(data)
@@ -197,6 +232,8 @@ class HomeViewModel @Inject constructor(
 
     companion object {
         private val reportedViews = mutableSetOf<String>()
+        private const val FAVORITES_LIMIT = 20
+        private const val FAVORITES_EVERY_MS = 2 * 60_000L
 
         /**
          * Слайды hero — все промо в порядке сайта: с релизом, объявления проекта и реклама. Реклама —

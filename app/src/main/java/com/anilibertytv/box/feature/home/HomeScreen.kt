@@ -1,5 +1,10 @@
 package com.anilibertytv.box.feature.home
 
+import com.anilibertytv.box.feature.genres.FranchiseCard
+import com.anilibertytv.box.feature.genres.GenreTile
+import com.anilibertytv.box.feature.genres.years
+import com.anilibertytv.shared.model.FranchiseDto
+import com.anilibertytv.shared.model.GenreDto
 import com.anilibertytv.box.core.datastore.HomeRow
 import com.anilibertytv.shared.model.VideoDto
 
@@ -142,6 +147,8 @@ fun HomeScreen(
     onExit: () -> Unit,
     onReady: () -> Unit = {},
     holdContent: Boolean = false,
+    onOpenGenre: (GenreDto) -> Unit = {},
+    onOpenFranchise: (String) -> Unit = {},
     viewModel: HomeViewModel = hiltViewModel(),
 ) {
     val state by viewModel.state.collectAsStateWithLifecycle()
@@ -160,6 +167,7 @@ fun HomeScreen(
     val signedIn by viewModel.signedIn.collectAsStateWithLifecycle()
     val newEpisodes by viewModel.newEpisodes.collectAsStateWithLifecycle()
     val rows by viewModel.rows.collectAsStateWithLifecycle()
+    val favoriteUpdates by viewModel.favoriteUpdates.collectAsStateWithLifecycle()
     // вернулись на главную (из плеера, с сайта) — свежий «Продолжить просмотр» аккаунта, не чаще раза в 2 мин
     LifecycleResumeEffect(Unit) {
         viewModel.refreshAccount()
@@ -184,6 +192,9 @@ fun HomeScreen(
             onPromoOpened = viewModel::promoOpened,
             newEpisodes = newEpisodes,
             rows = rows,
+            favoriteUpdates = favoriteUpdates,
+            onOpenGenre = onOpenGenre,
+            onOpenFranchise = onOpenFranchise,
         )
     }
     // Назад на главной — «Выйти?» (§2.1, §4.3)
@@ -215,6 +226,9 @@ fun HomeContent(
     onPromoOpened: (PromotionDto) -> Unit = {},
     newEpisodes: List<ReleaseDto> = emptyList(),
     rows: List<HomeRow> = HomeRow.entries,
+    favoriteUpdates: List<ReleaseDto> = emptyList(),
+    onOpenGenre: (GenreDto) -> Unit = {},
+    onOpenFranchise: (String) -> Unit = {},
 ) {
     when (state) {
         UiState.Loading -> HomeSkeleton()
@@ -225,7 +239,7 @@ fun HomeContent(
             onRetry,
             details = state.message,
         )
-        is UiState.Content -> HomeLoaded(state.data, continueItems, loginHint, deviceOnly, onOpenRelease, onPlay, onLogin, onHideHint, onPromoShown, onPromoOpened, newEpisodes, rows)
+        is UiState.Content -> HomeLoaded(state.data, continueItems, loginHint, deviceOnly, onOpenRelease, onPlay, onLogin, onHideHint, onPromoShown, onPromoOpened, newEpisodes, rows, favoriteUpdates, onOpenGenre, onOpenFranchise)
     }
 }
 
@@ -243,6 +257,9 @@ private fun HomeLoaded(
     onPromoOpened: (PromotionDto) -> Unit,
     newEpisodes: List<ReleaseDto>,
     rows: List<HomeRow>,
+    favoriteUpdates: List<ReleaseDto>,
+    onOpenGenre: (GenreDto) -> Unit,
+    onOpenFranchise: (String) -> Unit,
 ) {
     val hold = LocalDpadHold.current
     val density = LocalDensity.current
@@ -457,6 +474,48 @@ private fun HomeLoaded(
                                             releaseId = r.id,
                                             onClick = { onOpenRelease(r.alias.ifEmpty { r.id.toString() }) },
                                             modifier = entry.item(i).then(focusMod("s:${r.id}") { cardInfo = heroOf(res, r, res.getString(R.string.home_over_season), HomeViewModel.backdropOf(r)) }),
+                                        )
+                                    }
+                                }
+                            }
+                        }
+                        HomeRow.FavoriteUpdates -> {
+                            if (favoriteUpdates.isNotEmpty()) {
+                                row("favorites", res.getString(R.string.home_row_favorites), res.getString(R.string.home_row_favorites_hint), ::bringRow) { entry ->
+                                    itemsIndexed(favoriteUpdates, key = { _, r -> r.id }) { i, r ->
+                                        PosterCard(
+                                            title = r.name.main,
+                                            poster = ImageUrlResolver.resolve(r.poster?.best()),
+                                            rating = r.rating?.average,
+                                            releaseId = r.id,
+                                            onClick = { onOpenRelease(r.alias.ifEmpty { r.id.toString() }) },
+                                            modifier = entry.item(i).then(focusMod("f:${r.id}") { cardInfo = heroOf(res, r, res.getString(R.string.home_over_favorites), HomeViewModel.backdropOf(r)) }),
+                                        )
+                                    }
+                                }
+                            }
+                        }
+                        HomeRow.Franchises -> {
+                            if (data.franchises.isNotEmpty()) {
+                                row("franchises", res.getString(R.string.home_row_franchises), null, ::bringRow) { entry ->
+                                    itemsIndexed(data.franchises, key = { _, f -> f.id }) { i, f ->
+                                        FranchiseCard(
+                                            f, FranchiseWidth,
+                                            onClick = { onOpenFranchise(f.id) },
+                                            modifier = entry.item(i).then(focusMod("fr:${f.id}") { cardInfo = f.heroInfo(res) }),
+                                        )
+                                    }
+                                }
+                            }
+                        }
+                        HomeRow.Genres -> {
+                            if (data.genres.isNotEmpty()) {
+                                row("genres", res.getString(R.string.home_row_genres), null, ::bringRow) { entry ->
+                                    itemsIndexed(data.genres, key = { _, g -> g.id }) { i, g ->
+                                        GenreTile(
+                                            g, AppDimens.PosterW,
+                                            onClick = { onOpenGenre(g) },
+                                            modifier = entry.item(i).then(focusMod("g:${g.id}") { cardInfo = g.heroInfo(res) }),
                                         )
                                     }
                                 }
@@ -815,3 +874,32 @@ private fun ContinueItem.heroInfo(res: Resources): HeroInfo {
         backdrop = preview ?: poster,
     )
 }
+
+/** Ширина карточки франшизы в ряду главной (16:9, §3.3 WideCard). */
+private val FranchiseWidth = 240.dp
+
+/** Франшиза в hero: годы, части и эпизоды, фон — её картинка. */
+private fun FranchiseDto.heroInfo(res: Resources): HeroInfo = HeroInfo(
+    overline = res.getString(R.string.home_over_franchise),
+    title = name,
+    meta = AnnotatedString(
+        listOfNotNull(
+            years(),
+            totalReleases?.takeIf { it > 0 }?.let { Format.parts(res, it) },
+            totalEpisodes?.takeIf { it > 0 }?.let { Format.episodes(res, it) },
+        ).joinToString(" · "),
+    ),
+    genres = "",
+    description = nameEnglish,
+    backdrop = image?.best(),
+)
+
+/** Жанр в hero: количество релизов, фон — картинка жанра. */
+private fun GenreDto.heroInfo(res: Resources): HeroInfo = HeroInfo(
+    overline = res.getString(R.string.home_over_genre),
+    title = name,
+    meta = AnnotatedString(totalReleases?.let { Format.releases(res, it) }.orEmpty()),
+    genres = "",
+    description = null,
+    backdrop = image?.best(),
+)

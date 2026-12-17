@@ -692,6 +692,13 @@
     <string name="pref_home_hidden">Скрыт</string>
     <string name="pref_home_reset">Вернуть как было</string>
     <string name="home_row_season_short">Аниме сезона</string>
+    <string name="home_row_favorites">Обновления в избранном</string>
+    <string name="home_row_favorites_hint">свежие сверху</string>
+    <string name="home_over_favorites">ОБНОВЛЕНИЕ В ИЗБРАННОМ</string>
+    <string name="home_row_franchises">Франшизы</string>
+    <string name="home_over_franchise">ФРАНШИЗА</string>
+    <string name="home_row_genres">Жанры</string>
+    <string name="home_over_genre">ЖАНР</string>
     <string name="pref_text_size">Размер текста</string>
     <string name="pref_text_size_text">Системный размер, но не больше 130%</string>
     <string name="text_standard">Стандартный</string>
