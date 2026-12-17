@@ -1,0 +1,350 @@
+package com.anilibertytv.box.core.prefetch
+
+import android.content.Context
+import android.net.ConnectivityManager
+import android.os.Process
+import android.os.StatFs
+import androidx.annotation.OptIn
+import androidx.media3.common.util.UnstableApi
+import androidx.media3.datasource.DataSpec
+import androidx.media3.datasource.cache.CacheDataSource
+import androidx.media3.datasource.cache.CacheWriter
+import androidx.media3.datasource.okhttp.OkHttpDataSource
+import com.anilibertytv.box.BuildConfig
+import com.anilibertytv.box.core.diag.AppLog
+import com.anilibertytv.shared.api.ApiConfig
+import com.anilibertytv.shared.model.EpisodeDto
+import com.anilibertytv.shared.model.ReleaseDto
+import com.anilibertytv.shared.player.Quality
+import com.anilibertytv.shared.prefetch.HlsPlaylist
+import com.anilibertytv.shared.prefetch.HlsSegment
+import com.anilibertytv.shared.prefetch.PrefetchCapacity
+import com.anilibertytv.shared.prefetch.PrefetchMode
+import com.anilibertytv.shared.prefetch.PrefetchRules
+import com.anilibertytv.shared.storage.StorageMath
+import dagger.hilt.android.qualifiers.ApplicationContext
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.asCoroutineDispatcher
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.isActive
+import kotlinx.coroutines.job
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.runInterruptible
+import okhttp3.OkHttpClient
+import okhttp3.Request
+import java.io.IOException
+import java.util.concurrent.Executors
+import javax.inject.Inject
+import javax.inject.Singleton
+import kotlin.coroutines.coroutineContext
+
+/** Что сейчас смотрят: серия, следующая за ней и качество (§5.5). */
+data class PlaySession(
+    val release: ReleaseDto,
+    val episode: EpisodeDto,
+    val next: EpisodeDto?,
+    val quality: Quality,
+    /** Опенинг и эндинг, если их пропускают автоматически, — мс; их сегменты не качаем. */
+    val skip: List<LongRange> = emptyList(),
+    val nextSkip: List<LongRange> = emptyList(),
+)
+
+/** Для плеера: докуда текущая серия уже на диске и готова ли следующая. */
+data class PrefetchProgress(val episodeId: String? = null, val cachedToMs: Long = 0, val nextReady: Boolean = false)
+
+/**
+ * «Серии заранее» (§5.5): один загрузчик, один сегмент за раз, по порядку. Сначала текущая серия
+ * от места просмотра до конца, потом следующая. Плеер всегда первый: при буфере ниже 20 с загрузка
+ * ждёт. Только пока плеер этого аниме открыт и приложение на экране — в фоне не качаем никогда.
+ */
+@OptIn(UnstableApi::class)
+@Singleton
+class EpisodePrefetcher @Inject constructor(
+    @ApplicationContext private val context: Context,
+    private val store: EpisodeStore,
+    okHttp: OkHttpClient,
+    private val log: AppLog,
+) {
+    // свой поток с низким приоритетом: запись на медленную флеш-память не мешает интерфейсу
+    private val dispatcher = Executors.newSingleThreadExecutor { r ->
+        Thread({ Process.setThreadPriority(Process.THREAD_PRIORITY_BACKGROUND); r.run() }, "prefetch")
+    }.asCoroutineDispatcher()
+    private val scope = CoroutineScope(SupervisorJob() + dispatcher)
+    private val http = okHttp.newBuilder().cache(null).build()
+    private val upstream = OkHttpDataSource.Factory(http).setUserAgent(ApiConfig.userAgent(BuildConfig.VERSION_NAME))
+
+    private var job: Job? = null
+    @Volatile private var session: PlaySession? = null
+    @Volatile private var positionMs = 0L
+    @Volatile private var durationMs = 0L
+    @Volatile private var bufferedAheadMs = 0L
+    @Volatile private var playing = false
+    @Volatile private var watchedMs = 0L
+    @Volatile private var finished = false
+    @Volatile private var slow = false
+    private var lastProgressAt = 0L
+    private val playlists = HashMap<String, List<HlsSegment>>()
+
+    private val _progress = MutableStateFlow(PrefetchProgress())
+    val progress: StateFlow<PrefetchProgress> = _progress.asStateFlow()
+
+    /** Уборка при запуске приложения: давно не смотренное и обрывки (§5.5 п.2). */
+    fun cleanupSoon() {
+        scope.launch { runCatching { store.cleanup() } }
+    }
+
+    /** Плеер начал серию (или сменил качество). */
+    fun begin(s: PlaySession) {
+        val old = session
+        if (old != null && old.release.id != s.release.id) leave()
+        if (old == null || old.release.id != s.release.id) {
+            watchedMs = 0
+            finished = false
+        }
+        session = s
+        positionMs = 0
+        _progress.value = PrefetchProgress(s.episode.id)
+        scope.launch { keepOnly(s) }
+        start()
+    }
+
+    /** Из тика плеера: позиция, длительность, буфер вперёд и идёт ли воспроизведение. */
+    fun progress(position: Long, duration: Long, bufferedAhead: Long, isPlaying: Boolean) {
+        val now = System.currentTimeMillis()
+        if (isPlaying && playing && lastProgressAt > 0) watchedMs += (now - lastProgressAt).coerceIn(0, 1_000)
+        lastProgressAt = now
+        positionMs = position
+        durationMs = duration
+        bufferedAheadMs = bufferedAhead
+        playing = isPlaying
+    }
+
+    /** Серию досмотрели до конца: «попробовал и закрыл» уже не про этот случай. */
+    fun episodeFinished() {
+        finished = true
+    }
+
+    /** Приложение свернули: загрузка останавливается, скачанное остаётся. */
+    fun pause() {
+        job?.cancel()
+        job = null
+        lastProgressAt = 0
+    }
+
+    fun resume() {
+        if (session != null) start()
+    }
+
+    /** Ушли из плеера этого аниме: загрузка сразу останавливается, лишнее удаляется (§5.5 п.2). */
+    fun leave() {
+        val s = session ?: return
+        session = null
+        job?.cancel()
+        job = null
+        lastProgressAt = 0
+        val watched = watchedMs
+        val done = finished
+        _progress.value = PrefetchProgress()
+        scope.launch {
+            when (PrefetchRules.onLeave(watched, done)) {
+                PrefetchRules.Keep.Nothing -> store.removeRelease(s.release.id)
+                PrefetchRules.Keep.CurrentAndCompleteNext -> {
+                    store.load().firstOrNull { it.id == s.release.id }?.episodes
+                        ?.filter { it.episodeId != s.episode.id && !it.complete }
+                        ?.forEach { store.removeEpisode(s.release.id, it.folder) }
+                    touch(s.release.id)
+                }
+            }
+        }
+    }
+
+    private fun start() {
+        if (job?.isActive == true) return
+        job = scope.launch { loop() }
+    }
+
+    /** Другая серия этого же аниме: всё, кроме новой текущей и следующей за ней, удаляется. */
+    private fun keepOnly(s: PlaySession) {
+        val keep = setOfNotNull(s.episode.id, s.next?.id)
+        store.load().firstOrNull { it.id == s.release.id }?.episodes
+            ?.filter { it.episodeId !in keep }
+            ?.forEach { store.removeEpisode(s.release.id, it.folder) }
+        touch(s.release.id)
+    }
+
+    private fun touch(id: Int) = store.update { list -> list.map { if (it.id == id) it.copy(lastWatchedMs = System.currentTimeMillis()) else it } }
+
+    private suspend fun loop() {
+        var written = 0L
+        while (coroutineContext.isActive) {
+            val s = session ?: return
+            val settings = store.settings.first()
+            if (settings.mode == PrefetchMode.Off || restricted()) { delay(10_000); continue }
+            // первые 5 мин серию «пробуют»: работает только обычный буфер плеера
+            if (!PrefetchRules.canStart(watchedMs)) { delay(2_000); continue }
+            val space = store.space(s.quality.height)
+            if (space.capacity is PrefetchCapacity.Off) { delay(60_000); continue }
+            // плеер первый: буфер упал — ждём, пока наберётся снова
+            if (playing && bufferedAheadMs < PrefetchRules.PAUSE_BELOW_MS) {
+                while (session === s && playing && bufferedAheadMs < RESUME_AT_MS) delay(500)
+                continue
+            }
+            val target = try {
+                target(s, settings.mode, space.capacity)
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                log.w("prefetch", "плейлист серии: ${e.javaClass.simpleName}")
+                delay(30_000)
+                continue
+            }
+            if (target == null) { delay(3_000); continue }
+            // лимит: сначала освобождаем место от давно смотренных аниме, текущее не трогаем
+            val segment = segmentEstimate(s)
+            if (store.totalBytes() + segment > space.limit) {
+                val items = store.load().map { PrefetchRules.Item(it.id, it.lastWatchedMs, store.bytes(it)) }
+                PrefetchRules.evict(items, s.release.id, store.totalBytes() + segment - space.limit).forEach(store::removeRelease)
+                if (store.totalBytes() + segment > space.limit) { delay(30_000); continue }
+            }
+            // каждые ~50 МБ — свободное место не ниже запаса системы
+            if (written >= 50 * StorageMath.MB) {
+                written = 0
+                if (!safeSpace(s)) { delay(60_000); continue }
+            }
+            written += download(target) ?: run { delay(10_000); 0L }
+            publish(s)
+        }
+    }
+
+    private data class Target(val ep: EpisodeDto, val seg: HlsSegment, val folder: String, val durationMs: Long)
+
+    /** Следующий сегмент: текущая серия от места просмотра, потом следующая с начала. */
+    private suspend fun target(s: PlaySession, mode: PrefetchMode, capacity: PrefetchCapacity): Target? {
+        val cur = segments(s.episode, s.quality) ?: return null
+        PrefetchRules.wanted(cur, positionMs, s.skip).map { cur[it] }.firstOrNull { !store.isComplete(it.key()) }
+            ?.let { return Target(s.episode, it, HlsPlaylist.folder(cur.first().url), it.durationMs).also { t -> register(s, s.episode, t.folder) } }
+        val curFolder = HlsPlaylist.folder(cur.first().url)
+        if (PrefetchRules.wanted(cur, 0, s.skip).all { store.isComplete(cur[it].key()) }) completed(s, s.episode, curFolder, s.skip.isEmpty())
+        // сюда доходим, только когда текущая серия на диске от места просмотра до конца
+        val next = s.next ?: return null
+        if (slow || !PrefetchRules.wantsNext(mode, capacity, currentComplete = true, positionMs, durationMs, hasNext = true)) return null
+        val nxt = segments(next, s.quality) ?: return null
+        val folder = HlsPlaylist.folder(nxt.first().url)
+        PrefetchRules.wanted(nxt, 0, s.nextSkip).map { nxt[it] }.firstOrNull { !store.isComplete(it.key()) }
+            ?.let { return Target(next, it, folder, it.durationMs).also { register(s, next, folder) } }
+        completed(s, next, folder, s.nextSkip.isEmpty())
+        return null
+    }
+
+    /** Серия целиком на диске: отметка, замер размера и удаление её копии в другом качестве. */
+    private suspend fun completed(s: PlaySession, ep: EpisodeDto, folder: String, measure: Boolean) {
+        val entry = store.load().firstOrNull { it.id == s.release.id }?.episodes?.firstOrNull { it.folder == folder }
+        if (entry == null || entry.complete) return
+        store.update { list ->
+            list.map { r -> if (r.id != s.release.id) r else r.copy(episodes = r.episodes.map { if (it.folder == folder) it.copy(complete = true) else it }) }
+        }
+        if (measure) store.recordSize(s.quality.height, store.bytes(folder))
+        store.load().firstOrNull { it.id == s.release.id }?.episodes
+            ?.filter { it.episodeId == ep.id && it.folder != folder }
+            ?.forEach { store.removeEpisode(s.release.id, it.folder) }
+    }
+
+    private fun register(s: PlaySession, ep: EpisodeDto, folder: String) {
+        val list = store.load()
+        val r = list.firstOrNull { it.id == s.release.id }
+        if (r?.episodes?.any { it.folder == folder } == true) return
+        val entry = CachedEpisode(ep.id, ep.number, s.quality.height, folder, segments = playlists[s.quality.url(ep)]?.size ?: 0)
+        store.update { all ->
+            val base = all.firstOrNull { it.id == s.release.id }
+                ?: CachedRelease(s.release.id, s.release.alias, s.release.name.main, s.release.poster?.best())
+            listOf(base.copy(lastWatchedMs = System.currentTimeMillis(), episodes = base.episodes + entry)) + all.filterNot { it.id == s.release.id }
+        }
+    }
+
+    private suspend fun segments(ep: EpisodeDto, q: Quality): List<HlsSegment>? {
+        val url = q.url(ep) ?: return null
+        playlists[url]?.let { return it }
+        val text = runInterruptible {
+            http.newCall(Request.Builder().url(url).header("User-Agent", ApiConfig.userAgent(BuildConfig.VERSION_NAME)).build()).execute().use { r ->
+                if (!r.isSuccessful) throw IOException("HTTP ${r.code}")
+                r.body.string()
+            }
+        }
+        val list = HlsPlaylist.parse(text, url).takeIf { it.isNotEmpty() } ?: return null
+        if (playlists.size > 8) playlists.clear()
+        playlists[url] = list
+        return list
+    }
+
+    /** Скачать сегмент целиком; null — ошибка сети (попробуем позже). Возвращает записанные байты. */
+    private suspend fun download(t: Target): Long? {
+        val source = CacheDataSource.Factory().setCache(store.cache).setCacheKeyFactory(store.keys).setUpstreamDataSourceFactory(upstream).createDataSource()
+        val spec = DataSpec.Builder().setUri(t.seg.url).setKey(t.seg.key()).build()
+        val writer = CacheWriter(source, spec, null, null)
+        val handle = coroutineContext.job.invokeOnCompletion { writer.cancel() }
+        val started = System.currentTimeMillis()
+        return try {
+            runInterruptible { writer.cache() }
+            val bytes = store.cache.getCachedBytes(t.seg.key(), 0, Long.MAX_VALUE)
+            // сегмент качается дольше, чем 1/1,5 его длительности, — интернет не тянет следующую серию
+            slow = System.currentTimeMillis() - started > t.durationMs / 1.5
+            bytes
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            if (coroutineContext.isActive) log.w("prefetch", "сегмент ${t.seg.url.substringAfterLast('/')}: ${e.javaClass.simpleName}")
+            null
+        } finally {
+            handle.dispose()
+        }
+    }
+
+    /** Свободное упало ниже запаса системы: удаляем серии давно смотренных аниме, качать перестаём. */
+    private fun safeSpace(s: PlaySession): Boolean {
+        val fs = StatFs(context.filesDir.path)
+        val need = StorageMath.reserve(fs.totalBytes) - fs.availableBytes
+        if (need <= 0) return true
+        val items = store.load().map { PrefetchRules.Item(it.id, it.lastWatchedMs, store.bytes(it)) }
+        PrefetchRules.evict(items, s.release.id, need).forEach(store::removeRelease)
+        log.w("prefetch", "мало места: загрузка остановлена")
+        return false
+    }
+
+    private fun segmentEstimate(s: PlaySession): Long {
+        val list = playlists[s.quality.url(s.episode)]
+        val n = list?.size?.takeIf { it > 0 } ?: 150
+        return com.anilibertytv.shared.prefetch.PrefetchSpace.upper(s.quality.height) / n
+    }
+
+    /** Лимитная сеть (раздача с телефона) или экономия трафика — только обычный буфер плеера. */
+    private fun restricted(): Boolean = runCatching {
+        val cm = context.getSystemService(ConnectivityManager::class.java)
+        cm.isActiveNetworkMetered || cm.restrictBackgroundStatus == ConnectivityManager.RESTRICT_BACKGROUND_STATUS_ENABLED
+    }.getOrDefault(true)
+
+    private suspend fun publish(s: PlaySession) {
+        val cur = playlists[s.quality.url(s.episode)] ?: return
+        var to = positionMs
+        for (seg in cur) {
+            if (seg.startMs + seg.durationMs <= positionMs) continue
+            if (!store.isComplete(seg.key())) break
+            to = seg.startMs + seg.durationMs
+        }
+        val next = s.next?.let { n -> store.load().firstOrNull { it.id == s.release.id }?.episodes?.any { it.episodeId == n.id && it.complete } } == true
+        if (session === s) _progress.value = PrefetchProgress(s.episode.id, to, next)
+    }
+
+    private fun HlsSegment.key() = HlsPlaylist.key(url)
+
+    private companion object {
+        /** Буфер снова набран — загрузка продолжается (у слабой приставки буфер плеера 30 с). */
+        const val RESUME_AT_MS = 25_000L
+    }
+}

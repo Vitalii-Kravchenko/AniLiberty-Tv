@@ -24,6 +24,10 @@ import androidx.media3.exoplayer.DefaultLoadControl
 import androidx.media3.exoplayer.DefaultRenderersFactory
 import androidx.media3.exoplayer.ExoPlayer
 import androidx.media3.exoplayer.hls.HlsMediaSource
+import com.anilibertytv.box.core.prefetch.EpisodePrefetcher
+import com.anilibertytv.box.core.prefetch.EpisodeStore
+import com.anilibertytv.box.core.prefetch.PlaySession
+import com.anilibertytv.box.core.prefetch.PrefetchProgress
 import androidx.media3.session.MediaSession
 import androidx.navigation.toRoute
 import com.anilibertytv.box.BuildConfig
@@ -118,6 +122,10 @@ data class Tick(
     val positionMs: Long = 0,
     val durationMs: Long = 0,
     val bufferedMs: Long = 0,
+    /** Текущая серия на диске до этого места (§5.5). */
+    val cachedMs: Long = 0,
+    /** Следующая серия скачана: «Загружено · начнётся сразу». */
+    val nextReady: Boolean = false,
     val isPlaying: Boolean = false,
     val buffering: Boolean = true,
     /** Перемотка/скраббинг: куда переместимся (ещё не применено). */
@@ -146,6 +154,8 @@ class PlayerViewModel @Inject constructor(
     private val sync: SyncRepository,
     okHttp: OkHttpClient,
     private val log: AppLog,
+    private val prefetcher: EpisodePrefetcher,
+    episodeStore: EpisodeStore,
 ) : ViewModel() {
     private val route = savedState.toRoute<PlayerRoute>()
 
@@ -177,7 +187,11 @@ class PlayerViewModel @Inject constructor(
     // видео не кладём в http-кеш картинок и API: общий пул соединений, но без Cache
     private val dataSource = OkHttpDataSource.Factory(okHttp.newBuilder().cache(null).build())
         .setUserAgent(ApiConfig.userAgent(BuildConfig.VERSION_NAME))
-    private val mediaSourceFactory = HlsMediaSource.Factory(dataSource).setAllowChunklessPreparation(true)
+    // серия читается с диска, если «Серии заранее» её уже скачали (§5.5); реклама — всегда из сети
+    private val mediaSourceFactory = HlsMediaSource.Factory(episodeStore.playerSource(dataSource)).setAllowChunklessPreparation(true)
+
+    /** Докуда серия на диске и готова ли следующая (§5.5 п.6). */
+    val prefetch: StateFlow<PrefetchProgress> = prefetcher.progress
 
     private var stopped = false
     private var resumeAfterStartMs: Long = 0
@@ -401,6 +415,15 @@ class PlayerViewModel @Inject constructor(
                     .build(),
             )
             .build()
+        if (r != null) {
+            val s = _ui.value.settings
+            fun skips(e: EpisodeDto?): List<LongRange> = if (e == null) emptyList() else listOfNotNull(
+                e.opening.takeIf { s.skipOpening != SkipMode.Manual }?.toMs(),
+                e.ending.takeIf { s.skipEnding != SkipMode.Manual }?.toMs(),
+            )
+            val next = PlaybackRules.next(_ui.value.episodes, ep.id)?.takeIf { it.hasHls }
+            prefetcher.begin(PlaySession(r, ep, next, q, skips(ep), skips(next)))
+        }
         val p = ensurePlayer()
         p.setMediaItem(item, positionMs)
         p.setPlaybackSpeed(_ui.value.speed)
@@ -511,9 +534,12 @@ class PlayerViewModel @Inject constructor(
                     ?.takeIf { it !in skippedSegments }
                 val nextFrom = PlaybackRules.nextCardFrom((dur / 1000).toInt(), ep?.ending) * 1000L
                 val showNext = ui.next != null && !nextDismissed && dur > 0 && pos >= nextFrom && ui.resumeAsk == null
+                prefetcher.progress(pos, dur, (p.bufferedPosition - pos).coerceAtLeast(0), p.isPlaying)
+                val pf = prefetcher.progress.value
                 _tick.update {
                     it.copy(
                         positionMs = pos, durationMs = dur, bufferedMs = p.bufferedPosition,
+                        cachedMs = if (pf.episodeId == ep?.id) pf.cachedToMs else 0, nextReady = pf.nextReady,
                         isPlaying = p.isPlaying, buffering = p.playbackState == Player.STATE_BUFFERING || p.playbackState == Player.STATE_IDLE,
                         segment = segment, nextCard = showNext || (it.nextCard && p.playbackState == Player.STATE_ENDED),
                     )
@@ -696,6 +722,7 @@ class PlayerViewModel @Inject constructor(
     fun onStart() {
         if (!stopped) return
         stopped = false
+        prefetcher.resume()
         // свернули во время рекламы: эпизод ещё не запущен — реклама заново, как на сайте
         pending?.let { startContent(it); return }
         val ui = _ui.value
@@ -716,6 +743,8 @@ class PlayerViewModel @Inject constructor(
         }
         saveNow()
         releasePlayer()
+        // свернули: загрузка серий останавливается, скачанное остаётся
+        prefetcher.pause()
     }
 
     private fun releasePlayer() {
@@ -731,6 +760,8 @@ class PlayerViewModel @Inject constructor(
 
     override fun onCleared() {
         saveNow()
+        // ушли из плеера: загрузка этого аниме сразу останавливается, лишнее удаляется (§5.5)
+        prefetcher.leave()
         sync.flushSoon()
         releasePlayer()
         super.onCleared()
@@ -752,7 +783,10 @@ class PlayerViewModel @Inject constructor(
         val pos = if (ended) dur else ((p?.currentPosition ?: resumeAfterStartMs) / 1000).toInt()
         if (pos <= 0 && !ended) return
         val watched = ended || PlaybackRules.isWatched(pos, dur)
-        if (watched) savedWatched = true
+        if (watched) {
+            savedWatched = true
+            prefetcher.episodeFinished()
+        }
         lastSaveMs = System.currentTimeMillis()
         val next = PlaybackRules.next(ui.episodes, ep.id)
         val t = LocalTimecode(
@@ -779,4 +813,11 @@ class PlayerViewModel @Inject constructor(
         fun episodeTitle(res: Resources, ep: EpisodeDto): String =
             listOfNotNull(res.getString(R.string.episode_n, ep.number), ep.name?.takeIf { it.isNotBlank() }).joinToString(" · ")
     }
+}
+
+/** Опенинг или эндинг в мс для загрузчика серий. */
+private fun com.anilibertytv.shared.model.SkipRangeDto.toMs(): LongRange? {
+    val a = start ?: return null
+    val b = stop ?: return null
+    return if (b > a) a * 1000L..b * 1000L else null
 }

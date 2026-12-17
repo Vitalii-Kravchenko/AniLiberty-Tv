@@ -396,6 +396,8 @@ private fun SeekBar(
                 val r = CornerRadius(h / 2)
                 fun x(ms: Long) = (ms / dur).coerceIn(0f, 1f) * size.width
                 drawRoundRect(Color.White.copy(alpha = 0.25f), Offset(0f, y - h / 2), Size(size.width, h), r)
+                // скачанное заранее (§5.5 п.6) — светлее дорожки, буфер плеера — ещё светлее
+                if (t.cachedMs > 0) drawRoundRect(Color.White.copy(alpha = 0.35f), Offset(0f, y - h / 2), Size(x(t.cachedMs), h), r)
                 drawRoundRect(Color.White.copy(alpha = 0.45f), Offset(0f, y - h / 2), Size(x(t.bufferedMs), h), r)
                 drawRoundRect(AppColors.Brand, Offset(0f, y - h / 2), Size(x(t.positionMs), h), r)
                 if (t.targetMs != null) {
@@ -527,6 +529,8 @@ fun NextEpisodeCard(
     onCancel: () -> Unit,
     modifier: Modifier = Modifier,
     total: Int = PlaybackRules.NEXT_COUNTDOWN_SEC,
+    /** Следующая серия уже на диске (§5.5 п.6). */
+    ready: Boolean = false,
 ) {
     var left by remember(next.id) { mutableIntStateOf(total) }
     if (countdown) {
@@ -568,7 +572,11 @@ fun NextEpisodeCard(
             }
         }
         Column(Modifier.padding(16.dp)) {
-            Text(stringResource(R.string.episode_n, next.number), style = AppType.Caption, color = AppColors.Muted, maxLines = 1)
+            Text(
+                if (ready) stringResource(R.string.episode_n, next.number) + " · " + stringResource(R.string.player_next_ready)
+                else stringResource(R.string.episode_n, next.number),
+                style = AppType.Caption, color = if (ready) AppColors.Success else AppColors.Muted, maxLines = if (ready) 2 else 1, overflow = TextOverflow.Ellipsis,
+            )
             next.name?.takeIf { it.isNotBlank() }?.let {
                 Spacer(Modifier.height(2.dp))
                 Text(it, style = AppType.BodyL.copy(fontWeight = FontWeight.SemiBold), maxLines = 1, overflow = TextOverflow.Ellipsis)

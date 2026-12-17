@@ -36,6 +36,7 @@ class AniLibertyApp : Application(), SingletonImageLoader.Factory {
     // «Продолжить просмотр» на главном экране Google TV (§6.6): слушает прогресс
     @Inject lateinit var watchNext: WatchNextPublisher
     @Inject lateinit var log: AppLog
+    @Inject lateinit var prefetcher: com.anilibertytv.box.core.prefetch.EpisodePrefetcher
 
     override fun attachBaseContext(base: Context) = super.attachBaseContext(AppLocale.wrap(base))
 
@@ -46,6 +47,9 @@ class AniLibertyApp : Application(), SingletonImageLoader.Factory {
         // обновления (§6.9): подсказка после обновления, проверка при запуске и фоном раз в 12 ч
         updates.onAppStart()
         UpdateWorker.schedule(this)
+        // «Серии заранее» (§5.5): давно не смотренное и обрывки — при запуске и раз в сутки
+        prefetcher.cleanupSoon()
+        com.anilibertytv.box.core.prefetch.PrefetchCleanupWorker.schedule(this)
     }
 
     /**

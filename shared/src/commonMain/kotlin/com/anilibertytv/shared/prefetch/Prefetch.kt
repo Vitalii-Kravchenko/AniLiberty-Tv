@@ -1,0 +1,180 @@
+package com.anilibertytv.shared.prefetch
+
+import com.anilibertytv.shared.storage.StorageMath
+import com.anilibertytv.shared.storage.StorageMath.GB
+
+/** «Загружать заранее» (§5.5, макет 35). */
+enum class PrefetchMode { Both, Current, Off }
+
+/** Почему «Серии заранее» выключены совсем (макет 37). */
+enum class PrefetchBlock {
+    /** Вся память меньше 8 ГБ. */
+    SmallDevice,
+    /** Android считает устройство слабым (isLowRamDevice). */
+    LowRam,
+    /** Сверх запаса системы не помещается даже одна серия. */
+    NoSpace,
+}
+
+/** Итог проверки места: выключено, только текущая серия или текущая и следующая. */
+sealed interface PrefetchCapacity {
+    data class Off(val reason: PrefetchBlock, val need: Long = 0) : PrefetchCapacity
+    data object OnlyCurrent : PrefetchCapacity
+    data object Full : PrefetchCapacity
+}
+
+/** Место на диске под серии (§5.5 п.4). Чистые функции, покрыты тестами. */
+object PrefetchSpace {
+    const val HALF_GB = GB / 2
+    const val AUTO_MAX = 4 * GB
+    const val MIN_DEVICE = 8 * GB
+
+    /** Варианты «Места под серии» (макет 36). */
+    val CHOICES = listOf(1, 2, 5, 10, 15, 20, 30, 50).map { it * GB }
+
+    /** До первого замера — верхняя граница серии ~24 мин (§5.5 «Сколько весит серия»). */
+    fun upper(height: Int): Long = when {
+        height >= 1080 -> 1_400_000_000L
+        height >= 720 -> 700_000_000L
+        else -> 350_000_000L
+    }
+
+    /** Размер серии: среднее по уже скачанным на этом устройстве, иначе верхняя граница. */
+    fun episode(height: Int, measured: Long?): Long = measured?.takeIf { it > 0 } ?: upper(height)
+
+    /** «Доступно для серий» = свободное + уже скачанные серии − запас системы. */
+    fun available(total: Long, free: Long, ours: Long): Long = (free + ours - StorageMath.reserve(total)).coerceAtLeast(0)
+
+    /** «Авто» = 25% доступного, вниз до 0,5 ГБ, не больше 4 ГБ. */
+    fun auto(available: Long): Long = minOf(AUTO_MAX, (available / 4) / HALF_GB * HALF_GB)
+
+    /** Лимит: выбранный вручную (не больше доступного) или «Авто». */
+    fun limit(manual: Long?, available: Long): Long = manual?.coerceAtMost(available) ?: auto(available)
+
+    /** Какие варианты показать: все, что помещаются, и первый неподходящий — серым. */
+    fun choices(available: Long): List<Pair<Long, Boolean>> {
+        val fit = CHOICES.filter { it <= available }
+        val next = CHOICES.firstOrNull { it > available }
+        return fit.map { it to true } + listOfNotNull(next?.let { it to false })
+    }
+
+    fun capacity(total: Long, lowRam: Boolean, available: Long, limit: Long, perEpisode: Long): PrefetchCapacity = when {
+        total in 1 until MIN_DEVICE -> PrefetchCapacity.Off(PrefetchBlock.SmallDevice)
+        lowRam -> PrefetchCapacity.Off(PrefetchBlock.LowRam)
+        available < perEpisode -> PrefetchCapacity.Off(PrefetchBlock.NoSpace, StorageMath.reserve(total) + perEpisode)
+        minOf(limit, available) >= 2 * perEpisode -> PrefetchCapacity.Full
+        else -> PrefetchCapacity.OnlyCurrent
+    }
+
+    /** Подсказка к лимиту: сколько аниме по 2 серии (или 1 серия) помещается. */
+    fun fits(limit: Long, perEpisode: Long): Fit = when {
+        perEpisode <= 0 -> Fit.None
+        limit >= 2 * perEpisode -> Fit.Anime((limit / (2 * perEpisode)).toInt())
+        limit >= perEpisode -> Fit.OneEpisode
+        else -> Fit.None
+    }
+
+    sealed interface Fit {
+        data class Anime(val count: Int) : Fit
+        data object OneEpisode : Fit
+        data object None : Fit
+    }
+
+    /** Скользящее среднее размера серии одного качества. */
+    fun average(old: Long?, count: Int, new: Long): Long = if (old == null || count <= 0) new else (old * count + new) / (count + 1)
+}
+
+/** Правила очереди и очистки (§5.5 п.1, 2, 5). */
+object PrefetchRules {
+    /** Первые 5 мин серию только «пробуют» — заранее не качаем. */
+    const val START_AFTER_MS = 5 * 60_000L
+    /** Меньше 10 мин просмотра аниме и не досмотрел — при выходе всё скачанное удаляется. */
+    const val TRY_MS = 10 * 60_000L
+    /** Следующая серия — после половины текущей. */
+    const val NEXT_FROM = 0.5
+    /** Буфер плеера ниже — загрузка ждёт, пока он снова наберётся. */
+    const val PAUSE_BELOW_MS = 20_000L
+    /** Не включали 3 дня — серии аниме удаляются. */
+    const val STALE_MS = 3 * 24 * 60 * 60_000L
+
+    fun canStart(watchedMs: Long) = watchedMs >= START_AFTER_MS
+
+    fun wantsNext(mode: PrefetchMode, capacity: PrefetchCapacity, currentComplete: Boolean, positionMs: Long, durationMs: Long, hasNext: Boolean): Boolean =
+        mode == PrefetchMode.Both && capacity == PrefetchCapacity.Full && hasNext && currentComplete &&
+            durationMs > 0 && positionMs >= durationMs * NEXT_FROM
+
+    /** Что оставить, когда человек ушёл из плеера этого аниме. */
+    enum class Keep {
+        /** Ничего: попробовал и закрыл. */
+        Nothing,
+        /** Скачанную часть текущей серии и следующую, только если она целая. */
+        CurrentAndCompleteNext,
+    }
+
+    fun onLeave(watchedMs: Long, finishedEpisode: Boolean): Keep =
+        if (watchedMs < TRY_MS && !finishedEpisode) Keep.Nothing else Keep.CurrentAndCompleteNext
+
+    fun stale(lastWatchedMs: Long, now: Long) = now - lastWatchedMs > STALE_MS
+
+    /**
+     * Кого удалять, когда не хватает [need] байт: аниме, которое смотрели давнее всего
+     * (LRU по аниме, не по сериям). Аниме, которое сейчас играет, не трогаем.
+     */
+    fun evict(items: List<Item>, playing: Int?, need: Long): List<Int> {
+        var freed = 0L
+        val out = ArrayList<Int>()
+        for (i in items.filter { it.releaseId != playing }.sortedBy { it.lastWatchedMs }) {
+            if (freed >= need) break
+            out += i.releaseId
+            freed += i.bytes
+        }
+        return out
+    }
+
+    data class Item(val releaseId: Int, val lastWatchedMs: Long, val bytes: Long)
+
+    /**
+     * Какие сегменты качать: от того, где идёт просмотр, до конца, кроме опенинга и эндинга,
+     * если их пропускают автоматически (их сегменты придут из сети, если всё-таки отмотать).
+     */
+    fun wanted(segments: List<HlsSegment>, fromMs: Long, skip: List<LongRange>): List<Int> =
+        segments.indices.filter { i ->
+            val s = segments[i]
+            s.startMs + s.durationMs > fromMs && skip.none { r -> s.startMs >= r.first && s.startMs + s.durationMs <= r.last }
+        }
+}
+
+data class HlsSegment(val url: String, val startMs: Long, val durationMs: Long)
+
+/** Плейлист серии (одно качество, VOD): адреса сегментов и их длительность. */
+object HlsPlaylist {
+    fun parse(text: String, playlistUrl: String): List<HlsSegment> {
+        val base = playlistUrl.substringBefore('?').substringBeforeLast('/') + "/"
+        val out = ArrayList<HlsSegment>()
+        var duration = -1L
+        var start = 0L
+        for (raw in text.lineSequence()) {
+            val line = raw.trim()
+            when {
+                line.startsWith("#EXTINF:") -> duration = (line.removePrefix("#EXTINF:").substringBefore(',').toDoubleOrNull()?.times(1000))?.toLong() ?: 0L
+                line.isEmpty() || line.startsWith("#") -> Unit
+                duration >= 0 -> {
+                    val url = if (line.startsWith("http://") || line.startsWith("https://")) line else base + line
+                    out += HlsSegment(url, start, duration)
+                    start += duration
+                    duration = -1
+                }
+            }
+        }
+        return out
+    }
+
+    /**
+     * Ключ сегмента в кеше — адрес без параметров: сам сегмент отдаётся редиректом с подписью
+     * на ~20 с, её не сохраняем (§5.5).
+     */
+    fun key(url: String): String = url.substringBefore('?')
+
+    /** Папка серии в одном качестве: «…/ts/10338/11/720/» — общая часть ключей её сегментов. */
+    fun folder(url: String): String = key(url).substringBeforeLast('/') + "/"
+}

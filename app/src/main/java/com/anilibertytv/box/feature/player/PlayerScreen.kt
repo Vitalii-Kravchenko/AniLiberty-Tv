@@ -190,6 +190,7 @@ fun PlayerContent(
     val buffering by remember { derivedStateOf { tick.value.buffering } }
     val segment by remember { derivedStateOf { tick.value.segment } }
     val nextCard by remember { derivedStateOf { tick.value.nextCard } }
+    val nextReady by remember { derivedStateOf { tick.value.nextReady } }
     val hasTarget by remember { derivedStateOf { tick.value.targetMs != null } }
     val atEnd by remember { derivedStateOf { tick.value.durationMs > 0 && tick.value.positionMs >= tick.value.durationMs - 500 } }
 
@@ -449,6 +450,7 @@ fun PlayerContent(
                 onCancel = actions::dismissNext,
                 modifier = Modifier.align(Alignment.BottomEnd),
                 total = ui.settings.nextCountdownSec,
+                ready = nextReady,
             )
         }
 

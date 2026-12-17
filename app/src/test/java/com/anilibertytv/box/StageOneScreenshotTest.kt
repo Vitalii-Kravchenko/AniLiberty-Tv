@@ -126,6 +126,13 @@ class StageOneScreenshotTest {
             shot("s1-player-next$sfx", fs, settle = 3_000) {
                 Player(ui = Samples.player.copy(episode = Samples.episodes[3]), tick = playing.copy(positionMs = 1_420_000, segment = null, nextCard = true))
             }
+            // «Серии заранее» (§5.5 п.6): следующая уже на диске, светлая полоса — скачанное
+            shot("s1-player-next-ready$sfx", fs, settle = 3_000) {
+                Player(ui = Samples.player.copy(episode = Samples.episodes[3]), tick = playing.copy(positionMs = 1_420_000, segment = null, nextCard = true, nextReady = true))
+            }
+            shot("s1-player-cached$sfx", fs, before = focusByDescription("Пауза")) {
+                Player(controls = true, tick = playing.copy(cachedMs = 1_100_000))
+            }
             shot("s1-player-saver$sfx", fs, settle = 1_200) { Player(tick = paused, saver = true) }
             shot("s1-player-external$sfx", fs) { Player(ui = Samples.player.copy(problem = Problem.ExternalOnly)) }
             shot("s1-player-error$sfx", fs) { Player(ui = Samples.player.copy(problem = Problem.Playback("ERROR_CODE_IO_NETWORK_CONNECTION_FAILED"))) }

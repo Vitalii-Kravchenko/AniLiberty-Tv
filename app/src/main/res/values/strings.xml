@@ -179,6 +179,7 @@
     <string name="player_next_in">Далее · через %1$d с</string>
     <string name="player_next_chip">Далее</string>
     <string name="player_watch_now">Смотреть сейчас</string>
+    <string name="player_next_ready">Загружено · начнётся сразу</string>
     <string name="player_resume_title">Продолжить просмотр?</string>
     <string name="player_resume_stopped">Остановились на %1$s из %2$s</string>
     <string name="player_resume_from">Продолжить с %1$s</string>
@@ -736,7 +737,7 @@
     <string name="pref_storage_reserve">Запас системы %1$s</string>
     <string name="pref_storage_free">Свободно %1$s</string>
     <string name="pref_storage_reserve_text">Запас системы — 10% памяти, не меньше 2&#160;ГБ: его приложение не занимает.</string>
-    <string name="pref_cache_text">Постеры, кадры и ответы сервера. После очистки загрузятся снова, когда понадобятся; таймкоды, история и настройки не пропадут.</string>
+    <string name="pref_cache_text">«Картинки и данные» — постеры, кадры и ответы сервера: после очистки загрузятся снова. Таймкоды, история и настройки не пропадут.</string>
     <string name="pref_cache_button">Картинки и данные · %1$s</string>
     <string name="pref_cache_clearing">Очищаем…</string>
     <!-- Этап 5: заставка телевизора (макет 34) -->
@@ -808,4 +809,60 @@
     <string name="about_log_empty">Ошибок нет</string>
     <string name="about_log_empty_text">Здесь появятся сбои сети, смены зеркал и ошибки плеера.</string>
     <string name="about_log_clear">Очистить журнал</string>
+    <!-- Серии заранее (§5.5, макеты 35–37) -->
+    <string name="pref_prefetch">Серии заранее</string>
+    <string name="pref_prefetch_mode">Загружать заранее</string>
+    <string name="pref_prefetch_both">Текущую и следующую</string>
+    <string name="pref_prefetch_both_text">Сначала текущую, потом следующую</string>
+    <string name="pref_prefetch_current">Только текущую</string>
+    <string name="pref_prefetch_current_text">Текущая серия докачивается до конца, следующая — из сети</string>
+    <string name="pref_prefetch_off">Не загружать</string>
+    <string name="pref_prefetch_off_text">Видео идёт обычным потоком</string>
+    <string name="pref_prefetch_only_current_text">Места хватает только на текущую серию</string>
+    <string name="pref_prefetch_unavailable">Недоступно</string>
+    <string name="pref_prefetch_mode_off_text">Включится сам, когда освободится место</string>
+    <string name="pref_prefetch_limit">Место под серии</string>
+    <string name="pref_prefetch_limit_text">Авто: ~25%% свободного, до 4&#160;ГБ · серия %1$s ≈ %2$s</string>
+    <string name="pref_prefetch_limit_none">Нет свободного места сверх запаса системы</string>
+    <string name="pref_prefetch_auto_value">Авто · %1$s</string>
+    <string name="pref_prefetch_auto_suffix">меняется вместе со свободным местом</string>
+    <string name="pref_prefetch_limit_sheet">Свободно %1$s сверх запаса системы (вместе с уже загруженным). «Авто» сейчас — %2$s.</string>
+    <plurals name="pref_prefetch_fit_anime">
+        <item quantity="one">≈ %1$d аниме по 2 серии %2$s</item>
+        <item quantity="few">≈ %1$d аниме по 2 серии %2$s</item>
+        <item quantity="many">≈ %1$d аниме по 2 серии %2$s</item>
+        <item quantity="other">≈ %1$d аниме по 2 серии %2$s</item>
+    </plurals>
+    <string name="pref_prefetch_fit_one">≈ 1 серия %1$s (следующая не поместится)</string>
+    <string name="pref_prefetch_fit_none">Меньше одной серии %1$s</string>
+    <string name="pref_prefetch_max">максимум для этого устройства</string>
+    <string name="pref_prefetch_too_big">не хватит места: свободно %1$s сверх запаса системы</string>
+    <string name="pref_prefetch_loaded">Загружено · %1$s из %2$s</string>
+    <string name="pref_prefetch_ep_one">эп. %1$s</string>
+    <string name="pref_prefetch_ep_two">эп. %1$s и %2$s</string>
+    <string name="pref_prefetch_partial">загружено %1$d%%</string>
+    <string name="pref_prefetch_today">смотрели сегодня</string>
+    <string name="pref_prefetch_yesterday">вчера</string>
+    <plurals name="pref_prefetch_days_ago">
+        <item quantity="one">%1$d день назад</item>
+        <item quantity="few">%1$d дня назад</item>
+        <item quantity="many">%1$d дней назад</item>
+        <item quantity="other">%1$d дня назад</item>
+    </plurals>
+    <plurals name="pref_prefetch_deletes_in">
+        <item quantity="one">удалится через %1$d день</item>
+        <item quantity="few">удалится через %1$d дня</item>
+        <item quantity="many">удалится через %1$d дней</item>
+        <item quantity="other">удалится через %1$d дня</item>
+    </plurals>
+    <string name="pref_prefetch_delete">Удалить серии «%1$s»</string>
+    <string name="pref_prefetch_clear_all">Очистить всё</string>
+    <string name="pref_prefetch_clear_title">Удалить все загруженные серии?</string>
+    <string name="pref_prefetch_clear_text">Освободится %1$s. Таймкоды и история не пропадут — удаляется только видео.</string>
+    <string name="pref_prefetch_clear_confirm">Удалить</string>
+    <string name="pref_prefetch_off_title">Серии заранее недоступны</string>
+    <string name="pref_prefetch_no_space">На диске свободно %1$s, а нужно хотя бы %2$s: %3$s запас для системы и %4$s на серию %5$s. Видео идёт обычным потоком — смотреть это не мешает.</string>
+    <string name="pref_prefetch_small_device">Память устройства — %1$s, а для загрузки заранее нужно хотя бы 8&#160;ГБ. Видео идёт обычным потоком — смотреть это не мешает.</string>
+    <string name="pref_prefetch_low_ram">Android считает это устройство слабым, поэтому серии заранее не загружаются. Видео идёт обычным потоком — смотреть это не мешает.</string>
+    <string name="pref_prefetch_recheck">Проверить снова</string>
 </resources>

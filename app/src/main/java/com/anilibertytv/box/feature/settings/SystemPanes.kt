@@ -66,6 +66,10 @@ import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import okhttp3.OkHttpClient
+import com.anilibertytv.box.core.datastore.UiPrefs
+import com.anilibertytv.box.core.prefetch.EpisodeStore
+import com.anilibertytv.shared.prefetch.PrefetchMode
+import kotlinx.coroutines.flow.first
 import java.io.File
 import javax.inject.Inject
 
@@ -189,11 +193,17 @@ data class StorageState(
     val episodes: Long = 0,
     val loaded: Boolean = false,
     val clearing: Boolean = false,
+    val prefetch: PrefetchUi = PrefetchUi(),
 )
 
 interface StorageActions {
     fun load() {}
     fun clearCache() {}
+    fun setPrefetchMode(m: PrefetchMode) {}
+    /** null — «Авто». */
+    fun setPrefetchLimit(bytes: Long?) {}
+    fun removeAnime(id: Int) {}
+    fun clearEpisodes() {}
 }
 
 object NoStorageActions : StorageActions
@@ -202,6 +212,8 @@ object NoStorageActions : StorageActions
 class StorageViewModel @Inject constructor(
     @ApplicationContext private val context: Context,
     private val okHttp: OkHttpClient,
+    private val episodes: EpisodeStore,
+    private val prefs: UiPrefs,
 ) : ViewModel(), StorageActions {
     private val _state = MutableStateFlow(StorageState())
     val state: StateFlow<StorageState> = _state.asStateFlow()
@@ -225,10 +237,53 @@ class StorageViewModel @Inject constructor(
         }
     }
 
+    override fun setPrefetchMode(m: PrefetchMode) {
+        viewModelScope.launch { episodes.setMode(m); load() }
+    }
+
+    override fun setPrefetchLimit(bytes: Long?) {
+        viewModelScope.launch { episodes.setLimit(bytes); load() }
+    }
+
+    override fun removeAnime(id: Int) {
+        viewModelScope.launch {
+            withContext(Dispatchers.IO) { episodes.removeRelease(id) }
+            load()
+        }
+    }
+
+    override fun clearEpisodes() {
+        viewModelScope.launch {
+            withContext(Dispatchers.IO) { episodes.clearAll() }
+            load()
+        }
+    }
+
     private suspend fun measure(): StorageState = withContext(Dispatchers.IO) {
         val fs = StatFs(context.filesDir.path)
         val cache = listOf("images", "http").sumOf { sizeOf(File(context.cacheDir, it)) }
-        StorageState(total = fs.totalBytes, free = fs.availableBytes, cache = cache, loaded = true)
+        // расчёт места под серии — по качеству «по умолчанию» из «Плеера» («Авто» считаем как 1080p)
+        val height = prefs.playerNow().quality?.height ?: 1080
+        val space = episodes.space(height)
+        val settings = episodes.settings.first()
+        val items = episodes.load().sortedByDescending { it.lastWatchedMs }.map { r ->
+            val partial = r.episodes.firstOrNull { !it.complete && it.segments > 0 }?.let { e ->
+                val done = episodes.completeSegments(e.folder)
+                (done * 100 / e.segments).coerceIn(0, 99)
+            }
+            PrefetchItem(
+                id = r.id, name = r.name, poster = r.poster, episodes = r.episodes.map { it.number }.distinct(),
+                height = r.episodes.maxOfOrNull { it.height } ?: height, bytes = episodes.bytes(r),
+                lastWatchedMs = r.lastWatchedMs, partial = partial,
+            )
+        }
+        StorageState(
+            total = fs.totalBytes, free = fs.availableBytes, cache = cache, episodes = space.ours, loaded = true,
+            prefetch = PrefetchUi(
+                mode = settings.mode, manual = settings.manualLimit, limit = space.limit, available = space.available,
+                perEpisode = space.perEpisode, height = height, capacity = space.capacity, items = items, used = space.ours,
+            ),
+        )
     }
 
     private fun sizeOf(dir: File): Long = dir.walkTopDown().filter { it.isFile }.sumOf { it.length() }
@@ -243,15 +298,7 @@ internal fun StoragePane(state: StorageState, actions: StorageActions) {
     LaunchedEffect(Unit) { actions.load() }
     PrefsColumn(R.string.settings_storage) {
         StorageBar(state)
-        Spacer(Modifier.height(16.dp))
-        Text(stringResource(R.string.pref_cache_text), style = AppType.Body, color = AppColors.Muted)
-        Spacer(Modifier.height(12.dp))
-        AppButton(
-            if (state.clearing) stringResource(R.string.pref_cache_clearing)
-            else stringResource(R.string.pref_cache_button, if (state.loaded) StorageMath.format(state.cache) else "…"),
-            onClick = actions::clearCache,
-            icon = AppIcons.Trash,
-        )
+        EpisodesSection(state, actions)
     }
 }
 

@@ -24,16 +24,32 @@
 2. **Токен GitHub.** Settings → Developer settings → Fine-grained tokens → Generate new token:
    - Repository access: **Only select repositories** → `AniLiberty-Tv-Reports`;
    - Permissions → Repository → **Issues: Read and write** (больше ничего).
-3. **Cloudflare.** Зарегистрируйтесь на cloudflare.com (бесплатный план), затем в этой папке:
+3. **Cloudflare.** Зарегистрируйтесь на cloudflare.com (бесплатный план). Дальше один из двух способов —
+   результат одинаковый.
+
+   **Способ А: только сайт Cloudflare, компьютер с Node.js не нужен.**
+   1. Workers & Pages → Create → Worker → шаблон «Hello World» → имя `aniliberty-tv-reports` → Deploy.
+   2. Edit code: удалите шаблонный код, вставьте целиком [`worker.js`](worker.js) из этой папки → Deploy.
+   3. Storage & Databases → Workers KV → Create namespace, имя `REPORTS`.
+   4. Откройте Worker → Settings → Bindings → Add → KV namespace: Variable name `REPORTS`,
+      namespace `REPORTS` → Save.
+   5. Settings → Variables and Secrets → Add:
+      - тип **Text**, имя `REPO`, значение `Vitalii-Kravchenko/AniLiberty-Tv-Reports`;
+      - тип **Secret**, имя `GITHUB_TOKEN`, значение — токен из шага 2 (вводится только здесь) → Deploy.
+   6. Адрес Worker виден вверху страницы: `https://aniliberty-tv-reports.<имя>.workers.dev`.
+
+   **Способ Б: командная строка** на своём компьютере (нужен Node.js 20+). Склонируйте репозиторий
+   `AniLiberty-Tv`, перейдите в папку `tools/reports-worker` и выполните:
    ```sh
-   npx wrangler login
+   npx wrangler login                           # откроется браузер, войдите в Cloudflare
    npx wrangler kv namespace create REPORTS     # id из ответа вставьте в wrangler.toml
    npx wrangler secret put GITHUB_TOKEN         # вставьте токен из шага 2, когда спросит
    npx wrangler deploy
    ```
    В конце wrangler покажет адрес, например `https://aniliberty-tv-reports.<имя>.workers.dev`.
+   Изменённый `wrangler.toml` с id хранилища коммитить не обязательно.
 4. **Сборка приложения.** В репозитории `AniLiberty-Tv`: Settings → Secrets and variables → Actions →
-   вкладка **Variables** → New repository variable `REPORTS_URL` = адрес из шага 3. Это не секрет:
+   вкладка **Variables** → New repository variable `REPORTS_URL` = адрес из шага 3 (без `/` в конце). Это не секрет:
    адрес всё равно виден в приложении. Следующий релиз будет отправлять отчёты на сервер.
 
 Пока `REPORTS_URL` не задан, приложение показывает QR-код на готовую задачу GitHub в публичном
