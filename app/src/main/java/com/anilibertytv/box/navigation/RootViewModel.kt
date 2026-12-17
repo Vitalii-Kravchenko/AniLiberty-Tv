@@ -81,9 +81,6 @@ class RootViewModel @Inject constructor(
     /** Настройки прочитаны: до этого держим системный splash (пустой тёмный экран). */
     val loaded = MutableStateFlow(false)
 
-    /** Повторный запуск: заставка быстрее (§4.1 п.6). */
-    val repeatLaunch = MutableStateFlow(false)
-
     private val _askOverscan = MutableStateFlow(false)
     /** Первый запуск: «Видны все четыре красных уголка?». */
     val askOverscan: StateFlow<Boolean> = _askOverscan.asStateFlow()
@@ -94,7 +91,6 @@ class RootViewModel @Inject constructor(
             // размер текста известен до первого кадра — экран не «прыгает» после заставки
             _ui.value = prefs.ui.first()
             _askOverscan.value = !asked
-            repeatLaunch.value = asked
             loaded.value = true
             prefs.ui.collect { _ui.value = it }
         }

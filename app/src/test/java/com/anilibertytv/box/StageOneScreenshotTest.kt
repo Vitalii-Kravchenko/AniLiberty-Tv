@@ -206,7 +206,7 @@ class StageOneScreenshotTest {
     @Test fun screens1024() = allScreens("1024")
 
     /**
-     * Заставка (§4.1): кадры 0,3 / 0,7 / 1,1 / 1,3 с, середина полёта и конец.
+     * Заставка (§4.1): кадры вступления 0,4 / 0,9 / 1,4 с, конец вступления 1,65 с, середина полёта и конец.
      * В конце красный квадрат логотипа должен лечь на значок меню (±1 px).
      */
     private fun splashFrames(prefix: String) {
@@ -218,11 +218,11 @@ class StageOneScreenshotTest {
                 AppScaffold(RailItem.Home, {}, onLogoPlaced = { badge = it }, logoHidden = !done) {
                     HomeContent(UiState.Content(Samples.home), emptyList(), false, {})
                 }
-                SplashOverlay(fast = false, ready = true, target = badge, onFinished = { done = true })
+                SplashOverlay(ready = true, target = badge, onFinished = { done = true })
             }
         }
         var t = 0L
-        for (ms in listOf(300L, 700L, 1_100L, 1_300L, 1_560L, 1_900L)) {
+        for (ms in listOf(400L, 900L, 1_400L, 1_650L, 2_750L, 3_150L)) {
             compose.mainClock.advanceTimeBy(ms - t)
             t = ms
             compose.onRoot().captureRoboImage("build/outputs/roborazzi/$prefix-${ms.toString().padStart(4, '0')}.png")

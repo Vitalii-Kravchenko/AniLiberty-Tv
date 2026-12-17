@@ -177,7 +177,6 @@ fun AppRoot(
     // пока играет вступление заставки, главная не собирается (плавность на слабых приставках)
     var splashIntro by remember { mutableStateOf(splashing) }
     var railLogo by remember { mutableStateOf<Rect?>(null) }
-    val fastStart by root.repeatLaunch.collectAsStateWithLifecycle()
     val update by updates.state.collectAsStateWithLifecycle()
     val needsPermission by updates.needsPermission.collectAsStateWithLifecycle()
     val justUpdated by updates.justUpdatedTo.collectAsStateWithLifecycle()
@@ -436,7 +435,7 @@ fun AppRoot(
             Screensaver(saverStyle, saverItems, state = saverState)
         }
         if (splashing) {
-            SplashOverlay(fast = fastStart, ready = homeReady, target = railLogo, onFinished = { splashing = false }, onIntroDone = { splashIntro = false })
+            SplashOverlay(ready = homeReady, target = railLogo, onFinished = { splashing = false }, onIntroDone = { splashIntro = false })
             BackHandler { activity?.finish() }
         }
     }
