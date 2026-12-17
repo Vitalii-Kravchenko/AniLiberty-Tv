@@ -1,0 +1,70 @@
+# Скриншоты и видео для страницы репозитория: настоящее приложение (сборка benchmark — как
+# релиз, с профилем запуска) на эмуляторе Android TV 1080p с живыми данными AniLiberty.
+# Сценарий пультом — .github/scripts/tour.sh. Исходники (PNG, MP4) уходят в ветку `media`;
+# в main попадают уже отобранные и сжатые файлы (docs/media). Запуск: Actions → «Скриншоты
+# для README» → Run workflow.
+name: Скриншоты для README
+
+on:
+  workflow_dispatch:
+
+concurrency:
+  group: screenshots
+  cancel-in-progress: true
+
+permissions:
+  contents: write
+
+jobs:
+  tour:
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: actions/setup-java@v6
+        with:
+          distribution: temurin
+          java-version: 21
+
+      - uses: gradle/actions/setup-gradle@v6
+        with:
+          cache-provider: basic
+
+      - name: Android SDK 37.2
+        run: yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "platforms;android-37.2" "build-tools;37.0.0" > /dev/null
+
+      - name: KVM для эмулятора
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+
+      - name: Сборка
+        run: |
+          ./gradlew :app:assembleBenchmarkRelease -Paniliberty.x86=true
+          cp "$(find app/build/outputs/apk -name '*benchmarkRelease*.apk' -o -name '*benchmark*.apk' | head -1)" app.apk
+          ls -la app.apk
+
+      - name: Проход пультом
+        uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: 34
+          target: android-tv
+          arch: x86
+          profile: tv_1080p
+          ram-size: 2048M
+          disable-animations: false
+          emulator-options: -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -camera-back none -no-snapshot
+          script: bash .github/scripts/tour.sh app.apk
+
+      - name: В ветку media
+        if: always()
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git checkout --orphan media
+          git rm -rq --cached .
+          git add -f media/
+          git commit -qm "Скриншоты и видео с эмулятора Android TV"
+          git push -f origin media
