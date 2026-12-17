@@ -1,5 +1,6 @@
 package com.anilibertytv.box.core.designsystem
 
+import android.annotation.SuppressLint
 import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.runtime.Composable
@@ -26,7 +27,8 @@ class RowEntry(val state: LazyListState) {
     /** Для LazyRow: вернуть фокус на прежнюю карточку, иначе — на карточку у края. */
     val rowModifier: Modifier = Modifier.focusRestorer(requester)
 
-    /** Для карточки с номером [index]. */
+    /** Для карточки с номером [index]. Метод держателя, а не расширение Modifier: ему нужно состояние ряда. */
+    @SuppressLint("ModifierFactoryExtensionFunction")
     @Composable
     fun item(index: Int): Modifier {
         val atEdge by remember(index) { derivedStateOf { state.firstVisibleItemIndex == index } }

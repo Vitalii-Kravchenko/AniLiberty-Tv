@@ -100,6 +100,10 @@ android {
             isIncludeAndroidResources = true
         }
     }
+    // язык закреплён русский (AppLocale): если когда-нибудь будет AAB, русские ресурсы не должны уехать в отдельный сплит
+    bundle {
+        language { enableSplit = false }
+    }
     lint {
         abortOnError = true
         warningsAsErrors = false

@@ -7,6 +7,7 @@ import android.content.Intent
 import android.content.pm.PackageManager
 import android.net.Uri
 import android.util.Log
+import androidx.core.net.toUri
 import androidx.tvprovider.media.tv.PreviewChannelHelper
 import androidx.tvprovider.media.tv.TvContractCompat
 import androidx.tvprovider.media.tv.WatchNextProgram
@@ -149,7 +150,7 @@ class WatchNextPublisher @Inject constructor(
             .setTitle(card.title)
             .setEpisodeTitle(card.episodeName?.let { "$number · $it" } ?: number)
             .setEpisodeNumber(card.episodeNumber, card.episodeNumber.toDoubleOrNull()?.toInt() ?: 0)
-            .apply { ImageUrlResolver.resolve(card.image)?.let { setPosterArtUri(Uri.parse(it)) } }
+            .apply { ImageUrlResolver.resolve(card.image)?.let { setPosterArtUri(it.toUri()) } }
             .setPosterArtAspectRatio(TvContractCompat.PreviewPrograms.ASPECT_RATIO_16_9)
             .setLastPlaybackPositionMillis(card.positionSec * 1000)
             .setDurationMillis(card.durationSec * 1000)

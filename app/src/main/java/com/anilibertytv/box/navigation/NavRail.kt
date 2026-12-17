@@ -184,8 +184,8 @@ private fun RailButton(
     expanded: Boolean,
     labelAlpha: () -> Float,
     onClick: () -> Unit,
-    height: androidx.compose.ui.unit.Dp = 48.dp,
     modifier: Modifier = Modifier,
+    height: androidx.compose.ui.unit.Dp = 48.dp,
     lock: Modifier = Modifier,
 ) {
     Box(modifier.height(height)) {

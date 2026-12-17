@@ -398,7 +398,7 @@ private fun FavoriteFilterSheet(
     val close = { onApply(draft); onClose() }
     val loaded = refs as? UiState.Content
     SideSheet(
-        title = stringResource(R.string.my_filters_title),
+        title = stringResource(if (collections) R.string.my_filters_title_col else R.string.my_filters_title),
         onClose = close,
         width = 600.dp,
         footer = {

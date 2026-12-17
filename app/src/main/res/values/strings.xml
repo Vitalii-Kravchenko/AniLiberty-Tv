@@ -436,7 +436,6 @@
     <string name="schedule_waiting">Ждём %1$d-й из %2$d</string>
     <string name="schedule_waiting_open">Ждём %1$d-й</string>
     <string name="schedule_released">%1$d эпизод</string>
-    <string name="schedule_released_at">%1$d эпизод · %2$s</string>
     <string name="schedule_complete">Сезон вышел целиком</string>
     <string name="schedule_mine">Только мои</string>
     <string name="schedule_empty_mine">В этот день ничего из избранного, «Смотрю» и «Запланировано»</string>
@@ -566,6 +565,7 @@
     <string name="my_period_title">Период</string>
     <string name="my_filters">Фильтры</string>
     <string name="my_filters_title">Фильтры избранного</string>
+    <string name="my_filters_title_col">Фильтры коллекций</string>
     <string name="my_filters_hint">Здесь только то, что есть в вашем избранном.</string>
     <string name="my_filters_hint_col">Здесь то, что есть в ваших коллекциях. Фильтры общие для всех коллекций.</string>
     <string name="my_filters_year">Год</string>

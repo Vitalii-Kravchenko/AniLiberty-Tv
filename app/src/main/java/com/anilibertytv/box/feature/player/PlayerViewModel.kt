@@ -806,7 +806,6 @@ class PlayerViewModel @Inject constructor(
         prefetcher.leave()
         sync.flushSoon()
         releasePlayer()
-        super.onCleared()
     }
 
     // ---------- таймкоды (§5.3) ----------

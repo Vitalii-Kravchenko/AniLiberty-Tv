@@ -43,8 +43,9 @@
                 <category android:name="android.intent.category.LEANBACK_LAUNCHER" />
                 <category android:name="android.intent.category.LAUNCHER" />
             </intent-filter>
-            <!-- ссылки на релиз с сайта (PLAN §6.5): открываем страницу релиза -->
-            <intent-filter>
+            <!-- ссылки на релиз с сайта (PLAN §6.5): открываем страницу релиза.
+                 Домен не наш, подтвердить его (App Links) нельзя: система предлагает выбор приложения. -->
+            <intent-filter android:autoVerify="false">
                 <action android:name="android.intent.action.VIEW" />
                 <category android:name="android.intent.category.DEFAULT" />
                 <category android:name="android.intent.category.BROWSABLE" />

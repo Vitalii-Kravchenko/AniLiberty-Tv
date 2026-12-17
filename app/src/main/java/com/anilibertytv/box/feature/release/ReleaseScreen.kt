@@ -414,32 +414,41 @@ internal fun dubbingTag(r: ReleaseDto): Int = when {
 }
 
 /**
- * Теги в одну строку (§3.7 п.8): что не влезло, сворачивается в «+N»;
- * оранжевое предупреждение скрывается последним.
+ * Теги (§3.7 п.8): что не влезло, сворачивается в «+N». Статус и возраст видны всегда:
+ * если рядом с ними не помещается оранжевое предупреждение, оно уходит второй строкой.
  */
 @Composable
 private fun TagLine(tags: List<String>, warning: String?) {
     SubcomposeLayout { constraints ->
-        val loose = Constraints(maxWidth = constraints.maxWidth)
+        val max = constraints.maxWidth
+        val loose = Constraints(maxWidth = max)
         val gap = 8.dp.roundToPx()
         val tagPl = subcompose("tags") { tags.forEach { Tag(it) } }.map { it.measure(loose) }
         val warnPl = warning?.let { subcompose("warn") { Tag(it, warning = true) }.first().measure(loose) }
-        fun width(n: Int, plus: Boolean, extra: Int): Int =
-            tagPl.take(n).sumOf { it.width + gap } + (warnPl?.let { it.width + gap } ?: 0) + (if (plus) extra + gap else 0)
-        var shown = tagPl.size
-        var plusPl: androidx.compose.ui.layout.Placeable? = null
-        while (width(shown, shown < tagPl.size, plusPl?.width ?: 0) > constraints.maxWidth && shown > 0) {
-            shown--
-            plusPl = subcompose("plus$shown") { Tag("+${tagPl.size - shown}") }.first().measure(loose)
+        val plus = HashMap<Int, androidx.compose.ui.layout.Placeable>()
+        fun plusOf(shown: Int) = plus.getOrPut(shown) { subcompose("plus$shown") { Tag("+${tagPl.size - shown}") }.first().measure(loose) }
+        fun tagsWidth(shown: Int): Int =
+            tagPl.take(shown).sumOf { it.width + gap } + (if (shown < tagPl.size) plusOf(shown).width + gap else 0)
+        // сколько тегов влезает в [room], не меньше [min]
+        fun fit(room: Int, min: Int): Int {
+            var n = tagPl.size
+            while (n > min && tagsWidth(n) > room) n--
+            return n
         }
-        val all = tagPl.take(shown) + listOfNotNull(plusPl.takeIf { shown < tagPl.size }) + listOfNotNull(warnPl)
-        val h = all.maxOfOrNull { it.height } ?: 0
-        layout(constraints.maxWidth, h) {
+        val keep = minOf(2, tagPl.size) // статус и возраст
+        val oneLine = warnPl == null || tagsWidth(fit(max - warnPl.width - gap, keep)) + warnPl.width <= max
+        val shown = if (oneLine) fit(max - (warnPl?.let { it.width + gap } ?: 0), minOf(1, tagPl.size)) else fit(max, minOf(1, tagPl.size))
+        val line1 = tagPl.take(shown) + listOfNotNull(if (shown < tagPl.size) plusOf(shown) else null) + listOfNotNull(warnPl.takeIf { oneLine })
+        val h1 = line1.maxOfOrNull { it.height } ?: 0
+        val second = if (!oneLine) warnPl else null
+        val h = h1 + (second?.let { gap + it.height } ?: 0)
+        layout(max, h) {
             var x = 0
-            all.forEach { p ->
-                if (x + p.width <= constraints.maxWidth) p.place(x, (h - p.height) / 2)
+            line1.forEach { p ->
+                if (x + p.width <= max) p.place(x, (h1 - p.height) / 2)
                 x += p.width + gap
             }
+            second?.place(0, h1 + gap)
         }
     }
 }
@@ -457,7 +466,7 @@ private fun Tag(text: String, warning: Boolean = false) {
             Icon(AppIcons.Info, contentDescription = null, tint = AppColors.Warning, modifier = Modifier.size(16.dp))
             Spacer(Modifier.width(6.dp))
         }
-        Text(text, style = AppType.Label, color = if (warning) AppColors.Warning else AppColors.Text, maxLines = 1, softWrap = false)
+        Text(text, style = AppType.Label, color = if (warning) AppColors.Warning else AppColors.Text, maxLines = 1, softWrap = false, overflow = TextOverflow.Ellipsis)
     }
 }
 

@@ -83,6 +83,8 @@ fun GridPoster(
     onFocused: () -> Unit = {},
     metaAccent: Boolean = false,
     metaShort: String? = null,
+    /** Вторая строка под [meta], от длинного к короткому: «вчера в 00:11» → «вчера». */
+    metaSub: List<String> = emptyList(),
     releaseId: Int = 0,
     newEpisode: Boolean = false,
     progress: Float? = null,
@@ -127,6 +129,7 @@ fun GridPoster(
                 style = if (metaAccent) AppType.Caption.copy(fontWeight = androidx.compose.ui.text.font.FontWeight.SemiBold) else AppType.Caption,
                 color = if (metaAccent) AppColors.BrandSoft else AppColors.Faint,
             )
+            if (metaSub.isNotEmpty()) FitText(metaSub, style = AppType.Caption, color = AppColors.Faint)
             Spacer(Modifier.height(2.dp))
         }
         // узкая колонка: длинные слова переносим по слогам, а не рвём посреди
