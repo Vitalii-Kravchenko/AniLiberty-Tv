@@ -11,6 +11,10 @@ import coil3.network.okhttp.OkHttpNetworkFetcherFactory
 import coil3.request.crossfade
 import coil3.request.allowRgb565
 import coil3.bitmapFactoryMaxParallelism
+import coil3.memoryCacheMaxSizePercentWhileInBackground
+import com.anilibertytv.box.core.data.ContentRepository
+import com.anilibertytv.box.core.util.MemoryTrim
+import com.anilibertytv.box.core.util.TrimAction
 import com.anilibertytv.box.core.account.LibraryRepository
 import com.anilibertytv.box.core.account.SyncRepository
 import com.anilibertytv.box.core.diag.AppLog
@@ -37,6 +41,7 @@ class AniLibertyApp : Application(), SingletonImageLoader.Factory {
     @Inject lateinit var watchNext: WatchNextPublisher
     @Inject lateinit var log: AppLog
     @Inject lateinit var prefetcher: com.anilibertytv.box.core.prefetch.EpisodePrefetcher
+    @Inject lateinit var content: ContentRepository
 
     override fun attachBaseContext(base: Context) = super.attachBaseContext(AppLocale.wrap(base))
 
@@ -50,6 +55,16 @@ class AniLibertyApp : Application(), SingletonImageLoader.Factory {
         // «Серии заранее» (§5.5): давно не смотренное и обрывки — при запуске и раз в сутки
         prefetcher.cleanupSoon()
         com.anilibertytv.box.core.prefetch.PrefetchCleanupWorker.schedule(this)
+    }
+
+    /** Система просит память (§14 п.3): отдаём свои кеши; картинки Coil чистит сам. */
+    override fun onTrimMemory(level: Int) {
+        super.onTrimMemory(level)
+        val action = MemoryTrim.action(level)
+        if (action == TrimAction.None) return
+        content.trimMemory()
+        prefetcher.trimMemory()
+        if (action == TrimAction.All) okHttp.connectionPool.evictAll()
     }
 
     /**
@@ -67,6 +82,8 @@ class AniLibertyApp : Application(), SingletonImageLoader.Factory {
             }
         }
         .memoryCache { MemoryCache.Builder().maxSizePercent(context, 0.15).build() }
+        // свёрнуто приложение — кеш картинок в памяти вдвое меньше (§14 п.3): память нужна другим
+        .memoryCacheMaxSizePercentWhileInBackground(0.5)
         .diskCache {
             DiskCache.Builder()
                 .directory(cacheDir.resolve("images").toOkioPath())

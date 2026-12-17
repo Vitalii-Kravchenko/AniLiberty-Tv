@@ -37,6 +37,7 @@ import androidx.tv.material3.Text
 import com.anilibertytv.box.R
 import com.anilibertytv.box.core.datastore.HomeRow
 import com.anilibertytv.box.core.datastore.KeyboardPref
+import com.anilibertytv.box.core.datastore.FrameRateMatch
 import com.anilibertytv.box.core.datastore.PlayerSettings
 import com.anilibertytv.box.core.datastore.TextSize
 import com.anilibertytv.box.core.datastore.ScreensaverStyle
@@ -82,6 +83,8 @@ interface PrefsActions {
     fun setFill(on: Boolean) {}
     fun setSeekStep(sec: Int) {}
     fun setEndTime(on: Boolean) {}
+    fun setFrameRate(v: FrameRateMatch) {}
+    fun setTunneling(on: Boolean) {}
     fun setSkipOpening(on: Boolean) {}
     fun setSkipEnding(on: Boolean) {}
     fun setSkipInstant(on: Boolean) {}
@@ -119,6 +122,8 @@ class AppPrefsViewModel @Inject constructor(
     override fun setFill(on: Boolean) = save { setFillScreen(on) }
     override fun setSeekStep(sec: Int) = save { setSeekStep(sec) }
     override fun setEndTime(on: Boolean) = save { setShowEndTime(on) }
+    override fun setFrameRate(v: FrameRateMatch) = save { setFrameRate(v) }
+    override fun setTunneling(on: Boolean) = save { setTunneling(on) }
     override fun setSkipOpening(on: Boolean) = save { setSkipOpening(on) }
     override fun setSkipEnding(on: Boolean) = save { setSkipEnding(on) }
     override fun setSkipInstant(on: Boolean) = save { setSkipInstant(on) }
@@ -176,6 +181,14 @@ internal fun PlayerPane(state: PrefsState, actions: PrefsActions) {
             RowTrailing.Value(stringResource(R.string.pref_seconds, p.seekStepSec)), { pick = "seek" },
         )
         SettingsRow(stringResource(R.string.pref_end_time), stringResource(R.string.pref_end_time_text), RowTrailing.Toggle(p.showEndTime), { actions.setEndTime(!p.showEndTime) })
+        SettingsRow(
+            stringResource(R.string.pref_framerate), stringResource(R.string.pref_framerate_text),
+            RowTrailing.Value(stringResource(p.frameRate.label)), { pick = "framerate" },
+        )
+        SettingsRow(
+            stringResource(R.string.pref_tunneling), stringResource(R.string.pref_tunneling_text),
+            RowTrailing.Toggle(p.tunneling), { actions.setTunneling(!p.tunneling) },
+        )
     }
     val close = { pick = null }
     when (pick) {
@@ -192,6 +205,20 @@ internal fun PlayerPane(state: PrefsState, actions: PrefsActions) {
         "seek" -> OptionsSheet(
             stringResource(R.string.pref_seek), PlayerSettings.SEEK_STEPS, p.seekStepSec,
             label = { stringResource(R.string.pref_seconds, it) }, onPick = { actions.setSeekStep(it); close() }, onClose = close,
+        )
+        "framerate" -> OptionsSheet(
+            stringResource(R.string.pref_framerate), FrameRateMatch.entries, p.frameRate,
+            label = { stringResource(it.label) },
+            text = {
+                stringResource(
+                    when (it) {
+                        FrameRateMatch.System -> R.string.pref_framerate_system_text
+                        FrameRateMatch.Always -> R.string.pref_framerate_always_text
+                        FrameRateMatch.Off -> R.string.pref_framerate_off_text
+                    },
+                )
+            },
+            onPick = { actions.setFrameRate(it); close() }, onClose = close,
         )
     }
 }

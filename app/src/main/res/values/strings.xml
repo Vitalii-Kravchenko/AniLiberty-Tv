@@ -683,6 +683,16 @@
     <string name="pref_seconds">%1$d с</string>
     <string name="pref_end_time">Показывать время окончания</string>
     <string name="pref_end_time_text">«Закончится в 23:41» справа от шкалы</string>
+    <string name="pref_framerate">Частота экрана как у видео</string>
+    <string name="pref_framerate_text">Без рывков при плавном движении камеры: экран переходит на 24 Гц, пока идёт серия</string>
+    <string name="pref_framerate_system">Как в системе</string>
+    <string name="pref_framerate_system_text">По настройке телевизора «Соответствие частоте кадров»</string>
+    <string name="pref_framerate_always">Всегда</string>
+    <string name="pref_framerate_always_text">Переключать, даже если экран на секунду погаснет</string>
+    <string name="pref_framerate_off">Выключено</string>
+    <string name="pref_framerate_off_text">Частота экрана не меняется</string>
+    <string name="pref_tunneling">Туннельный режим (эксперимент)</string>
+    <string name="pref_tunneling_text">Видео идёт из декодера прямо на экран: меньше нагрузка, точнее звук. Работает не на всех приставках — если пропал звук или картинка, выключите</string>
     <string name="pref_skip_op">Автопропуск опенингов</string>
     <string name="pref_skip_ed">Автопропуск эндингов</string>
     <string name="pref_skip_text">Работает не на всех релизах</string>

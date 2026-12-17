@@ -87,6 +87,16 @@ class ContentRepository @Inject constructor(private val api: AniLibertyApi, priv
             ?: TeamDirectory(snap.teams, snap.roles, snap.users).also { directory = snap to it }
     }
 
+    /**
+     * Мало памяти (§14 п.3): справочники уходят из памяти, на диске они остаются. Занятый замок —
+     * значит, данные как раз читаются, их не трогаем.
+     */
+    fun trimMemory() {
+        if (refsLock.tryLock()) try { refs = null } finally { refsLock.unlock() }
+        if (genresLock.tryLock()) try { genres = null } finally { genresLock.unlock() }
+        if (teamLock.tryLock()) try { team = null; directory = null } finally { teamLock.unlock() }
+    }
+
     /** Собранный [TeamDirectory] для последнего снимка: индексы строятся один раз. */
     @Volatile private var directory: Pair<TeamSnapshot, TeamDirectory>? = null
 

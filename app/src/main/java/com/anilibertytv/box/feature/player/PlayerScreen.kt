@@ -116,6 +116,8 @@ fun PlayerScreen(onBack: () -> Unit, onOpenRelease: (String) -> Unit) {
     val tick = vm.tick.collectAsStateWithLifecycle()
     val player by vm.player.collectAsStateWithLifecycle()
     val actions = remember(vm) { VmActions(vm) }
+    // частота экрана под серию (§14 п.1)
+    MatchFrameRate(player, ui.settings.frameRate, vm::logInfo)
 
     // плеер освобождается в onStop и создаётся заново в onStart (§5.4)
     val lifecycle = LocalLifecycleOwner.current.lifecycle

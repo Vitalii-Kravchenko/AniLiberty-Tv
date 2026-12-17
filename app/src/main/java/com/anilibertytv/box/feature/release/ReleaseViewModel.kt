@@ -26,6 +26,7 @@ import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.emptyFlow
 import kotlinx.coroutines.flow.filterIsInstance
 import kotlinx.coroutines.flow.flatMapLatest
@@ -74,6 +75,7 @@ class ReleaseViewModel @Inject constructor(
     private val sync: SyncRepository,
     private val session: SessionRepository,
     private val cache: com.anilibertytv.box.core.data.DiskCache,
+    private val warmup: com.anilibertytv.box.core.prefetch.PlaybackWarmup,
 ) : ViewModel() {
     private val idOrAlias = savedState.toRoute<ReleaseRoute>().idOrAlias
 
@@ -113,8 +115,23 @@ class ReleaseViewModel @Inject constructor(
 
     init {
         load()
+        // быстрый старт (§14 п.2): серия главной кнопки готовится, пока зритель читает описание
+        viewModelScope.launch {
+            combine(_state.filterIsInstance<UiState.Content<ReleaseData>>().map { it.data.release }, timecodes) { r, tcs -> playTarget(r, tcs) }
+                .distinctUntilChanged()
+                .collect { t -> if (t != null) warmup.warm(t.first, t.second) }
+        }
         // вошли уже на странице: подтягиваем оценку и прогресс
         viewModelScope.launch { session.onSignedIn.collect { onAccount() } }
+    }
+
+    /** Что включит главная кнопка страницы — как в ReleaseScreen: «Продолжить», следующая или первая. */
+    private fun playTarget(r: ReleaseDto, tcs: Map<String, LocalTimecode>): Pair<com.anilibertytv.shared.model.EpisodeDto, Int>? {
+        if (r.isBlockedByGeo || r.isBlockedByCopyrights) return null
+        val playable = r.episodes.filter { it.hasHls }
+        val cont = com.anilibertytv.shared.progress.ContinueWatching.forRelease(tcs.values.toList(), r.id)
+        val ep = cont?.let { c -> playable.firstOrNull { it.id == c.episodeId } } ?: playable.firstOrNull() ?: return null
+        return ep to if (cont != null && !cont.isNext && cont.episodeId == ep.id) cont.positionSec else 0
     }
 
     private fun onAccount() {

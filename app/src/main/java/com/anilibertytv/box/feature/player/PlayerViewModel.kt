@@ -5,8 +5,6 @@ import android.content.res.Resources
 import androidx.annotation.StringRes
 import com.anilibertytv.box.R
 import android.content.Context
-import android.net.ConnectivityManager
-import android.net.NetworkCapabilities
 import androidx.annotation.OptIn
 import androidx.lifecycle.SavedStateHandle
 import androidx.lifecycle.ViewModel
@@ -24,6 +22,8 @@ import androidx.media3.exoplayer.DefaultLoadControl
 import androidx.media3.exoplayer.DefaultRenderersFactory
 import androidx.media3.exoplayer.ExoPlayer
 import androidx.media3.exoplayer.hls.HlsMediaSource
+import com.anilibertytv.box.core.player.PlaybackQuality
+import androidx.media3.exoplayer.trackselection.DefaultTrackSelector
 import com.anilibertytv.box.core.prefetch.EpisodePrefetcher
 import com.anilibertytv.box.core.prefetch.EpisodeStore
 import com.anilibertytv.box.core.prefetch.PlaySession
@@ -208,9 +208,23 @@ class PlayerViewModel @Inject constructor(
     private val skippedSegments = mutableSetOf<Segment>()
     private var nextDismissed = false
 
+    /**
+     * Туннельный режим (эксперимент, §14 п.5): декодер выводит кадры прямо на экран, звук и видео
+     * синхронизирует сама приставка. Включается, только если декодеры его умеют, — иначе обычный путь.
+     * У каждого плеера свой выбор дорожек: делить его между экземплярами ExoPlayer нельзя.
+     */
+    private var trackSelector: DefaultTrackSelector? = null
+
     init {
         viewModelScope.launch {
-            prefs.player.collect { s -> _ui.update { it.copy(settings = s, speed = s.speed) } }
+            prefs.player.collect { s ->
+                _ui.update { it.copy(settings = s, speed = s.speed) }
+                trackSelector?.let { t ->
+                    if (t.parameters.tunnelingEnabled != s.tunneling) {
+                        t.parameters = t.buildUponParameters().setTunnelingEnabled(s.tunneling).build()
+                    }
+                }
+            }
         }
         load()
     }
@@ -370,14 +384,7 @@ class PlayerViewModel @Inject constructor(
         return Quality.pick(ep, wanted)
     }
 
-    /** «Авто» (§5.2): 1080p на безлимитном Wi-Fi или кабеле, иначе 720p. */
-    private fun autoQuality(): Quality {
-        val cm = context.getSystemService(ConnectivityManager::class.java)
-        val caps = cm?.getNetworkCapabilities(cm.activeNetwork)
-        val fast = caps != null && caps.hasCapability(NetworkCapabilities.NET_CAPABILITY_NOT_METERED) &&
-            (caps.hasTransport(NetworkCapabilities.TRANSPORT_WIFI) || caps.hasTransport(NetworkCapabilities.TRANSPORT_ETHERNET))
-        return if (fast) Quality.P1080 else Quality.P720
-    }
+    private fun autoQuality(): Quality = PlaybackQuality.auto(context)
 
     /**
      * Буфер (§5.2): 15–40 с вперёд и 10 с назад для «← 10 с». На слабой приставке (§1.6 п.5)
@@ -394,9 +401,14 @@ class PlayerViewModel @Inject constructor(
 
     private fun ensurePlayer(): ExoPlayer {
         _player.value?.let { return it }
+        val selector = DefaultTrackSelector(context).apply {
+            parameters = buildUponParameters().setTunnelingEnabled(_ui.value.settings.tunneling).build()
+        }
+        trackSelector = selector
         val p = ExoPlayer.Builder(context)
             .setRenderersFactory(DefaultRenderersFactory(context).setEnableDecoderFallback(true))
             .setLoadControl(loadControl())
+            .setTrackSelector(selector)
             .setMediaSourceFactory(mediaSourceFactory)
             .setAudioAttributes(
                 AudioAttributes.Builder().setUsage(C.USAGE_MEDIA).setContentType(C.AUDIO_CONTENT_TYPE_MOVIE).build(),
@@ -717,6 +729,8 @@ class PlayerViewModel @Inject constructor(
         switchTo(ep, lower)
     }
 
+    fun logInfo(message: String) = log.i("player", message)
+
     fun clearToast() = _ui.update { it.copy(toast = null) }
 
     // ---------- реклама (пульт) ----------
@@ -783,6 +797,7 @@ class PlayerViewModel @Inject constructor(
             it.release()
         }
         _player.value = null
+        trackSelector = null
     }
 
     override fun onCleared() {

@@ -29,6 +29,14 @@ enum class Overscan(@StringRes val label: Int, val percent: String, val fraction
 /** Пропуск опенингов и эндингов (§5.2, «Настройки → Опенинги и эндинги»). */
 enum class SkipMode { Manual, Countdown, Instant }
 
+/**
+ * «Частота экрана как у видео» (§14 п.1): «Как в системе» — по настройке Google TV
+ * «Соответствие частоте кадров»; «Всегда» — переключаем сами; «Выключено» — не трогаем.
+ */
+enum class FrameRateMatch(@StringRes val label: Int) {
+    System(R.string.pref_framerate_system), Always(R.string.pref_framerate_always), Off(R.string.pref_framerate_off),
+}
+
 data class PlayerSettings(
     val quality: Quality? = null,
     val speed: Float = 1f,
@@ -46,6 +54,10 @@ data class PlayerSettings(
     val nextCountdownSec: Int = 10,
     /** «Моментальный автопропуск» — без отсчёта 5 с. */
     val instantSkip: Boolean = false,
+    /** Частота экрана под видео (§14 п.1). */
+    val frameRate: FrameRateMatch = FrameRateMatch.System,
+    /** «Туннельный режим» (эксперимент, §14 п.5): видео из декодера сразу на экран. */
+    val tunneling: Boolean = false,
 ) {
     companion object {
         val SEEK_STEPS = listOf(5, 10, 15, 30)
@@ -147,6 +159,8 @@ class UiPrefs(private val context: Context) {
         val endTime = booleanPreferencesKey("pl_end_time")
         val countdown = intPreferencesKey("pl_countdown")
         val skipInstant = booleanPreferencesKey("pl_skip_instant")
+        val frameRate = stringPreferencesKey("pl_frame_rate")
+        val tunneling = booleanPreferencesKey("pl_tunneling")
         val homeRows = stringPreferencesKey("home_rows")
         val promos = booleanPreferencesKey("home_promos")
         val keyboard = stringPreferencesKey("ui_keyboard")
@@ -233,6 +247,8 @@ class UiPrefs(private val context: Context) {
             showEndTime = p[K.endTime] == true,
             nextCountdownSec = p[K.countdown]?.takeIf { it in PlayerSettings.COUNTDOWNS } ?: 10,
             instantSkip = instant,
+            frameRate = p[K.frameRate]?.let { runCatching { FrameRateMatch.valueOf(it) }.getOrNull() } ?: FrameRateMatch.System,
+            tunneling = p[K.tunneling] == true,
         )
     }.distinctUntilChanged()
 
@@ -245,6 +261,8 @@ class UiPrefs(private val context: Context) {
     suspend fun setSeekStep(sec: Int) = edit { it[K.seekStep] = sec }
     suspend fun setShowEndTime(on: Boolean) = edit { it[K.endTime] = on }
     suspend fun setPauseScreensaver(on: Boolean) = edit { it[K.pauseSaver] = on }
+    suspend fun setFrameRate(v: FrameRateMatch) = edit { it[K.frameRate] = v.name }
+    suspend fun setTunneling(on: Boolean) = edit { it[K.tunneling] = on }
 
     val ui: Flow<UiSettings> = context.appPrefs.data.map { p ->
         UiSettings(

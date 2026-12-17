@@ -100,6 +100,11 @@ class EpisodePrefetcher @Inject constructor(
         scope.launch { runCatching { store.cleanup() } }
     }
 
+    /** Мало памяти (§14 п.3): разобранные плейлисты прочитаются заново при надобности. */
+    fun trimMemory() {
+        scope.launch { playlists.clear() }
+    }
+
     /** Плеер начал серию (или сменил качество). */
     fun begin(s: PlaySession) {
         val old = session
