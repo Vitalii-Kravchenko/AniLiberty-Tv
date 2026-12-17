@@ -9,6 +9,9 @@ import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import com.anilibertytv.box.core.datastore.ScreensaverStyle
 import com.anilibertytv.box.feature.screensaver.SaverKey
+import com.anilibertytv.box.feature.report.LocalReportProblem
+import com.anilibertytv.box.feature.report.ReportDialog
+import com.anilibertytv.box.feature.report.ReportViewModel
 import com.anilibertytv.box.feature.screensaver.SaverState
 import com.anilibertytv.box.feature.screensaver.Screensaver
 import com.anilibertytv.box.feature.screensaver.ScreensaverViewModel
@@ -121,8 +124,11 @@ fun AppRoot(
     updates: UpdateViewModel = hiltViewModel(),
     root: RootViewModel = hiltViewModel(),
     saverVm: ScreensaverViewModel = hiltViewModel(),
+    reportVm: ReportViewModel = hiltViewModel(),
 ) {
     val nav = rememberNavController()
+    // одна и та же функция на всё время: иначе смена значения перерисовала бы всё дерево
+    val openReport = remember(reportVm) { { reportVm.open() } }
     val pageStart = remember { PageStart() }
     // запрос поиска снаружи (Assistant, кнопка поиска пульта) ждёт, пока экран поиска его заберёт
     var searchRequest by remember { mutableStateOf<SearchRequest?>(null) }
@@ -247,7 +253,7 @@ fun AppRoot(
             }
         },
     ) {
-      CompositionLocalProvider(LocalPageStart provides pageStart, LocalLibraryMarks provides marks) {
+      CompositionLocalProvider(LocalPageStart provides pageStart, LocalLibraryMarks provides marks, LocalReportProblem provides openReport) {
         AppScaffold(
             selected = selected,
             onSelect = { item ->
@@ -433,11 +439,18 @@ fun AppRoot(
         }
     }
 
+    // отчёт о проблеме (§6.8); после падения спрашиваем, когда заставка ушла и плеер не открыт
+    val reportStep by reportVm.step.collectAsStateWithLifecycle()
+    LaunchedEffect(splashing, fullScreen, calibrating) {
+        if (!splashing && !fullScreen && !calibrating) reportVm.checkCrash()
+    }
+    reportStep?.let { ReportDialog(it, onSend = reportVm::send, onDismiss = reportVm::dismiss) }
+
     // окно «Доступно обновление»: один раз за запуск, только на главной, никогда в плеере
     var dialog by remember { mutableStateOf<UpdateState.Ready?>(null) }
-    LaunchedEffect(update, selected, splashing) {
+    LaunchedEffect(update, selected, splashing, reportStep) {
         val ready = update as? UpdateState.Ready
-        if (ready != null && !splashing && topLevel == RailItem.Home && dialog == null && m.shouldShowDialog()) dialog = ready
+        if (ready != null && !splashing && reportStep == null && topLevel == RailItem.Home && dialog == null && m.shouldShowDialog()) dialog = ready
     }
     dialog?.let { d ->
         val later = { dialog = null; m.snooze(); Unit }
@@ -455,7 +468,7 @@ fun AppRoot(
     }
 
     // первый запуск: вопрос о краях экрана (§3.8). Окно обновления важнее — тогда спросим в следующий раз
-    if (askOverscan && !splashing && dialog == null && !fullScreen && !calibrating && topLevel == RailItem.Home) {
+    if (askOverscan && !splashing && dialog == null && reportStep == null && !fullScreen && !calibrating && topLevel == RailItem.Home) {
         OverscanQuestion(
             onAllVisible = root::answerOverscan,
             onCropped = { root.answerOverscan(); calibrating = true },

@@ -56,7 +56,12 @@ fun ErrorState(title: String, text: String, onRetry: () -> Unit, details: String
             Text(details, style = AppType.Caption, color = AppColors.Faint, maxLines = 2, overflow = TextOverflow.Ellipsis)
         }
         Spacer(Modifier.height(24.dp))
-        AppButton(stringResource(R.string.action_retry), onClick = onRetry, icon = AppIcons.Refresh, primary = true, modifier = Modifier.focusRequester(focus))
+        // «Сообщить о проблеме» (§6.8) — если экран внутри приложения, где есть окно отчёта
+        val report = com.anilibertytv.box.feature.report.LocalReportProblem.current
+        androidx.compose.foundation.layout.FlowRow(horizontalArrangement = androidx.compose.foundation.layout.Arrangement.spacedBy(12.dp), verticalArrangement = androidx.compose.foundation.layout.Arrangement.spacedBy(12.dp)) {
+            AppButton(stringResource(R.string.action_retry), onClick = onRetry, icon = AppIcons.Refresh, primary = true, modifier = Modifier.focusRequester(focus))
+            if (report != null) AppButton(stringResource(R.string.report_title), onClick = report, icon = AppIcons.Alert)
+        }
     }
 }
 

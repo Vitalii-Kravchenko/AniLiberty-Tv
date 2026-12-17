@@ -3,6 +3,8 @@ package com.anilibertytv.box.core.network
 import android.content.Context
 import com.anilibertytv.box.BuildConfig
 import com.anilibertytv.box.core.datastore.DataStoreMirrorStore
+import com.anilibertytv.box.core.diag.AppLog
+import com.anilibertytv.box.core.diag.DiagInterceptor
 import com.anilibertytv.shared.api.AniLibertyApi
 import com.anilibertytv.shared.api.ApiConfig
 import com.anilibertytv.shared.api.createHttpClient
@@ -28,11 +30,12 @@ object NetworkModule {
 
     @Provides
     @Singleton
-    fun okHttp(@ApplicationContext context: Context): OkHttpClient = OkHttpClient.Builder()
+    fun okHttp(@ApplicationContext context: Context, log: AppLog): OkHttpClient = OkHttpClient.Builder()
         .connectTimeout(ApiConfig.CONNECT_TIMEOUT_MS, TimeUnit.MILLISECONDS)
         .readTimeout(ApiConfig.REQUEST_TIMEOUT_MS, TimeUnit.MILLISECONDS)
         .cache(Cache(File(context.cacheDir, "http"), 50L * 1024 * 1024))
         .followRedirects(true)
+        .addInterceptor(DiagInterceptor(log))
         .build()
 
     @Provides
@@ -46,7 +49,8 @@ object NetworkModule {
 
     @Provides
     @Singleton
-    fun mirrors(store: MirrorStore): MirrorManager = MirrorManager(ApiConfig.defaultMirrors, store)
+    fun mirrors(store: MirrorStore, log: AppLog): MirrorManager =
+        MirrorManager(ApiConfig.defaultMirrors, store, onSwitch = { from, to -> log.w("mirror", "$from не отвечает, теперь $to") })
 
     @Provides
     @Singleton

@@ -1,0 +1,199 @@
+package com.anilibertytv.box
+
+import androidx.activity.ComponentActivity
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.input.key.Key
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.test.hasClickAction
+import androidx.compose.ui.test.hasText
+import androidx.compose.ui.test.isFocused
+import androidx.compose.ui.test.isRoot
+import androidx.compose.ui.test.junit4.createAndroidComposeRule
+import androidx.compose.ui.test.onLast
+import androidx.compose.ui.test.performKeyInput
+import androidx.compose.ui.test.pressKey
+import androidx.compose.ui.test.requestFocus
+import androidx.compose.ui.unit.Density
+import androidx.test.ext.junit.runners.AndroidJUnit4
+import com.anilibertytv.box.core.designsystem.AniLibertyTheme
+import com.anilibertytv.box.core.diag.ReportDraft
+import com.anilibertytv.box.core.diag.ReportResult
+import com.anilibertytv.box.core.update.UpdateSettings
+import com.anilibertytv.box.core.update.UpdateState
+import com.anilibertytv.box.feature.common.ErrorState
+import com.anilibertytv.box.feature.report.LocalReportProblem
+import com.anilibertytv.box.feature.report.ReportDialog
+import com.anilibertytv.box.feature.report.ReportStep
+import com.anilibertytv.box.feature.settings.DiagActions
+import com.anilibertytv.box.feature.settings.DiagState
+import com.anilibertytv.box.feature.settings.LogSheet
+import com.anilibertytv.box.feature.settings.SettingsContent
+import com.anilibertytv.box.feature.settings.SettingsSection
+import com.anilibertytv.box.feature.update.UpdateActions
+import com.anilibertytv.box.navigation.AppScaffold
+import com.anilibertytv.box.navigation.RailItem
+import com.anilibertytv.shared.diag.DeviceInfo
+import com.anilibertytv.shared.diag.DiagEntry
+import com.anilibertytv.shared.diag.Reports
+import com.github.takahirom.roborazzi.captureScreenRoboImage
+import org.junit.Assert.assertEquals
+import org.junit.Rule
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.annotation.Config
+import org.robolectric.annotation.GraphicsMode
+
+/** Отчёты о проблемах и журнал ошибок (§6.8, §7.5 «О приложении»). */
+@RunWith(AndroidJUnit4::class)
+@GraphicsMode(GraphicsMode.Mode.NATIVE)
+@Config(sdk = [35], qualifiers = "ru-w960dp-h540dp-land-television-xhdpi")
+class ReportTest {
+    @get:Rule val compose = createAndroidComposeRule<ComponentActivity>()
+
+    private fun key(k: Key) {
+        compose.onAllNodes(isRoot()).onLast().performKeyInput { pressKey(k) }
+        compose.waitForIdle()
+    }
+
+    private fun shot(name: String) = captureScreenRoboImage("build/outputs/roborazzi/$name.png")
+
+    private val device = DeviceInfo(
+        app = "0.6.0 (60)", device = "Xiaomi MiTV-AFKR0", android = "11 (API 30)",
+        screen = "1920×1080 (960×540 dp)", fontScale = 1f, network = "Wi-Fi", mirror = "anilibria.top", deviceId = "3f9c1a2e",
+    )
+    private val log = List(12) { "2026-12-17 21:0$it:00 W net: aniliberty.top/api/v1/anime/releases/latest: SocketTimeoutException" }
+    private val crash = "0.6.0 · 2026-12-17 21:14:03 · main\njava.lang.IllegalStateException: boom\n\tat com.anilibertytv.box.feature.player.PlayerViewModel.next(PlayerViewModel.kt:120)"
+
+    private fun show(fontScale: Float = 1f, content: @Composable () -> Unit) {
+        compose.setContent {
+            val d = LocalDensity.current
+            CompositionLocalProvider(LocalDensity provides Density(d.density, fontScale)) {
+                AniLibertyTheme { AppScaffold(RailItem.Settings, {}) { content() } }
+            }
+        }
+        compose.waitForIdle()
+    }
+
+    @Test fun reviewThenSend() {
+        var step by mutableStateOf<ReportStep>(ReportStep.Review(ReportDraft("R-7K3Q", device, log, null)))
+        var sent = 0
+        var closed = 0
+        show { ReportDialog(step, onSend = { sent++ }, onDismiss = { closed++ }) }
+        compose.onNode(hasText("Журнал ошибок: 12 записей")).assertExists()
+        compose.onNode(hasText("Сеть Wi-Fi · зеркало anilibria.top")).assertExists()
+        // фокус на «Отправить»: отчёт пользователь открыл сам
+        compose.onNode(hasText("Отправить") and isFocused()).assertExists()
+        shot("report-review")
+        key(Key.DirectionCenter)
+        assertEquals(1, sent)
+        step = ReportStep.Done(ReportResult.Sent("R-7K3Q", "https://reports.example.workers.dev/r/R-7K3Q"))
+        compose.waitForIdle()
+        compose.onNode(hasText("Отчёт R-7K3Q отправлен")).assertExists()
+        shot("report-sent")
+        compose.onNode(hasText("Готово") and isFocused()).assertExists()
+        key(Key.DirectionCenter)
+        assertEquals(1, closed)
+    }
+
+    @Test fun crashPrompt() {
+        var skipped = 0
+        show { ReportDialog(ReportStep.CrashPrompt(ReportDraft("R-M4XP", device, log.take(1), crash)), onSend = {}, onDismiss = { skipped++ }) }
+        compose.onNode(hasText("Приложение закрылось с ошибкой")).assertExists()
+        compose.onNode(hasText("Журнал ошибок: 1 запись и стек последнего падения")).assertExists()
+        shot("report-crash")
+        compose.onNode(hasText("Не отправлять") and hasClickAction()).requestFocus()
+        key(Key.DirectionCenter)
+        assertEquals(1, skipped)
+    }
+
+    @Test fun fallbackAndLimit() {
+        var step by mutableStateOf<ReportStep>(
+            ReportStep.Done(ReportResult.Fallback("R-7K3Q", Reports.githubIssueUrl("owner/repo", "R-7K3Q", device, log, null, maxUrl = 1_200))),
+        )
+        show { ReportDialog(step, onSend = {}, onDismiss = {}) }
+        compose.onNode(hasText("Отчёт R-7K3Q готов")).assertExists()
+        shot("report-fallback")
+        step = ReportStep.Done(ReportResult.Limit)
+        compose.waitForIdle()
+        compose.onNode(hasText("Отчётов на сегодня достаточно")).assertExists()
+        shot("report-limit")
+    }
+
+    @Config(qualifiers = "ru-w960dp-h540dp-land-television-tvdpi")
+    @Test fun review720pFont130() {
+        show(1.3f) { ReportDialog(ReportStep.CrashPrompt(ReportDraft("R-7K3Q", device.copy(fontScale = 1.3f), log, crash)), onSend = {}, onDismiss = {}) }
+        shot("report-crash-720p-font130")
+    }
+
+    @Config(qualifiers = "ru-w960dp-h540dp-land-television-tvdpi")
+    @Test fun sent720pFont130() {
+        show(1.3f) { ReportDialog(ReportStep.Done(ReportResult.Sent("R-7K3Q", "https://reports.example.workers.dev/r/R-7K3Q")), onSend = {}, onDismiss = {}) }
+        shot("report-sent-720p-font130")
+    }
+
+    private val entries = listOf(
+        DiagEntry(1_797_000_000_000, 'E', "player", "frieren · эпизод 3 · 1080p: ERROR_CODE_IO_NETWORK_CONNECTION_FAILED"),
+        DiagEntry(1_796_999_000_000, 'W', "mirror", "https://anilibria.top не отвечает, теперь https://aniliberty.top"),
+        DiagEntry(1_796_998_000_000, 'E', "net", "anilibria.top/api/v1/anime/releases/latest: UnknownHostException"),
+    )
+
+    @Test fun aboutSupportAndLog() {
+        var reports = 0
+        var auto by mutableStateOf(false)
+        var cleared = 0
+        val actions = object : DiagActions {
+            override fun setAutoCrash(on: Boolean) { auto = on }
+            override fun clearLog() { cleared++ }
+        }
+        show {
+            CompositionLocalProvider(LocalReportProblem provides { reports++ }) {
+                SettingsContent(
+                    UpdateState.Idle, UpdateSettings(), true, UpdateActions(), {}, {}, {},
+                    initial = SettingsSection.About, diag = DiagState(auto, entries), diagActions = actions,
+                )
+            }
+        }
+        compose.onNode(hasText("Отправлять отчёты о сбоях автоматически")).requestFocus()
+        compose.waitForIdle()
+        key(Key.DirectionCenter)
+        assertEquals(true, auto)
+        shot("settings-about-support")
+        key(Key.DirectionUp)
+        key(Key.DirectionCenter)
+        assertEquals(1, reports)
+        key(Key.DirectionDown)
+        key(Key.DirectionDown)
+        key(Key.DirectionCenter)
+        compose.onNode(hasText("Очистить журнал")).assertExists()
+        shot("settings-error-log")
+        key(Key.DirectionDown)
+        key(Key.DirectionDown)
+        key(Key.DirectionDown)
+        key(Key.DirectionCenter)
+        assertEquals(1, cleared)
+    }
+
+    @Config(qualifiers = "ru-w960dp-h540dp-land-television-tvdpi")
+    @Test fun emptyLog720pFont130() {
+        show(1.3f) { LogSheet(emptyList(), onClear = {}, onClose = {}) }
+        compose.onNode(hasText("Ошибок нет")).assertExists()
+        shot("settings-error-log-empty-720p-font130")
+    }
+
+    @Test fun errorScreenOffersReport() {
+        var reports = 0
+        show {
+            CompositionLocalProvider(LocalReportProblem provides { reports++ }) {
+                ErrorState("Не удалось загрузить", "Проверьте подключение к интернету.", onRetry = {})
+            }
+        }
+        key(Key.DirectionRight)
+        key(Key.DirectionCenter)
+        assertEquals(1, reports)
+        shot("error-report-button")
+    }
+}

@@ -34,6 +34,11 @@ android {
         versionCode = major * 10000 + minor * 100 + patch
         versionName = appVersion
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
+        // сервер отчётов о проблемах (§6.8, tools/reports-worker): адрес Worker из переменной REPORTS_URL;
+        // пусто — отчёт открывается QR-кодом как готовая задача GitHub
+        val reportsUrl = providers.gradleProperty("reportsUrl").orElse(providers.environmentVariable("REPORTS_URL")).getOrElse("")
+        buildConfigField("String", "REPORTS_URL", "\"${reportsUrl.trimEnd('/')}\"")
+        buildConfigField("String", "REPORTS_REPO", "\"Vitalii-Kravchenko/AniLiberty-Tv\"")
     }
 
     // интерфейс только на русском (§3.4): переводы библиотек на другие языки в APK не нужны

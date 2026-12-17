@@ -769,4 +769,43 @@
         <item quantity="many">%d эпизодов</item>
         <item quantity="other">%d эпизода</item>
     </plurals>
+    <!-- Отчёты о проблемах и журнал ошибок (§6.8) -->
+    <string name="report_title">Сообщить о проблеме</string>
+    <string name="report_text">Отчёт %1$s уйдёт разработчику вместе с технической информацией. После отправки появится QR-код: с телефона можно описать, что случилось.</string>
+    <string name="report_crash_title">Приложение закрылось с ошибкой</string>
+    <string name="report_crash_text">Отправить отчёт разработчику?</string>
+    <string name="report_crash_skip">Не отправлять</string>
+    <string name="report_send">Отправить</string>
+    <string name="report_contents">Что входит в отчёт</string>
+    <string name="report_item_app">Версия %1$s · Android %2$s</string>
+    <string name="report_item_device">%1$s · экран %2$s · текст %3$s</string>
+        <string name="report_item_network">Сеть %1$s · зеркало %2$s</string>
+    <string name="report_item_log_empty">Журнал ошибок: пусто</string>
+    <plurals name="report_item_log">
+        <item quantity="one">Журнал ошибок: %1$d запись</item>
+        <item quantity="few">Журнал ошибок: %1$d записи</item>
+        <item quantity="many">Журнал ошибок: %1$d записей</item>
+        <item quantity="other">Журнал ошибок: %1$d записи</item>
+    </plurals>
+    <string name="report_item_with_crash">%1$s и стек последнего падения</string>
+    <string name="report_privacy">Без токена, email, логина, никнейма, паролей и IP. Номер устройства случайный, не связан с аккаунтом.</string>
+    <string name="report_sending">Отправляем отчёт %1$s…</string>
+    <string name="report_sending_text">Обычно это занимает пару секунд.</string>
+    <string name="report_sent">Отчёт %1$s отправлен</string>
+    <string name="report_sent_qr">Наведите камеру телефона на код и опишите, что случилось. Аккаунт не нужен — описание прикрепится к этому отчёту.</string>
+    <string name="report_sent_text">Спасибо! Разработчик получит его вместе с технической информацией.</string>
+    <string name="report_ready">Отчёт %1$s готов</string>
+    <string name="report_fallback_qr">Наведите камеру телефона на код: откроется готовая задача на GitHub с технической информацией. Допишите, что случилось, и отправьте (нужен вход в GitHub).</string>
+    <string name="report_limit_title">Отчётов на сегодня достаточно</string>
+    <string name="report_limit_text">С одного устройства можно отправить до 5 отчётов в сутки. Попробуйте завтра.</string>
+    <string name="report_done">Готово</string>
+    <string name="about_support">Поддержка</string>
+    <string name="about_report_text">Отчёт с технической информацией и QR-код, чтобы описать проблему с телефона</string>
+    <string name="about_auto_crash">Отправлять отчёты о сбоях автоматически</string>
+    <string name="about_auto_crash_text">Без вопроса после каждого сбоя. Отчёт без личных данных</string>
+    <string name="about_log">Журнал ошибок</string>
+    <string name="about_log_text">Последние 200 записей: сбои сети, смены зеркал, ошибки плеера</string>
+    <string name="about_log_empty">Ошибок нет</string>
+    <string name="about_log_empty_text">Здесь появятся сбои сети, смены зеркал и ошибки плеера.</string>
+    <string name="about_log_clear">Очистить журнал</string>
 </resources>

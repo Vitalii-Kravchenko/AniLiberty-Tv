@@ -22,6 +22,8 @@ import kotlinx.coroutines.sync.withLock
 class MirrorManager(
     defaults: List<String>,
     private val store: MirrorStore = InMemoryMirrorStore(),
+    /** Переключились на другое зеркало (для журнала ошибок, §6.8). */
+    private val onSwitch: (from: String, to: String) -> Unit = { _, _ -> },
 ) {
     private val mutex = Mutex()
     private val _mirrors = MutableStateFlow(defaults.map(::normalize).distinct())
@@ -79,6 +81,7 @@ class MirrorManager(
             try {
                 val result = block(base)
                 if (_current.value != base) {
+                    onSwitch(_current.value, base)
                     _current.value = base
                     store.saveLastWorking(base)
                 }

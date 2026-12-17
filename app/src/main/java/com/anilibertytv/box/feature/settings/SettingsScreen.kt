@@ -115,7 +115,9 @@ fun SettingsScreen(
     prefsVm: AppPrefsViewModel = hiltViewModel(),
     networkVm: NetworkViewModel = hiltViewModel(),
     storageVm: StorageViewModel = hiltViewModel(),
+    diagVm: DiagViewModel = hiltViewModel(),
 ) {
+    val diag by diagVm.state.collectAsStateWithLifecycle()
     val network by networkVm.state.collectAsStateWithLifecycle()
     val storage by storageVm.state.collectAsStateWithLifecycle()
     val session by accountVm.state.collectAsStateWithLifecycle()
@@ -156,6 +158,8 @@ fun SettingsScreen(
         networkActions = networkVm,
         storage = storage,
         storageActions = storageVm,
+        diag = diag,
+        diagActions = diagVm,
     )
     }
 }
@@ -196,6 +200,8 @@ fun SettingsContent(
     networkActions: NetworkActions = NoNetworkActions,
     storage: StorageState = StorageState(),
     storageActions: StorageActions = NoStorageActions,
+    diag: DiagState = DiagState(),
+    diagActions: DiagActions = NoDiagActions,
 ) {
     var section by rememberSaveable { mutableStateOf(initial) }
     var showNotes by rememberSaveable { mutableStateOf(false) }
@@ -228,6 +234,8 @@ fun SettingsContent(
                     onTeam = { backFromTeam = true; onTeam() },
                     restoreTeam = backFromTeam,
                     onTeamRestored = { backFromTeam = false },
+                    diag = diag,
+                    diagActions = diagActions,
                 )
             } else if (section == SettingsSection.Account) {
                 AccountPane(account, accountActions, onLogin, onSignOut)
@@ -439,6 +447,8 @@ private fun AboutPane(
     onTeam: () -> Unit,
     restoreTeam: Boolean = false,
     onTeamRestored: () -> Unit = {},
+    diag: DiagState = DiagState(),
+    diagActions: DiagActions = NoDiagActions,
 ) {
     val teamFocus = remember { FocusRequester() }
     LaunchedEffect(Unit) {
@@ -468,6 +478,7 @@ private fun AboutPane(
             RowTrailing.Value(stringResource(if (stable) R.string.about_channel_stable else R.string.about_channel_beta)),
             { onChannel(if (stable) UpdateChannel.Beta else UpdateChannel.Stable) },
         )
+        DiagSection(diag, diagActions)
         SectionHeader(stringResource(R.string.about_project))
         SettingsRow(stringResource(R.string.about_team), stringResource(R.string.about_team_text), RowTrailing.Chevron, onTeam, Modifier.focusRequester(teamFocus))
     }

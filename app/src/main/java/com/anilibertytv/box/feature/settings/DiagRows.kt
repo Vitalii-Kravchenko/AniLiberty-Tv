@@ -1,0 +1,173 @@
+package com.anilibertytv.box.feature.settings
+
+import androidx.activity.compose.BackHandler
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.Immutable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import androidx.lifecycle.ViewModel
+import androidx.lifecycle.viewModelScope
+import androidx.tv.material3.Text
+import com.anilibertytv.box.R
+import com.anilibertytv.box.core.designsystem.AppButton
+import com.anilibertytv.box.core.designsystem.AppColors
+import com.anilibertytv.box.core.designsystem.AppDialog
+import com.anilibertytv.box.core.designsystem.AppDimens
+import com.anilibertytv.box.core.designsystem.AppIcons
+import com.anilibertytv.box.core.designsystem.AppType
+import com.anilibertytv.box.core.designsystem.RowTrailing
+import com.anilibertytv.box.core.designsystem.SectionHeader
+import com.anilibertytv.box.core.designsystem.SettingsRow
+import com.anilibertytv.box.core.designsystem.requestFocusAfterFrame
+import com.anilibertytv.box.core.diag.AppLog
+import com.anilibertytv.box.core.diag.ReportRepository
+import com.anilibertytv.box.feature.report.LocalReportProblem
+import com.anilibertytv.shared.diag.DiagEntry
+import dagger.hilt.android.lifecycle.HiltViewModel
+import kotlinx.coroutines.flow.SharingStarted
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.stateIn
+import kotlinx.coroutines.launch
+import javax.inject.Inject
+
+/** «Поддержка» в «О приложении» (§6.8, §7.5): журнал — новые записи сверху. */
+@Immutable
+data class DiagState(val autoCrash: Boolean = false, val entries: List<DiagEntry> = emptyList())
+
+interface DiagActions {
+    fun setAutoCrash(on: Boolean) {}
+    fun clearLog() {}
+}
+
+object NoDiagActions : DiagActions
+
+@HiltViewModel
+class DiagViewModel @Inject constructor(
+    private val log: AppLog,
+    private val reports: ReportRepository,
+) : ViewModel(), DiagActions {
+    // снимок журнала берём только когда число записей изменилось — без опроса
+    val state: StateFlow<DiagState> = combine(log.count, reports.autoCrash) { _, auto ->
+        DiagState(auto, log.entries().asReversed())
+    }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), DiagState())
+
+    override fun setAutoCrash(on: Boolean) {
+        viewModelScope.launch { reports.setAutoCrash(on) }
+    }
+
+    override fun clearLog() = log.clear()
+}
+
+@Composable
+internal fun DiagSection(diag: DiagState, actions: DiagActions) {
+    var showLog by rememberSaveable { mutableStateOf(false) }
+    val logFocus = remember { FocusRequester() }
+    val report = LocalReportProblem.current
+    SectionHeader(stringResource(R.string.about_support))
+    if (report != null) {
+        SettingsRow(stringResource(R.string.report_title), stringResource(R.string.about_report_text), RowTrailing.Chevron, report)
+    }
+    SettingsRow(
+        stringResource(R.string.about_auto_crash), stringResource(R.string.about_auto_crash_text),
+        RowTrailing.Toggle(diag.autoCrash), { actions.setAutoCrash(!diag.autoCrash) },
+    )
+    SettingsRow(
+        stringResource(R.string.about_log), stringResource(R.string.about_log_text),
+        RowTrailing.Value(diag.entries.size.toString()), { showLog = true }, Modifier.focusRequester(logFocus),
+    )
+    if (showLog) {
+        LogSheet(diag.entries, onClear = actions::clearLog, onClose = { showLog = false })
+    }
+    // после закрытия журнала фокус снова на его строке
+    var wasOpen by remember { mutableStateOf(false) }
+    LaunchedEffect(showLog) {
+        if (showLog) wasOpen = true
+        else if (wasOpen) {
+            wasOpen = false
+            logFocus.requestFocusAfterFrame()
+        }
+    }
+}
+
+/**
+ * Журнал ошибок справа, как остальные боковые панели. Записей до 200 — список ленивый (§10.1);
+ * строки фокусируемые, чтобы пульт мог листать.
+ */
+@Composable
+internal fun LogSheet(entries: List<DiagEntry>, onClear: () -> Unit, onClose: () -> Unit) {
+    val first = remember { FocusRequester() }
+    AppDialog(onDismissRequest = onClose) {
+        Box(Modifier.fillMaxSize().background(AppColors.Bg.copy(alpha = 0.6f)), contentAlignment = Alignment.CenterEnd) {
+            Column(
+                Modifier
+                    .fillMaxHeight()
+                    .fillMaxWidth(0.6f)
+                    .widthIn(max = 640.dp)
+                    .background(AppColors.Surface)
+                    .padding(start = 36.dp, end = AppDimens.SafeH, top = AppDimens.SafeV + 8.dp, bottom = AppDimens.SafeV),
+            ) {
+                Text(stringResource(R.string.about_log), style = AppType.H2, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                Spacer(Modifier.height(16.dp))
+                if (entries.isEmpty()) {
+                    Text(stringResource(R.string.about_log_empty), style = AppType.BodyL)
+                    Spacer(Modifier.height(6.dp))
+                    Text(stringResource(R.string.about_log_empty_text), style = AppType.Body, color = AppColors.Muted)
+                    Spacer(Modifier.height(20.dp))
+                    AppButton(stringResource(R.string.action_close), onClick = onClose, modifier = Modifier.focusRequester(first))
+                } else {
+                    LazyColumn(
+                        Modifier.weight(1f, fill = false),
+                        verticalArrangement = Arrangement.spacedBy(2.dp),
+                        contentPadding = PaddingValues(vertical = 6.dp, horizontal = 4.dp),
+                    ) {
+                        // пока окно открыто, журнал не меняется: номер строки — надёжный ключ
+                        items(entries.size, key = { it }, contentType = { 0 }) { i ->
+                            val e = entries[i]
+                            SettingsRow(
+                                e.message,
+                                "${AppLog.format(e.timeMs)} · ${level(e.level)} · ${e.tag}",
+                                RowTrailing.None, {},
+                                modifier = if (i == 0) Modifier.focusRequester(first) else Modifier,
+                            )
+                        }
+                    }
+                    Spacer(Modifier.height(16.dp))
+                    AppButton(stringResource(R.string.about_log_clear), onClick = onClear, icon = AppIcons.Trash)
+                }
+            }
+        }
+        BackHandler(onBack = onClose)
+        LaunchedEffect(entries.isEmpty()) { first.requestFocusAfterFrame() }
+    }
+}
+
+private fun level(c: Char) = when (c) {
+    'E' -> "ошибка"
+    'W' -> "внимание"
+    else -> "инфо"
+}

@@ -106,6 +106,8 @@ jobs:
           RELEASE_KEY_PASSWORD: ${{ secrets.KEY_PASSWORD }}
           INPUT_VERSION: ${{ inputs.version }}
           INPUT_NOTES: ${{ inputs.notes }}
+          # адрес сервера отчётов (§6.8, tools/reports-worker); пусто — отчёт уходит QR-ссылкой на GitHub
+          REPORTS_URL: ${{ vars.REPORTS_URL }}
         run: |
           if [ "$GITHUB_EVENT_NAME" = workflow_dispatch ]; then
             VERSION="${INPUT_VERSION#v}"

@@ -13,6 +13,8 @@ import coil3.request.allowRgb565
 import coil3.bitmapFactoryMaxParallelism
 import com.anilibertytv.box.core.account.LibraryRepository
 import com.anilibertytv.box.core.account.SyncRepository
+import com.anilibertytv.box.core.diag.AppLog
+import com.anilibertytv.box.core.diag.CrashCatcher
 import com.anilibertytv.box.core.tvhome.WatchNextPublisher
 import com.anilibertytv.box.core.util.DeviceProfile
 import com.anilibertytv.box.core.update.UpdateManager
@@ -33,11 +35,14 @@ class AniLibertyApp : Application(), SingletonImageLoader.Factory {
     @Inject lateinit var library: LibraryRepository
     // «Продолжить просмотр» на главном экране Google TV (§6.6): слушает прогресс
     @Inject lateinit var watchNext: WatchNextPublisher
+    @Inject lateinit var log: AppLog
 
     override fun attachBaseContext(base: Context) = super.attachBaseContext(AppLocale.wrap(base))
 
     override fun onCreate() {
         super.onCreate()
+        // падения — в файл, при следующем запуске спросим про отчёт (§6.8)
+        CrashCatcher.install(this, log)
         // обновления (§6.9): подсказка после обновления, проверка при запуске и фоном раз в 12 ч
         updates.onAppStart()
         UpdateWorker.schedule(this)

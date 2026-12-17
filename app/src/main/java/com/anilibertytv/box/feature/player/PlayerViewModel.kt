@@ -28,6 +28,7 @@ import androidx.media3.session.MediaSession
 import androidx.navigation.toRoute
 import com.anilibertytv.box.BuildConfig
 import com.anilibertytv.box.core.ads.AdsRepository
+import com.anilibertytv.box.core.diag.AppLog
 import com.anilibertytv.box.core.account.SyncRepository
 import com.anilibertytv.box.core.database.ProgressRepository
 import com.anilibertytv.box.feature.player.ads.ExoAdPlayer
@@ -144,6 +145,7 @@ class PlayerViewModel @Inject constructor(
     private val ads: AdsRepository,
     private val sync: SyncRepository,
     okHttp: OkHttpClient,
+    private val log: AppLog,
 ) : ViewModel() {
     private val route = savedState.toRoute<PlayerRoute>()
 
@@ -432,6 +434,7 @@ class PlayerViewModel @Inject constructor(
             val q = _ui.value.playing ?: return
             val pos = p.currentPosition
             // сеть: 3 повтора с паузой 1, 2, 4 с с сохранённой позицией (§5.2)
+            log.e("player", "${route.release} · эпизод ${ep.number} · ${q.label}: ${error.errorCodeName}${if (retries < 3) " (повтор ${retries + 1})" else ""}")
             if (retries < 3) {
                 val wait = 1000L shl retries
                 retries++
