@@ -1,5 +1,8 @@
 package com.anilibertytv.box.core.designsystem
 
+import androidx.compose.foundation.text.BasicText
+import androidx.compose.foundation.text.TextAutoSize
+import androidx.tv.material3.LocalContentColor
 import android.view.KeyEvent as NativeKeyEvent
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.layout.Arrangement
@@ -25,6 +28,7 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.foundation.layout.padding
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -180,7 +184,7 @@ private fun Key(
                 is KeyDef.Lang -> KeyLabel(key.label, wide = true)
                 is KeyDef.Symbols -> KeyLabel(key.label, wide = true)
                 is KeyDef.Space -> KeyLabel(stringResource(R.string.kb_space), wide = true)
-                is KeyDef.Action -> KeyLabel(key.label, wide = true)
+                is KeyDef.Action -> ActionLabel(key.label)
                 is KeyDef.Backspace -> KeyIcon(AppIcons.Backspace)
                 is KeyDef.System -> KeyIcon(AppIcons.Keyboard)
                 is KeyDef.Mic -> KeyIcon(if (micDimmed) AppIcons.MicOff else AppIcons.Mic)
@@ -199,6 +203,20 @@ private fun KeyLabel(text: String, wide: Boolean) {
         maxLines = 1,
         softWrap = false,
         textAlign = TextAlign.Center,
+    )
+}
+
+/** Подпись клавиши действия: «Отправить» длиннее «Далее» — шрифт сам уменьшается до ширины клавиши. */
+@Composable
+private fun ActionLabel(text: String) {
+    val style = AppType.Label.copy(fontSize = 14.sp, color = LocalContentColor.current, textAlign = TextAlign.Center)
+    BasicText(
+        text,
+        modifier = Modifier.padding(horizontal = 4.dp),
+        style = style,
+        maxLines = 1,
+        softWrap = false,
+        autoSize = TextAutoSize.StepBased(minFontSize = 10.sp, maxFontSize = 14.sp, stepSize = 0.5.sp),
     )
 }
 

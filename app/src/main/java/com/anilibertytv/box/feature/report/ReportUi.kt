@@ -46,7 +46,13 @@ import com.anilibertytv.box.core.diag.CrashCatcher
 import com.anilibertytv.box.core.diag.ReportDraft
 import com.anilibertytv.box.core.diag.ReportRepository
 import com.anilibertytv.box.core.diag.ReportResult
+import com.anilibertytv.box.core.designsystem.KeyboardEvent
 import com.anilibertytv.box.core.qr.QrCode
+import com.anilibertytv.shared.diag.DescribeResult
+import com.anilibertytv.shared.diag.ReportApi
+import com.anilibertytv.shared.input.KeyboardLayout
+import com.anilibertytv.shared.input.ShiftState
+import com.anilibertytv.shared.input.TextInput
 import com.anilibertytv.box.feature.common.DialogPanel
 import dagger.hilt.android.lifecycle.HiltViewModel
 import dagger.hilt.android.qualifiers.ApplicationContext
@@ -66,6 +72,53 @@ sealed interface ReportStep {
     data class Review(val draft: ReportDraft) : ReportStep
     data class Sending(val id: String) : ReportStep
     data class Done(val result: ReportResult) : ReportStep
+    /** «Написать здесь»: описание с клавиатуры телевизора к отправленному отчёту. */
+    data class Describe(val form: DescribeForm) : ReportStep
+    /** Описание прикреплено к отчёту [id]. */
+    data class Described(val id: String) : ReportStep
+}
+
+/** Поле описания и раскладка своей клавиатуры (§3.6). */
+@Immutable
+data class DescribeForm(
+    val sent: ReportResult.Sent,
+    // первая буква — заглавная, как в начале предложения
+    val input: TextInput = TextInput(shift = ShiftState.Once, maxLength = ReportApi.MAX_DESCRIPTION),
+    val layout: KeyboardLayout = KeyboardLayout.Russian,
+    val previous: KeyboardLayout = KeyboardLayout.Russian,
+    val sending: Boolean = false,
+    val error: DescribeResult? = null,
+) {
+    val canSend: Boolean get() = input.text.isNotBlank() && !sending
+
+    fun withText(text: String) = copy(input = input.copy(text = text.take(input.maxLength)), error = null)
+
+    fun onKey(e: KeyboardEvent): DescribeForm = when (e) {
+        is KeyboardEvent.Type -> copy(input = input.type(e.char), error = null)
+        is KeyboardEvent.Backspace -> copy(input = input.backspace(e.count), error = null)
+        KeyboardEvent.Clear -> copy(input = input.clear(), error = null)
+        KeyboardEvent.Shift -> copy(input = input.toggleShift())
+        KeyboardEvent.Lang -> {
+            val next = if (layout == KeyboardLayout.Latin) KeyboardLayout.Russian else KeyboardLayout.Latin
+            copy(layout = next, previous = next)
+        }
+        KeyboardEvent.Symbols ->
+            if (layout == KeyboardLayout.Symbols) copy(layout = previous) else copy(layout = KeyboardLayout.Symbols, previous = layout)
+        KeyboardEvent.Action, KeyboardEvent.System, KeyboardEvent.Mic -> this
+    }
+}
+
+/** Кнопка «Написать здесь» и поле описания. По умолчанию ничего не делают (превью и тесты). */
+interface ReportDescribeActions {
+    fun openDescribe() {}
+    fun onDescribeKey(e: KeyboardEvent) {}
+    fun setDescribeText(text: String) {}
+    fun submitDescribe() {}
+    fun closeDescribe() {}
+
+    companion object {
+        val None = object : ReportDescribeActions {}
+    }
 }
 
 /** «Сообщить о проблеме» с любого экрана: из «О приложении» и экранов ошибок (§4.15). */
@@ -75,7 +128,7 @@ val LocalReportProblem = staticCompositionLocalOf<(() -> Unit)?> { null }
 class ReportViewModel @Inject constructor(
     @ApplicationContext private val context: Context,
     private val repo: ReportRepository,
-) : ViewModel() {
+) : ViewModel(), ReportDescribeActions {
     private val _step = MutableStateFlow<ReportStep?>(null)
     val step: StateFlow<ReportStep?> = _step.asStateFlow()
     private var crashChecked = false
@@ -114,12 +167,56 @@ class ReportViewModel @Inject constructor(
     fun dismiss() {
         _step.value = null
     }
+
+    override fun openDescribe() {
+        val sent = ((_step.value as? ReportStep.Done)?.result as? ReportResult.Sent)?.takeIf { it.url != null } ?: return
+        _step.value = ReportStep.Describe(DescribeForm(sent))
+    }
+
+    private fun editForm(block: (DescribeForm) -> DescribeForm) {
+        val s = _step.value as? ReportStep.Describe ?: return
+        if (s.form.sending) return
+        _step.value = ReportStep.Describe(block(s.form))
+    }
+
+    override fun onDescribeKey(e: KeyboardEvent) = editForm { it.onKey(e) }
+
+    override fun setDescribeText(text: String) = editForm { it.withText(text) }
+
+    override fun submitDescribe() {
+        val form = (_step.value as? ReportStep.Describe)?.form ?: return
+        if (!form.canSend) return
+        _step.value = ReportStep.Describe(form.copy(sending = true, error = null))
+        viewModelScope.launch {
+            val r = repo.describe(form.sent.id, form.input.text)
+            // пока ждали ответа, окно могли закрыть
+            if (_step.value !is ReportStep.Describe) return@launch
+            _step.value = if (r == DescribeResult.Sent) ReportStep.Described(form.sent.id)
+            else ReportStep.Describe(form.copy(sending = false, error = r))
+        }
+    }
+
+    /** Назад из поля: к QR-коду, набранное не сохраняется. */
+    override fun closeDescribe() {
+        val form = (_step.value as? ReportStep.Describe)?.form ?: return
+        _step.value = ReportStep.Done(form.sent)
+    }
 }
 
 /** Окно отчёта: все шаги в одной панели по центру, Назад закрывает. */
 @Composable
-fun ReportDialog(step: ReportStep, onSend: () -> Unit, onDismiss: () -> Unit) {
+fun ReportDialog(
+    step: ReportStep,
+    onSend: () -> Unit,
+    onDismiss: () -> Unit,
+    describe: ReportDescribeActions = ReportDescribeActions.None,
+) {
     val focus = remember { FocusRequester() }
+    if (step is ReportStep.Describe) {
+        // Назад в поле — к QR-коду, а не закрыть отчёт
+        AppDialog(onDismissRequest = describe::closeDescribe) { DescribeContent(step.form, describe) }
+        return
+    }
     AppDialog(onDismissRequest = onDismiss) {
         Box(
             Modifier.fillMaxSize().background(AppColors.Bg.copy(alpha = 0.6f)).padding(vertical = AppDimens.SafeV),
@@ -145,6 +242,11 @@ fun ReportDialog(step: ReportStep, onSend: () -> Unit, onDismiss: () -> Unit) {
                                 Body(stringResource(R.string.report_sending_text))
                             }
                             is ReportStep.Done -> Result(step.result)
+                            is ReportStep.Described -> {
+                                Title(stringResource(R.string.report_described, step.id))
+                                Body(stringResource(R.string.report_described_text))
+                            }
+                            is ReportStep.Describe -> Unit
                         }
                     }
                     Buttons {
@@ -157,7 +259,15 @@ fun ReportDialog(step: ReportStep, onSend: () -> Unit, onDismiss: () -> Unit) {
                                 AppButton(stringResource(R.string.report_send), onClick = onSend, primary = true, modifier = Modifier.focusRequester(focus))
                             }
                             is ReportStep.Sending -> AppButton(stringResource(R.string.action_cancel), onClick = onDismiss, modifier = Modifier.focusRequester(focus))
-                            is ReportStep.Done -> AppButton(stringResource(R.string.report_done), onClick = onDismiss, primary = true, modifier = Modifier.focusRequester(focus))
+                            is ReportStep.Done -> {
+                                // с телефона удобнее, но можно и пультом (§6.8)
+                                if ((step.result as? ReportResult.Sent)?.url != null) {
+                                    AppButton(stringResource(R.string.report_write_here), onClick = describe::openDescribe, icon = AppIcons.Keyboard)
+                                }
+                                AppButton(stringResource(R.string.report_done), onClick = onDismiss, primary = true, modifier = Modifier.focusRequester(focus))
+                            }
+                            is ReportStep.Described -> AppButton(stringResource(R.string.report_done), onClick = onDismiss, primary = true, modifier = Modifier.focusRequester(focus))
+                            is ReportStep.Describe -> Unit
                         }
                     }
                 }

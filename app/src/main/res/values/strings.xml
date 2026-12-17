@@ -837,6 +837,17 @@
     <string name="report_limit_title">Отчётов на сегодня достаточно</string>
     <string name="report_limit_text">С одного устройства можно отправить до 5 отчётов в сутки. Попробуйте завтра.</string>
     <string name="report_done">Готово</string>
+    <string name="report_write_here">Написать здесь</string>
+    <string name="report_describe_title">Опишите, что случилось</string>
+    <string name="report_describe_text">Описание прикрепится к отчёту %1$s. С телефона по QR-коду удобнее, но можно и пультом.</string>
+    <string name="report_describe_hint">Например: при переходе к следующей серии плеер показывает чёрный экран</string>
+    <string name="report_describe_count">%1$d из %2$d</string>
+    <string name="report_describe_sending">Отправляем…</string>
+    <string name="report_describe_limit">К этому отчёту уже добавлено 5 описаний.</string>
+    <string name="report_describe_expired">Отчёт устарел: описание принимается 30 дней. Отправьте новый отчёт.</string>
+    <string name="report_describe_failed">Не получилось отправить. Проверьте интернет и попробуйте ещё раз.</string>
+    <string name="report_described">Описание прикреплено к отчёту %1$s</string>
+    <string name="report_described_text">Спасибо! Разработчик увидит его вместе с технической информацией.</string>
     <string name="about_support">Поддержка</string>
     <string name="about_report_text">Отчёт с технической информацией и QR-код, чтобы описать проблему с телефона</string>
     <string name="about_auto_crash">Отправлять отчёты о сбоях автоматически</string>

@@ -4,7 +4,7 @@
 //
 //   POST /report   — отчёт с приставки (JSON), ответ { id, url }
 //   GET  /r/:id    — страница «Опишите, что случилось» для телефона (по QR-коду)
-//   POST /r/:id    — описание с телефона, комментарием к той же задаче
+//   POST /r/:id    — описание с телефона (или с клавиатуры телевизора, source=tv) комментарием к той же задаче
 
 const MAX_BYTES = 200_000;   // размер отчёта, как в приложении (Reports.MAX_BYTES)
 const DAILY_LIMIT = 5;       // отчётов в сутки с одного устройства
@@ -94,7 +94,7 @@ async function describe(id, request, env) {
   if (!note) return page(`Отчёт ${id}`, "<p>Описание пустое. Вернитесь назад и напишите, что случилось.</p>", 400);
   const quote = note.split("\n").map((l) => "> " + l).join("\n");
   await gh(env, `/issues/${issue}/comments`, "POST", {
-    body: `Описание с телефона:\n\n${quote}` + (contact ? `\n\nКонтакт: ${contact}` : ""),
+    body: `Описание ${form.get("source") === "tv" ? "с телевизора" : "с телефона"}:\n\n${quote}` + (contact ? `\n\nКонтакт: ${contact}` : ""),
   });
   return page("Спасибо!", `<p>Описание прикреплено к отчёту ${id}. Можно закрыть страницу.</p>`);
 }

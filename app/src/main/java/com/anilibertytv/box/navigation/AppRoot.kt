@@ -449,7 +449,7 @@ fun AppRoot(
     LaunchedEffect(splashing, fullScreen, calibrating) {
         if (!splashing && !fullScreen && !calibrating) reportVm.checkCrash()
     }
-    reportStep?.let { ReportDialog(it, onSend = reportVm::send, onDismiss = reportVm::dismiss) }
+    reportStep?.let { ReportDialog(it, onSend = reportVm::send, onDismiss = reportVm::dismiss, describe = reportVm) }
 
     // окно «Доступно обновление»: один раз за запуск, только на главной, никогда в плеере
     var dialog by remember { mutableStateOf<UpdateState.Ready?>(null) }

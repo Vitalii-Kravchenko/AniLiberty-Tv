@@ -10,6 +10,7 @@ import androidx.datastore.preferences.core.edit
 import androidx.datastore.preferences.core.stringPreferencesKey
 import com.anilibertytv.box.BuildConfig
 import com.anilibertytv.box.core.datastore.appPrefs
+import com.anilibertytv.shared.diag.DescribeResult
 import com.anilibertytv.shared.diag.DeviceInfo
 import com.anilibertytv.shared.diag.ReportApi
 import com.anilibertytv.shared.diag.ReportPayload
@@ -92,6 +93,19 @@ class ReportRepository @Inject constructor(
         } catch (e: Throwable) {
             log.w("report", "сервер отчётов не ответил: ${e.javaClass.simpleName}")
             fallback
+        }
+    }
+
+    /** Описание с клавиатуры телевизора к уже отправленному отчёту (кнопка «Написать здесь»). */
+    suspend fun describe(id: String, text: String): DescribeResult {
+        val server = api ?: return DescribeResult.Failed
+        return try {
+            server.describe(id, text.trim())
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Throwable) {
+            log.w("report", "описание к $id не ушло: ${e.javaClass.simpleName}")
+            DescribeResult.Failed
         }
     }
 

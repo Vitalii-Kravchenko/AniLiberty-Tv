@@ -8,6 +8,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.hasClickAction
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.isFocused
@@ -26,7 +27,11 @@ import com.anilibertytv.box.core.update.UpdateSettings
 import com.anilibertytv.box.core.update.UpdateState
 import com.anilibertytv.box.feature.common.ErrorState
 import com.anilibertytv.box.feature.report.LocalReportProblem
+import com.anilibertytv.box.feature.report.DescribeForm
+import com.anilibertytv.box.feature.report.ReportDescribeActions
 import com.anilibertytv.box.feature.report.ReportDialog
+import com.anilibertytv.box.core.designsystem.KeyboardEvent
+import com.anilibertytv.shared.diag.DescribeResult
 import com.anilibertytv.box.feature.report.ReportStep
 import com.anilibertytv.box.core.diag.FrameStats
 import com.anilibertytv.box.feature.settings.DiagActions
@@ -135,6 +140,86 @@ class ReportTest {
     @Test fun sent720pFont130() {
         show(1.3f) { ReportDialog(ReportStep.Done(ReportResult.Sent("R-7K3Q", "https://reports.example.workers.dev/r/R-7K3Q")), onSend = {}, onDismiss = {}) }
         shot("report-sent-720p-font130")
+    }
+
+    private val sentResult = ReportResult.Sent("R-7K3Q", "https://reports.example.workers.dev/r/R-7K3Q")
+    private val text = "При переходе к следующей серии плеер показывает чёрный экран, звук идёт."
+
+    @Test fun writeHereOpensDescribe() {
+        var opened = 0
+        var step by mutableStateOf<ReportStep>(ReportStep.Done(sentResult))
+        val actions = object : ReportDescribeActions {
+            override fun openDescribe() { opened++ }
+        }
+        show { ReportDialog(step, onSend = {}, onDismiss = {}, describe = actions) }
+        compose.onNode(hasText("Написать здесь") and hasClickAction()).requestFocus()
+        key(Key.DirectionCenter)
+        assertEquals(1, opened)
+        // без сервера с адресом кнопки нет: описывать некуда
+        step = ReportStep.Done(ReportResult.Fallback("R-7K3Q", "https://github.com/x"))
+        compose.waitForIdle()
+        compose.onNode(hasText("Написать здесь")).assertDoesNotExist()
+    }
+
+    @Test fun describeFormKeys() {
+        var f = DescribeForm(sentResult)
+        assertEquals(false, f.canSend)
+        f = f.onKey(KeyboardEvent.Type('п')).onKey(KeyboardEvent.Type('р'))
+        assertEquals("Пр", f.input.text)
+        assertEquals(true, f.canSend)
+        f = f.onKey(KeyboardEvent.Lang)
+        assertEquals(com.anilibertytv.shared.input.KeyboardLayout.Latin, f.layout)
+        f = f.onKey(KeyboardEvent.Symbols).onKey(KeyboardEvent.Symbols)
+        assertEquals(com.anilibertytv.shared.input.KeyboardLayout.Latin, f.layout)
+        f = f.copy(error = DescribeResult.Failed).onKey(KeyboardEvent.Type(' '))
+        assertEquals(null, f.error)
+        assertEquals(false, f.copy(sending = true).canSend)
+        assertEquals(false, f.withText("   ").canSend)
+        assertEquals(4_000, f.withText("я".repeat(5_000)).input.text.length)
+    }
+
+    @Test fun describeSubmitFlow() {
+        var step by mutableStateOf<ReportStep>(ReportStep.Describe(DescribeForm(sentResult).withText(text)))
+        var submitted = 0
+        var closed = 0
+        val actions = object : ReportDescribeActions {
+            override fun submitDescribe() { submitted++ }
+            override fun closeDescribe() { closed++ }
+        }
+        show { ReportDialog(step, onSend = {}, onDismiss = {}, describe = actions) }
+        compose.onNode(hasText("Опишите, что случилось")).assertExists()
+        compose.onNode(hasText("${text.length} из 4000")).assertExists()
+        shot("report-describe")
+        // «Отправить» и под полем, и на клавише клавиатуры: обе отправляют
+        val send = compose.onAllNodes(hasText("Отправить") and hasClickAction())
+        send.assertCountEquals(2)
+        send[0].requestFocus()
+        key(Key.DirectionCenter)
+        send[1].requestFocus()
+        key(Key.DirectionCenter)
+        assertEquals(2, submitted)
+        step = ReportStep.Describe(DescribeForm(sentResult).withText(text).copy(error = DescribeResult.Expired))
+        compose.waitForIdle()
+        compose.onNode(hasText("Отчёт устарел", substring = true)).assertExists()
+        shot("report-describe-error")
+        step = ReportStep.Described("R-7K3Q")
+        compose.waitForIdle()
+        compose.onNode(hasText("Описание прикреплено к отчёту R-7K3Q")).assertExists()
+        shot("report-described")
+        assertEquals(0, closed)
+    }
+
+    @Config(qualifiers = "ru-w960dp-h540dp-land-television-tvdpi")
+    @Test fun describe720pFont130() {
+        show(1.3f) { ReportDialog(ReportStep.Describe(DescribeForm(sentResult).withText(text)), onSend = {}, onDismiss = {}) }
+        compose.onNode(hasText("Опишите, что случилось")).assertExists()
+        shot("report-describe-720p-font130")
+    }
+
+    @Config(qualifiers = "ru-w960dp-h540dp-land-television-tvdpi")
+    @Test fun describeEmpty720pFont130() {
+        show(1.3f) { ReportDialog(ReportStep.Describe(DescribeForm(sentResult)), onSend = {}, onDismiss = {}) }
+        shot("report-describe-empty-720p-font130")
     }
 
     private val entries = listOf(
