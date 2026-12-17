@@ -1,6 +1,7 @@
 package com.anilibertytv.box.core.diag
 
 import android.content.Context
+import androidx.annotation.VisibleForTesting
 import android.net.ConnectivityManager
 import android.net.NetworkCapabilities
 import android.os.Build
@@ -43,9 +44,17 @@ class ReportRepository @Inject constructor(
     @ApplicationContext private val context: Context,
     private val log: AppLog,
     private val mirrors: MirrorManager,
-    client: HttpClient,
+    private val client: HttpClient,
 ) {
-    private val api = BuildConfig.REPORTS_URL.takeIf { it.isNotBlank() }?.let { ReportApi(client, it) }
+    /** Адрес сервера отчётов из сборки; тест на живом сервере подставляет свой. */
+    @VisibleForTesting
+    internal var serverUrl: String = BuildConfig.REPORTS_URL
+        set(value) {
+            field = value
+            api = value.trimEnd('/').takeIf { it.isNotBlank() }?.let { ReportApi(client, it) }
+        }
+
+    private var api: ReportApi? = serverUrl.takeIf { it.isNotBlank() }?.let { ReportApi(client, it) }
     private val deviceKey = stringPreferencesKey("diag_device_id")
     private val sentKey = stringPreferencesKey("diag_sent")
     private val autoKey = booleanPreferencesKey("diag_auto_crash")
