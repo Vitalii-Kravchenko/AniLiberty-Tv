@@ -1,5 +1,11 @@
 package com.anilibertytv.box
 
+import androidx.compose.ui.test.onFirst
+
+import androidx.compose.ui.test.isFocusable
+
+import androidx.compose.ui.test.hasContentDescription
+
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -52,6 +58,8 @@ class RailSelectTest {
 
     private var tab by mutableStateOf(RailItem.Home)
     private var update by mutableStateOf<UpdateState>(UpdateState.Idle)
+    private var overlay by mutableStateOf(false)
+    private lateinit var focusManager: androidx.compose.ui.focus.FocusManager
 
     private fun press(key: Key, times: Int = 1) = repeat(times) {
         compose.onRoot().performKeyInput { pressKey(key) }
@@ -73,7 +81,8 @@ class RailSelectTest {
         compose.setContent {
             AniLibertyTheme {
                 CompositionLocalProvider(LocalPageStart provides pageStart) {
-                    AppScaffold(tab, onSelect = { pageStart.request(it); tab = it }) {
+                    focusManager = androidx.compose.ui.platform.LocalFocusManager.current
+                    AppScaffold(tab, onSelect = { pageStart.request(it); tab = it }, overlayShown = overlay) {
                         when (tab) {
                             RailItem.Home -> HomeContent(UiState.Content(Samples.home), Samples.continueItems, false, {})
                             RailItem.Settings -> SettingsContent(update, UpdateSettings(), true, UpdateActions(check = { update = UpdateState.Checking }), {}, {}, {}, initial = SettingsSection.About)
@@ -161,7 +170,33 @@ class RailSelectTest {
         assertEquals("Проверяем…", focused())
         compose.runOnUiThread { update = UpdateState.UpToDate(System.currentTimeMillis()) }
         compose.waitForIdle()
+        // быстрая проверка не мелькает: «Проверяем…» держится один проход полосы (1,5 с)
+        assertEquals("Проверяем…", focused())
+        compose.mainClock.advanceTimeBy(1_600)
+        compose.waitForIdle()
         assertEquals("Проверить сейчас", focused())
         assert(!railExpanded())
+    }
+
+    /**
+     * Жалоба с приставки: заставка висела долго, фокус с карточки пропал, OK на заставке —
+     * и меню раскрывалось на секунду. Пока заставка на экране, меню фокус не принимает.
+     */
+    @Test fun saverKeyDoesNotExpandRail() {
+        start()
+        compose.runOnUiThread { overlay = true }
+        compose.waitForIdle()
+        compose.runOnUiThread { focusManager.clearFocus(force = true) }
+        compose.waitForIdle()
+        // Android отдаёт фокус первому, что найдёт слева, — меню. Пока заставка на экране, оно его не берёт
+        compose.onAllNodes(hasContentDescription("Главная", substring = true) and isFocusable()).onFirst().requestFocus()
+        compose.waitForIdle()
+        assert(!railExpanded())
+        compose.runOnUiThread { overlay = false }
+        compose.waitForIdle()
+        compose.mainClock.advanceTimeBy(2_000)
+        compose.waitForIdle()
+        assert(!railExpanded())
+        assertEquals("Смотреть", focused())
     }
 }

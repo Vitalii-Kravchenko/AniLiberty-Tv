@@ -1,13 +1,23 @@
 package com.anilibertytv.box.feature.update
 
 import androidx.compose.runtime.getValue
+import androidx.compose.animation.core.withInfiniteAnimationFrameNanos
+import kotlinx.coroutines.delay
+import com.anilibertytv.box.core.designsystem.LocalAnimationMode
+import com.anilibertytv.box.core.designsystem.AnimationMode
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.geometry.CornerRadius
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.runtime.withFrameNanos
+import androidx.compose.runtime.setValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.mutableLongStateOf
+import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.runtime.key
-import androidx.compose.animation.core.RepeatMode
 import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.tween
-import androidx.compose.animation.core.infiniteRepeatable
-import androidx.compose.animation.core.animateFloat
-import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.ui.platform.LocalResources
 import com.anilibertytv.box.R
 import androidx.compose.ui.res.stringResource
@@ -89,7 +99,27 @@ class UpdateActions(
 private class CardAction(val text: String, val onClick: () -> Unit, val icon: ImageVector? = null)
 
 @Composable
-fun UpdateCard(state: UpdateState, channel: UpdateChannel, installable: Boolean, actions: UpdateActions, modifier: Modifier = Modifier) {
+fun UpdateCard(
+    state: UpdateState,
+    channel: UpdateChannel,
+    installable: Boolean,
+    actions: UpdateActions,
+    modifier: Modifier = Modifier,
+    entry: FocusRequester? = null,
+) {
+    UpdateCardContent(holdChecking(state), channel, installable, actions, modifier, entry)
+}
+
+/** [entry] — на первую кнопку карточки: туда ведёт → из списка разделов настроек. */
+@Composable
+private fun UpdateCardContent(
+    state: UpdateState,
+    channel: UpdateChannel,
+    installable: Boolean,
+    actions: UpdateActions,
+    modifier: Modifier,
+    entry: FocusRequester?,
+) {
     val channelName = stringResource(if (channel == UpdateChannel.Stable) R.string.update_channel_stable else R.string.update_channel_beta)
     val res = LocalResources.current
     val checkNow = CardAction(stringResource(R.string.update_check_now), actions.check, AppIcons.Refresh)
@@ -202,7 +232,11 @@ fun UpdateCard(state: UpdateState, channel: UpdateChannel, installable: Boolean,
         // одно место для кнопок во всех состояниях: кнопка в фокусе меняет текст,
         // но остаётся тем же элементом, и фокус не теряется (Проверить → Проверяем… → Скачать)
         Buttons {
-            buttons.forEachIndexed { i, b -> key(i) { AppButton(b.text, b.onClick, icon = b.icon) } }
+            buttons.forEachIndexed { i, b ->
+                key(i) {
+                    AppButton(b.text, b.onClick, if (i == 0 && entry != null) Modifier.focusRequester(entry) else Modifier, icon = b.icon)
+                }
+            }
         }
     }
 }
@@ -253,29 +287,68 @@ private fun Buttons(content: @Composable () -> Unit) {
     ) { content() }
 }
 
-/** Полоса прогресса; null — неопределённая (проверка). */
+/** Один проход бегущего отрезка при проверке. */
+private const val RUN_MS = 1500L
+
+/**
+ * Полоса прогресса; null — неопределённая (проверка). Края скруглены и у дорожки, и у красного отрезка.
+ * Доля читается только при рисовании: на каждом кадре полоса перерисовывается, а карточка не пересобирается.
+ */
 @Composable
 private fun Bar(progress: Float?) {
-    Box(Modifier.fillMaxWidth().height(6.dp).clip(CircleShape).background(Color(0xFF333333))) {
-        if (progress != null) {
-            Box(Modifier.fillMaxWidth(progress.coerceIn(0f, 1f)).height(6.dp).background(AppColors.Brand))
-        } else {
-            // бегущий отрезок, как на заставке: видно, что проверка идёт
-            val run = rememberInfiniteTransition(label = "checking")
-            val x by run.animateFloat(0f, 1f, infiniteRepeatable(tween(1100, easing = LinearEasing), RepeatMode.Restart), label = "x")
-            Box(
-                Modifier
-                    .fillMaxWidth(0.35f)
-                    .height(6.dp)
-                    .graphicsLayer {
-                        // от левого края за полосой до правого края за полосой
-                        val full = size.width / 0.35f
-                        translationX = -size.width + (full + size.width) * x
-                    }
-                    .background(AppColors.Brand),
-            )
+    val track = Color(0xFF333333)
+    val base = Modifier.fillMaxWidth().height(6.dp).clip(CircleShape)
+    if (progress != null) {
+        // загрузка приходит порциями: доля плавно догоняет новое значение, без скачков
+        val shown by animateFloatAsState(progress.coerceIn(0f, 1f), tween(400, easing = LinearEasing), label = "bar")
+        Box(
+            base.drawBehind {
+                val r = CornerRadius(size.height / 2)
+                drawRoundRect(track, cornerRadius = r)
+                val w = size.width * shown
+                if (w > 0f) drawRoundRect(AppColors.Brand, size = Size(maxOf(w, size.height), size.height), cornerRadius = r)
+            },
+        )
+    } else {
+        // бегущий отрезок, как на заставке. Время берём из кадров, а не из анимаций Compose:
+        // режим «Упрощённые» ускоряет анимации вдвое, и отрезок пролетал рывком
+        val phase = remember { mutableFloatStateOf(0.5f) }
+        if (LocalAnimationMode.current != AnimationMode.Off) {
+            LaunchedEffect(Unit) {
+                val start = withInfiniteAnimationFrameNanos { it }
+                while (true) withInfiniteAnimationFrameNanos { t -> phase.floatValue = ((t - start) / 1_000_000L % RUN_MS) / RUN_MS.toFloat() }
+            }
         }
+        Box(
+            base.drawBehind {
+                val r = CornerRadius(size.height / 2)
+                drawRoundRect(track, cornerRadius = r)
+                val seg = size.width * 0.35f
+                val x = -seg + (size.width + seg) * FastOutSlowInEasing.transform(phase.floatValue)
+                drawRoundRect(AppColors.Brand, topLeft = Offset(x, 0f), size = Size(seg, size.height), cornerRadius = r)
+            },
+        )
     }
+}
+
+/**
+ * Быстрая проверка (доли секунды) мелькала полосой. «Проверка» держится на экране хотя бы один
+ * проход отрезка; остальные состояния показываются сразу.
+ */
+@Composable
+private fun holdChecking(state: UpdateState): UpdateState {
+    var shown by remember { mutableStateOf(state) }
+    var since by remember { mutableLongStateOf(0L) }
+    LaunchedEffect(state) {
+        if (state is UpdateState.Checking) {
+            since = withFrameNanos { it } / 1_000_000L
+        } else if (shown is UpdateState.Checking && since > 0L) {
+            val left = RUN_MS - (withFrameNanos { it } / 1_000_000L - since)
+            if (left > 0) delay(left)
+        }
+        shown = state
+    }
+    return if (state is UpdateState.Checking) state else shown
 }
 
 /**

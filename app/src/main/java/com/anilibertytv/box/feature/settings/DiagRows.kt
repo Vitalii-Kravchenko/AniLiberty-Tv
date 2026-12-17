@@ -3,6 +3,7 @@ package com.anilibertytv.box.feature.settings
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
@@ -131,6 +132,7 @@ internal fun DiagSection(diag: DiagState, actions: DiagActions) {
 @Composable
 internal fun LogSheet(entries: List<DiagEntry>, onClear: () -> Unit, onClose: () -> Unit) {
     val first = remember { FocusRequester() }
+    val close = remember { FocusRequester() }
     AppDialog(onDismissRequest = onClose) {
         Box(Modifier.fillMaxSize().background(AppColors.Bg.copy(alpha = 0.6f)), contentAlignment = Alignment.CenterEnd) {
             Column(
@@ -148,7 +150,6 @@ internal fun LogSheet(entries: List<DiagEntry>, onClear: () -> Unit, onClose: ()
                     Spacer(Modifier.height(6.dp))
                     Text(stringResource(R.string.about_log_empty_text), style = AppType.Body, color = AppColors.Muted)
                     Spacer(Modifier.height(20.dp))
-                    AppButton(stringResource(R.string.action_close), onClick = onClose, modifier = Modifier.focusRequester(first))
                 } else {
                     LazyColumn(
                         Modifier.weight(1f, fill = false),
@@ -167,12 +168,26 @@ internal fun LogSheet(entries: List<DiagEntry>, onClear: () -> Unit, onClose: ()
                         }
                     }
                     Spacer(Modifier.height(16.dp))
-                    AppButton(stringResource(R.string.about_log_clear), onClick = onClear, icon = AppIcons.Trash)
+                }
+                // «Закрыть» есть всегда и не пересоздаётся: перед очисткой фокус переходит на неё,
+                // поэтому сфокусированная кнопка не исчезает и OK сразу закрывает окно
+                Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                    if (entries.isNotEmpty()) {
+                        AppButton(
+                            stringResource(R.string.about_log_clear),
+                            onClick = {
+                                runCatching { close.requestFocus() }
+                                onClear()
+                            },
+                            icon = AppIcons.Trash,
+                        )
+                    }
+                    AppButton(stringResource(R.string.action_close), onClick = onClose, modifier = Modifier.focusRequester(close))
                 }
             }
         }
         BackHandler(onBack = onClose)
-        LaunchedEffect(entries.isEmpty()) { first.requestFocusAfterFrame() }
+        LaunchedEffect(entries.isEmpty()) { if (entries.isEmpty()) close.requestFocusAfterFrame() else first.requestFocusAfterFrame() }
     }
 }
 

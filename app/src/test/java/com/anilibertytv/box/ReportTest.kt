@@ -38,6 +38,7 @@ import com.anilibertytv.box.feature.settings.DiagActions
 import com.anilibertytv.box.feature.settings.FrameOverlay
 import com.anilibertytv.box.feature.settings.DiagState
 import com.anilibertytv.box.feature.settings.LogSheet
+import com.anilibertytv.box.feature.settings.NoDiagActions
 import com.anilibertytv.box.feature.settings.SettingsContent
 import com.anilibertytv.box.feature.settings.SettingsSection
 import com.anilibertytv.box.feature.update.UpdateActions
@@ -260,8 +261,54 @@ class ReportTest {
         key(Key.DirectionDown)
         key(Key.DirectionDown)
         key(Key.DirectionDown)
+        // под списком две кнопки: ↓ ставит на безопасную «Закрыть», «Очистить журнал» — левее
+        compose.onNode(hasText("Закрыть") and isFocused()).assertExists()
+        key(Key.DirectionLeft)
         key(Key.DirectionCenter)
         assertEquals(1, cleared)
+    }
+
+    /** → с раздела ведёт на первый пункт справа, а не на ближайший по высоте (баг с приставки). */
+    @Test fun rightFromSectionFocusesFirstRow() {
+        show {
+            SettingsContent(
+                UpdateState.UpToDate(0), UpdateSettings(), true, UpdateActions(), {}, {}, {},
+                initial = SettingsSection.About, diag = DiagState(false, entries), diagActions = NoDiagActions,
+            )
+        }
+        // раздел «О приложении» внизу списка: раньше → попадал в нижние строки
+        compose.onNode(hasText("О приложении")).requestFocus()
+        compose.waitForIdle()
+        key(Key.DirectionRight)
+        compose.onNode(hasText("Проверить сейчас") and isFocused()).assertExists()
+    }
+
+    /** После «Очистить журнал» фокус на «Закрыть»: OK сразу закрывает окно (баг с приставки). */
+    @Test fun clearLogKeepsFocusOnClose() {
+        var list by mutableStateOf(entries)
+        val actions = object : DiagActions {
+            override fun setAutoCrash(on: Boolean) {}
+            override fun clearLog() { list = emptyList() }
+        }
+        show {
+            SettingsContent(
+                UpdateState.Idle, UpdateSettings(), true, UpdateActions(), {}, {}, {},
+                initial = SettingsSection.About, diag = DiagState(false, list), diagActions = actions,
+            )
+        }
+        compose.onNode(hasText("Журнал ошибок")).requestFocus()
+        compose.waitForIdle()
+        key(Key.DirectionCenter)
+        compose.onNode(hasText("Очистить журнал")).requestFocus()
+        compose.waitForIdle()
+        key(Key.DirectionCenter)
+        compose.mainClock.advanceTimeBy(500)
+        compose.waitForIdle()
+        compose.onNode(hasText("Закрыть") and isFocused()).assertExists()
+        key(Key.DirectionCenter)
+        compose.onNode(hasText("Очистить журнал")).assertDoesNotExist()
+        compose.onNode(hasText("Закрыть")).assertDoesNotExist()
+        compose.onNode(hasText("Журнал ошибок") and isFocused()).assertExists()
     }
 
     /** Скрытый счётчик кадров: 7 нажатий OK на версию, с 3-го подпись считает остаток. */

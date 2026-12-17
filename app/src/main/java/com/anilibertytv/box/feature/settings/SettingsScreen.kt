@@ -22,6 +22,12 @@ import androidx.compose.ui.focus.focusRestorer
 import com.anilibertytv.box.core.designsystem.requestFocusAfterFrame
 import androidx.compose.runtime.remember
 import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.FocusDirection
+import androidx.compose.ui.input.key.Key
+import androidx.compose.ui.input.key.key
+import androidx.compose.ui.input.key.type
+import androidx.compose.ui.input.key.KeyEventType
+import androidx.compose.ui.input.key.onPreviewKeyEvent
 import com.anilibertytv.box.navigation.RailItem
 import com.anilibertytv.box.navigation.OnPageStart
 import androidx.annotation.StringRes
@@ -217,6 +223,11 @@ fun SettingsContent(
     var backFromTeam by rememberSaveable { mutableStateOf(false) }
     // «Настройки» выбраны в боковом меню (§4.2): фокус на открытый раздел
     val sectionFocus = remember { FocusRequester() }
+    // → с раздела — на верхний пункт справа. Без этого Compose выбирал строку, ближайшую по высоте
+    // к разделу, и с нижних разделов («О приложении») фокус попадал в середину или низ списка
+    val paneFocus = remember { FocusRequester() }
+    // в «О приложении» сверху шапка с версией, а первый нужный пункт — кнопка карточки обновления
+    val aboutEntry = remember { FocusRequester() }
     OnPageStart(RailItem.Settings) {
         sectionFocus.requestFocusAfterFrame()
     }
@@ -226,7 +237,17 @@ fun SettingsContent(
             Text(stringResource(R.string.settings_title), style = AppType.H1, maxLines = 1)
             Spacer(Modifier.height(14.dp))
             // вход в список (→ из меню, ← из раздела) — всегда на открытый раздел, а не на ближайший по высоте
-            LazyColumn(Modifier.focusRestorer(sectionFocus).focusGroup(), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+            LazyColumn(
+                Modifier
+                    .focusRestorer(sectionFocus)
+                    .focusGroup()
+                    .onPreviewKeyEvent {
+                        it.type == KeyEventType.KeyDown && it.key == Key.DirectionRight && (
+                            (section == SettingsSection.About && runCatching { aboutEntry.requestFocus() }.getOrDefault(false)) ||
+                                runCatching { paneFocus.requestFocus(FocusDirection.Down) }.getOrDefault(false)
+                            )
+                    },
+                verticalArrangement = Arrangement.spacedBy(2.dp)) {
                 items(SettingsSection.entries) { s ->
                     SectionItem(
                         s, selected = s == section, dot = s == SettingsSection.About && update.hasNewVersion,
@@ -236,7 +257,7 @@ fun SettingsContent(
             }
         }
         Spacer(Modifier.width(30.dp))
-        Box(Modifier.weight(1f).fillMaxHeight()) {
+        Box(Modifier.weight(1f).fillMaxHeight().focusRequester(paneFocus).focusGroup()) {
             if (section == SettingsSection.About) {
                 AboutPane(update, settings, installable, actions.copyWith(showNotes = { showNotes = true }), onAutoCheck, onAutoDownload, onChannel,
                     onTeam = { backFromTeam = true; onTeam() },
@@ -244,6 +265,7 @@ fun SettingsContent(
                     onTeamRestored = { backFromTeam = false },
                     diag = diag,
                     diagActions = diagActions,
+                    entry = aboutEntry,
                 )
             } else if (section == SettingsSection.Account) {
                 AccountPane(account, accountActions, onLogin, onSignOut)
@@ -467,6 +489,7 @@ private fun AboutPane(
     onTeamRestored: () -> Unit = {},
     diag: DiagState = DiagState(),
     diagActions: DiagActions = NoDiagActions,
+    entry: FocusRequester? = null,
 ) {
     val teamFocus = remember { FocusRequester() }
     LaunchedEffect(Unit) {
@@ -478,7 +501,7 @@ private fun AboutPane(
     Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(bottom = AppDimens.SafeV)) {
         VersionHeader(diag.frameCounter, diagActions::toggleFrameCounter)
         Spacer(Modifier.height(13.dp))
-        UpdateCard(update, settings.channel, installable, actions)
+        UpdateCard(update, settings.channel, installable, actions, entry = entry)
         SectionHeader(stringResource(R.string.about_updates))
         SettingsRow(stringResource(R.string.about_auto_check), stringResource(R.string.about_auto_check_text), RowTrailing.Toggle(settings.autoCheck), { onAutoCheck(!settings.autoCheck) })
         SettingsRow(stringResource(R.string.about_auto_download), stringResource(R.string.about_auto_download_text), RowTrailing.Toggle(settings.autoDownload), { onAutoDownload(!settings.autoDownload) })
