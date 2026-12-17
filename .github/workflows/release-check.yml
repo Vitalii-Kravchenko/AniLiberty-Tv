@@ -67,7 +67,7 @@ jobs:
 
       - name: Числа в отчёт
         if: always()
-        run: python3 .github/scripts/benchmark-summary.py "${{ matrix.name }}" >> "$GITHUB_STEP_SUMMARY"
+        run: python3 .github/scripts/benchmark-summary.py "${{ matrix.name }}" | tee -a "$GITHUB_STEP_SUMMARY"
 
       - name: Отчёты и трассы
         if: always()
