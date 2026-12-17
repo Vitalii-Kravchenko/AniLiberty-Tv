@@ -78,6 +78,8 @@ import androidx.compose.ui.input.key.onKeyEvent
 import androidx.compose.ui.input.key.type
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.layout.Layout
+import androidx.compose.foundation.Image
+import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.buildAnnotatedString
@@ -249,6 +251,7 @@ fun ControlsOverlay(
     onPanel: (PlayerPanel) -> Unit,
     onInput: () -> Unit,
     modifier: Modifier = Modifier,
+    preview: State<ImageBitmap?> = NoPreview,
 ) {
     Box(modifier) {
         Box(
@@ -270,6 +273,7 @@ fun ControlsOverlay(
                 ClockText()
             }
             Spacer(Modifier.weight(1f))
+            SeekThumb(preview, tick)
             TimeRow(tick, ui.settings.showEndTime, ui.speed)
             Spacer(Modifier.height(10.dp))
             SeekBar(tick, ui.episode, focus, active, actions, onInput, skipVisible = skipVisible, stepSec = ui.settings.seekStepSec)
@@ -425,13 +429,14 @@ private fun SeekBar(
 
 /** Перемотка со скрытым интерфейсом: только время и полоса внизу. */
 @Composable
-fun SeekOnlyOverlay(ui: PlayerUi, tick: State<Tick>, modifier: Modifier = Modifier) {
+fun SeekOnlyOverlay(ui: PlayerUi, tick: State<Tick>, modifier: Modifier = Modifier, preview: State<ImageBitmap?> = NoPreview) {
     Box(modifier) {
         Box(
             Modifier.align(Alignment.BottomCenter).fillMaxWidth().fillMaxHeight(0.3f)
                 .background(Brush.verticalGradient(listOf(Color.Transparent, Color.Black.copy(alpha = 0.8f)))),
         )
         Column(Modifier.align(Alignment.BottomCenter).fillMaxWidth().padding(overlayPadding()).padding(bottom = 58.dp)) {
+            SeekThumb(preview, tick)
             TimeRow(tick, ui.settings.showEndTime, ui.speed)
             Spacer(Modifier.height(10.dp))
             Box(
@@ -449,6 +454,52 @@ fun SeekOnlyOverlay(ui: PlayerUi, tick: State<Tick>, modifier: Modifier = Modifi
         }
     }
 }
+
+/** Кадра при перемотке нет (выключено или ещё не готов). */
+object NoPreview : State<ImageBitmap?> {
+    override val value: ImageBitmap? get() = null
+}
+
+/**
+ * Кадр над полосой при перемотке (§14.1 п.8): 240×135 dp, по центру над отметкой, не выходит
+ * за края полосы. Места в колонке не занимает — висит над строкой времени. Положение считается
+ * в фазе раскладки: отметка двигается без перестройки экрана.
+ */
+@Composable
+private fun SeekThumb(preview: State<ImageBitmap?>, tick: State<Tick>) {
+    val frame = preview.value
+    val show = frame != null && tick.value.targetMs != null
+    Layout(
+        content = {
+            if (show && frame != null) {
+                Image(
+                    frame,
+                    contentDescription = null,
+                    contentScale = ContentScale.Crop,
+                    modifier = Modifier
+                        .size(SEEK_THUMB_W, SEEK_THUMB_W * 9 / 16)
+                        .clip(RoundedCornerShape(8.dp))
+                        .border(2.dp, Color.White.copy(alpha = 0.85f), RoundedCornerShape(8.dp)),
+                )
+            }
+        },
+        modifier = Modifier.fillMaxWidth().height(0.dp),
+    ) { measurables, c ->
+        val w = c.maxWidth
+        val p = measurables.firstOrNull()?.measure(c.copy(minWidth = 0, minHeight = 0, maxHeight = androidx.compose.ui.unit.Constraints.Infinity))
+        layout(w, 0) {
+            if (p != null) {
+                val t = tick.value
+                val dur = t.durationMs.toFloat().coerceAtLeast(1f)
+                val cx = ((t.shownMs / dur).coerceIn(0f, 1f) * w).toInt()
+                val x = (cx - p.width / 2).coerceIn(0, (w - p.width).coerceAtLeast(0))
+                p.place(x, -p.height - 14.dp.roundToPx())
+            }
+        }
+    }
+}
+
+private val SEEK_THUMB_W = 240.dp
 
 /** Кольцо буферизации по центру. */
 @Composable

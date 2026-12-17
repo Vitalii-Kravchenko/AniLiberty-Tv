@@ -21,6 +21,9 @@ import com.anilibertytv.box.core.diag.AppLog
 import com.anilibertytv.box.core.diag.CrashCatcher
 import com.anilibertytv.box.core.tvhome.WatchNextPublisher
 import com.anilibertytv.box.core.util.DeviceProfile
+import com.anilibertytv.box.core.util.StartupGate
+import android.os.Handler
+import android.os.Looper
 import com.anilibertytv.box.core.update.UpdateManager
 import com.anilibertytv.box.core.update.UpdateWorker
 import com.anilibertytv.box.core.util.AppLocale
@@ -39,10 +42,10 @@ class AniLibertyApp : Application(), SingletonImageLoader.Factory {
     @Inject lateinit var library: LibraryRepository
     // «Продолжить просмотр» на главном экране Google TV (§6.6): слушает прогресс
     @Inject lateinit var watchNext: WatchNextPublisher
-    // канал «AniLiberty: новые серии» там же (§6.6)
-    @Inject lateinit var channel: com.anilibertytv.box.core.tvhome.ChannelPublisher
+    // канал «AniLiberty: новые серии» там же (§6.6); создаётся только при отложенном запуске
+    @Inject lateinit var channel: dagger.Lazy<com.anilibertytv.box.core.tvhome.ChannelPublisher>
     @Inject lateinit var log: AppLog
-    @Inject lateinit var prefetcher: com.anilibertytv.box.core.prefetch.EpisodePrefetcher
+    @Inject lateinit var prefetcher: dagger.Lazy<com.anilibertytv.box.core.prefetch.EpisodePrefetcher>
     @Inject lateinit var content: ContentRepository
 
     override fun attachBaseContext(base: Context) = super.attachBaseContext(AppLocale.wrap(base))
@@ -51,13 +54,21 @@ class AniLibertyApp : Application(), SingletonImageLoader.Factory {
         super.onCreate()
         // падения — в файл, при следующем запуске спросим про отчёт (§6.8)
         CrashCatcher.install(this, log)
-        // обновления (§6.9): подсказка после обновления, проверка при запуске и фоном раз в 12 ч
+        // подсказка «Обновлено до …» (§6.9) — сразу, это одно чтение настроек
         updates.onAppStart()
+        // остальное первому экрану не нужно — после первого кадра (§14.1 п.7)
+        startup.onProcessStart()
+    }
+
+    /** Отложенная работа при запуске; MainActivity сообщает о первом кадре. */
+    val startup = StartupGate({ ms, block -> Handler(Looper.getMainLooper()).postDelayed(block, ms) }) {
+        // обновления (§6.9): проверка при запуске и фоном раз в 12 ч
+        updates.checkOnStart()
         UpdateWorker.schedule(this)
         // «Серии заранее» (§5.5): давно не смотренное и обрывки — при запуске и раз в сутки
-        prefetcher.cleanupSoon()
+        prefetcher.get().cleanupSoon()
         com.anilibertytv.box.core.prefetch.PrefetchCleanupWorker.schedule(this)
-        channel.start()
+        channel.get().start()
     }
 
     /** Система просит память (§14 п.3): отдаём свои кеши; картинки Coil чистит сам. */
@@ -66,7 +77,8 @@ class AniLibertyApp : Application(), SingletonImageLoader.Factory {
         val action = MemoryTrim.action(level)
         if (action == TrimAction.None) return
         content.trimMemory()
-        prefetcher.trimMemory()
+        // до отложенного запуска «Серии заранее» могли и не создаваться — тогда и чистить нечего
+        if (startup.started) prefetcher.get().trimMemory()
         if (action == TrimAction.All) okHttp.connectionPool.evictAll()
     }
 

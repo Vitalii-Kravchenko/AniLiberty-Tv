@@ -52,13 +52,17 @@ class UpdateManager(
     private val mutex = Mutex()
     private var downloadJob: Job? = null
 
-    /** При запуске: подсказка после обновления и автопроверка не чаще раза в 6 часов. */
+    /** При запуске: подсказка после обновления. Автопроверка — [checkOnStart]. */
     fun onAppStart() = scope.launch {
         val previous = prefs.swapLastRunVersion(currentVersionCode)
         if (previous in 1 until currentVersionCode) {
             _justUpdatedTo.value = BuildConfig.VERSION_NAME
             downloader.clear()
         }
+    }
+
+    /** Проверка при запуске, не чаще раза в 6 часов; отложенная, после первого кадра (§14.1 п.7). */
+    fun checkOnStart() = scope.launch {
         val s = prefs.settingsNow()
         if (s.autoCheck && now() - prefs.lastCheck() >= STARTUP_INTERVAL_MS) check(manual = false)
     }

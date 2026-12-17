@@ -8,6 +8,8 @@ import com.anilibertytv.box.core.datastore.InputPrefs
 import com.anilibertytv.box.core.datastore.LocalInputPrefs
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.withFrameNanos
 import androidx.activity.viewModels
 import com.anilibertytv.box.navigation.RootViewModel
 import androidx.compose.runtime.getValue
@@ -90,6 +92,11 @@ class MainActivity : ComponentActivity() {
             // интерфейс собираем только с прочитанными настройками: иначе заставка и первые
             // анимации начались бы в режиме по умолчанию и сменили бы его посреди движения
             if (loaded && motionReady) CompositionLocalProvider(LocalAnimationMode provides mode, LocalInputPrefs provides InputPrefs(ui.keyboard, ui.voice)) {
+                // первый кадр настоящего интерфейса — через несколько секунд фоновая работа запуска (§14.1 п.7)
+                LaunchedEffect(Unit) {
+                    withFrameNanos { }
+                    (application as? AniLibertyApp)?.startup?.onFirstFrame()
+                }
                 AniLibertyTheme(textScale = ui.textSize.factor) {
                     AppRoot(link = target, onLinkHandled = { link.value = null }, splash = coldStart, root = root)
                     val counting by frames.enabled.collectAsStateWithLifecycle()

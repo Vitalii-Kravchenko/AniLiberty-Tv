@@ -156,6 +156,8 @@ dependencies {
     implementation(libs.media3.datasource.okhttp)
     implementation(libs.media3.session)
     implementation(libs.media3.ui.compose)
+    // кадры при перемотке (§14.1 п.8)
+    implementation(libs.media3.inspector.frame)
     implementation(libs.room.runtime)
     implementation(libs.room.ktx)
     ksp(libs.room.compiler)

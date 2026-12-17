@@ -1,5 +1,7 @@
 package com.anilibertytv.box.feature.settings
 
+import androidx.compose.ui.platform.LocalContext
+import com.anilibertytv.box.core.datastore.SeekPreviewPref
 import android.content.Context
 import android.provider.Settings
 import androidx.activity.compose.BackHandler
@@ -85,6 +87,7 @@ interface PrefsActions {
     fun setEndTime(on: Boolean) {}
     fun setFrameRate(v: FrameRateMatch) {}
     fun setTunneling(on: Boolean) {}
+    fun setSeekPreview(v: SeekPreviewPref) {}
     fun setSkipOpening(on: Boolean) {}
     fun setSkipEnding(on: Boolean) {}
     fun setSkipInstant(on: Boolean) {}
@@ -124,6 +127,7 @@ class AppPrefsViewModel @Inject constructor(
     override fun setEndTime(on: Boolean) = save { setShowEndTime(on) }
     override fun setFrameRate(v: FrameRateMatch) = save { setFrameRate(v) }
     override fun setTunneling(on: Boolean) = save { setTunneling(on) }
+    override fun setSeekPreview(v: SeekPreviewPref) = save { setSeekPreview(v) }
     override fun setSkipOpening(on: Boolean) = save { setSkipOpening(on) }
     override fun setSkipEnding(on: Boolean) = save { setSkipEnding(on) }
     override fun setSkipInstant(on: Boolean) = save { setSkipInstant(on) }
@@ -186,12 +190,37 @@ internal fun PlayerPane(state: PrefsState, actions: PrefsActions) {
             RowTrailing.Value(stringResource(p.frameRate.label)), { pick = "framerate" },
         )
         SettingsRow(
+            stringResource(R.string.pref_seek_preview), stringResource(R.string.pref_seek_preview_text),
+            RowTrailing.Value(stringResource(p.seekPreview.label)), { pick = "seekpreview" },
+        )
+        SettingsRow(
             stringResource(R.string.pref_tunneling), stringResource(R.string.pref_tunneling_text),
             RowTrailing.Toggle(p.tunneling), { actions.setTunneling(!p.tunneling) },
         )
     }
     val close = { pick = null }
+    // что значит «Авто» именно здесь (§14.1 п.8)
+    val previewAuto = com.anilibertytv.box.feature.player.SeekPreviewRule.enabled(
+        SeekPreviewPref.Auto,
+        com.anilibertytv.box.core.util.DeviceProfile.of(LocalContext.current).totalMemMb,
+        com.anilibertytv.box.core.designsystem.LocalAnimationMode.current,
+    )
     when (pick) {
+        "seekpreview" -> OptionsSheet(
+            stringResource(R.string.pref_seek_preview), SeekPreviewPref.entries, p.seekPreview,
+            label = { stringResource(it.label) },
+            text = {
+                when (it) {
+                    SeekPreviewPref.Auto -> stringResource(
+                        R.string.pref_seek_preview_auto_text,
+                        stringResource(if (previewAuto) R.string.pref_seek_preview_auto_on else R.string.pref_seek_preview_auto_off),
+                    )
+                    SeekPreviewPref.On -> stringResource(R.string.pref_seek_preview_on_text)
+                    SeekPreviewPref.Off -> stringResource(R.string.pref_seek_preview_off_text)
+                }
+            },
+            onPick = { actions.setSeekPreview(it); close() }, onClose = close,
+        )
         "quality" -> OptionsSheet(
             stringResource(R.string.pref_quality), listOf<Quality?>(null) + Quality.entries, p.quality,
             label = { it?.label ?: stringResource(R.string.player_auto) },

@@ -707,6 +707,16 @@
     <string name="pref_framerate_always_text">Переключать, даже если экран на секунду погаснет</string>
     <string name="pref_framerate_off">Выключено</string>
     <string name="pref_framerate_off_text">Частота экрана не меняется</string>
+    <string name="pref_seek_preview">Кадры при перемотке</string>
+    <string name="pref_seek_preview_text">Маленький кадр над полосой, пока ищете место. Достаёт его второй декодер — на слабой приставке это лишняя нагрузка</string>
+    <string name="pref_seek_preview_auto">Авто</string>
+    <string name="pref_seek_preview_auto_text">Если памяти больше 2 ГБ и анимации «Полные». На этой приставке: %1$s</string>
+    <string name="pref_seek_preview_auto_on">включены</string>
+    <string name="pref_seek_preview_auto_off">выключены</string>
+    <string name="pref_seek_preview_on">Включены</string>
+    <string name="pref_seek_preview_on_text">Всегда, даже на слабой приставке</string>
+    <string name="pref_seek_preview_off">Выключены</string>
+    <string name="pref_seek_preview_off_text">Только время и полоса</string>
     <string name="pref_tunneling">Туннельный режим (эксперимент)</string>
     <string name="pref_tunneling_text">Видео идёт из декодера прямо на экран: меньше нагрузка, точнее звук. Работает не на всех приставках — если пропал звук или картинка, выключите</string>
     <string name="pref_skip_op">Автопропуск опенингов</string>

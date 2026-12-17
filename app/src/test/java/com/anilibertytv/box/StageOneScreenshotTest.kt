@@ -1,5 +1,6 @@
 package com.anilibertytv.box
 
+import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
@@ -95,9 +96,22 @@ class StageOneScreenshotTest {
     private object NoActions : PlayerActions
 
     @Composable
-    private fun Player(ui: PlayerUi = Samples.player, tick: Tick = playing, controls: Boolean = false, panel: PlayerPanel? = null, saver: Boolean = false) {
+    private fun Player(ui: PlayerUi = Samples.player, tick: Tick = playing, controls: Boolean = false, panel: PlayerPanel? = null, saver: Boolean = false, preview: androidx.compose.ui.graphics.ImageBitmap? = null) {
         val t = androidx.compose.runtime.remember(tick) { mutableStateOf(tick) }
-        PlayerContent(ui, t, NoActions, onBack = {}, onOpenRelease = {}, initialControls = controls, initialPanel = panel, initialSaver = saver)
+        val pv = androidx.compose.runtime.remember(preview) { mutableStateOf(preview) }
+        PlayerContent(ui, t, NoActions, onBack = {}, onOpenRelease = {}, initialControls = controls, initialPanel = panel, initialSaver = saver, preview = pv)
+    }
+
+    /** Кадр для «Кадров при перемотке»: небо, холм и солнце — видно, что это картинка, а не плашка. */
+    private val fakeFrame: androidx.compose.ui.graphics.ImageBitmap by lazy {
+        val b = android.graphics.Bitmap.createBitmap(384, 216, android.graphics.Bitmap.Config.ARGB_8888)
+        val c = android.graphics.Canvas(b)
+        val paint = android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG)
+        c.drawColor(0xFF4A78B8.toInt())
+        paint.color = 0xFFF2C14E.toInt(); c.drawCircle(290f, 60f, 30f, paint)
+        paint.color = 0xFF3C7A4A.toInt(); c.drawOval(-80f, 140f, 300f, 320f, paint)
+        paint.color = 0xFF2F5E3A.toInt(); c.drawOval(150f, 160f, 480f, 330f, paint)
+        b.asImageBitmap()
     }
 
     private fun focusByDescription(d: String) = { compose.onNode(hasClickAction() and hasContentDescription(d)).requestFocus(); Unit }
@@ -142,6 +156,13 @@ class StageOneScreenshotTest {
             // «Серии заранее» (§5.5 п.6): следующая уже на диске, светлая полоса — скачанное
             shot("s1-player-next-ready$sfx", fs, settle = 3_000) {
                 Player(ui = Samples.player.copy(episode = Samples.episodes[3]), tick = playing.copy(positionMs = 1_420_000, segment = null, nextCard = true, nextReady = true))
+            }
+            // «Кадры при перемотке» (§14.1 п.8): кадр над отметкой; у края не вылезает за полосу
+            shot("s1-player-seek-preview$sfx", fs, before = focusByDescription("Пауза")) {
+                Player(controls = true, tick = playing.copy(segment = null, targetMs = 640_000), preview = fakeFrame)
+            }
+            shot("s1-player-seek-preview-end$sfx", fs, before = focusByDescription("Пауза")) {
+                Player(controls = true, tick = playing.copy(segment = null, targetMs = 1_530_000), preview = fakeFrame)
             }
             shot("s1-player-cached$sfx", fs, before = focusByDescription("Пауза")) {
                 Player(controls = true, tick = playing.copy(cachedMs = 1_100_000))

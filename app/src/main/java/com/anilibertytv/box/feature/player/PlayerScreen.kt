@@ -1,5 +1,6 @@
 package com.anilibertytv.box.feature.player
 
+import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.platform.LocalResources
 import androidx.activity.compose.BackHandler
 import androidx.annotation.OptIn
@@ -150,6 +151,8 @@ fun PlayerScreen(onBack: () -> Unit, onOpenRelease: (String) -> Unit, onPlayRele
         return
     }
 
+    // кадр при перемотке (§14.1 п.8): состояние передаётся как есть, читают его только оверлеи перемотки
+    val preview = vm.preview.collectAsStateWithLifecycle()
     PlayerContent(
         ui = ui,
         tick = tick,
@@ -157,6 +160,7 @@ fun PlayerScreen(onBack: () -> Unit, onOpenRelease: (String) -> Unit, onPlayRele
         onBack = leaveBack,
         onOpenRelease = leaveToRelease,
         onPlayRelease = leaveToPlay,
+        preview = preview,
         video = { scale ->
             if (!leaving) player?.let { ContentFrame(player = it, modifier = Modifier.fillMaxSize(), contentScale = scale) }
         },
@@ -187,6 +191,7 @@ fun PlayerContent(
     initialControls: Boolean = false,
     initialPanel: PlayerPanel? = null,
     initialSaver: Boolean = false,
+    preview: State<ImageBitmap?> = NoPreview,
 ) {
     var controls by remember { mutableStateOf(initialControls) }
     var shownByBack by remember { mutableStateOf(false) }
@@ -436,9 +441,10 @@ fun PlayerContent(
                 onPanel = { openPanel(it) },
                 onInput = { lastInput = System.nanoTime() },
                 modifier = Modifier.fillMaxSize().graphicsLayer { alpha = controlsAlpha.value },
+                preview = preview,
             )
         } else if (seekMini && !blocking) {
-            SeekOnlyOverlay(ui, tick, Modifier.fillMaxSize())
+            SeekOnlyOverlay(ui, tick, Modifier.fillMaxSize(), preview)
         }
 
         if (showSkip) {

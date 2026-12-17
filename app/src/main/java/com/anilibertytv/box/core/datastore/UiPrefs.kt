@@ -37,6 +37,11 @@ enum class FrameRateMatch(@StringRes val label: Int) {
     System(R.string.pref_framerate_system), Always(R.string.pref_framerate_always), Off(R.string.pref_framerate_off),
 }
 
+/** «Кадры при перемотке» (§14.1 п.8): «Авто» — по памяти приставки и режиму анимаций. */
+enum class SeekPreviewPref(@StringRes val label: Int) {
+    Auto(R.string.pref_seek_preview_auto), On(R.string.pref_seek_preview_on), Off(R.string.pref_seek_preview_off),
+}
+
 data class PlayerSettings(
     val quality: Quality? = null,
     val speed: Float = 1f,
@@ -58,6 +63,7 @@ data class PlayerSettings(
     val frameRate: FrameRateMatch = FrameRateMatch.System,
     /** «Туннельный режим» (эксперимент, §14 п.5): видео из декодера сразу на экран. */
     val tunneling: Boolean = false,
+    val seekPreview: SeekPreviewPref = SeekPreviewPref.Auto,
 ) {
     companion object {
         val SEEK_STEPS = listOf(5, 10, 15, 30)
@@ -162,6 +168,7 @@ class UiPrefs(private val context: Context) {
         val skipInstant = booleanPreferencesKey("pl_skip_instant")
         val frameRate = stringPreferencesKey("pl_frame_rate")
         val tunneling = booleanPreferencesKey("pl_tunneling")
+        val seekPreview = stringPreferencesKey("pl_seek_preview")
         val homeRows = stringPreferencesKey("home_rows")
         val promos = booleanPreferencesKey("home_promos")
         val keyboard = stringPreferencesKey("ui_keyboard")
@@ -254,6 +261,7 @@ class UiPrefs(private val context: Context) {
             instantSkip = instant,
             frameRate = p[K.frameRate]?.let { runCatching { FrameRateMatch.valueOf(it) }.getOrNull() } ?: FrameRateMatch.System,
             tunneling = p[K.tunneling] == true,
+            seekPreview = p[K.seekPreview]?.let { runCatching { SeekPreviewPref.valueOf(it) }.getOrNull() } ?: SeekPreviewPref.Auto,
         )
     }.distinctUntilChanged()
 
@@ -268,6 +276,7 @@ class UiPrefs(private val context: Context) {
     suspend fun setPauseScreensaver(on: Boolean) = edit { it[K.pauseSaver] = on }
     suspend fun setFrameRate(v: FrameRateMatch) = edit { it[K.frameRate] = v.name }
     suspend fun setTunneling(on: Boolean) = edit { it[K.tunneling] = on }
+    suspend fun setSeekPreview(v: SeekPreviewPref) = edit { it[K.seekPreview] = v.name }
 
     val ui: Flow<UiSettings> = context.appPrefs.data.map { p ->
         UiSettings(

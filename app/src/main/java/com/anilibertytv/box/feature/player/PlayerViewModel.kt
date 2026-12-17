@@ -44,6 +44,12 @@ import com.anilibertytv.shared.model.AdMarkingDto
 import com.anilibertytv.box.core.datastore.PlayerSettings
 import com.anilibertytv.box.core.datastore.SkipMode
 import com.anilibertytv.box.core.datastore.UiPrefs
+import com.anilibertytv.box.core.designsystem.AppMotion
+import androidx.compose.ui.graphics.ImageBitmap
+import androidx.compose.ui.graphics.asImageBitmap
+import kotlinx.coroutines.flow.collectLatest
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.map
 import com.anilibertytv.box.navigation.PlayerRoute
 import com.anilibertytv.shared.api.AniLibertyApi
 import com.anilibertytv.shared.api.ApiConfig
@@ -159,6 +165,7 @@ class PlayerViewModel @Inject constructor(
     private val log: AppLog,
     private val prefetcher: EpisodePrefetcher,
     episodeStore: EpisodeStore,
+    private val motion: AppMotion,
 ) : ViewModel() {
     private val route = savedState.toRoute<PlayerRoute>()
 
@@ -218,7 +225,23 @@ class PlayerViewModel @Inject constructor(
      */
     private var trackSelector: DefaultTrackSelector? = null
 
+    private val _preview = MutableStateFlow<ImageBitmap?>(null)
+    /** Кадр над полосой при перемотке (§14.1 п.8); null — не показываем. */
+    val preview: StateFlow<ImageBitmap?> = _preview.asStateFlow()
+    private var previewSource: SeekPreviewSource? = null
+    private val memMb = DeviceProfile.of(context).totalMemMb
+
     init {
+        // отметка перемотки сдвинулась — кадр из кеша сразу, иначе после паузы в нажатиях
+        viewModelScope.launch {
+            _tick.map { it.targetMs }.distinctUntilChanged().collectLatest { target ->
+                if (target == null) { _preview.value = null; return@collectLatest }
+                val src = previewSourceNow() ?: return@collectLatest
+                src.cached(target)?.let { _preview.value = it.asImageBitmap(); return@collectLatest }
+                delay(PREVIEW_DELAY_MS)
+                src.frame(target)?.let { _preview.value = it.asImageBitmap() }
+            }
+        }
         viewModelScope.launch {
             prefs.player.collect { s ->
                 _ui.update { it.copy(settings = s, speed = s.speed) }
@@ -287,6 +310,7 @@ class PlayerViewModel @Inject constructor(
         rebuffers.clear()
         hadPlayed = false
         _tick.value = Tick()
+        closePreview()
         // последняя серия: заранее узнаём, есть ли следующий сезон, чтобы к концу кнопка уже была
         if (PlaybackRules.next(_ui.value.episodes, ep.id) == null) findNextSeason()
 
@@ -818,7 +842,30 @@ class PlayerViewModel @Inject constructor(
         trackSelector = null
     }
 
+    /** Источник кадров текущей серии — при первой перемотке; худшее качество, оно легче всего. */
+    private fun previewSourceNow(): SeekPreviewSource? {
+        val ep = _ui.value.episode
+        val url = ep?.let { Quality.available(it).lastOrNull()?.url(it) }
+        if (url == null || !SeekPreviewRule.enabled(_ui.value.settings.seekPreview, memMb, motion.mode.value)) {
+            closePreview()
+            return null
+        }
+        previewSource?.let { if (it.url == url) return it }
+        closePreview()
+        return runCatching { SeekPreviewSource(context, url, mediaSourceFactory) }
+            .onFailure { log.w("player", "кадры при перемотке: ${it.javaClass.simpleName}") }
+            .getOrNull()
+            .also { previewSource = it }
+    }
+
+    private fun closePreview() {
+        previewSource?.close()
+        previewSource = null
+        _preview.value = null
+    }
+
     override fun onCleared() {
+        closePreview()
         saveNow()
         // ушли из плеера: загрузка этого аниме сразу останавливается, лишнее удаляется (§5.5)
         prefetcher.leave()
@@ -868,6 +915,9 @@ class PlayerViewModel @Inject constructor(
     }
 
     companion object {
+        /** Пауза в нажатиях перед поиском кадра: пока кнопку держат, декодер не дёргаем. */
+        const val PREVIEW_DELAY_MS = 250L
+
         /** «Эпизод 5 · Название». */
         fun episodeTitle(res: Resources, ep: EpisodeDto): String =
             listOfNotNull(res.getString(R.string.episode_n, ep.number), ep.name?.takeIf { it.isNotBlank() }).joinToString(" · ")
