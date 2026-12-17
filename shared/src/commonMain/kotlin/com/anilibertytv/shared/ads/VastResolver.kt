@@ -42,6 +42,8 @@ class VastResolver(
     private val isSlotFilled: (AdSlot) -> Boolean = { false },
     private val timeoutMs: Long = 5_000,
     private val maxDepth: Int = 5,
+    /** Для журнала ошибок: почему цепочка ничего не дала (хост и причина, без адресов целиком). */
+    private val trace: (String) -> Unit = {},
 ) {
     private var pods = 0
 
@@ -70,6 +72,7 @@ class VastResolver(
             val body = withTimeout(timeoutMs) { fetch(VastMacros.forRequest(url, requestMacros)) }
             Vast.parse(body)
         } catch (e: TimeoutCancellationException) {
+            trace("${hostOf(url)}: нет ответа за ${timeoutMs / 1000} с")
             onChainError(parent.trackers, VastError.WRAPPER_TIMEOUT)
             return
         } catch (e: CancellationException) {
@@ -77,13 +80,16 @@ class VastResolver(
             readAbortCode()?.let { onChainError(parent.trackers, it) }
             throw e
         } catch (e: VastParseException) {
+            trace("${hostOf(url)}: ответ не VAST")
             onChainError(parent.trackers, VastError.PARSE)
             return
         } catch (e: Exception) {
+            trace("${hostOf(url)}: ${e.message ?: e::class.simpleName}")
             onChainError(parent.trackers, VastError.WRAPPER_TIMEOUT)
             return
         }
         if (doc.ads.isEmpty()) {
+            trace("${hostOf(url)}: объявлений нет")
             onChainError(parent.trackers + VastTrackers(errors = doc.errors), VastError.NO_ADS)
             return
         }
@@ -104,6 +110,7 @@ class VastResolver(
                 is VastAd.InLine -> {
                     val files = Vast.orderMedia(ad.mediaFiles, canPlay, preferredWidth)
                     if (files.isEmpty()) {
+                        trace("${hostOf(url)}: нет подходящего файла (${ad.mediaFiles.map { it.mimeType }.distinct().joinToString().ifEmpty { "файлов нет" }})")
                         onChainError(chain.trackers, VastError.NO_SUPPORTED_MEDIA)
                         continue
                     }
@@ -122,7 +129,7 @@ class VastResolver(
                 is VastAd.Wrapper -> when {
                     !parent.followsAdditionalWrappers -> onChainError(chain.trackers, VastError.WRAPPER_LIMIT)
                     ad.adTagUri == null -> onChainError(chain.trackers, VastError.WRAPPER_GENERAL)
-                    depth >= maxDepth -> onChainError(chain.trackers, VastError.WRAPPER_LIMIT)
+                    depth >= maxDepth -> { trace("${hostOf(url)}: слишком много обёрток"); onChainError(chain.trackers, VastError.WRAPPER_LIMIT) }
                     else -> walk(ad.adTagUri, depth + 1, chain, visit)
                 }
             }
@@ -142,3 +149,6 @@ class VastResolver(
         followsAdditionalWrappers = if (ad is VastAd.Wrapper) ad.followsAdditionalWrappers else parent.followsAdditionalWrappers,
     )
 }
+
+/** Хост адреса — для журнала (сами адреса содержат IP и User-Agent). */
+internal fun hostOf(url: String): String = url.substringAfter("://").substringBefore('/').substringBefore('?').ifEmpty { "?" }

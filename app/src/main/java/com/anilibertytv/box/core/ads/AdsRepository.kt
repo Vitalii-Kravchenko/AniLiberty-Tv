@@ -24,11 +24,15 @@ import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import okhttp3.Call
 import okhttp3.Callback
+import okhttp3.Cookie
+import okhttp3.CookieJar
+import okhttp3.HttpUrl
 import okhttp3.OkHttpClient
 import okhttp3.Request
 import okhttp3.Response
 import java.io.IOException
 import java.net.URI
+import java.nio.charset.Charset
 import java.time.OffsetDateTime
 import java.time.format.DateTimeFormatter
 import javax.inject.Inject
@@ -47,8 +51,9 @@ class AdsRepository @Inject constructor(
     okHttp: OkHttpClient,
     private val session: SessionRepository,
 ) {
-    // рекламу не кешируем: каждый запрос сети — новый показ
-    private val http = okHttp.newBuilder().cache(null).build()
+    // рекламу не кешируем: каждый запрос сети — новый показ. Куки — как `credentials: "include"`
+    // у сайта: сети ставят их в первом ответе и ждут обратно в следующих (обёртки, трекеры).
+    private val http = okHttp.newBuilder().cache(null).cookieJar(MemoryCookieJar()).build()
     private val lastKey = longPreferencesKey("ad_last_video_at")
 
     private val markMutex = Mutex()
@@ -99,8 +104,8 @@ class AdsRepository @Inject constructor(
         return AdSession(
             scope = scope,
             tagUrl = manifest,
-            fetch = { url -> fetchText(url, ua) },
-            fire = { url -> fire(url, ua) },
+            fetch = { url -> fetchText(url, ua, base) },
+            fire = { url -> fire(url, ua, base) },
             createPlayer = createPlayer,
             canPlay = ::canPlay,
             preferredWidth = screenWidth,
@@ -121,8 +126,18 @@ class AdsRepository @Inject constructor(
             .also { deviceUa = it }
     }
 
-    private suspend fun fetchText(url: String, ua: String): String {
-        val call = http.newCall(Request.Builder().url(url).header("User-Agent", ua).build())
+    /**
+     * Запрос как у плеера сайта (`fetch` со страницы сайта): Origin и Referer сайта, куки.
+     * Без них часть сетей отвечает пустым VAST — и реклама «загружается» и сразу пропускается.
+     */
+    private suspend fun fetchText(url: String, ua: String, site: String): String {
+        val req = Request.Builder().url(url)
+            .header("User-Agent", ua)
+            .header("Accept", "*/*")
+            .header("Origin", site)
+            .header("Referer", "$site/")
+            .build()
+        val call = http.newCall(req)
         return suspendCancellableCoroutine { cont ->
             cont.invokeOnCancellation { call.cancel() }
             call.enqueue(object : Callback {
@@ -131,7 +146,7 @@ class AdsRepository @Inject constructor(
                     val text = runCatching {
                         response.use { r ->
                             if (!r.isSuccessful) throw IOException("HTTP ${r.code}")
-                            r.body.string()
+                            decodeXml(r.body.bytes(), r.body.contentType()?.charset())
                         }
                     }
                     text.onSuccess { cont.resume(it) }.onFailure { cont.resumeWithException(it) }
@@ -141,8 +156,10 @@ class AdsRepository @Inject constructor(
     }
 
     /** Трекер: запрос «выстрелил и забыл». */
-    private fun fire(url: String, ua: String) {
-        val req = runCatching { Request.Builder().url(url).header("User-Agent", ua).build() }.getOrNull() ?: return
+    private fun fire(url: String, ua: String, site: String) {
+        val req = runCatching {
+            Request.Builder().url(url).header("User-Agent", ua).header("Referer", "$site/").build()
+        }.getOrNull() ?: return
         http.newCall(req).enqueue(object : Callback {
             override fun onFailure(call: Call, e: IOException) = Unit
             override fun onResponse(call: Call, response: Response) = response.close()
@@ -152,8 +169,40 @@ class AdsRepository @Inject constructor(
     companion object {
         private const val MARKS_TTL_MS = 5 * 60_000L
 
+        /** Текст VAST: кодировка из заголовка, иначе из `<?xml encoding=…?>`, иначе UTF-8 — как у сайта. */
+        fun decodeXml(bytes: ByteArray, header: Charset?): String {
+            val declared = header ?: Regex("""<\?xml[^>]*encoding=["']([\w-]+)["']""", RegexOption.IGNORE_CASE)
+                .find(String(bytes, 0, minOf(bytes.size, 256), Charsets.ISO_8859_1))
+                ?.groupValues?.get(1)?.let { runCatching { Charset.forName(it) }.getOrNull() }
+            return String(bytes, declared ?: Charsets.UTF_8).removePrefix("\uFEFF")
+        }
+
         /** Что ExoPlayer играет на любой приставке: MP4, WebM, 3GP и HLS. VPAID отброшен парсером. */
         fun canPlay(mime: String): Boolean =
             Vast.isHls(mime) || mime.lowercase() in setOf("video/mp4", "video/webm", "video/3gpp", "video/quicktime")
+    }
+}
+
+/** Куки рекламных сетей на время работы приложения (в память, на диск не пишем). */
+private class MemoryCookieJar : CookieJar {
+    private val store = LinkedHashMap<String, Cookie>()
+
+    @Synchronized
+    override fun saveFromResponse(url: HttpUrl, cookies: List<Cookie>) {
+        for (c in cookies) {
+            store["${c.domain}|${c.path}|${c.name}"] = c
+        }
+        if (store.size > MAX) store.keys.take(store.size - MAX).forEach(store::remove)
+    }
+
+    @Synchronized
+    override fun loadForRequest(url: HttpUrl): List<Cookie> {
+        val now = System.currentTimeMillis()
+        store.values.removeAll { it.expiresAt < now }
+        return store.values.filter { it.matches(url) }
+    }
+
+    private companion object {
+        const val MAX = 300
     }
 }

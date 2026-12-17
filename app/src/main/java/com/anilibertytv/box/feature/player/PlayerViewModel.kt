@@ -340,16 +340,29 @@ class PlayerViewModel @Inject constructor(
             }
             val outcome = try { s.run() } finally { follow.cancel() }
             if (AdRules.countsAsWatched(outcome)) ads.markWatched()
+            logAd(outcome, s.finalCode, s.trace)
             return outcome
         } catch (e: CancellationException) {
             throw e
         } catch (e: Exception) {
+            log.w("ads", "реклама не запустилась: ${e.message ?: e::class.simpleName}")
             return AdOutcome.Failed
         } finally {
             adSession = null
             _ad.value = null
             _adPlayer.value = null
         }
+    }
+
+    /**
+     * В журнал ошибок — почему реклама не показалась (§6.8): по нему из отчёта видно, какая сеть
+     * не ответила или ответила пусто. Показ и «Продолжить без рекламы» без ошибок не пишем.
+     */
+    private fun logAd(outcome: AdOutcome, code: Int?, trace: List<String>) {
+        if (outcome == AdOutcome.Completed || outcome == AdOutcome.Skipped || outcome == AdOutcome.Aborted) return
+        if (outcome == AdOutcome.Failed && code == null && trace.isEmpty()) return
+        val why = trace.joinToString("; ").ifEmpty { "без подробностей" }
+        log.w("ads", "реклама не показана (${outcome.name}${code?.let { ", код $it" } ?: ""}): $why")
     }
 
     private fun pickQuality(ep: EpisodeDto): Quality? {

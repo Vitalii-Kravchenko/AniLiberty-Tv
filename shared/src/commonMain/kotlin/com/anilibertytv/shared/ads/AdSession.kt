@@ -89,6 +89,15 @@ class AdSession(
     private val timeouts: AdTimeouts = AdTimeouts(),
     random: Random = Random.Default,
 ) {
+    private val _trace = mutableListOf<String>()
+    /** Почему рекламы не было: по строке на каждую неудачу цепочки (для журнала ошибок). */
+    val trace: List<String> get() = _trace.toList()
+    /** Код VAST-ошибки, которым закончился показ (null — без ошибки). */
+    var finalCode: Int? = null
+        private set
+
+    private fun note(line: String) { if (_trace.size < MAX_TRACE) _trace += line }
+
     private val _state = MutableStateFlow(AdState())
     val state: StateFlow<AdState> = _state.asStateFlow()
 
@@ -151,6 +160,7 @@ class AdSession(
             else -> VastError.LINEAR_GENERAL
         }
         if (a == null) abortCode = code
+        note(if (budget) "ролик не начался за ${(if (played > 0) timeouts.nextAdBudgetMs else timeouts.budgetMs) / 1000} с" else "ролик остановился")
         val b = best
         if (b != null && budget) {
             a?.tracker?.error(code)
@@ -180,6 +190,7 @@ class AdSession(
                         isSlotFilled = { s -> bestSlot.let { it != null && s.pod == it.pod && s.position <= it.position } },
                         timeoutMs = timeouts.documentTimeoutMs,
                         maxDepth = timeouts.maxDepth,
+                        trace = ::note,
                     )
                     resolver.resolve(tagUrl, ::visit)
                     if (finished == null) best?.let(::finishWith) ?: finish(AdOutcome.Failed, VastError.NO_ADS)
@@ -265,6 +276,7 @@ class AdSession(
     private fun finish(outcome: AdOutcome, code: Int? = null) {
         if (finished != null) return
         finished = outcome
+        finalCode = code
         stopWatch()
         val a = attempt
         if (outcome == AdOutcome.Failed && code != null) a?.tracker?.error(code)
@@ -318,6 +330,7 @@ class AdSession(
                 CreativeEvent.Paused -> onPaused()
                 CreativeEvent.Ended -> { tracker.event("complete"); settle(Played(AdOutcome.Completed, null)) }
                 is CreativeEvent.Failed -> if (!started) drop(e.code) else {
+                    note("ролик ${hostOf(c.media.url)}: оборвался, ошибка ${e.code}")
                     tracker.error(e.code)
                     settle(Played(AdOutcome.Failed, e.code))
                 }
@@ -401,6 +414,7 @@ class AdSession(
         }
 
         private fun drop(code: Int) {
+            note("ролик ${hostOf(c.media.url)} (${c.media.mimeType}): ошибка $code")
             if (!c.hasFallback) tracker.error(code)
             disposeView()
             player.destroy()
@@ -416,5 +430,9 @@ class AdSession(
             disposeView()
             result.complete(AttemptResult.Done(p))
         }
+    }
+
+    private companion object {
+        const val MAX_TRACE = 12
     }
 }

@@ -157,6 +157,23 @@ class AdSessionTest {
         assertTrue(players.isEmpty())
     }
 
+    /** Для журнала ошибок: какая сеть что ответила — только хосты, без адресов с IP и UA. */
+    @Test fun traceNamesHostsAndReasons() = runTest {
+        val s = session(
+            mapOf(
+                "https://al.test/manifest.xml" to vast(wrapper("A", "https://dead.test/v"), wrapper("B", "https://empty.test/v"), wrapper("C", "https://net.test/v")),
+                "https://empty.test/v" to """<VAST version="4.1"></VAST>""",
+                "https://net.test/v" to vast(inline("v", files = """<MediaFile type="video/webm"><![CDATA[https://cdn.test/a.webm]]></MediaFile>""")),
+            ),
+        )
+        assertEquals(AdOutcome.Failed, s.run())
+        assertEquals(VastError.NO_ADS, s.finalCode)
+        assertEquals(
+            listOf("dead.test: 404 https://dead.test/v", "empty.test: объявлений нет", "net.test: нет подходящего файла (video/webm)"),
+            s.trace,
+        )
+    }
+
     @Test fun slowNetworkHitsBudget() = runTest {
         val s = session(mapOf("https://al.test/manifest.xml" to vast(wrapper("A", "https://slow.test/v"))), slow = setOf("https://slow.test/v"))
         val outcome = async { s.run() }
