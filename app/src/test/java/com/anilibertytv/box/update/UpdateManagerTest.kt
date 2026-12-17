@@ -162,6 +162,46 @@ class UpdateManagerTest {
         assertTrue("ручная проверка показывает её снова", m.awaitSettled() is UpdateState.Ready)
     }
 
+    @Test fun startupChecksAgainWhenBackgroundCheckAlreadyFoundUpdate() = runBlocking {
+        // фоновая проверка только что нашла 0.4.0 и сдвинула время проверки
+        val background = manager()
+        background.check(manual = false)
+        background.awaitSettled()
+        // новый запуск приложения (новый процесс): 6 часов не прошло, но версия новее известна — проверяем
+        val m = manager()
+        m.checkOnStart().join()
+        assertTrue("при запуске окно должно стать возможным", m.awaitSettled() is UpdateState.Ready)
+        assertTrue(m.shouldShowDialog())
+    }
+
+    @Test fun startupSkipsRecentCheckWhenNothingNew() = runBlocking {
+        val first = manager(current = 400)
+        first.check(manual = false)
+        assertTrue(first.state.value is UpdateState.UpToDate)
+        val m = manager(current = 400)
+        m.checkOnStart().join()
+        assertTrue("недавно проверяли и новее не было — сеть не трогаем", m.state.value is UpdateState.Idle)
+    }
+
+    @Test fun laterHidesThisVersionButNotANewerOne() = runBlocking {
+        val m = manager()
+        m.check(manual = true)
+        m.awaitSettled()
+        assertTrue(m.shouldShowDialog())
+        m.snooze().join()
+        // следующий запуск, та же версия — сутки не показываем
+        val again = manager()
+        again.check(manual = false)
+        again.awaitSettled()
+        assertFalse(again.shouldShowDialog())
+        // вышла версия новее отложенной — показываем сразу
+        UpdatePrefs(ctx).snooze(System.currentTimeMillis() + UpdateManager.SNOOZE_MS, 399)
+        val newer = manager()
+        newer.check(manual = false)
+        newer.awaitSettled()
+        assertTrue(newer.shouldShowDialog())
+    }
+
     @Test fun noSpaceStopsBeforeDownload() {
         spare = 100_000
         val m = manager()

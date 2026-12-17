@@ -61,10 +61,15 @@ class UpdateManager(
         }
     }
 
-    /** Проверка при запуске, не чаще раза в 6 часов; отложенная, после первого кадра (§14.1 п.7). */
+    /**
+     * Проверка при запуске (отложенная, после первого кадра, §14.1 п.7): не чаще раза в 6 часов —
+     * но всегда, если прошлая проверка (например, фоновая) уже нашла версию новее. Иначе фоновая
+     * проверка сдвигала время, при запуске проверки не было, и окно «Доступно обновление» не появлялось.
+     */
     fun checkOnStart() = scope.launch {
         val s = prefs.settingsNow()
-        if (s.autoCheck && now() - prefs.lastCheck() >= STARTUP_INTERVAL_MS) check(manual = false)
+        if (!s.autoCheck) return@launch
+        if (now() - prefs.lastCheck() >= STARTUP_INTERVAL_MS || prefs.knownVersion() > currentVersionCode) check(manual = false)
     }
 
     fun consumeJustUpdated() { _justUpdatedTo.value = null }
@@ -87,8 +92,12 @@ class UpdateManager(
         }
         prefs.setLastCheck(now())
         when (result) {
-            CheckResult.UpToDate -> _state.value = UpdateState.UpToDate(now())
+            CheckResult.UpToDate -> {
+                prefs.setKnownVersion(0)
+                _state.value = UpdateState.UpToDate(now())
+            }
             is CheckResult.Available -> {
+                prefs.setKnownVersion(result.info.versionCode)
                 val ready = downloader.target(result.info.versionCode)
                 _state.value = if (ready.length() == result.info.size && verifier.verify(ready, result.info.size, result.info.sha256)) {
                     UpdateState.Ready(result.info, result.mandatory, ready)
@@ -187,13 +196,17 @@ class UpdateManager(
         _state.value = UpdateState.UpToDate(now())
     }
 
-    fun snooze() = scope.launch { prefs.setSnoozeUntil(now() + SNOOZE_MS) }
+    /** «Позже»: эту версию не предлагаем сутки; вышла новее — предложим сразу. */
+    fun snooze() = scope.launch {
+        val code = (_state.value as? UpdateState.Ready)?.info?.versionCode ?: (_state.value as? UpdateState.Available)?.info?.versionCode ?: 0
+        prefs.snooze(now() + SNOOZE_MS, code)
+    }
 
     /** Показать окно на главной? Один раз за запуск, если файл готов и не отложено. */
     suspend fun shouldShowDialog(): Boolean {
         val s = _state.value as? UpdateState.Ready ?: return false
         if (dialogShown || !installable) return false
-        if (!s.mandatory && now() < prefs.snoozeUntil()) return false
+        if (!s.mandatory && now() < prefs.snoozeUntil() && s.info.versionCode <= prefs.snoozedVersion()) return false
         dialogShown = true
         return true
     }

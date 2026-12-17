@@ -28,6 +28,8 @@ class UpdatePrefs(private val context: Context) {
         val skipped = intPreferencesKey("upd_skipped")
         val lastCheck = longPreferencesKey("upd_last_check")
         val snoozeUntil = longPreferencesKey("upd_snooze_until")
+        val snoozedVersion = intPreferencesKey("upd_snoozed_version")
+        val known = intPreferencesKey("upd_known_version")
         val lastRunVersion = intPreferencesKey("upd_last_run_version")
     }
 
@@ -50,6 +52,14 @@ class UpdatePrefs(private val context: Context) {
     suspend fun setLastCheck(t: Long) = edit { it[K.lastCheck] = t }
     suspend fun snoozeUntil(): Long = get(K.snoozeUntil) ?: 0L
     suspend fun setSnoozeUntil(t: Long) = edit { it[K.snoozeUntil] = t }
+
+    /** «Позже» нажали для этой версии; более новую покажем, не дожидаясь конца суток. */
+    suspend fun snoozedVersion(): Int = get(K.snoozedVersion) ?: 0
+    suspend fun snooze(until: Long, version: Int) = edit { it[K.snoozeUntil] = until; it[K.snoozedVersion] = version }
+
+    /** Последняя версия, которую нашла проверка (в том числе фоновая); 0 — новее не было. */
+    suspend fun knownVersion(): Int = get(K.known) ?: 0
+    suspend fun setKnownVersion(code: Int) = edit { it[K.known] = code }
 
     /** Возвращает версию прошлого запуска и запоминает текущую. */
     suspend fun swapLastRunVersion(current: Int): Int {
