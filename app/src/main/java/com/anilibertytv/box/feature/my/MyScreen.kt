@@ -66,9 +66,17 @@ import com.anilibertytv.box.feature.release.collectionName
 import com.anilibertytv.box.navigation.OnPageStart
 import com.anilibertytv.box.navigation.PlayerRoute
 import com.anilibertytv.box.navigation.RailItem
+import com.anilibertytv.shared.account.FavoriteFilter
+import com.anilibertytv.shared.account.FavoriteRefs
 import com.anilibertytv.shared.account.FavoriteSort
 import com.anilibertytv.shared.account.HistoryItemDto
 import com.anilibertytv.shared.account.HistoryPeriod
+import com.anilibertytv.shared.account.HistoryStatus
+import com.anilibertytv.box.core.util.UiState
+import com.anilibertytv.box.core.designsystem.JustifiedFlow
+import com.anilibertytv.box.feature.catalog.toggle
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import com.anilibertytv.shared.image.ImageUrlResolver
 import com.anilibertytv.shared.player.PlaybackRules
 import kotlinx.coroutines.delay
@@ -78,6 +86,9 @@ data class MyActions(
     val select: (MyTab) -> Unit = {},
     val setSort: (FavoriteSort) -> Unit = {},
     val setPeriod: (HistoryPeriod?) -> Unit = {},
+    val setStatus: (HistoryStatus?) -> Unit = {},
+    val setFilter: (FavoriteFilter) -> Unit = {},
+    val loadRefs: (force: Boolean) -> Unit = {},
     val loadMore: () -> Unit = {},
     val retry: () -> Unit = {},
     val openRelease: (String) -> Unit = {},
@@ -97,10 +108,17 @@ fun MyScreen(onOpenRelease: (String) -> Unit, onPlay: (PlayerRoute) -> Unit, onL
         onPauseOrDispose { }
     }
     val actions = remember(viewModel) {
-        MyActions(viewModel::select, viewModel::setSort, viewModel::setPeriod, viewModel::loadMore, viewModel::retry, onOpenRelease, onPlay, onLogin)
+        MyActions(
+            select = viewModel::select, setSort = viewModel::setSort, setPeriod = viewModel::setPeriod,
+            setStatus = viewModel::setStatus, setFilter = viewModel::setFilter, loadRefs = viewModel::loadRefs,
+            loadMore = viewModel::loadMore, retry = viewModel::retry, openRelease = onOpenRelease, play = onPlay, login = onLogin,
+        )
     }
     val offline by viewModel.offline.collectAsStateWithLifecycle()
-    MyContent(signedIn, page, counts, sort, period, actions, offline)
+    val status by viewModel.status.collectAsStateWithLifecycle()
+    val filter by viewModel.filter.collectAsStateWithLifecycle()
+    val refs by viewModel.refs.collectAsStateWithLifecycle()
+    MyContent(signedIn, page, counts, sort, period, actions, offline, status, filter, refs)
 }
 
 /**
@@ -119,6 +137,9 @@ fun MyContent(
     period: HistoryPeriod?,
     actions: MyActions,
     offline: Boolean = false,
+    status: HistoryStatus? = null,
+    filter: FavoriteFilter = FavoriteFilter(),
+    refs: UiState<FavoriteRefs>? = null,
 ) {
     if (signedIn == false) {
         GuestPlaceholder(actions.login)
@@ -131,7 +152,7 @@ fun MyContent(
     val grid = rememberLazyGridState()
     var lastFocus by rememberSaveable { mutableStateOf<Int?>(null) }
     var focusedTab by remember { mutableStateOf<MyTab?>(null) }
-    var sheet by remember { mutableStateOf(false) }
+    var sheet by remember { mutableStateOf<MySheet?>(null) }
 
     LaunchedEffect(Unit) {
         val ok = lastFocus != null && restore.requestFocusAfterFrame()
@@ -158,8 +179,24 @@ fun MyContent(
                 Spacer(Modifier.width(12.dp))
             }
             when (tab) {
-                MyTab.Favorites -> AppButton(sortName(sort), onClick = { sheet = true }, icon = AppIcons.Sort, trailingIcon = AppIcons.ChevronDown)
-                MyTab.History -> AppButton(periodName(period), onClick = { sheet = true }, icon = AppIcons.History, trailingIcon = AppIcons.ChevronDown)
+                MyTab.Favorites -> {
+                    // без сети фильтры всё равно не загрузить — кнопку прячем, чтобы строка не теснилась
+                    if (!offline) {
+                        AppButton(
+                            stringResource(R.string.my_filters),
+                            onClick = { actions.loadRefs(false); sheet = MySheet.Filters },
+                            icon = AppIcons.Filter,
+                            extra = filter.count.takeIf { it > 0 }?.toString(),
+                        )
+                        Spacer(Modifier.width(12.dp))
+                    }
+                    AppButton(sortName(sort), onClick = { sheet = MySheet.Sort }, icon = AppIcons.Sort, trailingIcon = AppIcons.ChevronDown)
+                }
+                MyTab.History -> {
+                    AppButton(statusName(status), onClick = { sheet = MySheet.Status }, icon = AppIcons.Eye, trailingIcon = AppIcons.ChevronDown)
+                    Spacer(Modifier.width(12.dp))
+                    AppButton(periodName(period), onClick = { sheet = MySheet.Period }, icon = AppIcons.History, trailingIcon = AppIcons.ChevronDown)
+                }
                 else -> Unit
             }
         }
@@ -189,6 +226,9 @@ fun MyContent(
         when {
             signedIn == null || st.firstLoad -> GridSkeleton(minColumns = minCols, contentPadding = pad)
             st.items.isEmpty() && st.error != null -> ErrorState(stringResource(R.string.my_error_title), stringResource(R.string.catalog_offline_text), actions.retry, details = st.error)
+            st.items.isEmpty() && tab == MyTab.Favorites && !filter.isEmpty -> FilteredEmpty { actions.setFilter(FavoriteFilter()) }
+            st.items.isEmpty() && tab == MyTab.History && (period != null || status != null) ->
+                FilteredEmpty { actions.setPeriod(null); actions.setStatus(null) }
             st.items.isEmpty() -> EmptyTab(tab)
             tab == MyTab.History -> {
                 val items = page.history.items
@@ -234,24 +274,36 @@ fun MyContent(
             }
         }
     }
-    if (sheet) {
-        when (tab) {
-            MyTab.Favorites -> OptionSheet(
-                title = stringResource(R.string.my_sort_title),
-                options = FavoriteSort.entries.map { it to sortName(it) },
-                selected = sort,
-                onPick = { actions.setSort(it); sheet = false },
-                onClose = { sheet = false },
-            )
-            MyTab.History -> OptionSheet(
-                title = stringResource(R.string.my_period_title),
-                options = listOf<HistoryPeriod?>(null, HistoryPeriod.Today, HistoryPeriod.Yesterday, HistoryPeriod.Week, HistoryPeriod.Month).map { it to periodName(it) },
-                selected = period,
-                onPick = { actions.setPeriod(it); sheet = false },
-                onClose = { sheet = false },
-            )
-            else -> sheet = false
-        }
+    when (sheet) {
+        MySheet.Sort -> OptionSheet(
+            title = stringResource(R.string.my_sort_title),
+            options = FavoriteSort.entries.map { it to sortName(it) },
+            selected = sort,
+            onPick = { actions.setSort(it); sheet = null },
+            onClose = { sheet = null },
+        )
+        MySheet.Period -> OptionSheet(
+            title = stringResource(R.string.my_period_title),
+            options = listOf<HistoryPeriod?>(null, HistoryPeriod.Today, HistoryPeriod.Yesterday, HistoryPeriod.Week, HistoryPeriod.Month).map { it to periodName(it) },
+            selected = period,
+            onPick = { actions.setPeriod(it); sheet = null },
+            onClose = { sheet = null },
+        )
+        MySheet.Status -> OptionSheet(
+            title = stringResource(R.string.my_status_title),
+            options = listOf<HistoryStatus?>(null, HistoryStatus.Unwatched, HistoryStatus.Watched).map { it to statusName(it) },
+            selected = status,
+            onPick = { actions.setStatus(it); sheet = null },
+            onClose = { sheet = null },
+        )
+        MySheet.Filters -> FavoriteFilterSheet(
+            refs = refs,
+            filter = filter,
+            onApply = actions.setFilter,
+            onRetry = { actions.loadRefs(true) },
+            onClose = { sheet = null },
+        )
+        null -> Unit
     }
 }
 
@@ -311,6 +363,127 @@ private fun periodName(p: HistoryPeriod?): String = stringResource(
         HistoryPeriod.Month -> R.string.my_period_month
     },
 )
+
+/** Какая боковая панель открыта. */
+private enum class MySheet { Sort, Filters, Period, Status }
+
+@Composable
+private fun statusName(s: HistoryStatus?): String = stringResource(
+    when (s) {
+        null -> R.string.my_status_all
+        HistoryStatus.Unwatched -> R.string.my_status_unwatched
+        HistoryStatus.Watched -> R.string.my_status_watched
+    },
+)
+
+/**
+ * «Фильтры избранного» (§4.10): жанр, тип, год, возраст — только то, что есть в избранном.
+ * Выбор копится в черновике и применяется при закрытии панели: один запрос на всё (§10.1).
+ */
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun FavoriteFilterSheet(
+    refs: UiState<FavoriteRefs>?,
+    filter: FavoriteFilter,
+    onApply: (FavoriteFilter) -> Unit,
+    onRetry: () -> Unit,
+    onClose: () -> Unit,
+) {
+    var draft by remember { mutableStateOf(filter) }
+    val first = remember { FocusRequester() }
+    val done = remember { FocusRequester() }
+    val close = { onApply(draft); onClose() }
+    val loaded = refs as? UiState.Content
+    SideSheet(
+        title = stringResource(R.string.my_filters_title),
+        onClose = close,
+        width = 600.dp,
+        footer = {
+            FlowRow(horizontalArrangement = Arrangement.spacedBy(12.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                AppButton(stringResource(R.string.action_done), onClick = close, icon = AppIcons.Check, primary = true, modifier = Modifier.focusRequester(done))
+                if (!draft.isEmpty) AppButton(stringResource(R.string.catalog_reset), onClick = { draft = FavoriteFilter() }, icon = AppIcons.Close)
+            }
+        },
+    ) {
+        val r = loaded?.data
+        val any = r != null && (r.genres.isNotEmpty() || r.types.isNotEmpty() || r.years.isNotEmpty() || r.ageRatings.isNotEmpty())
+        LaunchedEffect(refs is UiState.Content) { if (any) first.requestFocusAfterFrame() else done.requestFocusAfterFrame() }
+        when {
+            refs is UiState.Error -> {
+                Text(stringResource(R.string.my_filters_error), style = AppType.Body, color = AppColors.Muted)
+                Spacer(Modifier.height(14.dp))
+                AppButton(stringResource(R.string.action_retry), onClick = onRetry, icon = AppIcons.Refresh)
+            }
+            r == null -> Text(stringResource(R.string.my_filters_loading), style = AppType.Body, color = AppColors.Muted)
+            !any -> Text(stringResource(R.string.my_filters_none), style = AppType.Body, color = AppColors.Muted)
+            else -> {
+                Text(stringResource(R.string.my_filters_hint), style = AppType.Caption, color = AppColors.Faint)
+                var firstSet = false
+                fun Modifier.firstFocus(): Modifier = if (firstSet) this else { firstSet = true; focusRequester(first) }
+                if (r.genres.isNotEmpty()) {
+                    FilterSection(stringResource(R.string.catalog_genres))
+                    Text(stringResource(R.string.catalog_genres_and), style = AppType.Caption, color = AppColors.Faint)
+                    Spacer(Modifier.height(10.dp))
+                    JustifiedFlow(Modifier.fillMaxWidth()) {
+                        r.genres.forEach { g ->
+                            FilterChip(g.name, g.id in draft.genres, onClick = { draft = draft.copy(genres = draft.genres.toggle(g.id)) }, fill = true, modifier = Modifier.firstFocus())
+                        }
+                    }
+                }
+                if (r.types.isNotEmpty()) {
+                    FilterSection(stringResource(R.string.catalog_type))
+                    JustifiedFlow(Modifier.fillMaxWidth()) {
+                        r.types.forEach { t ->
+                            val v = t.value ?: return@forEach
+                            FilterChip(t.description ?: v, v in draft.types, onClick = { draft = draft.copy(types = draft.types.toggle(v)) }, fill = true, modifier = Modifier.firstFocus())
+                        }
+                    }
+                }
+                if (r.years.isNotEmpty()) {
+                    FilterSection(stringResource(R.string.my_filters_year))
+                    JustifiedFlow(Modifier.fillMaxWidth()) {
+                        r.years.forEach { y ->
+                            FilterChip(y.toString(), y in draft.years, onClick = { draft = draft.copy(years = draft.years.toggle(y)) }, fill = true, modifier = Modifier.firstFocus())
+                        }
+                    }
+                }
+                if (r.ageRatings.isNotEmpty()) {
+                    FilterSection(stringResource(R.string.catalog_age))
+                    JustifiedFlow(Modifier.fillMaxWidth()) {
+                        r.ageRatings.forEach { a ->
+                            val v = a.value ?: return@forEach
+                            FilterChip(a.label ?: v, v in draft.ageRatings, onClick = { draft = draft.copy(ageRatings = draft.ageRatings.toggle(v)) }, fill = true, modifier = Modifier.firstFocus())
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun FilterSection(title: String) {
+    Spacer(Modifier.height(22.dp))
+    Text(title, style = AppType.BodyStrong)
+    Spacer(Modifier.height(10.dp))
+}
+
+/** Пусто из-за фильтров: подсказка и «Сбросить фильтры». */
+@Composable
+private fun FilteredEmpty(onReset: () -> Unit) {
+    Column(Modifier.padding(start = 40.dp, top = 32.dp, end = AppDimens.SafeH)) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Icon(AppIcons.Filter, contentDescription = null, tint = AppColors.Faint, modifier = Modifier.size(28.dp))
+            Spacer(Modifier.width(12.dp))
+            Text(
+                stringResource(R.string.my_filtered_empty), style = AppType.BodyL, color = AppColors.Muted,
+                maxLines = 3, overflow = TextOverflow.Ellipsis, modifier = Modifier.widthIn(max = 640.dp),
+            )
+        }
+        Spacer(Modifier.height(16.dp))
+        AppButton(stringResource(R.string.catalog_reset), onClick = onReset, icon = AppIcons.Close)
+    }
+}
 
 /** Боковая панель с вариантами и ✓ у выбранного. */
 @Composable

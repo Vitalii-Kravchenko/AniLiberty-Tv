@@ -24,7 +24,13 @@ import com.anilibertytv.box.feature.my.MyTab
 import com.anilibertytv.box.feature.my.MyViewModel.Companion.toMy
 import com.anilibertytv.box.navigation.AppScaffold
 import com.anilibertytv.box.navigation.RailItem
+import com.anilibertytv.box.core.util.UiState
+import com.anilibertytv.shared.account.FavoriteFilter
+import com.anilibertytv.shared.account.FavoriteRefs
 import com.anilibertytv.shared.account.FavoriteSort
+import com.anilibertytv.shared.model.AgeRatingDto
+import com.anilibertytv.shared.model.GenreDto
+import com.anilibertytv.shared.model.ValueDto
 import com.anilibertytv.shared.account.HistoryEpisodeDto
 import com.anilibertytv.shared.account.HistoryItemDto
 import com.anilibertytv.shared.model.EpisodeDto
@@ -64,12 +70,20 @@ class MyScreenTest {
         rel.toMy(seen, flagNew = true)
     }
 
-    private fun my(page: MyPage, signedIn: Boolean? = true, fontScale: Float = 1f, offline: Boolean = false) {
+    private fun my(
+        page: MyPage,
+        signedIn: Boolean? = true,
+        fontScale: Float = 1f,
+        offline: Boolean = false,
+        filter: FavoriteFilter = FavoriteFilter(),
+        refs: UiState<FavoriteRefs>? = null,
+        actions: MyActions = MyActions(),
+    ) {
         compose.setContent {
             val d = LocalDensity.current
             CompositionLocalProvider(LocalDensity provides Density(d.density, fontScale)) {
                 AniLibertyTheme {
-                    AppScaffold(RailItem.My, {}) { MyContent(signedIn, page, counts, FavoriteSort.FreshDesc, null, MyActions(), offline) }
+                    AppScaffold(RailItem.My, {}) { MyContent(signedIn, page, counts, FavoriteSort.FreshDesc, null, actions, offline, filter = filter, refs = refs) }
                 }
             }
         }
@@ -122,6 +136,85 @@ class MyScreenTest {
         compose.onNode(hasText("Сортировка избранного")).assertExists()
         compose.onNode(hasText("Год: сначала старые")).assertExists()
         shot("my-favorites-sort")
+    }
+
+    /** Значения фильтров из избранного (как отвечает сервер, §4.10). */
+    private val refs = FavoriteRefs(
+        genres = listOf("Боевик", "Драма", "Комедия", "Мистика", "Повседневность", "Психологическое", "Романтика", "Сэйнэн", "Фантастика", "Фэнтези")
+            .mapIndexed { i, n -> GenreDto(i + 1, n) },
+        types = listOf(ValueDto("TV", "ТВ"), ValueDto("MOVIE", "Фильм"), ValueDto("ONA", "ONA")),
+        years = (2026 downTo 2016).toList(),
+        ageRatings = listOf(AgeRatingDto("R6_PLUS", "6+"), AgeRatingDto("R12_PLUS", "12+"), AgeRatingDto("R16_PLUS", "16+"), AgeRatingDto("R18_PLUS", "18+")),
+    )
+
+    /** Как с пульта: фокус на кнопку и OK. */
+    private fun ok(m: androidx.compose.ui.test.SemanticsMatcher) {
+        compose.onNode(m).requestFocus()
+        compose.waitForIdle()
+        compose.onAllNodes(isRoot()).onLast().performKeyInput { pressKey(Key.DirectionCenter) }
+        compose.waitForIdle()
+    }
+
+    private fun openFilters() {
+        compose.onNode(hasText("Фильтры") and hasClickAction()).requestFocus()
+        compose.waitForIdle()
+        compose.onAllNodes(isRoot()).onLast().performKeyInput { pressKey(Key.DirectionCenter) }
+        compose.waitForIdle()
+    }
+
+    /** «Фильтры» открывают панель; выбор применяется одним разом по «Готово». */
+    @Test fun favoritesFilters() {
+        var applied: FavoriteFilter? = null
+        var refsAsked = 0
+        my(
+            watching.copy(tab = MyTab.Favorites), filter = FavoriteFilter(genres = setOf(2)), refs = UiState.Content(refs),
+            actions = MyActions(setFilter = { applied = it }, loadRefs = { refsAsked++ }),
+        )
+        // на кнопке — сколько значений выбрано
+        compose.onNode(hasText("1") and hasClickAction() and hasText("Фильтры", substring = true)).assertExists()
+        openFilters()
+        assertEquals(1, refsAsked)
+        compose.onNode(hasText("Фильтры избранного")).assertExists()
+        shot("my-favorites-filters")
+        ok(hasText("Фильм") and hasClickAction())
+        ok(hasText("2024") and hasClickAction())
+        compose.waitForIdle()
+        assertEquals(null, applied)
+        ok(hasText("Готово") and hasClickAction())
+        compose.waitForIdle()
+        assertEquals(FavoriteFilter(genres = setOf(2), types = setOf("MOVIE"), years = setOf(2024)), applied)
+    }
+
+    @Config(qualifiers = "ru-w960dp-h540dp-land-television-tvdpi")
+    @Test fun favoritesFilters720pFont130() {
+        my(watching.copy(tab = MyTab.Favorites), fontScale = 1.3f, filter = FavoriteFilter(genres = setOf(2), years = setOf(2025, 2026)), refs = UiState.Content(refs))
+        shot("my-favorites-header-720p-font130")
+        openFilters()
+        shot("my-favorites-filters-720p-font130")
+    }
+
+    @Test fun favoritesFiltersError() {
+        var force: Boolean? = null
+        my(watching.copy(tab = MyTab.Favorites), refs = UiState.Error("timeout"), actions = MyActions(loadRefs = { force = it }))
+        openFilters()
+        assertEquals(false, force)
+        compose.onNode(hasText("Не удалось загрузить фильтры", substring = true)).assertExists()
+        ok(hasText("Повторить") and hasClickAction())
+        assertEquals(true, force)
+    }
+
+    /** Ничего не подошло под фильтры — подсказка и «Сбросить фильтры», а не «В избранном пусто». */
+    @Test fun favoritesFilteredEmpty() {
+        var applied: FavoriteFilter? = null
+        my(
+            MyPage(MyTab.Favorites, releases = PagedState(emptyList(), total = 0, loading = false, end = true)),
+            filter = FavoriteFilter(genres = setOf(1, 2)), actions = MyActions(setFilter = { applied = it }),
+        )
+        compose.onNode(hasText("Ничего не нашлось", substring = true)).assertExists()
+        compose.onNode(hasText("В избранном пока пусто", substring = true)).assertDoesNotExist()
+        shot("my-favorites-filtered-empty")
+        ok(hasText("Сбросить фильтры") and hasClickAction())
+        assertEquals(FavoriteFilter(), applied)
     }
 
     @Test fun historyTab() {

@@ -1,8 +1,11 @@
 package com.anilibertytv.shared.account
 
+import com.anilibertytv.shared.model.AgeRatingDto
 import com.anilibertytv.shared.model.EpisodeDto
+import com.anilibertytv.shared.model.GenreDto
 import com.anilibertytv.shared.model.PaginationDto
 import com.anilibertytv.shared.model.ReleaseDto
+import com.anilibertytv.shared.model.ValueDto
 import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.JsonArray
@@ -117,6 +120,40 @@ enum class FavoriteSort(val apiValue: String) {
     YearDesc("YEAR_DESC"),
     YearAsc("YEAR_ASC"),
 }
+
+/**
+ * Фильтры избранного (§4.10), как на сайте: жанры — у релиза должны быть все выбранные,
+ * тип, год и возраст — любой из выбранных (проверено на сервере).
+ */
+@Serializable
+data class FavoriteFilter(
+    val genres: Set<Int> = emptySet(),
+    val types: Set<String> = emptySet(),
+    val years: Set<Int> = emptySet(),
+    val ageRatings: Set<String> = emptySet(),
+) {
+    val isEmpty: Boolean get() = genres.isEmpty() && types.isEmpty() && years.isEmpty() && ageRatings.isEmpty()
+
+    /** Сколько значений выбрано — число на кнопке «Фильтры». */
+    val count: Int get() = genres.size + types.size + years.size + ageRatings.size
+
+    /** Параметры `GET /accounts/users/me/favorites/releases`: `f[genres]=5,8`, `f[types]=TV`… */
+    fun params(): List<Pair<String, String>> = buildList {
+        if (genres.isNotEmpty()) add("f[genres]" to genres.sorted().joinToString(","))
+        if (types.isNotEmpty()) add("f[types]" to types.sorted().joinToString(","))
+        if (years.isNotEmpty()) add("f[years]" to years.sorted().joinToString(","))
+        if (ageRatings.isNotEmpty()) add("f[age_ratings]" to ageRatings.sorted().joinToString(","))
+    }
+}
+
+/** Значения для фильтров избранного: только то, что есть в избранном пользователя. */
+@Serializable
+data class FavoriteRefs(
+    val genres: List<GenreDto> = emptyList(),
+    val types: List<ValueDto> = emptyList(),
+    val years: List<Int> = emptyList(),
+    val ageRatings: List<AgeRatingDto> = emptyList(),
+)
 
 // ── История и таймкоды (§5.3) ──
 

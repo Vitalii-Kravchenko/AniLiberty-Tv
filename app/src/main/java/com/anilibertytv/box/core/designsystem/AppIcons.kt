@@ -89,6 +89,7 @@ object AppIcons {
     val Mic: ImageVector by lazy { icon("Mic", "M12,2a3,3 0 0 1 3,3v7a3,3 0 0 1 -6,0v-7a3,3 0 0 1 3,-3z", "M19 10v2a7 7 0 0 1-14 0v-2", "M12 19v3") }
     val MicOff: ImageVector by lazy { icon("MicOff", "M2 2l20 20", "M18.89 13.23A7.12 7.12 0 0 0 19 12v-2", "M5 10v2a7 7 0 0 0 12 5", "M15 9.34V5a3 3 0 0 0-5.68-1.33", "M9 9v3a3 3 0 0 0 5.12 2.12", "M12 19v3") }
     val Users: ImageVector by lazy { icon("Users", "M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2", circle(9f, 7f, 4f), "M22 21v-2a4 4 0 0 0-3-3.87", "M16 3.13a4 4 0 0 1 0 7.75") }
+    val Filter: ImageVector by lazy { icon("Filter", "M3 6h18", "M7 12h10", "M10 18h4") }
     val Sort: ImageVector by lazy { icon("Sort", "m21 16-4 4-4-4", "M17 20V4", "m3 8 4-4 4 4", "M7 4v16") }
     val Phone: ImageVector by lazy { icon("Phone", "M7,2h10a2,2 0 0 1 2,2v16a2,2 0 0 1 -2,2h-10a2,2 0 0 1 -2,-2v-16a2,2 0 0 1 2,-2z", "M12 18h.01") }
     val Eye: ImageVector by lazy { icon("Eye", "M2.062 12.348a1 1 0 0 1 0-.696 10.75 10.75 0 0 1 19.876 0 1 1 0 0 1 0 .696 10.75 10.75 0 0 1-19.876 0", circle(12f, 12f, 3f)) }

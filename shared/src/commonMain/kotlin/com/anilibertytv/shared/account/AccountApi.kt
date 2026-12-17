@@ -3,7 +3,10 @@ package com.anilibertytv.shared.account
 import com.anilibertytv.shared.api.ApiConfig
 import com.anilibertytv.shared.catalog.CatalogFilter
 import com.anilibertytv.shared.mirror.MirrorManager
+import com.anilibertytv.shared.model.AgeRatingDto
+import com.anilibertytv.shared.model.GenreDto
 import com.anilibertytv.shared.model.PageDto
+import com.anilibertytv.shared.model.ValueDto
 import com.anilibertytv.shared.model.ReleaseDto
 import io.ktor.client.HttpClient
 import io.ktor.client.call.body
@@ -21,6 +24,8 @@ import io.ktor.http.HttpHeaders
 import io.ktor.http.HttpMethod
 import io.ktor.http.HttpStatusCode
 import io.ktor.http.contentType
+import kotlinx.coroutines.async
+import kotlinx.coroutines.coroutineScope
 import kotlinx.serialization.json.JsonArray
 import kotlin.random.Random
 
@@ -166,12 +171,32 @@ class AccountApi(
         limit: Int = 30,
         sort: FavoriteSort = FavoriteSort.FreshDesc,
         search: String? = null,
+        filter: FavoriteFilter = FavoriteFilter(),
     ): PageDto<ReleaseDto> = authGet("/accounts/users/me/favorites/releases") {
         parameter("page", page)
         parameter("limit", limit)
         parameter("exclude", CatalogFilter.GRID_EXCLUDE)
         parameter("f[sorting]", sort.apiValue)
         if (!search.isNullOrBlank()) parameter("f[search]", search)
+        filter.params().forEach { (k, v) -> parameter(k, v) }
+    }
+
+    /**
+     * Значения фильтров избранного — четыре коротких запроса параллельно, только когда
+     * открыли «Фильтры». Жанры по алфавиту, годы от новых к старым.
+     */
+    suspend fun favoriteRefs(): FavoriteRefs = coroutineScope {
+        val base = "/accounts/users/me/favorites/references"
+        val genres = async { authGet<List<GenreDto>>("$base/genres") }
+        val types = async { authGet<List<ValueDto>>("$base/types") }
+        val years = async { authGet<List<Int>>("$base/years") }
+        val ages = async { authGet<List<AgeRatingDto>>("$base/age-ratings") }
+        FavoriteRefs(
+            genres = genres.await().sortedBy { it.name },
+            types = types.await().filter { it.value != null },
+            years = years.await().sortedDescending(),
+            ageRatings = ages.await().filter { it.value != null },
+        )
     }
 
     suspend fun addFavorite(releaseId: Int) {

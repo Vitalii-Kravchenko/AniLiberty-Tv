@@ -12,11 +12,16 @@ import com.anilibertytv.box.core.database.ProgressRepository
 import com.anilibertytv.box.core.database.ReleaseSeen
 import com.anilibertytv.box.core.util.PagedState
 import com.anilibertytv.box.core.util.Pager
+import com.anilibertytv.box.core.util.UiState
 import com.anilibertytv.shared.account.AccountApi
 import com.anilibertytv.shared.account.CollectionType
+import com.anilibertytv.shared.account.FavoriteFilter
+import com.anilibertytv.shared.account.FavoriteRefs
 import com.anilibertytv.shared.account.FavoriteSort
 import com.anilibertytv.shared.account.HistoryItemDto
 import com.anilibertytv.shared.account.HistoryPeriod
+import com.anilibertytv.shared.account.HistoryStatus
+import com.anilibertytv.shared.api.ApiJson
 import com.anilibertytv.shared.account.NewEpisodes
 import com.anilibertytv.shared.model.PageDto
 import com.anilibertytv.shared.model.PageMetaDto
@@ -90,6 +95,20 @@ class MyViewModel @Inject constructor(
     private val _period = MutableStateFlow<HistoryPeriod?>(null)
     val period: StateFlow<HistoryPeriod?> = _period
 
+    /** Статус в истории: все, не досмотренные или просмотренные эпизоды (§4.10). */
+    private val _status = MutableStateFlow<HistoryStatus?>(null)
+    val status: StateFlow<HistoryStatus?> = _status
+
+    /** Фильтры избранного: жанр, тип, год, возраст (§4.10). Переживают поворот процесса. */
+    private val _filter = MutableStateFlow(
+        saved.get<String>(KEY_FILTER)?.let { runCatching { ApiJson.decodeFromString(FavoriteFilter.serializer(), it) }.getOrNull() } ?: FavoriteFilter(),
+    )
+    val filter: StateFlow<FavoriteFilter> = _filter
+
+    /** Значения для фильтров: грузятся, только когда открыли «Фильтры»; null — ещё не просили. */
+    private val _refs = MutableStateFlow<UiState<FavoriteRefs>?>(null)
+    val refs: StateFlow<UiState<FavoriteRefs>?> = _refs
+
     /** Счётчики на вкладках: из ID в памяти, без запросов. */
     val counts: StateFlow<Map<MyTab, Int>> = combine(library.favorites, library.collections) { favs, cols ->
         val byType = cols.values.groupingBy { it }.eachCount()
@@ -134,17 +153,19 @@ class MyViewModel @Inject constructor(
     private fun pager(t: MyTab): Pager<ReleaseDto> = pagers.getOrPut(t) {
         Pager<ReleaseDto>(viewModelScope, key = { it.id }) { page ->
             val type = t.collection
-            val key = if (type == null) "${t.name}:${_sort.value.name}" else t.name
-            firstPageCached(key, ReleaseDto.serializer(), page) {
-                if (type == null) api.favorites(page, PAGE, _sort.value) else api.collection(type, page, PAGE)
+            val f = _filter.value
+            val load: suspend () -> PageDto<ReleaseDto> = {
+                if (type == null) api.favorites(page, PAGE, _sort.value, filter = f) else api.collection(type, page, PAGE)
             }
+            // с фильтрами не сохраняем: без сети показываем ошибку, а не чужую выборку
+            if (type == null && !f.isEmpty) load() else firstPageCached(if (type == null) "${t.name}:${_sort.value.name}" else t.name, ReleaseDto.serializer(), page, load)
         }.also { it.reset() }
     }
 
     // одна карточка на релиз: история идёт от свежих, поэтому остаётся последний просмотренный эпизод
     private fun history(): Pager<HistoryItemDto> = historyPager ?: Pager<HistoryItemDto>(viewModelScope, key = { it.episode?.releaseId ?: it.id }) { page ->
-        firstPageCached("History:${_period.value?.name}", HistoryItemDto.serializer(), page) {
-            val h = api.history(page, PAGE, _period.value)
+        firstPageCached("History:${_period.value?.name}:${_status.value?.name}", HistoryItemDto.serializer(), page) {
+            val h = api.history(page, PAGE, _period.value, _status.value)
             PageDto(h.data.filter { it.episode?.release != null }, PageMetaDto(h.meta.pagination))
         }
     }.also { historyPager = it; it.reset() }
@@ -174,6 +195,8 @@ class MyViewModel @Inject constructor(
         viewModelScope.launch {
             library.version.drop(1).collect {
                 stale += MyTab.entries
+                // в избранном другое — и значения фильтров могли поменяться
+                if (_refs.value !is UiState.Loading) _refs.value = null
                 refreshIfStale()
             }
         }
@@ -210,6 +233,35 @@ class MyViewModel @Inject constructor(
         historyPager?.reset()
     }
 
+    fun setStatus(st: HistoryStatus?) {
+        if (_status.value == st) return
+        _status.value = st
+        historyPager?.reset()
+    }
+
+    fun setFilter(f: FavoriteFilter) {
+        if (_filter.value == f) return
+        _filter.value = f
+        saved[KEY_FILTER] = ApiJson.encodeToString(FavoriteFilter.serializer(), f)
+        pagers[MyTab.Favorites]?.reset()
+    }
+
+    /** Открыли «Фильтры»: значения из избранного (4 коротких запроса), повторно — из памяти. */
+    fun loadRefs(force: Boolean = false) {
+        val cur = _refs.value
+        if (cur is UiState.Loading || (cur is UiState.Content && !force)) return
+        _refs.value = UiState.Loading
+        viewModelScope.launch {
+            _refs.value = try {
+                UiState.Content(api.favoriteRefs())
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                UiState.Error(e.message ?: e::class.simpleName.orEmpty())
+            }
+        }
+    }
+
     fun loadMore() {
         val t = _tab.value
         if (t == MyTab.History) historyPager?.loadMore() else pagers[t]?.loadMore()
@@ -236,6 +288,7 @@ class MyViewModel @Inject constructor(
         private const val PAGE = 30
         private const val KEY_TAB = "my_tab"
         private const val KEY_SORT = "my_sort"
+        private const val KEY_FILTER = "my_filter"
 
         fun ReleaseDto.toMy(seen: ReleaseSeen?, flagNew: Boolean): MyRelease {
             val out = latestEpisode?.ordinal?.takeIf { it > 0 } ?: episodesTotal?.toDouble()

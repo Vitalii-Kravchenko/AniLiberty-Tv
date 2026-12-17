@@ -160,6 +160,47 @@ class AccountApiTest {
         assertFailsWith<IllegalArgumentException> { a.setRating(9000, 11) }
     }
 
+    @Test fun favoriteFilterParams() = runTest {
+        var query = ""
+        val a = api { req ->
+            query = req.url.encodedQuery
+            respond("""{"data":[],"meta":{"pagination":{"total":0}}}""", HttpStatusCode.OK, json)
+        }
+        a.favorites(1, filter = FavoriteFilter(genres = setOf(8, 5), types = setOf("TV", "MOVIE"), years = setOf(2023, 2020), ageRatings = setOf("R16_PLUS")))
+        // жанры — через запятую по возрастанию, как на сайте и в каталоге
+        assertTrue("f%5Bgenres%5D=5%2C8" in query, query)
+        assertTrue("f%5Btypes%5D=MOVIE%2CTV" in query, query)
+        assertTrue("f%5Byears%5D=2020%2C2023" in query, query)
+        assertTrue("f%5Bage_ratings%5D=R16_PLUS" in query, query)
+        a.favorites(1)
+        assertTrue("genres" !in query && "types" !in query && "years" !in query, query)
+        assertEquals(6, FavoriteFilter(setOf(1, 2), setOf("TV"), setOf(2020, 2021), setOf("R0_PLUS")).count)
+        assertTrue(FavoriteFilter().isEmpty)
+    }
+
+    @Test fun favoriteRefsFourRequests() = runTest {
+        val paths = mutableListOf<String>()
+        val a = api { req ->
+            val p = req.url.encodedPath.removePrefix("/api/v1/accounts/users/me/favorites/references/")
+            paths += p
+            // ответы как у настоящего сервера (17.12.2026)
+            val body = when (p) {
+                "genres" -> """[{"id":8,"name":"Драма"},{"id":5,"name":"Сейнен"},{"id":1,"name":"Боевик"}]"""
+                "types" -> """[{"value":"TV","description":"ТВ"}]"""
+                "years" -> "[2020,2023,2019]"
+                "age-ratings" -> """[{"value":"R16_PLUS","label":"16+","description":"Для людей, достигших возраста шестнадцати лет (16+)"}]"""
+                else -> error(p)
+            }
+            respond(body, HttpStatusCode.OK, json)
+        }
+        val r = a.favoriteRefs()
+        assertEquals(setOf("genres", "types", "years", "age-ratings"), paths.toSet())
+        assertEquals(listOf("Боевик", "Драма", "Сейнен"), r.genres.map { it.name })
+        assertEquals(listOf(2023, 2020, 2019), r.years)
+        assertEquals("ТВ", r.types.single().description)
+        assertEquals("16+", r.ageRatings.single().label)
+    }
+
     @Test fun historyPage() = runTest {
         var query = ""
         val a = api { req ->
