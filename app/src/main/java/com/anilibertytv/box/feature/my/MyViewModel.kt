@@ -7,6 +7,7 @@ import com.anilibertytv.box.core.account.LibraryRepository
 import com.anilibertytv.box.core.account.Session
 import com.anilibertytv.box.core.account.SessionRepository
 import com.anilibertytv.box.core.account.SyncRepository
+import com.anilibertytv.box.core.data.DiskCache
 import com.anilibertytv.box.core.database.ProgressRepository
 import com.anilibertytv.box.core.database.ReleaseSeen
 import com.anilibertytv.box.core.util.PagedState
@@ -21,6 +22,7 @@ import com.anilibertytv.shared.model.PageDto
 import com.anilibertytv.shared.model.PageMetaDto
 import com.anilibertytv.shared.model.ReleaseDto
 import dagger.hilt.android.lifecycle.HiltViewModel
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
@@ -31,6 +33,7 @@ import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
+import kotlinx.serialization.KSerializer
 import javax.inject.Inject
 
 /** Вкладки «Моё» (§4.10) в порядке макета 20. */
@@ -71,6 +74,7 @@ class MyViewModel @Inject constructor(
     private val sync: SyncRepository,
     progress: ProgressRepository,
     session: SessionRepository,
+    private val disk: DiskCache,
 ) : ViewModel() {
 
     val signedIn: StateFlow<Boolean?> = session.session
@@ -104,17 +108,45 @@ class MyViewModel @Inject constructor(
     /** Вкладки, которые надо перечитать при следующем показе: что-то поменяли на другом экране. */
     private val stale = HashSet<MyTab>()
 
+    /** Без сети вкладка показана из сохранённой первой страницы (§6.4). */
+    private val _offline = MutableStateFlow(false)
+    val offline: StateFlow<Boolean> = _offline
+
+    /**
+     * Первая страница идёт через кеш на диске: из сети — сохраняем, без сети — отдаём сохранённую.
+     * Остальные страницы только из сети.
+     */
+    private suspend fun <T> firstPageCached(key: String, item: KSerializer<T>, page: Int, load: suspend () -> PageDto<T>): PageDto<T> {
+        if (page != 1) return load()
+        val serializer = PageDto.serializer(item)
+        return try {
+            load().also {
+                disk.write(DiskCache.MY_PREFIX + key, serializer, it)
+                _offline.value = false
+            }
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            disk.read(DiskCache.MY_PREFIX + key, serializer)?.value?.also { _offline.value = true } ?: throw e
+        }
+    }
+
     private fun pager(t: MyTab): Pager<ReleaseDto> = pagers.getOrPut(t) {
         Pager<ReleaseDto>(viewModelScope, key = { it.id }) { page ->
             val type = t.collection
-            if (type == null) api.favorites(page, PAGE, _sort.value) else api.collection(type, page, PAGE)
+            val key = if (type == null) "${t.name}:${_sort.value.name}" else t.name
+            firstPageCached(key, ReleaseDto.serializer(), page) {
+                if (type == null) api.favorites(page, PAGE, _sort.value) else api.collection(type, page, PAGE)
+            }
         }.also { it.reset() }
     }
 
     // одна карточка на релиз: история идёт от свежих, поэтому остаётся последний просмотренный эпизод
     private fun history(): Pager<HistoryItemDto> = historyPager ?: Pager<HistoryItemDto>(viewModelScope, key = { it.episode?.releaseId ?: it.id }) { page ->
-        val h = api.history(page, PAGE, _period.value)
-        PageDto(h.data.filter { it.episode?.release != null }, PageMetaDto(h.meta.pagination))
+        firstPageCached("History:${_period.value?.name}", HistoryItemDto.serializer(), page) {
+            val h = api.history(page, PAGE, _period.value)
+            PageDto(h.data.filter { it.episode?.release != null }, PageMetaDto(h.meta.pagination))
+        }
     }.also { historyPager = it; it.reset() }
 
     val page: StateFlow<MyPage> = combine(_tab, signedIn) { t, user -> t to user }
@@ -151,6 +183,10 @@ class MyViewModel @Inject constructor(
                 pagers.clear()
                 historyPager = null
             }
+        }
+        // вышли — сохранённые страницы «Моё» больше ничьи
+        viewModelScope.launch {
+            signedIn.collect { if (it == false) disk.remove(DiskCache.MY_PREFIX) }
         }
     }
 

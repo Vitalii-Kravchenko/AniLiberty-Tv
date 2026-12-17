@@ -26,6 +26,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
+import com.anilibertytv.box.feature.common.OfflineBadge
 import androidx.compose.ui.ExperimentalComposeUiApi
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
@@ -98,7 +99,8 @@ fun MyScreen(onOpenRelease: (String) -> Unit, onPlay: (PlayerRoute) -> Unit, onL
     val actions = remember(viewModel) {
         MyActions(viewModel::select, viewModel::setSort, viewModel::setPeriod, viewModel::loadMore, viewModel::retry, onOpenRelease, onPlay, onLogin)
     }
-    MyContent(signedIn, page, counts, sort, period, actions)
+    val offline by viewModel.offline.collectAsStateWithLifecycle()
+    MyContent(signedIn, page, counts, sort, period, actions, offline)
 }
 
 /**
@@ -116,6 +118,7 @@ fun MyContent(
     sort: FavoriteSort,
     period: HistoryPeriod?,
     actions: MyActions,
+    offline: Boolean = false,
 ) {
     if (signedIn == false) {
         GuestPlaceholder(actions.login)
@@ -150,6 +153,10 @@ fun MyContent(
     Column(Modifier.fillMaxSize().padding(top = AppDimens.SafeV + 8.dp)) {
         Row(Modifier.fillMaxWidth().padding(start = 40.dp, end = AppDimens.SafeH), verticalAlignment = Alignment.CenterVertically) {
             Text(stringResource(R.string.my_title), style = AppType.H1, maxLines = 1, modifier = Modifier.weight(1f))
+            if (offline) {
+                OfflineBadge(edge = false)
+                Spacer(Modifier.width(12.dp))
+            }
             when (tab) {
                 MyTab.Favorites -> AppButton(sortName(sort), onClick = { sheet = true }, icon = AppIcons.Sort, trailingIcon = AppIcons.ChevronDown)
                 MyTab.History -> AppButton(periodName(period), onClick = { sheet = true }, icon = AppIcons.History, trailingIcon = AppIcons.ChevronDown)

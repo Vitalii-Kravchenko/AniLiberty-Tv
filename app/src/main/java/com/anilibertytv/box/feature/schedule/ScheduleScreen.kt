@@ -88,6 +88,7 @@ typealias Week = Map<Int, List<ScheduleItemDto>>
 class ScheduleViewModel @Inject constructor(
     private val api: AniLibertyApi,
     private val prefs: UiPrefs,
+    private val cache: com.anilibertytv.box.core.data.DiskCache,
     session: SessionRepository,
     library: LibraryRepository,
 ) : ViewModel() {
@@ -116,17 +117,38 @@ class ScheduleViewModel @Inject constructor(
         load()
     }
 
-    fun load() {
-        _week.value = UiState.Loading
+    /** Без сети показано сохранённое расписание (§6.4). */
+    private val _offline = MutableStateFlow(false)
+    val offline: StateFlow<Boolean> = _offline.asStateFlow()
+
+    /** Сначала из кеша на диске (свежий — до 1 ч — в сеть не ходит), затем из сети (§6.4). */
+    fun load(force: Boolean = false) {
+        if (_week.value !is UiState.Content) _week.value = UiState.Loading
         viewModelScope.launch {
-            _week.value = try {
-                UiState.Content(groupByDay(api.scheduleWeek()))
+            val serializer = kotlinx.serialization.builtins.ListSerializer(ScheduleItemDto.serializer())
+            if (_week.value !is UiState.Content) {
+                val saved = cache.read(KEY, serializer)
+                if (saved != null && saved.value.isNotEmpty()) {
+                    _week.value = UiState.Content(groupByDay(saved.value))
+                    if (!force && saved.fresh(com.anilibertytv.box.core.data.DiskCache.SCHEDULE_TTL_MS)) return@launch
+                }
+            }
+            try {
+                val items = api.scheduleWeek()
+                if (items.isNotEmpty()) cache.write(KEY, serializer, items)
+                _week.value = UiState.Content(groupByDay(items))
+                _offline.value = false
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
-                UiState.Error(e.message ?: e::class.simpleName.orEmpty())
+                if (_week.value is UiState.Content) _offline.value = true
+                else _week.value = UiState.Error(e.message ?: e::class.simpleName.orEmpty())
             }
         }
+    }
+
+    private companion object {
+        const val KEY = "schedule:week"
     }
 }
 
@@ -135,7 +157,8 @@ fun ScheduleScreen(onOpenRelease: (String) -> Unit, viewModel: ScheduleViewModel
     val week by viewModel.week.collectAsStateWithLifecycle()
     val mine by viewModel.mine.collectAsStateWithLifecycle()
     val mineOnly by viewModel.mineOnly.collectAsStateWithLifecycle()
-    ScheduleContent(week, viewModel.today, onOpenRelease, viewModel::load, mine, mineOnly, viewModel::toggleMine)
+    val offline by viewModel.offline.collectAsStateWithLifecycle()
+    ScheduleContent(week, viewModel.today, onOpenRelease, { viewModel.load(force = true) }, mine, mineOnly, viewModel::toggleMine, offline)
 }
 
 /**
@@ -154,6 +177,7 @@ fun ScheduleContent(
     mine: Set<Int>? = null,
     mineOnly: Boolean = false,
     onToggleMine: () -> Unit = {},
+    offline: Boolean = false,
 ) {
     var day by rememberSaveable { mutableIntStateOf(today) }
     var lastFocus by rememberSaveable { mutableStateOf<Int?>(null) }
@@ -195,7 +219,9 @@ fun ScheduleContent(
                 }
             }
             Spacer(Modifier.height(6.dp))
-            Text(stringResource(R.string.schedule_hint), style = AppType.Body, color = AppColors.Muted, maxLines = 2, overflow = TextOverflow.Ellipsis)
+            // без сети плашка встаёт на место подсказки: строка заголовка на 720p и так тесная (§6.4)
+            if (offline) com.anilibertytv.box.feature.common.OfflineBadge(edge = false)
+            else Text(stringResource(R.string.schedule_hint), style = AppType.Body, color = AppColors.Muted, maxLines = 2, overflow = TextOverflow.Ellipsis)
         }
         Spacer(Modifier.height(14.dp))
         LazyRow(

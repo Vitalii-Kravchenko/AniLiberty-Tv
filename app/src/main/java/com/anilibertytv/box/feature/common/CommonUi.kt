@@ -13,6 +13,7 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -62,6 +63,27 @@ fun ErrorState(title: String, text: String, onRetry: () -> Unit, details: String
             AppButton(stringResource(R.string.action_retry), onClick = onRetry, icon = AppIcons.Refresh, primary = true, modifier = Modifier.focusRequester(focus))
             if (report != null) AppButton(stringResource(R.string.report_title), onClick = report, icon = AppIcons.Alert)
         }
+    }
+}
+
+/**
+ * «Нет соединения · сохранённая версия»: экран показан из кеша (§6.4). Плашка в правом верхнем
+ * углу безопасной зоны ([edge]) или строкой в шапке, где угол занят; фокус не берёт, данные
+ * обновятся сами, когда сеть вернётся.
+ */
+@Composable
+fun OfflineBadge(modifier: Modifier = Modifier, edge: Boolean = true) {
+    androidx.compose.foundation.layout.Row(
+        modifier
+            .then(if (edge) Modifier.padding(top = AppDimens.SafeV, end = AppDimens.SafeH) else Modifier)
+            .clip(RoundedCornerShape(50))
+            .background(AppColors.Surface.copy(alpha = 0.92f))
+            .padding(horizontal = 14.dp, vertical = 8.dp),
+        verticalAlignment = androidx.compose.ui.Alignment.CenterVertically,
+    ) {
+        Icon(AppIcons.Alert, contentDescription = null, tint = AppColors.Warning, modifier = Modifier.size(18.dp))
+        Spacer(Modifier.width(8.dp))
+        Text(stringResource(R.string.offline_badge), style = AppType.Caption, color = AppColors.Muted, maxLines = 1, overflow = TextOverflow.Ellipsis)
     }
 }
 

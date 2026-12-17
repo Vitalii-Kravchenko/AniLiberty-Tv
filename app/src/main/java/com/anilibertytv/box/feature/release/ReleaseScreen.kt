@@ -142,7 +142,7 @@ fun ReleaseScreen(
             resetRelease = viewModel::resetProgress,
         )
     }
-    ReleaseContent(state, tc, viewModel::load, onPlay, onOpenRelease, onLogin, onEpisodes, onFranchise, onTeam, account, actions, menu)
+    ReleaseContent(state, tc, { viewModel.load(force = true) }, onPlay, onOpenRelease, onLogin, onEpisodes, onFranchise, onTeam, account, actions, menu)
 }
 
 @Composable
@@ -226,6 +226,7 @@ private fun ReleaseLoaded(
                 item(key = "header") {
                     Header(
                         r = r,
+                        offline = data.offline,
                         timecodes = timecodes,
                         playable = playable,
                         mainRequester = main,
@@ -299,6 +300,7 @@ private fun ReleaseLoaded(
 @Composable
 private fun Header(
     r: ReleaseDto,
+    offline: Boolean,
     timecodes: Map<String, LocalTimecode>,
     playable: List<EpisodeDto>,
     mainRequester: FocusRequester,
@@ -333,6 +335,11 @@ private fun Header(
             if (r.isBlockedByGeo || r.isBlockedByCopyrights) {
                 Spacer(Modifier.height(10.dp))
                 Banner(stringResource(if (r.isBlockedByGeo) R.string.release_geo_blocked else R.string.release_copyright_blocked))
+            }
+            // без сети: показана сохранённая версия (§6.4); справа сверху места нет — там теги
+            if (offline) {
+                Spacer(Modifier.height(10.dp))
+                com.anilibertytv.box.feature.common.OfflineBadge(edge = false)
             }
             Spacer(Modifier.height(16.dp))
 

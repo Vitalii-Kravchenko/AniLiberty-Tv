@@ -1,5 +1,6 @@
 package com.anilibertytv.box.feature.home
 
+import com.anilibertytv.box.feature.common.OfflineBadge
 import com.anilibertytv.box.feature.genres.FranchiseCard
 import com.anilibertytv.box.feature.genres.GenreTile
 import com.anilibertytv.box.feature.genres.years
@@ -171,6 +172,7 @@ fun HomeScreen(
     // вернулись на главную (из плеера, с сайта) — свежий «Продолжить просмотр» аккаунта, не чаще раза в 2 мин
     LifecycleResumeEffect(Unit) {
         viewModel.refreshAccount()
+        viewModel.retryIfOffline()
         onPauseOrDispose { }
     }
     // пока идёт вступление заставки, главная под ней не собирается: данные грузятся,
@@ -183,7 +185,7 @@ fun HomeScreen(
             continueItems = cont,
             loginHint = hint,
             deviceOnly = !signedIn,
-            onRetry = viewModel::load,
+            onRetry = { viewModel.load(force = true) },
             onOpenRelease = onOpenRelease,
             onPlay = onPlay,
             onLogin = onLogin,
@@ -542,6 +544,7 @@ private fun HomeLoaded(
             }
         }
         if (info != null) HeroText(info, Modifier.onSizeChanged { infoHeight = it.height })
+        if (data.offline) OfflineBadge(Modifier.align(Alignment.TopEnd))
     }
     promoDialog?.let { p -> PromoDialog(p, onClose = { promoDialog = null }) }
     videoDialog?.let { v -> VideoQrDialog(v, onClose = { videoDialog = null }) }

@@ -42,6 +42,16 @@ data class ReleaseData(
     val similar: List<ReleaseDto>,
     /** Команда AniLiberty — для карточки участника; null, если не загрузилась. */
     val team: TeamDirectory? = null,
+    /** Сеть недоступна, показана сохранённая страница (§6.4). */
+    val offline: Boolean = false,
+)
+
+/** Страница релиза в кеше на диске (§6.4): релиз, франшиза и «Похожие». */
+@kotlinx.serialization.Serializable
+data class ReleaseSnapshot(
+    val release: ReleaseDto,
+    val franchise: FranchiseDto? = null,
+    val similar: List<ReleaseDto> = emptyList(),
 )
 
 /** ♥, коллекция и своя оценка; для гостя кнопки ведут ко входу. */
@@ -63,6 +73,7 @@ class ReleaseViewModel @Inject constructor(
     private val library: LibraryRepository,
     private val sync: SyncRepository,
     private val session: SessionRepository,
+    private val cache: com.anilibertytv.box.core.data.DiskCache,
 ) : ViewModel() {
     private val idOrAlias = savedState.toRoute<ReleaseRoute>().idOrAlias
 
@@ -157,24 +168,44 @@ class ReleaseViewModel @Inject constructor(
         viewModelScope.launch { progress.resetRelease(id) }
     }
 
-    fun load() {
+    /**
+     * Релиз (§4.4, §6.4): сначала из кеша на диске, затем из сети; свежий кеш (до 30 мин) в сеть
+     * не ходит. Без сети остаётся сохранённая страница с плашкой «Нет соединения».
+     */
+    fun load(force: Boolean = false) {
         if (_state.value !is UiState.Content) _state.value = UiState.Loading
         viewModelScope.launch {
-            _state.value = try {
+            val key = com.anilibertytv.box.core.data.DiskCache.RELEASE_PREFIX + idOrAlias
+            if (_state.value !is UiState.Content) {
+                val saved = cache.read(key, ReleaseSnapshot.serializer())
+                if (saved != null) {
+                    val team = runCatching { content.team() }.getOrNull()
+                    _state.value = UiState.Content(ReleaseData(saved.value.release, saved.value.franchise, saved.value.similar, team))
+                    onAccount()
+                    if (!force && saved.fresh(com.anilibertytv.box.core.data.DiskCache.RELEASE_TTL_MS)) return@launch
+                }
+            }
+            try {
                 val r = api.release(idOrAlias)
-                coroutineScope {
+                val data = coroutineScope {
                     val fr = async { runCatching { api.franchisesOf(r.id).firstOrNull() }.getOrNull() }
                     val sim = async { runCatching { api.recommended(r.id, 12) }.getOrDefault(emptyList()) }
                     val team = async { runCatching { content.team() }.getOrNull() }
                     // участники обычно приходят с релизом; если нет — отдельным запросом
                     val members = async { r.members.ifEmpty { runCatching { api.releaseMembers(r.id) }.getOrDefault(emptyList()) } }
                     val sorted = r.copy(episodes = PlaybackRules.ordered(r.episodes), members = members.await())
-                    UiState.Content(ReleaseData(sorted, fr.await(), sim.await().filter { it.id != r.id }, team.await()))
-                }.also { _state.value = it; onAccount() }
+                    ReleaseData(sorted, fr.await(), sim.await().filter { it.id != r.id }, team.await())
+                }
+                cache.write(key, ReleaseSnapshot.serializer(), ReleaseSnapshot(data.release, data.franchise, data.similar))
+                val first = _state.value !is UiState.Content
+                _state.value = UiState.Content(data)
+                if (first) onAccount()
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
-                UiState.Error(e.message ?: e::class.simpleName.orEmpty())
+                val shown = _state.value as? UiState.Content
+                _state.value = if (shown != null) UiState.Content(shown.data.copy(offline = true))
+                else UiState.Error(e.message ?: e::class.simpleName.orEmpty())
             }
         }
     }

@@ -12,10 +12,15 @@ import dagger.hilt.android.EntryPointAccessors
 import dagger.hilt.components.SingletonComponent
 import java.util.concurrent.TimeUnit
 
-/** Раз в сутки: серии аниме, которое не включали 3 дня, удаляются (§5.5 п.2). Сеть не нужна. */
+/**
+ * Раз в сутки: серии аниме, которое не включали 3 дня, удаляются (§5.5 п.2), а из кеша ответов
+ * сервера — записи старше 14 дней и лишние релизы (§6.4). Сеть не нужна.
+ */
 class PrefetchCleanupWorker(context: Context, params: WorkerParameters) : CoroutineWorker(context, params) {
     override suspend fun doWork(): Result {
-        EntryPointAccessors.fromApplication(applicationContext, PrefetchEntryPoint::class.java).episodes().cleanup()
+        val deps = EntryPointAccessors.fromApplication(applicationContext, PrefetchEntryPoint::class.java)
+        deps.episodes().cleanup()
+        deps.diskCache().cleanup()
         return Result.success()
     }
 
@@ -33,4 +38,5 @@ class PrefetchCleanupWorker(context: Context, params: WorkerParameters) : Corout
 @InstallIn(SingletonComponent::class)
 interface PrefetchEntryPoint {
     fun episodes(): EpisodeStore
+    fun diskCache(): com.anilibertytv.box.core.data.DiskCache
 }

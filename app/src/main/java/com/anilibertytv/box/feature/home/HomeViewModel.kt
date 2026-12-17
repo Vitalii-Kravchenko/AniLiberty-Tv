@@ -21,7 +21,9 @@ import com.anilibertytv.box.core.datastore.HomeRow
 import com.anilibertytv.box.core.util.UiState
 import com.anilibertytv.shared.ads.AdAccount
 import com.anilibertytv.shared.api.AniLibertyApi
+import com.anilibertytv.box.core.data.DiskCache
 import com.anilibertytv.shared.account.AccountApi
+import kotlinx.serialization.Serializable
 import com.anilibertytv.shared.account.FavoriteSort
 import com.anilibertytv.shared.model.FranchiseDto
 import com.anilibertytv.shared.model.GenreDto
@@ -75,6 +77,21 @@ data class HomeData(
     /** «Франшизы» и «Жанры» (§4.3 п.9–10): случайные, как на сайте. */
     val franchises: List<FranchiseDto> = emptyList(),
     val genres: List<GenreDto> = emptyList(),
+    /** Сеть недоступна, показана сохранённая главная (§4.1 п.4, §6.4). */
+    val offline: Boolean = false,
+)
+
+/** Ответы сервера для главной — то, что лежит в кеше на диске (§6.4). */
+@Serializable
+data class HomeSnapshot(
+    val promos: List<PromotionDto> = emptyList(),
+    val latest: List<ReleaseDto> = emptyList(),
+    val today: List<ScheduleItemDto> = emptyList(),
+    val recommended: List<ReleaseDto> = emptyList(),
+    val videos: List<VideoDto> = emptyList(),
+    val season: List<ReleaseDto> = emptyList(),
+    val franchises: List<FranchiseDto> = emptyList(),
+    val genres: List<GenreDto> = emptyList(),
 )
 
 /** Сезон ряда «Аниме сезона»: [index] 0 — зима … 3 — осень. */
@@ -89,6 +106,7 @@ class HomeViewModel @Inject constructor(
     private val sync: SyncRepository,
     library: LibraryRepository,
     private val account: AccountApi,
+    private val cache: DiskCache,
 ) : ViewModel() {
 
     /** Вошёл ли зритель: подсказка о входе и подпись «на этом устройстве» — только гостю (§3.8). */
@@ -180,42 +198,71 @@ class HomeViewModel @Inject constructor(
         viewModelScope.launch { prefs.setLoginHintHidden(true) }
     }
 
-    fun load() {
+    /**
+     * Главная (§4.3, §6.4): сначала из кеша на диске (показ мгновенный), затем из сети. Свежий
+     * кеш (до 10 мин) в сеть не ходит. Сеть не ответила — остаётся сохранённая главная с плашкой
+     * «Нет соединения»; без кеша — экран ошибки.
+     */
+    fun load(force: Boolean = false) {
         if (_state.value !is UiState.Content) _state.value = UiState.Loading
         viewModelScope.launch {
-            _state.value = try {
+            val saved = if (_state.value is UiState.Content) null else cache.read(HOME_KEY, HomeSnapshot.serializer())
+            if (saved != null && saved.value.latest.isNotEmpty()) {
+                _state.value = UiState.Content(build(saved.value))
+                if (!force && saved.fresh(DiskCache.HOME_TTL_MS)) return@launch
+            }
+            try {
                 // статус API выбирает зеркало; дальше ряды грузятся параллельно
                 runCatching { api.appStatus() }
-                val data = coroutineScope {
-                    val promo = async { runCatching { api.promotions() }.getOrDefault(emptyList()) }
-                    val latest = async { api.latestReleases(20) }
-                    val today = async { runCatching { api.scheduleNow().today }.getOrDefault(emptyList()) }
-                    val rec = async { runCatching { api.recommended(limit = 14) }.getOrDefault(emptyList()) }
-                    val videos = async { runCatching { api.videos(12) }.getOrDefault(emptyList()) }
-                    val now = LocalDate.now()
-                    val season = async {
-                        runCatching { api.catalog(seasonOngoingFilter(now.year, now.monthValue), page = 1, limit = 20).data }.getOrDefault(emptyList())
-                    }
-                    val franchises = async { runCatching { api.randomFranchises(12) }.getOrDefault(emptyList()) }
-                    val genres = async { runCatching { api.randomGenres(12) }.getOrDefault(emptyList()) }
-                    val l = latest.await()
-                    promos = promo.await()
-                    HomeData(
-                        slides(promos, l, account = session.session.value.adAccount(), projectPromos = projectPromos()), l, today.await(), rec.await(),
-                        videos = videos.await(),
-                        season = season.await(),
-                        seasonKey = SeasonKey(AnimeSeason.ofMonth(now.monthValue).ordinal, now.year),
-                        franchises = franchises.await(),
-                        genres = genres.await(),
-                    )
-                }
-                if (data.latest.isEmpty() && data.slides.isEmpty()) UiState.Empty else UiState.Content(data)
+                val snap = fetch()
+                if (snap.latest.isNotEmpty()) cache.write(HOME_KEY, HomeSnapshot.serializer(), snap)
+                val data = build(snap)
+                _state.value = if (data.latest.isEmpty() && data.slides.isEmpty()) UiState.Empty else UiState.Content(data)
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
-                UiState.Error(e.message ?: e::class.simpleName.orEmpty())
+                val shown = _state.value as? UiState.Content
+                _state.value = if (shown != null) UiState.Content(shown.data.copy(offline = true))
+                else UiState.Error(e.message ?: e::class.simpleName.orEmpty())
             }
         }
+    }
+
+    /** Без сети показана сохранённая главная: при возврате на экран пробуем снова. */
+    fun retryIfOffline() {
+        if ((_state.value as? UiState.Content)?.data?.offline == true) load(force = true)
+    }
+
+    private suspend fun fetch(): HomeSnapshot = coroutineScope {
+        val promo = async { runCatching { api.promotions() }.getOrDefault(emptyList()) }
+        val latest = async { api.latestReleases(20) }
+        val today = async { runCatching { api.scheduleNow().today }.getOrDefault(emptyList()) }
+        val rec = async { runCatching { api.recommended(limit = 14) }.getOrDefault(emptyList()) }
+        val videos = async { runCatching { api.videos(12) }.getOrDefault(emptyList()) }
+        val now = LocalDate.now()
+        val season = async {
+            runCatching { api.catalog(seasonOngoingFilter(now.year, now.monthValue), page = 1, limit = 20).data }.getOrDefault(emptyList())
+        }
+        val franchises = async { runCatching { api.randomFranchises(12) }.getOrDefault(emptyList()) }
+        val genres = async { runCatching { api.randomGenres(12) }.getOrDefault(emptyList()) }
+        HomeSnapshot(
+            promo.await(), latest.await(), today.await(), rec.await(), videos.await(), season.await(),
+            franchises.await(), genres.await(),
+        )
+    }
+
+    private suspend fun build(s: HomeSnapshot): HomeData {
+        promos = s.promos
+        val now = LocalDate.now()
+        return HomeData(
+            slides(s.promos, s.latest, account = session.session.value.adAccount(), projectPromos = projectPromos()),
+            s.latest, s.today, s.recommended,
+            videos = s.videos,
+            season = s.season,
+            seasonKey = SeasonKey(AnimeSeason.ofMonth(now.monthValue).ordinal, now.year),
+            franchises = s.franchises,
+            genres = s.genres,
+        )
     }
 
     /** Рекламный слайд на экране: показ отмечаем один раз за запуск, как сайт (§7.6). */
@@ -233,6 +280,7 @@ class HomeViewModel @Inject constructor(
     companion object {
         private val reportedViews = mutableSetOf<String>()
         private const val FAVORITES_LIMIT = 20
+        private const val HOME_KEY = "home"
         private const val FAVORITES_EVERY_MS = 2 * 60_000L
 
         /**

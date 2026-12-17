@@ -60,13 +60,13 @@ class ScheduleScreenTest {
         return (c.getOrNull(SemanticsProperties.Text).orEmpty().map { it.text } + c.getOrNull(SemanticsProperties.ContentDescription).orEmpty()).joinToString(" ")
     }
 
-    private fun show(state: UiState<Week> = UiState.Content(week), fontScale: Float = 1f, mine: Set<Int>? = null, mineOnly: Boolean = false) {
+    private fun show(state: UiState<Week> = UiState.Content(week), fontScale: Float = 1f, mine: Set<Int>? = null, mineOnly: Boolean = false, offline: Boolean = false) {
         compose.setContent {
             val d = LocalDensity.current
             var only by androidx.compose.runtime.remember { androidx.compose.runtime.mutableStateOf(mineOnly) }
             CompositionLocalProvider(LocalDensity provides Density(d.density, fontScale)) {
                 AniLibertyTheme {
-                    AppScaffold(RailItem.Schedule, {}) { ScheduleContent(state, today = 2, onOpen = {}, onRetry = {}, mine = mine, mineOnly = only, onToggleMine = { only = !only }) }
+                    AppScaffold(RailItem.Schedule, {}) { ScheduleContent(state, today = 2, onOpen = {}, onRetry = {}, mine = mine, mineOnly = only, onToggleMine = { only = !only }, offline = offline) }
                 }
             }
         }
@@ -102,6 +102,22 @@ class ScheduleScreenTest {
 
     @Config(qualifiers = "ru-w1260dp-h540dp-land-television-xhdpi")
     @Test fun scheduleWide() = shots("schedule-21x9")
+
+    /** Без сети — сохранённое расписание, плашка на месте подсказки под заголовком (§6.4). */
+    private fun offlineShot(name: String, fontScale: Float = 1f) {
+        show(fontScale = fontScale, mine = mine, offline = true)
+        compose.onNode(hasText("Вторник · сегодня")).requestFocus()
+        compose.waitForIdle()
+        compose.onNode(hasText("Нет соединения · сохранённая версия")).assertExists()
+        captureScreenRoboImage("build/outputs/roborazzi/$name.png")
+    }
+
+    @Test fun offline() = offlineShot("schedule-offline")
+
+    @Test fun offlineFont130() = offlineShot("schedule-offline-font130", 1.3f)
+
+    @Config(qualifiers = "ru-w960dp-h540dp-land-television-tvdpi")
+    @Test fun offline720pFont130() = offlineShot("schedule-offline-720p-font130", 1.3f)
 
     @Test fun focusOnTabSwitchesDay() {
         show()

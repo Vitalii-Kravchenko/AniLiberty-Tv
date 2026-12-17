@@ -64,12 +64,12 @@ class MyScreenTest {
         rel.toMy(seen, flagNew = true)
     }
 
-    private fun my(page: MyPage, signedIn: Boolean? = true, fontScale: Float = 1f) {
+    private fun my(page: MyPage, signedIn: Boolean? = true, fontScale: Float = 1f, offline: Boolean = false) {
         compose.setContent {
             val d = LocalDensity.current
             CompositionLocalProvider(LocalDensity provides Density(d.density, fontScale)) {
                 AniLibertyTheme {
-                    AppScaffold(RailItem.My, {}) { MyContent(signedIn, page, counts, FavoriteSort.FreshDesc, null, MyActions()) }
+                    AppScaffold(RailItem.My, {}) { MyContent(signedIn, page, counts, FavoriteSort.FreshDesc, null, MyActions(), offline) }
                 }
             }
         }
@@ -98,6 +98,12 @@ class MyScreenTest {
         compose.onAllNodes(hasText("НОВАЯ", substring = true)).fetchSemanticsNodes().let { assertTrue(it.isNotEmpty()) }
         shot("my-watching")
     }
+
+    /** Без сети — сохранённая первая страница, плашка в строке заголовка рядом с сортировкой (§6.4). */
+    @Test fun offlineFavorites() { my(watching.copy(tab = MyTab.Favorites), offline = true); shot("my-offline") }
+
+    @Config(qualifiers = "ru-w960dp-h540dp-land-television-tvdpi")
+    @Test fun offlineFavorites720pFont130() { my(watching.copy(tab = MyTab.Favorites), fontScale = 1.3f, offline = true); shot("my-offline-720p-font130") }
 
     @Test fun watchingFont130() { my(watching, fontScale = 1.3f); shot("my-watching-font130") }
 

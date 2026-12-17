@@ -109,6 +109,7 @@
     <string name="home_exit_title">Выйти из AniLiberty?</string>
     <string name="home_empty_title">Пока пусто</string>
     <string name="home_empty_text">Сервер ответил, но список релизов пуст. Попробуйте позже.</string>
+    <string name="offline_badge">Нет соединения · сохранённая версия</string>
     <string name="home_offline_title">Нет соединения с сервером</string>
     <string name="home_offline_text">Сайт и все зеркала недоступны. Проверьте интернет и попробуйте ещё раз.</string>
     <string name="home_row_continue">Продолжить просмотр</string>

@@ -214,6 +214,7 @@ class StorageViewModel @Inject constructor(
     private val okHttp: OkHttpClient,
     private val episodes: EpisodeStore,
     private val prefs: UiPrefs,
+    private val disk: com.anilibertytv.box.core.data.DiskCache,
 ) : ViewModel(), StorageActions {
     private val _state = MutableStateFlow(StorageState())
     val state: StateFlow<StorageState> = _state.asStateFlow()
@@ -233,6 +234,7 @@ class StorageViewModel @Inject constructor(
                 loader.diskCache?.clear()
                 runCatching { okHttp.cache?.evictAll() }
             }
+            disk.clear()
             _state.value = measure()
         }
     }
@@ -261,7 +263,8 @@ class StorageViewModel @Inject constructor(
 
     private suspend fun measure(): StorageState = withContext(Dispatchers.IO) {
         val fs = StatFs(context.filesDir.path)
-        val cache = listOf("images", "http").sumOf { sizeOf(File(context.cacheDir, it)) }
+        // «Картинки и данные»: картинки, HTTP-кеш и сохранённые ответы API для работы без сети (§6.4)
+        val cache = listOf("images", "http").sumOf { sizeOf(File(context.cacheDir, it)) } + disk.bytes()
         // расчёт места под серии — по качеству «по умолчанию» из «Плеера» («Авто» считаем как 1080p)
         val height = prefs.playerNow().quality?.height ?: 1080
         val space = episodes.space(height)

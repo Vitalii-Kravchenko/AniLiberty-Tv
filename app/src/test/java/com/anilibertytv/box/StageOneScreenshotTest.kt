@@ -114,6 +114,13 @@ class StageOneScreenshotTest {
             shot("s1-release$sfx", fs) {
                 AppScaffold(RailItem.Home, {}) { ReleaseContent(UiState.Content(Samples.releaseData), Samples.timecodes, {}) }
             }
+            // без сети — сохранённая версия с плашкой справа сверху (§6.4)
+            shot("s6-home-offline$sfx", fs) {
+                AppScaffold(RailItem.Home, {}) { HomeContent(UiState.Content(Samples.home.copy(offline = true)), Samples.continueItems, loginHint = true, onRetry = {}) }
+            }
+            shot("s6-release-offline$sfx", fs) {
+                AppScaffold(RailItem.Home, {}) { ReleaseContent(UiState.Content(Samples.releaseData.copy(offline = true)), Samples.timecodes, {}) }
+            }
             shot("s1-player-controls$sfx", fs, before = focusByDescription("Пауза")) { Player(controls = true) }
             shot("s1-player-skip$sfx", fs) { Player() }
             // «Показывать время окончания» (§7.5): «−24:24 · до 23:41»
