@@ -14,6 +14,7 @@ import com.anilibertytv.box.core.designsystem.AniLibertyTheme
 import com.anilibertytv.box.core.update.UpdateSettings
 import com.anilibertytv.box.core.update.UpdateState
 import com.anilibertytv.box.feature.settings.SettingsContent
+import com.anilibertytv.box.feature.settings.SettingsSection
 import com.anilibertytv.box.feature.update.UpdateActions
 import com.anilibertytv.box.feature.update.UpdateDialog
 import com.anilibertytv.box.feature.update.UpdatePermissionScreen
@@ -59,7 +60,7 @@ class UpdateScreenshotTest {
 
     @Composable private fun About(state: UpdateState, installable: Boolean = true) =
         AppScaffold(RailItem.Settings, {}, dotOn = if (state is UpdateState.Ready) RailItem.Settings else null) {
-            SettingsContent(state, UpdateSettings(), installable, UpdateActions(), {}, {}, {})
+            SettingsContent(state, UpdateSettings(), installable, UpdateActions(), {}, {}, {}, initial = SettingsSection.About)
         }
 
     @Test fun aboutAllStates() {

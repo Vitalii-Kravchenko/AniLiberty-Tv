@@ -203,6 +203,50 @@ class SearchScreenTest {
         assertEquals(true, focused().contains(items.first().name.main))
     }
 
+    /** Фокус после каждого кадра: ни разу не должен уйти в меню слева или потеряться. */
+    private fun assertFocusStaysInContent(frames: Int = 12) {
+        val rail = listOf("Поиск", "Главная", "Каталог", "Расписание", "Моё", "Жанры", "Настройки", "Войти")
+        repeat(frames) {
+            compose.mainClock.advanceTimeByFrame()
+            val nodes = compose.onAllNodes(isFocused()).fetchSemanticsNodes()
+            assertEquals("фокус потерян на кадре $it", true, nodes.isNotEmpty())
+            val c = nodes.last().config
+            val label = (c.getOrNull(SemanticsProperties.Text).orEmpty().map { t -> t.text } +
+                c.getOrNull(SemanticsProperties.ContentDescription).orEmpty()).joinToString(" ")
+            assertEquals("фокус в меню на кадре $it: $label", false, label in rail)
+        }
+    }
+
+    @Test fun systemKeyboardKeepsFocusInContent() {
+        show()
+        compose.onNode(hasContentDescription("Системная клавиатура")).requestFocus()
+        compose.waitForIdle()
+        compose.mainClock.autoAdvance = false
+        compose.onNode(isFocused()).performKeyInput { pressKey(Key.DirectionCenter) }
+        assertFocusStaysInContent()
+        compose.onNode(hasText("Печатайте", substring = true)).assertExists()
+        // одно «Назад» — снова своя клавиатура, фокус на первой букве, меню не мигает
+        compose.runOnUiThread { compose.activity.onBackPressedDispatcher.onBackPressed() }
+        assertFocusStaysInContent()
+        compose.mainClock.autoAdvance = true
+        compose.waitForIdle()
+        compose.onNode(hasText("Печатайте", substring = true)).assertDoesNotExist()
+        assertEquals(false, compose.onAllNodes(isFocused()).fetchSemanticsNodes().isEmpty())
+    }
+
+    @Test fun systemKeyboardBackKeyOnField() {
+        show()
+        compose.onNode(hasContentDescription("Системная клавиатура")).requestFocus()
+        compose.waitForIdle()
+        compose.onNode(isFocused()).performKeyInput { pressKey(Key.DirectionCenter) }
+        compose.waitForIdle()
+        compose.mainClock.advanceTimeBy(300)
+        // клавиатура уже спрятана: «Назад» приходит в само поле
+        compose.onNode(isFocused()).performKeyInput { pressKey(Key.Back) }
+        compose.waitForIdle()
+        compose.onNode(hasText("Печатайте", substring = true)).assertDoesNotExist()
+    }
+
     @Test fun voiceListening() {
         show(voiceUi = VoiceUi.Listening(partial = "ночь дурака", level = 0.6f))
         compose.mainClock.advanceTimeBy(400)

@@ -124,7 +124,8 @@ fun SettingsContent(
     onAutoCheck: (Boolean) -> Unit,
     onAutoDownload: (Boolean) -> Unit,
     onChannel: (UpdateChannel) -> Unit,
-    initial: SettingsSection = SettingsSection.About,
+    // открываемся с верха списка — так привычнее, чем с «О приложении»
+    initial: SettingsSection = SettingsSection.entries.first(),
     overscan: Overscan = Overscan.None,
     onOverscan: () -> Unit = {},
     onTeam: () -> Unit = {},
@@ -135,6 +136,8 @@ fun SettingsContent(
 ) {
     var section by rememberSaveable { mutableStateOf(initial) }
     var showNotes by rememberSaveable { mutableStateOf(false) }
+    // вернулись с «Команды AniLiberty» — фокус снова на её строку, а не в боковое меню
+    var backFromTeam by rememberSaveable { mutableStateOf(false) }
     // «Настройки» выбраны в боковом меню (§4.2): фокус на открытый раздел
     val sectionFocus = remember { FocusRequester() }
     OnPageStart(RailItem.Settings) {
@@ -158,7 +161,11 @@ fun SettingsContent(
         Spacer(Modifier.width(30.dp))
         Box(Modifier.weight(1f).fillMaxHeight()) {
             if (section == SettingsSection.About) {
-                AboutPane(update, settings, installable, actions.copyWith(showNotes = { showNotes = true }), onAutoCheck, onAutoDownload, onChannel, onTeam)
+                AboutPane(update, settings, installable, actions.copyWith(showNotes = { showNotes = true }), onAutoCheck, onAutoDownload, onChannel,
+                    onTeam = { backFromTeam = true; onTeam() },
+                    restoreTeam = backFromTeam,
+                    onTeamRestored = { backFromTeam = false },
+                )
             } else if (section == SettingsSection.Interface) {
                 InterfacePane(overscan, onOverscan, animations, onAnimations, watchNext, onWatchNext)
             } else {
@@ -282,7 +289,16 @@ private fun AboutPane(
     onAutoDownload: (Boolean) -> Unit,
     onChannel: (UpdateChannel) -> Unit,
     onTeam: () -> Unit,
+    restoreTeam: Boolean = false,
+    onTeamRestored: () -> Unit = {},
 ) {
+    val teamFocus = remember { FocusRequester() }
+    LaunchedEffect(Unit) {
+        if (restoreTeam) {
+            teamFocus.requestFocusAfterFrame()
+            onTeamRestored()
+        }
+    }
     Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(bottom = AppDimens.SafeV)) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             AppLogoBadge(size = 46.dp)
@@ -305,7 +321,7 @@ private fun AboutPane(
             { onChannel(if (stable) UpdateChannel.Beta else UpdateChannel.Stable) },
         )
         SectionHeader(stringResource(R.string.about_project))
-        SettingsRow(stringResource(R.string.about_team), stringResource(R.string.about_team_text), RowTrailing.Chevron, onTeam)
+        SettingsRow(stringResource(R.string.about_team), stringResource(R.string.about_team_text), RowTrailing.Chevron, onTeam, Modifier.focusRequester(teamFocus))
     }
 }
 

@@ -236,6 +236,7 @@ fun ScheduleContent(
                         state = grid,
                         minColumns = minCols,
                         contentPadding = pad,
+                        enterFirst = true,
                     ) { r, i, w ->
                         val item = items[i]
                         val (meta, accent) = scheduleLabel(item)

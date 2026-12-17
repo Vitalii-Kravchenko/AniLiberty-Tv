@@ -198,4 +198,14 @@ class TeamScreenTest {
         compose.onNode(hasText("В ЭТОМ РЕЛИЗЕ")).assertExists()
         compose.onNode(hasText("РОЛИ")).assertDoesNotExist()
     }
+
+    @Test fun similarRowEndStaysPut() {
+        showRelease()
+        // вниз до «Похожих» и вправо до конца: с последней карточки фокус не прыгает наверх на озвучку
+        repeat(6) { if (!focused().contains("Магическая битва")) key(Key.DirectionDown) }
+        assertEquals(true, focused().contains("Магическая битва"))
+        repeat(Samples.others.size + 2) { key(Key.DirectionRight) }
+        compose.mainClock.advanceTimeBy(600)
+        assertEquals(focused(), true, focused().contains(Samples.others.last().name.main))
+    }
 }

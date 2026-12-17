@@ -1,5 +1,8 @@
 package com.anilibertytv.box.navigation
 
+import androidx.compose.runtime.snapshotFlow
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.withTimeoutOrNull
 import com.anilibertytv.box.core.designsystem.AppIcons
 import com.anilibertytv.box.feature.update.HintToast
 import com.anilibertytv.box.feature.my.MyScreen
@@ -192,12 +195,18 @@ fun AppRoot(
                     nav.navigate(LoginRoute) { launchSingleTop = true }
                     return@AppScaffold
                 }
+                // тот же раздел, а открыт его вложенный экран (релиз из каталога): назад к началу
+                // раздела. Раньше restoreState возвращал тот же релиз, и фокус падал на его эпизод
+                if (topLevel == null && item == lastTop && runCatching { nav.popBackStack(item.route, inclusive = false) }.getOrDefault(false)) {
+                    return@AppScaffold
+                }
                 nav.navigate(item.route) {
                     popUpTo(nav.graph.findStartDestination().id) { saveState = true }
                     launchSingleTop = true
                     restoreState = true
                 }
             },
+            navKey = entry?.id,
             dotOn = if (update.hasNewVersion) RailItem.Settings else null,
             showRail = !fullScreen && !loginScreen,
             edgeToEdge = fullScreen,
@@ -411,11 +420,28 @@ fun AppScaffold(
     logoHidden: Boolean = false,
     account: RailAccount = RailAccount(signedIn = false),
     edgeToEdge: Boolean = !showRail,
+    navKey: Any? = null,
     content: @Composable () -> Unit,
 ) {
     val hold = rememberDpadHoldState()
     val contentFocus = remember { FocusRequester() }
     var railFocused by remember { mutableStateOf(false) }
+    var contentFocused by remember { mutableStateOf(false) }
+    // Переход между экранами (не из меню): старый экран уходит вместе с фокусом, и Android отдаёт
+    // фокус первому, что найдёт слева, — меню. Оно раскрывалось на долю секунды («Мне повезёт»,
+    // клавиатура поиска) или так и оставалось с фокусом (Назад из «Команды»). Пока новый экран
+    // не взял фокус (до 1,5 с), меню фокус не принимает; не взял — отдаём его экрану
+    var railLocked by remember { mutableStateOf(false) }
+    var lastKey by remember { mutableStateOf(navKey) }
+    LaunchedEffect(navKey) {
+        if (navKey == lastKey) return@LaunchedEffect
+        lastKey = navKey
+        if (railFocused) return@LaunchedEffect // выбрали пункт меню: дальше решает select()
+        railLocked = true
+        withTimeoutOrNull(1_500) { snapshotFlow { contentFocused }.first { it } }
+        railLocked = false
+        if (!contentFocused && !railFocused) runCatching { contentFocus.requestFocus() }
+    }
     // фокус хоть раз уходил из меню после последнего выбора вкладки
     var leftRail by remember { mutableStateOf(true) }
     val scope = rememberCoroutineScope()
@@ -441,9 +467,10 @@ fun AppScaffold(
                     Modifier
                         .fillMaxSize()
                         .padding(start = if (showRail) AppDimens.RailCollapsed else 0.dp)
+                        .onFocusChanged { contentFocused = it.hasFocus }
                         .focusRequester(contentFocus),
                 ) { content() }
-                if (showRail) NavRail(selected = selected, onSelect = select, modifier = Modifier.onFocusChanged { railFocused = it.hasFocus; if (!it.hasFocus) leftRail = true }, forceExpanded = forceExpanded, dotOn = dotOn, onLogoPlaced = onLogoPlaced, logoHidden = logoHidden, account = account)
+                if (showRail) NavRail(selected = selected, onSelect = select, modifier = Modifier.onFocusChanged { railFocused = it.hasFocus; if (!it.hasFocus) leftRail = true }, forceExpanded = forceExpanded, dotOn = dotOn, onLogoPlaced = onLogoPlaced, logoHidden = logoHidden, account = account, focusable = !railLocked)
             }
         }
     }

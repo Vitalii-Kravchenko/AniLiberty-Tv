@@ -1,5 +1,6 @@
 package com.anilibertytv.box.navigation
 
+import androidx.compose.ui.focus.focusProperties
 import androidx.annotation.StringRes
 import com.anilibertytv.box.R
 import androidx.compose.ui.res.stringResource
@@ -90,8 +91,10 @@ fun NavRail(
     onLogoPlaced: (Rect) -> Unit = {},
     logoHidden: Boolean = false,
     account: RailAccount = RailAccount(signedIn = false),
+    focusable: Boolean = true,
 ) {
     var hasFocus by remember { mutableStateOf(false) }
+    val lock = Modifier.focusProperties { canFocus = focusable }
     val expanded = hasFocus || forceExpanded
     val reveal by animateFloatAsState(if (expanded) 1f else 0f, tween(Motion.Short, easing = Motion.Standard), label = "railReveal")
     val selectedRequester = remember { FocusRequester() }
@@ -147,6 +150,7 @@ fun NavRail(
                         onClick = { onSelect(item) },
                         height = itemH,
                         modifier = if (item == (selected ?: RailItem.Home)) Modifier.focusRequester(selectedRequester) else Modifier,
+                        lock = lock,
                     )
                 }
                 Spacer(Modifier.weight(1f))
@@ -157,6 +161,7 @@ fun NavRail(
                     labelAlpha = reveal,
                     onClick = { onSelect(RailItem.Account) },
                     modifier = if (selected == RailItem.Account) Modifier.focusRequester(selectedRequester) else Modifier,
+                    lock = lock,
                 )
             }
         }
@@ -177,6 +182,7 @@ private fun RailButton(
     onClick: () -> Unit,
     height: androidx.compose.ui.unit.Dp = 48.dp,
     modifier: Modifier = Modifier,
+    lock: Modifier = Modifier,
 ) {
     Box(modifier.height(height)) {
         // красная метка текущего раздела у левого края
@@ -193,7 +199,7 @@ private fun RailButton(
         }
         Surface(
             onClick = onClick,
-            modifier = Modifier
+            modifier = lock
                 .padding(start = 12.dp)
                 .width(if (expanded) AppDimens.RailExpanded - 24.dp else 48.dp)
                 .height(height),
@@ -237,6 +243,7 @@ private fun AccountButton(
     labelAlpha: Float,
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
+    lock: Modifier = Modifier,
 ) {
     val title = if (account.signedIn) account.name.ifEmpty { stringResource(R.string.screen_profile) } else stringResource(R.string.rail_login)
     Box(modifier.height(AccountH)) {
@@ -252,7 +259,7 @@ private fun AccountButton(
         }
         Surface(
             onClick = onClick,
-            modifier = Modifier
+            modifier = lock
                 .padding(start = 8.dp)
                 .width(if (expanded) AppDimens.RailExpanded - 16.dp else 56.dp)
                 .height(AccountH),

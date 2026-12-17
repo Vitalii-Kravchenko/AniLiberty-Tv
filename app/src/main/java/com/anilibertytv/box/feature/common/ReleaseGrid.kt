@@ -21,6 +21,12 @@ import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.itemsIndexed
 import androidx.compose.foundation.lazy.grid.rememberLazyGridState
 import androidx.compose.runtime.Composable
+import androidx.compose.foundation.layout.Box
+import androidx.compose.runtime.remember
+import androidx.compose.foundation.focusGroup
+import androidx.compose.ui.focus.focusRestorer
+import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.rememberUpdatedState
@@ -76,8 +82,12 @@ fun ReleaseGrid(
     onRetryMore: () -> Unit = {},
     onNearEnd: () -> Unit = {},
     header: (LazyGridScope.(columns: Int) -> Unit)? = null,
+    enterFirst: Boolean = false,
     card: @Composable (release: ReleaseDto, index: Int, width: Dp) -> Unit,
 ) {
+    // [enterFirst]: вход в сетку сверху (с вкладок) — на первый постер или туда, где был фокус,
+    // а не на ближайший по горизонтали (жалоба с приставки: из «Сегодня» вниз попадали на третий)
+    val first = remember { FocusRequester() }
     val near by rememberUpdatedState(onNearEnd)
     val dir = LocalLayoutDirection.current
     BoxWithConstraints(modifier) {
@@ -94,10 +104,13 @@ fun ReleaseGrid(
             contentPadding = contentPadding,
             horizontalArrangement = Arrangement.spacedBy(GridDimens.Gap, Alignment.Start),
             verticalArrangement = Arrangement.spacedBy(GridDimens.RowGap),
+            modifier = if (enterFirst && items.isNotEmpty()) Modifier.focusRestorer(first).focusGroup() else Modifier,
         ) {
             header?.invoke(this, cols)
             // contentType: ленивая сетка переиспользует карточку только для карточки, а скелет — для скелета
-            itemsIndexed(items, key = { _, r -> r.id }, contentType = { _, _ -> "poster" }) { i, r -> card(r, i, cardW) }
+            itemsIndexed(items, key = { _, r -> r.id }, contentType = { _, _ -> "poster" }) { i, r ->
+                if (enterFirst && i == 0) Box(Modifier.focusRequester(first)) { card(r, i, cardW) } else card(r, i, cardW)
+            }
             if (loadingMore) {
                 items(cols, key = { "more$it" }, contentType = { "skeleton" }) { SkeletonPoster(cardW) }
             }

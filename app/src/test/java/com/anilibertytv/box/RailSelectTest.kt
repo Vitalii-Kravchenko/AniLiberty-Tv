@@ -26,6 +26,7 @@ import com.anilibertytv.box.core.util.UiState
 import com.anilibertytv.box.feature.home.HomeContent
 import com.anilibertytv.box.feature.placeholder.PlaceholderScreen
 import com.anilibertytv.box.feature.settings.SettingsContent
+import com.anilibertytv.box.feature.settings.SettingsSection
 import com.anilibertytv.box.feature.update.UpdateActions
 import com.anilibertytv.box.navigation.AppScaffold
 import com.anilibertytv.box.navigation.LocalPageStart
@@ -75,7 +76,7 @@ class RailSelectTest {
                     AppScaffold(tab, onSelect = { pageStart.request(it); tab = it }) {
                         when (tab) {
                             RailItem.Home -> HomeContent(UiState.Content(Samples.home), Samples.continueItems, false, {})
-                            RailItem.Settings -> SettingsContent(update, UpdateSettings(), true, UpdateActions(check = { update = UpdateState.Checking }), {}, {}, {})
+                            RailItem.Settings -> SettingsContent(update, UpdateSettings(), true, UpdateActions(check = { update = UpdateState.Checking }), {}, {}, {}, initial = SettingsSection.About)
                             else -> PlaceholderScreen(tab.name, 3)
                         }
                     }

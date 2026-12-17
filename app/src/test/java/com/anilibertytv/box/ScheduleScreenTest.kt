@@ -158,4 +158,16 @@ class ScheduleScreenTest {
 
     @Config(qualifiers = "ru-w960dp-h540dp-land-television-tvdpi")
     @Test fun mine720p() = mineShots("schedule-mine-720p")
+
+    /** Жалоба с приставки: из вкладки «сегодня» вниз фокус попадал на третий постер, а не на первый. */
+    @Test fun downFromTabGoesToFirstPoster() {
+        show()
+        focusTab("Вторник · сегодня")
+        compose.onAllNodes(androidx.compose.ui.test.isRoot()).onLast().performKeyInput { pressKey(androidx.compose.ui.input.key.Key.DirectionDown) }
+        compose.waitForIdle()
+        val first = week.getValue(2).first().release.name.main
+        // без правила входа фокус вставал на третий («Провожающая…»), ближайший под вкладкой
+        assertEquals(true, focused().contains(first))
+        assertEquals(false, focused().contains(week.getValue(2)[2].release.name.main))
+    }
 }

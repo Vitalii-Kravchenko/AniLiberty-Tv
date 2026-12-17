@@ -188,7 +188,7 @@ fun MyContent(
                 ReleaseGrid(
                     items = items.map { it.episode!!.release!! },
                     state = grid, minColumns = minCols, contentPadding = pad,
-                    loadingMore = st.loading, moreError = st.error != null, onRetryMore = actions.retry, onNearEnd = actions.loadMore,
+                    loadingMore = st.loading, moreError = st.error != null, onRetryMore = actions.retry, onNearEnd = actions.loadMore, enterFirst = true,
                 ) { r, i, w ->
                     val h = items[i]
                     HistoryPoster(h, w, onClick = { actions.play(historyRoute(h)) }, modifier = Modifier
@@ -201,7 +201,7 @@ fun MyContent(
                 ReleaseGrid(
                     items = items.map { it.release },
                     state = grid, minColumns = minCols, contentPadding = pad,
-                    loadingMore = st.loading, moreError = st.error != null, onRetryMore = actions.retry, onNearEnd = actions.loadMore,
+                    loadingMore = st.loading, moreError = st.error != null, onRetryMore = actions.retry, onNearEnd = actions.loadMore, enterFirst = true,
                 ) { r, i, w ->
                     val m = items[i]
                     val total = r.episodesTotal?.takeIf { it > 0 }

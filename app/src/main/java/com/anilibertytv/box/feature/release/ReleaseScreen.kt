@@ -53,6 +53,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusProperties
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.focusRestorer
 import androidx.compose.ui.focus.onFocusChanged
@@ -673,14 +674,18 @@ private fun PosterRow(
                         rating = x.rating?.average,
                         releaseId = x.id,
                         onClick = { onOpen(x.alias.ifEmpty { x.id.toString() }) },
-                        modifier = entry.item(i).then(focusMod("$title:${x.id}")),
+                        modifier = entry.item(i).then(focusMod("$title:${x.id}"))
+                            .then(if (i == items.lastIndex && trailing == null) EndOfRow else Modifier),
                     )
                 }
-                if (trailing != null) item(key = "trailing", contentType = "trailing") { trailing() }
+                if (trailing != null) item(key = "trailing", contentType = "trailing") { Box(EndOfRow) { trailing() } }
             }
         }
     }
 }
+
+/** → с последней карточки ряда никуда не ведёт: иначе фокус прыгал по диагонали наверх, на озвучку. */
+private val EndOfRow = Modifier.focusProperties { right = FocusRequester.Cancel }
 
 /** Гистограмма оценок 10 → 1 (§13.1 п.7, макет 07). */
 @Composable

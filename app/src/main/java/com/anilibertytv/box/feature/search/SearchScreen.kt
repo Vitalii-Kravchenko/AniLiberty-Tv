@@ -7,6 +7,10 @@ import androidx.compose.animation.core.tween
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.focusGroup
+import androidx.compose.foundation.focusable
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.isImeVisible
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -44,12 +48,17 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.ExperimentalComposeUiApi
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusProperties
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.focusRestorer
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.input.key.Key
+import androidx.compose.ui.input.key.KeyEventType
+import androidx.compose.ui.input.key.key
 import androidx.compose.ui.input.key.onPreviewKeyEvent
+import androidx.compose.ui.input.key.type
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.res.stringResource
@@ -177,11 +186,32 @@ fun SearchContent(
     var lastFocus by rememberSaveable { mutableStateOf<Int?>(null) }
     var keyboardFocused by remember { mutableStateOf(false) }
     var systemMode by rememberSaveable { mutableStateOf(false) }
-
     val query = SearchHistory.normalize(input.text)
     val searching = SearchRules.shouldSearch(query)
     val shown: List<ReleaseDto> = if (searching) results.items else (popular as? UiState.Content)?.data.orEmpty()
     val focusTarget = shown.firstOrNull { it.id == lastFocus }?.id ?: shown.firstOrNull()?.id
+    // «Парковка» фокуса: пока клавиатура и поле меняются местами, фокус держит
+    // невидимая точка внутри экрана — иначе Android отдаёт его меню слева, и оно мигает
+    val park = remember { FocusRequester() }
+    var parked by remember { mutableStateOf(false) }
+    fun parkFocus() {
+        parked = true
+        runCatching { park.requestFocus() }
+    }
+    fun openSystem() {
+        parkFocus()
+        systemMode = true
+    }
+    fun leaveSystem(toResults: Boolean) {
+        if (!systemMode) return
+        parkFocus()
+        systemMode = false
+        scope.launch {
+            val target = if (toResults && focusTarget != null) restore else firstKey
+            if (!target.requestFocusAfterFrame()) firstKey.requestFocusAfterFrame()
+        }
+    }
+
 
     LaunchedEffect(Unit) { if (lastFocus != null) restore.requestFocusAfterFrame() }
     // «Поиск» выбран в меню (§4.2): фокус на первую букву
@@ -197,10 +227,7 @@ fun SearchContent(
     BackHandler(enabled = keyboardFocused && !systemMode && focusTarget != null && voiceUi == VoiceUi.Idle) {
         runCatching { restore.requestFocus() }
     }
-    BackHandler(enabled = systemMode) {
-        systemMode = false
-        runCatching { firstKey.requestFocus() }
-    }
+    BackHandler(enabled = systemMode) { leaveSystem(toResults = false) }
 
     BoxWithConstraints(Modifier.fillMaxSize()) {
     // клавиатура — около половины экрана, но на широких экранах не шире 480 dp: остальное — результатам
@@ -211,6 +238,14 @@ fun SearchContent(
             .onPreviewKeyEvent { e -> !systemMode && typePhysical(e.nativeKeyEvent, actions) },
     ) {
         Box(Modifier.fillMaxHeight().width(leftW)) {
+            Box(
+                Modifier
+                    .size(1.dp)
+                    .focusRequester(park)
+                    .focusProperties { canFocus = parked }
+                    .onFocusChanged { if (!it.isFocused) parked = false }
+                    .focusable(),
+            )
             Column(
                 Modifier
                     .fillMaxSize()
@@ -221,13 +256,13 @@ fun SearchContent(
                     input = input,
                     systemMode = systemMode,
                     focus = fieldFocus,
-                    onOpenSystem = { systemMode = true },
+                    onOpenSystem = ::openSystem,
                     onSystemText = actions::setText,
                     onSystemDone = {
                         actions.remember()
-                        systemMode = false
-                        runCatching { if (focusTarget != null) restore.requestFocus() else firstKey.requestFocus() }
+                        leaveSystem(toResults = true)
                     },
+                    onSystemBack = { leaveSystem(toResults = false) },
                 )
                 Spacer(Modifier.height(18.dp))
                 if (systemMode) {
@@ -243,7 +278,7 @@ fun SearchContent(
                         modifier = Modifier.fillMaxWidth().focusGroup(),
                         onKey = { e ->
                             when (e) {
-                                KeyboardEvent.System -> systemMode = true
+                                KeyboardEvent.System -> openSystem()
                                 KeyboardEvent.Mic -> voice.start()
                                 else -> actions.onKey(e)
                             }
@@ -323,6 +358,7 @@ private fun typePhysical(n: NativeKeyEvent, actions: SearchActions): Boolean {
  * Строка запроса (макет 16): лупа, текст и мигающий курсор в конце. OK на поле открывает
  * системную клавиатуру (⌨): тогда это настоящее поле ввода — так работает и ввод с телефона.
  */
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun QueryField(
     input: TextInput,
@@ -331,15 +367,23 @@ private fun QueryField(
     onOpenSystem: () -> Unit,
     onSystemText: (String) -> Unit,
     onSystemDone: () -> Unit,
+    onSystemBack: () -> Unit,
 ) {
     val shape = RoundedCornerShape(12.dp)
     val textStyle = AppType.BodyL.copy(fontSize = 24.sp, lineHeight = 30.sp, color = AppColors.Text)
     if (systemMode) {
         val ime = LocalSoftwareKeyboardController.current
         val edit = remember { FocusRequester() }
+        var imeSeen by remember { mutableStateOf(false) }
+        val imeVisible = WindowInsets.isImeVisible
         LaunchedEffect(Unit) {
             edit.requestFocusAfterFrame()
             ime?.show()
+        }
+        // системная клавиатура спрятана кнопкой «Назад» — сразу возвращаем нашу,
+        // без второго нажатия (если система сообщает о клавиатуре через insets)
+        LaunchedEffect(imeVisible) {
+            if (imeVisible) imeSeen = true else if (imeSeen) onSystemBack()
         }
         Row(
             Modifier
@@ -359,7 +403,16 @@ private fun QueryField(
                 cursorBrush = SolidColor(AppColors.Brand),
                 keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
                 keyboardActions = KeyboardActions(onSearch = { ime?.hide(); onSystemDone() }),
-                modifier = Modifier.weight(1f).focusRequester(edit),
+                modifier = Modifier
+                    .weight(1f)
+                    .focusRequester(edit)
+                    // «Назад» при спрятанной системной клавиатуре: поле само его не съедает
+                    // (снятие выделения мигало курсором), а сразу возвращает нашу клавиатуру
+                    .onPreviewKeyEvent { e ->
+                        if (e.key != Key.Back) return@onPreviewKeyEvent false
+                        if (e.type == KeyEventType.KeyUp) onSystemBack()
+                        true
+                    },
             )
         }
         return
