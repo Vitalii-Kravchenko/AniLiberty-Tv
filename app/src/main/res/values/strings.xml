@@ -713,4 +713,30 @@
     <string name="pref_voice_off_text">Кнопки 🎤 в поиске нет</string>
     <string name="pref_pause_saver">Заставка на паузе</string>
     <string name="pref_pause_saver_text">Постеры и время через 5 минут паузы</string>
+    <!-- Этап 5: «Сеть и зеркала», «Память и кэш» -->
+    <string name="pref_mirror">Зеркало API</string>
+    <string name="pref_mirror_auto">Авто</string>
+    <string name="pref_mirror_auto_text">Если сайт не отвечает, приложение само переходит на другое зеркало</string>
+    <string name="pref_mirror_manual_text">Запросы идут только через это зеркало, без переключения</string>
+    <string name="pref_net_check">Проверить соединение</string>
+    <string name="pref_net_check_text">Сейчас работаем через %1$s</string>
+    <string name="pref_net_results">Проверка</string>
+    <string name="pref_net_images">Картинки</string>
+    <string name="pref_net_current">Зеркало API · сейчас</string>
+    <string name="pref_net_mirror">Зеркало API</string>
+    <string name="pref_net_checking">Проверяем…</string>
+    <string name="pref_net_ms">%1$d мс</string>
+    <string name="pref_net_failed">Не отвечает</string>
+    <string name="pref_net_note">Список зеркал приходит с сервера, последнее рабочее запоминается.</string>
+    <string name="pref_device_storage">Память устройства</string>
+    <string name="pref_storage_counting">Считаем…</string>
+    <string name="pref_storage_system">Система и приложения %1$s</string>
+    <string name="pref_storage_episodes">Серии заранее %1$s</string>
+    <string name="pref_storage_cache">Картинки и данные %1$s</string>
+    <string name="pref_storage_reserve">Запас системы %1$s</string>
+    <string name="pref_storage_free">Свободно %1$s</string>
+    <string name="pref_storage_reserve_text">Запас системы — 10% памяти, не меньше 2&#160;ГБ: его приложение не занимает.</string>
+    <string name="pref_cache_text">Постеры, кадры и ответы сервера. После очистки загрузятся снова, когда понадобятся; таймкоды, история и настройки не пропадут.</string>
+    <string name="pref_cache_button">Картинки и данные · %1$s</string>
+    <string name="pref_cache_clearing">Очищаем…</string>
 </resources>

@@ -28,7 +28,15 @@ import com.anilibertytv.box.core.datastore.VoicePref
 import com.anilibertytv.box.core.designsystem.AniLibertyTheme
 import com.anilibertytv.box.core.update.UpdateSettings
 import com.anilibertytv.box.core.update.UpdateState
+import com.anilibertytv.box.feature.settings.NetworkActions
+import com.anilibertytv.box.feature.settings.NetworkState
+import com.anilibertytv.box.feature.settings.NoStorageActions
 import com.anilibertytv.box.feature.settings.PrefsActions
+import com.anilibertytv.box.feature.settings.StorageActions
+import com.anilibertytv.box.feature.settings.StorageState
+import com.anilibertytv.shared.api.ApiConfig
+import com.anilibertytv.shared.mirror.MirrorCheck
+import androidx.compose.ui.test.hasClickAction
 import com.anilibertytv.box.feature.settings.PrefsState
 import com.anilibertytv.box.feature.settings.SettingsAccount
 import com.anilibertytv.box.feature.settings.SettingsContent
@@ -105,6 +113,94 @@ class AppSettingsTest {
         }
         compose.waitForIdle()
         return fake
+    }
+
+    private class FakeNet(initial: NetworkState) : NetworkActions {
+        var state by mutableStateOf(initial)
+        var checks = 0
+        override fun choose(url: String?) { state = state.copy(pinned = url, current = url ?: state.current) }
+        override fun check() {
+            checks++
+            state = state.copy(checks = mapOf(
+                "https://aniliberty.top" to MirrorCheck.Ok(184),
+                "https://anilibria.top" to MirrorCheck.Failed,
+                ApiConfig.CDN_HOST to MirrorCheck.Checking,
+            ))
+        }
+    }
+
+    private fun systemPane(section: SettingsSection, net: FakeNet = FakeNet(NetworkState()), storage: StorageState = StorageState(), storageActions: StorageActions = NoStorageActions, fontScale: Float = 1f) {
+        compose.setContent {
+            val d = LocalDensity.current
+            CompositionLocalProvider(LocalDensity provides Density(d.density, fontScale)) {
+                AniLibertyTheme {
+                    AppScaffold(RailItem.Settings, {}) {
+                        SettingsContent(
+                            UpdateState.Idle, UpdateSettings(), true, UpdateActions(), {}, {}, {},
+                            initial = section, network = net.state, networkActions = net, storage = storage, storageActions = storageActions,
+                        )
+                    }
+                }
+            }
+        }
+        compose.waitForIdle()
+    }
+
+    @Test fun networkPane() {
+        val net = FakeNet(NetworkState())
+        systemPane(SettingsSection.Network, net)
+        compose.onNode(hasText("Авто")).assertExists()
+        focusRow("Проверить соединение")
+        key(Key.DirectionCenter)
+        assertEquals(1, net.checks)
+        compose.onNode(hasText("184 мс")).assertExists()
+        compose.onNode(hasText("Не отвечает")).assertExists()
+        compose.onNode(hasText("Проверяем…")).assertExists()
+        shot("settings-network")
+        // выбор зеркала вручную
+        compose.onNode(hasText("Зеркало API") and hasClickAction()).requestFocus()
+        key(Key.DirectionCenter)
+        shot("settings-network-mirror")
+        // фокус на «Авто» (выбрано), ниже aniliberty.top и anilibria.top
+        key(Key.DirectionDown)
+        key(Key.DirectionDown)
+        key(Key.DirectionCenter)
+        assertEquals("https://anilibria.top", net.state.pinned)
+        compose.onNode(hasText("Запросы идут только через это зеркало, без переключения")).assertExists()
+    }
+
+    @Test fun storagePane() {
+        var loads = 0
+        var cleared = 0
+        val actions = object : StorageActions {
+            override fun load() { loads++ }
+            override fun clearCache() { cleared++ }
+        }
+        val gb = 1_000_000_000L
+        systemPane(SettingsSection.Storage, storage = StorageState(total = 32 * gb, free = 16_800_000_000L, cache = 300_000_000L, episodes = 1_700_000_000L, loaded = true), storageActions = actions)
+        assertEquals(1, loads)
+        compose.onNode(hasText("Система и приложения 13,2 ГБ")).assertExists()
+        compose.onNode(hasText("Запас системы 3,2 ГБ")).assertExists()
+        compose.onNode(hasText("Свободно 13,6 ГБ")).assertExists()
+        shot("settings-storage")
+        focusRow("Картинки и данные · 0,3 ГБ")
+        key(Key.DirectionCenter)
+        assertEquals(1, cleared)
+    }
+
+    @Config(qualifiers = "ru-w960dp-h540dp-land-television-tvdpi")
+    @Test fun storage720pFont130() {
+        systemPane(SettingsSection.Storage, storage = StorageState(total = 8_000_000_000L, free = 1_200_000_000L, cache = 45_000_000L, loaded = true), fontScale = 1.3f)
+        compose.onNode(hasText("Свободно 0 МБ")).assertExists()
+        shot("settings-storage-720p-font130")
+    }
+
+    @Config(qualifiers = "ru-w960dp-h540dp-land-television-tvdpi")
+    @Test fun network720pFont130() {
+        val net = FakeNet(NetworkState())
+        net.check()
+        systemPane(SettingsSection.Network, net, fontScale = 1.3f)
+        shot("settings-network-720p-font130")
     }
 
     private fun focusRow(text: String) {

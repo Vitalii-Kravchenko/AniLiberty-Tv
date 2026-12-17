@@ -5,6 +5,7 @@ import com.anilibertytv.shared.api.createHttpClient
 import com.anilibertytv.shared.image.ImageUrlResolver
 import com.anilibertytv.shared.mirror.AllMirrorsFailedException
 import com.anilibertytv.shared.mirror.InMemoryMirrorStore
+import com.anilibertytv.shared.mirror.MirrorCheck
 import com.anilibertytv.shared.mirror.MirrorManager
 import io.ktor.client.engine.mock.MockEngine
 import io.ktor.client.engine.mock.respond
@@ -89,9 +90,50 @@ class MirrorManagerTest {
     @Test fun pinnedMirrorIsOnlyCandidate() = runTest {
         val hosts = mutableListOf<String>()
         val api = api { hosts += it; HttpStatusCode.BadGateway }
-        api.mirrors.pin("https://anilibria.top")
+        api.mirrors.choose("https://anilibria.top")
         assertFailsWith<AllMirrorsFailedException> { api.latestReleases() }
         assertEquals(listOf("anilibria.top"), hosts)
+    }
+
+    @Test fun pinnedMirrorSurvivesRestartAndAutoReturns() = runTest {
+        val store = InMemoryMirrorStore()
+        api(store) { latestBody }.mirrors.choose("https://anilibria.top/")
+        assertEquals("https://anilibria.top", store.pinned())
+
+        // новый запуск: выбор вручную восстановлен, перебора нет
+        val hosts = mutableListOf<String>()
+        val again = api(store) { hosts += it; if (it == "anilibria.top") IOException("нет") else latestBody }
+        assertFailsWith<AllMirrorsFailedException> { again.latestReleases() }
+        assertEquals(listOf("anilibria.top"), hosts)
+        assertEquals("https://anilibria.top", again.mirrors.pinned.value)
+
+        // «Авто»: снова перебор, рабочее зеркало находится само
+        again.mirrors.choose(null)
+        hosts.clear()
+        again.latestReleases()
+        assertEquals(listOf("anilibria.top", "aniliberty.top"), hosts)
+        assertEquals(null, store.pinned())
+    }
+
+    @Test fun checkMirrorDoesNotSwitch() = runTest {
+        val api = api { if (it == "anilibria.top") HttpStatusCode.BadGateway else statusBody }
+        assertTrue(api.checkMirror("https://aniliberty.top") is MirrorCheck.Ok)
+        assertEquals(MirrorCheck.Failed, api.checkMirror("https://anilibria.top"))
+        // проверка не трогает текущее зеркало и список
+        assertEquals("https://aniliberty.top", api.mirrors.current.value)
+        assertEquals(false, "https://new-mirror.top" in api.mirrors.mirrors.value)
+    }
+
+    @Test fun checkMirrorNotAlive() = runTest {
+        val api = api { """{"is_alive":false}""" }
+        assertEquals(MirrorCheck.Failed, api.checkMirror("https://aniliberty.top"))
+    }
+
+    @Test fun checkHostAcceptsAnyAnswer() = runTest {
+        val api = api { when (it) { "cdn.anilibria.top" -> HttpStatusCode.Forbidden; "down.top" -> HttpStatusCode.ServiceUnavailable; else -> IOException("нет") } }
+        assertTrue(api.checkHost("https://cdn.anilibria.top") is MirrorCheck.Ok)
+        assertEquals(MirrorCheck.Failed, api.checkHost("https://down.top"))
+        assertEquals(MirrorCheck.Failed, api.checkHost("https://none.top"))
     }
 
     @Test fun resolvesImagePaths() {

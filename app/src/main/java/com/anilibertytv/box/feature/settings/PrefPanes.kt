@@ -143,7 +143,7 @@ class AppPrefsViewModel @Inject constructor(
 // ── Разделы ──
 
 @Composable
-private fun PrefsColumn(title: Int, content: @Composable () -> Unit) {
+internal fun PrefsColumn(title: Int, content: @Composable () -> Unit) {
     Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(bottom = AppDimens.SafeV)) {
         Text(stringResource(title), style = AppType.H2)
         Spacer(Modifier.height(8.dp))

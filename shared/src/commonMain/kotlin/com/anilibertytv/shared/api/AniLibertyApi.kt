@@ -1,7 +1,12 @@
 package com.anilibertytv.shared.api
 
 import com.anilibertytv.shared.catalog.CatalogFilter
+import com.anilibertytv.shared.mirror.MirrorCheck
 import com.anilibertytv.shared.mirror.MirrorManager
+import io.ktor.client.plugins.ResponseException
+import io.ktor.client.request.head
+import kotlinx.coroutines.CancellationException
+import kotlin.time.TimeSource
 import com.anilibertytv.shared.model.AdEventDto
 import com.anilibertytv.shared.model.AdMarkingDto
 import com.anilibertytv.shared.model.AgeRatingDto
@@ -49,6 +54,36 @@ class AniLibertyApi(
     /** Статус API и актуальный список зеркал; список сразу передаётся менеджеру зеркал. */
     suspend fun appStatus(): AppStatusDto =
         get<AppStatusDto>("/app/status").also { mirrors.mergeFromStatus(it.endpoints) }
+
+    /**
+     * Проверка соединения с одним зеркалом (§7.5): `/app/status` прямо на нём, без перебора
+     * и без смены текущего зеркала. Медленный ответ — тоже ответ, время показываем как есть.
+     */
+    suspend fun checkMirror(baseUrl: String): MirrorCheck = timed {
+        val st = client.get(MirrorManager.normalize(baseUrl) + ApiConfig.API_PREFIX + "/app/status").body<AppStatusDto>()
+        st.isAlive
+    }
+
+    /** Доступен ли сервер картинок: любой HTTP-ответ (даже 403 на корень) значит, что он живой. */
+    suspend fun checkHost(url: String): MirrorCheck = timed {
+        try {
+            client.head(url)
+        } catch (e: ResponseException) {
+            if (e.response.status.value >= 500) return@timed false
+        }
+        true
+    }
+
+    private suspend inline fun timed(crossinline block: suspend () -> Boolean): MirrorCheck {
+        val mark = TimeSource.Monotonic.markNow()
+        return try {
+            if (block()) MirrorCheck.Ok(mark.elapsedNow().inWholeMilliseconds) else MirrorCheck.Failed
+        } catch (e: CancellationException) {
+            throw e
+        } catch (_: Throwable) {
+            MirrorCheck.Failed
+        }
+    }
 
     /** Последние обновлённые релизы (ряд «Новые эпизоды»). */
     suspend fun latestReleases(limit: Int = 20): List<ReleaseDto> =

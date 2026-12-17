@@ -34,12 +34,30 @@ class MirrorManager(
     /** Зеркало, через которое сейчас идут запросы. */
     val current: StateFlow<String> = _current.asStateFlow()
 
-    /** Ручной выбор зеркала из настроек (пустая строка или null — «Авто»). */
-    private var pinned: String? = null
+    private val _pinned = MutableStateFlow<String?>(null)
 
-    fun pin(baseUrl: String?) {
-        pinned = baseUrl?.takeIf { it.isNotBlank() }?.let(::normalize)
-        pinned?.let { _current.value = it }
+    /** Зеркало, выбранное вручную в настройках; null — «Авто» (перебор при сбое). */
+    val pinned: StateFlow<String?> = _pinned.asStateFlow()
+
+    /**
+     * Ручной выбор зеркала («Сеть и зеркала», §7.5): все запросы идут только через него,
+     * без перебора. null или пустая строка — снова «Авто». Выбор запоминается.
+     */
+    suspend fun choose(baseUrl: String?) {
+        restoreOnce()
+        val url = baseUrl?.takeIf { it.isNotBlank() }?.let(::normalize)
+        _pinned.value = url
+        if (url != null) {
+            if (url !in _mirrors.value) _mirrors.value = _mirrors.value + url
+            _current.value = url
+        }
+        store.savePinned(url)
+    }
+
+    /** Все известные зеркала (после восстановления сохранённых). */
+    suspend fun known(): List<String> {
+        restoreOnce()
+        return _mirrors.value
     }
 
     /**
@@ -80,12 +98,17 @@ class MirrorManager(
         restored = true
         store.lastWorking()?.let(::normalize)?.let { saved ->
             if (saved !in _mirrors.value) _mirrors.value = listOf(saved) + _mirrors.value
-            if (pinned == null) _current.value = saved
+            _current.value = saved
+        }
+        store.pinned()?.let(::normalize)?.let { pin ->
+            if (pin !in _mirrors.value) _mirrors.value = _mirrors.value + pin
+            _pinned.value = pin
+            _current.value = pin
         }
     }
 
     private fun orderedCandidates(): List<String> {
-        pinned?.let { return listOf(it) }
+        _pinned.value?.let { return listOf(it) }
         val all = _mirrors.value
         val cur = _current.value
         return listOf(cur) + all.filter { it != cur }

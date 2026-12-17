@@ -91,17 +91,17 @@ import com.anilibertytv.shared.update.UpdateChannel
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 
 /** Разделы настроек (PLAN §7.5). На этапе 0 работает «О приложении», остальные — на этапе 5. */
-enum class SettingsSection(@StringRes val title: Int, val icon: ImageVector, val stage: Int) {
-    Account(R.string.settings_account, AppIcons.User, 4),
-    Ads(R.string.settings_ads, AppIcons.Star, 4),
-    Player(R.string.settings_player, AppIcons.Play, 5),
-    Skips(R.string.settings_skips, AppIcons.Skip, 5),
-    Autoplay(R.string.settings_autoplay, AppIcons.Next, 5),
-    HomePage(R.string.settings_home, AppIcons.Home, 5),
-    Interface(R.string.settings_interface, AppIcons.Settings, 1),
-    Network(R.string.settings_network, AppIcons.Globe, 5),
-    Storage(R.string.settings_storage, AppIcons.Catalog, 5),
-    About(R.string.settings_about, AppIcons.Info, 0),
+enum class SettingsSection(@StringRes val title: Int, val icon: ImageVector) {
+    Account(R.string.settings_account, AppIcons.User),
+    Ads(R.string.settings_ads, AppIcons.Star),
+    Player(R.string.settings_player, AppIcons.Play),
+    Skips(R.string.settings_skips, AppIcons.Skip),
+    Autoplay(R.string.settings_autoplay, AppIcons.Next),
+    HomePage(R.string.settings_home, AppIcons.Home),
+    Interface(R.string.settings_interface, AppIcons.Settings),
+    Network(R.string.settings_network, AppIcons.Globe),
+    Storage(R.string.settings_storage, AppIcons.Catalog),
+    About(R.string.settings_about, AppIcons.Info),
 }
 
 @Composable
@@ -113,7 +113,11 @@ fun SettingsScreen(
     root: RootViewModel = hiltViewModel(),
     accountVm: AccountSettingsViewModel = hiltViewModel(),
     prefsVm: AppPrefsViewModel = hiltViewModel(),
+    networkVm: NetworkViewModel = hiltViewModel(),
+    storageVm: StorageViewModel = hiltViewModel(),
 ) {
+    val network by networkVm.state.collectAsStateWithLifecycle()
+    val storage by storageVm.state.collectAsStateWithLifecycle()
     val session by accountVm.state.collectAsStateWithLifecycle()
     val prefs by prefsVm.state.collectAsStateWithLifecycle()
     val overscan by root.saved.collectAsStateWithLifecycle()
@@ -148,6 +152,10 @@ fun SettingsScreen(
         onSignOut = { accountVm.signOut {} },
         prefs = prefs,
         prefsActions = prefsVm,
+        network = network,
+        networkActions = networkVm,
+        storage = storage,
+        storageActions = storageVm,
     )
     }
 }
@@ -184,6 +192,10 @@ fun SettingsContent(
     onSignOut: () -> Unit = {},
     prefs: PrefsState = PrefsState(),
     prefsActions: PrefsActions = NoPrefsActions,
+    network: NetworkState = NetworkState(),
+    networkActions: NetworkActions = NoNetworkActions,
+    storage: StorageState = StorageState(),
+    storageActions: StorageActions = NoStorageActions,
 ) {
     var section by rememberSaveable { mutableStateOf(initial) }
     var showNotes by rememberSaveable { mutableStateOf(false) }
@@ -231,12 +243,10 @@ fun SettingsContent(
                 AutoplayPane(prefs, prefsActions)
             } else if (section == SettingsSection.HomePage) {
                 HomePane(prefs, prefsActions, account.signedIn)
-            } else {
-                Column {
-                    Text(stringResource(section.title), style = AppType.H2)
-                    Spacer(Modifier.height(8.dp))
-                    Text(stringResource(R.string.stage_placeholder, section.stage), style = AppType.BodyL, color = AppColors.Muted)
-                }
+            } else if (section == SettingsSection.Network) {
+                NetworkPane(network, networkActions)
+            } else if (section == SettingsSection.Storage) {
+                StoragePane(storage, storageActions)
             }
         }
     }

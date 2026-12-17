@@ -45,6 +45,7 @@ object AppIcons {
     val Alert: ImageVector by lazy { icon("Alert", "M10.3 3.9 1.8 18a2 2 0 0 0 1.7 3h17a2 2 0 0 0 1.7-3L13.7 3.9a2 2 0 0 0-3.4 0z", "M12 9v4M12 17h.01") }
     val Download: ImageVector by lazy { icon("Download", "M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4M7 10l5 5 5-5M12 15V3") }
     val Check: ImageVector by lazy { icon("Check", "M20 6 9 17l-5-5") }
+    val Trash: ImageVector by lazy { icon("Trash", "M3 6h18M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6M8 6V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2M10 11v6M14 11v6") }
     val Close: ImageVector by lazy { icon("Close", "M18 6 6 18M6 6l12 12") }
     val Key: ImageVector by lazy { icon("Key", circle(7.5f, 15.5f, 5.5f), "m21 2-9.6 9.6M15.5 7.5l3 3L22 7l-3-3") }
     val Info: ImageVector by lazy { icon("Info", circle(12f, 12f, 10f), "M12 16v-4M12 8h.01") }
