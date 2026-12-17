@@ -60,10 +60,8 @@ key DPAD_DOWN 1 1.5
 key DPAD_RIGHT 2 1
 sleep 2
 shot 03-home-rows
-key DPAD_DOWN 2 1.5
-sleep 2
-shot 04-home-rows-2
 
+# карточка в ряду «Новые эпизоды» → страница релиза
 key DPAD_CENTER 1 1
 wait_text "Эпизод" 30
 sleep 5
