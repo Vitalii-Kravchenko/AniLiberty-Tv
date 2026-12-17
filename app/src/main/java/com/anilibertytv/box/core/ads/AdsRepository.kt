@@ -4,6 +4,7 @@ import android.content.Context
 import android.webkit.WebSettings
 import androidx.datastore.preferences.core.edit
 import androidx.datastore.preferences.core.longPreferencesKey
+import com.anilibertytv.box.core.account.SessionRepository
 import com.anilibertytv.box.core.datastore.appPrefs
 import com.anilibertytv.shared.ads.AdAccount
 import com.anilibertytv.shared.ads.AdCreativePlayer
@@ -44,6 +45,7 @@ class AdsRepository @Inject constructor(
     @ApplicationContext private val context: Context,
     private val api: AniLibertyApi,
     okHttp: OkHttpClient,
+    private val session: SessionRepository,
 ) {
     // рекламу не кешируем: каждый запрос сети — новый показ
     private val http = okHttp.newBuilder().cache(null).build()
@@ -55,8 +57,8 @@ class AdsRepository @Inject constructor(
 
     @Volatile private var deviceUa: String? = null
 
-    /** Флаги профиля появятся с входом (этапы 3–4); гостю реклама всегда, как на сайте. */
-    fun account(): AdAccount = AdAccount()
+    /** Флаги рекламы аккаунта (§7.6, меняются в «Настройки → Реклама»); гостю реклама всегда, как на сайте. */
+    fun account(): AdAccount = session.session.value.adAccount()
 
     suspend fun shouldWatch(nowMs: Long = System.currentTimeMillis()): Boolean {
         val last = context.appPrefs.data.first()[lastKey]

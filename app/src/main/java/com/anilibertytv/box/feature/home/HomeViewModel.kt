@@ -11,6 +11,9 @@ import com.anilibertytv.shared.account.CollectionType
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.flowOn
 import com.anilibertytv.box.core.account.SessionRepository
+import kotlinx.coroutines.flow.drop
+import kotlinx.coroutines.flow.distinctUntilChanged
+import com.anilibertytv.box.core.ads.adAccount
 import com.anilibertytv.box.core.account.SyncRepository
 import com.anilibertytv.box.core.database.ProgressRepository
 import com.anilibertytv.box.core.datastore.UiPrefs
@@ -73,7 +76,7 @@ class HomeViewModel @Inject constructor(
     private val api: AniLibertyApi,
     progress: ProgressRepository,
     private val prefs: UiPrefs,
-    session: SessionRepository,
+    private val session: SessionRepository,
     private val sync: SyncRepository,
     library: LibraryRepository,
 ) : ViewModel() {
@@ -118,9 +121,18 @@ class HomeViewModel @Inject constructor(
     }
         .stateIn(viewModelScope, SharingStarted.Eagerly, false)
 
+    /** Промо как пришли с сервера: слайды пересобираются, когда в аккаунте меняют «Контентную рекламу». */
+    private var promos: List<PromotionDto> = emptyList()
+
     init {
         viewModelScope.launch { launch.value = prefs.countLaunch() }
         load()
+        viewModelScope.launch {
+            session.session.map { it.adAccount().withContentAds }.distinctUntilChanged().drop(1).collect {
+                val c = _state.value as? UiState.Content ?: return@collect
+                _state.value = UiState.Content(c.data.copy(slides = slides(promos, c.data.latest, session.session.value.adAccount())))
+            }
+        }
     }
 
     fun hideLoginHint() {
@@ -144,8 +156,9 @@ class HomeViewModel @Inject constructor(
                         runCatching { api.catalog(seasonOngoingFilter(now.year, now.monthValue), page = 1, limit = 20).data }.getOrDefault(emptyList())
                     }
                     val l = latest.await()
+                    promos = promo.await()
                     HomeData(
-                        slides(promo.await(), l, account = AdAccount()), l, today.await(), rec.await(),
+                        slides(promos, l, account = session.session.value.adAccount()), l, today.await(), rec.await(),
                         videos = videos.await(),
                         season = season.await(),
                         seasonKey = SeasonKey(AnimeSeason.ofMonth(now.monthValue).ordinal, now.year),

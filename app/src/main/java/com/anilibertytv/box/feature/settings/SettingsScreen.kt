@@ -1,5 +1,23 @@
 package com.anilibertytv.box.feature.settings
 
+import androidx.compose.runtime.Immutable
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.lazy.LazyColumn
+import com.anilibertytv.box.core.account.Session
+import com.anilibertytv.box.core.designsystem.AppButton
+import com.anilibertytv.box.feature.account.AccountHost
+import com.anilibertytv.box.feature.account.AccountPaneActions
+import com.anilibertytv.box.feature.account.AccountPaneState
+import com.anilibertytv.box.feature.account.AccountRows
+import com.anilibertytv.box.feature.account.AccountSettingsViewModel
+import com.anilibertytv.box.feature.account.NoAccountActions
+import com.anilibertytv.box.feature.account.adToggleItems
+import com.anilibertytv.box.feature.account.sessionItems
+import com.anilibertytv.box.feature.account.sessionsHeader
+import com.anilibertytv.box.feature.common.ConfirmDialog
+import com.anilibertytv.box.feature.profile.ProfileAvatar
+import com.anilibertytv.shared.account.ProfileDto
 import androidx.compose.ui.focus.focusRestorer
 import com.anilibertytv.box.core.designsystem.requestFocusAfterFrame
 import androidx.compose.runtime.remember
@@ -87,13 +105,23 @@ enum class SettingsSection(@StringRes val title: Int, val icon: ImageVector, val
 }
 
 @Composable
-fun SettingsScreen(onOverscan: () -> Unit = {}, onTeam: () -> Unit = {}, vm: UpdateViewModel = hiltViewModel(), root: RootViewModel = hiltViewModel()) {
+fun SettingsScreen(
+    onOverscan: () -> Unit = {},
+    onTeam: () -> Unit = {},
+    onLogin: () -> Unit = {},
+    vm: UpdateViewModel = hiltViewModel(),
+    root: RootViewModel = hiltViewModel(),
+    accountVm: AccountSettingsViewModel = hiltViewModel(),
+) {
+    val session by accountVm.state.collectAsStateWithLifecycle()
     val overscan by root.saved.collectAsStateWithLifecycle()
     val animations by root.animations.collectAsStateWithLifecycle()
     val watchNext by root.watchNext.collectAsStateWithLifecycle()
     val state by vm.state.collectAsStateWithLifecycle()
     val settings by vm.settings.collectAsStateWithLifecycle()
     val m = vm.manager
+    // сессии грузит раздел «Аккаунт», когда его открыли, а не каждый вход в настройки
+    AccountHost(accountVm, loadSessions = false) { pane, accountActions ->
     SettingsContent(
         update = state,
         settings = settings,
@@ -112,8 +140,21 @@ fun SettingsScreen(onOverscan: () -> Unit = {}, onTeam: () -> Unit = {}, vm: Upd
         onAnimations = root::setAnimations,
         watchNext = watchNext,
         onWatchNext = root::setWatchNext,
+        account = SettingsAccount(session is Session.User, (session as? Session.User)?.profile, pane),
+        accountActions = accountActions,
+        onLogin = onLogin,
+        onSignOut = { accountVm.signOut {} },
     )
+    }
 }
+
+/** Что разделам «Аккаунт» и «Реклама» нужно знать об аккаунте. */
+@Immutable
+data class SettingsAccount(
+    val signedIn: Boolean = false,
+    val profile: ProfileDto? = null,
+    val pane: AccountPaneState = AccountPaneState(),
+)
 
 @Composable
 fun SettingsContent(
@@ -133,6 +174,10 @@ fun SettingsContent(
     onAnimations: (AnimationMode?) -> Unit = {},
     watchNext: Boolean? = null,
     onWatchNext: (Boolean) -> Unit = {},
+    account: SettingsAccount = SettingsAccount(),
+    accountActions: AccountPaneActions = NoAccountActions,
+    onLogin: () -> Unit = {},
+    onSignOut: () -> Unit = {},
 ) {
     var section by rememberSaveable { mutableStateOf(initial) }
     var showNotes by rememberSaveable { mutableStateOf(false) }
@@ -166,6 +211,10 @@ fun SettingsContent(
                     restoreTeam = backFromTeam,
                     onTeamRestored = { backFromTeam = false },
                 )
+            } else if (section == SettingsSection.Account) {
+                AccountPane(account, accountActions, onLogin, onSignOut)
+            } else if (section == SettingsSection.Ads) {
+                AdsPane(account, accountActions, onLogin)
             } else if (section == SettingsSection.Interface) {
                 InterfacePane(overscan, onOverscan, animations, onAnimations, watchNext, onWatchNext)
             } else {
@@ -180,6 +229,75 @@ fun SettingsContent(
     if (showNotes) {
         val info = (update as? UpdateState.Ready)?.info ?: (update as? UpdateState.Available)?.info
         if (info != null) NotesOverlay(info.versionName, info.notes) { showNotes = false } else showNotes = false
+    }
+}
+
+/** «Аккаунт» (§7.5): никнейм, логин, пароль, аватар, выход и сессии; гостю — «Войти». */
+@Composable
+private fun AccountPane(account: SettingsAccount, actions: AccountPaneActions, onLogin: () -> Unit, onSignOut: () -> Unit) {
+    if (!account.signedIn) {
+        GuestPane(stringResource(R.string.account_guest_title), stringResource(R.string.account_guest_text), onLogin)
+        return
+    }
+    var confirm by remember { mutableStateOf(false) }
+    LaunchedEffect(Unit) { actions.retrySessions() }
+    val p = account.profile
+    LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(bottom = AppDimens.SafeV)) {
+        item(key = "who") {
+            Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(start = 16.dp, bottom = 8.dp)) {
+                ProfileAvatar(p, 46.dp)
+                Spacer(Modifier.width(13.dp))
+                Column {
+                    Text(p?.displayName?.ifEmpty { null } ?: stringResource(R.string.profile_loading), style = AppType.H2, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    p?.login?.let { Text(stringResource(R.string.profile_login, it), style = AppType.Caption, color = AppColors.Muted, maxLines = 1, overflow = TextOverflow.Ellipsis) }
+                }
+            }
+        }
+        item(key = "rows") { AccountRows(p, actions::edit, onSignOut = { confirm = true }, rowFocus = actions::rowFocus) }
+        item(key = "sessions-header") { SectionHeader(sessionsHeader(account.pane.sessions), Modifier.padding(start = 16.dp, top = 10.dp)) }
+        sessionItems(account.pane.sessions, account.pane.closing, actions::askClose, actions::retrySessions)
+    }
+    if (confirm) {
+        ConfirmDialog(
+            title = stringResource(R.string.profile_logout_title),
+            text = stringResource(R.string.profile_logout_text),
+            confirm = stringResource(R.string.profile_logout),
+            dismiss = stringResource(R.string.profile_logout_stay),
+            onConfirm = { confirm = false; onSignOut() },
+            onDismiss = { confirm = false },
+        )
+    }
+}
+
+/** «Реклама» (§7.6): три переключателя аккаунта, общие с сайтом; гостю — почему реклама всегда. */
+@Composable
+private fun AdsPane(account: SettingsAccount, actions: AccountPaneActions, onLogin: () -> Unit) {
+    if (!account.signedIn) {
+        GuestPane(stringResource(R.string.account_ads_guest_title), stringResource(R.string.account_ads_guest_text), onLogin)
+        return
+    }
+    LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(bottom = AppDimens.SafeV)) {
+        item(key = "title") { Text(stringResource(R.string.settings_ads), style = AppType.H2, modifier = Modifier.padding(start = 16.dp, bottom = 8.dp)) }
+        adToggleItems(account.profile, account.pane.ads, actions::toggleAd)
+        item(key = "rule") {
+            Text(
+                stringResource(R.string.account_ads_rule),
+                style = AppType.Caption,
+                color = AppColors.Faint,
+                modifier = Modifier.padding(start = 16.dp, top = 12.dp, end = 16.dp),
+            )
+        }
+    }
+}
+
+@Composable
+private fun GuestPane(title: String, text: String, onLogin: () -> Unit) {
+    Column(Modifier.widthIn(max = 560.dp)) {
+        Text(title, style = AppType.H2)
+        Spacer(Modifier.height(8.dp))
+        Text(text, style = AppType.BodyL, color = AppColors.Muted)
+        Spacer(Modifier.height(18.dp))
+        AppButton(stringResource(R.string.rail_login), onLogin, icon = AppIcons.User, primary = true)
     }
 }
 

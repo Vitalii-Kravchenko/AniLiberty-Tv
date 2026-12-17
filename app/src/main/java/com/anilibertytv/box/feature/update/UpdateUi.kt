@@ -432,7 +432,7 @@ fun UpdatedToast(version: String?, onDone: () -> Unit, modifier: Modifier = Modi
 fun HintToast(
     shown: Boolean,
     title: String,
-    text: String,
+    text: String?,
     icon: androidx.compose.ui.graphics.vector.ImageVector,
     tint: Color,
     onDone: () -> Unit,
@@ -458,7 +458,7 @@ fun HintToast(
             Spacer(Modifier.width(10.dp))
             Column {
                 Text(title, style = AppType.BodyStrong)
-                Text(text, style = AppType.Caption, color = AppColors.Muted)
+                if (!text.isNullOrEmpty()) Text(text, style = AppType.Caption, color = AppColors.Muted)
             }
         }
     }

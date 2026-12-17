@@ -79,7 +79,11 @@ import com.anilibertytv.box.core.designsystem.KeyboardEvent
 import com.anilibertytv.box.core.designsystem.TvKeyboard
 import com.anilibertytv.box.core.designsystem.requestFocusAfterFrame
 import com.anilibertytv.box.core.qr.QrCode
+import com.anilibertytv.box.feature.common.FieldLabel
+import com.anilibertytv.box.feature.common.InputField
+import com.anilibertytv.box.feature.common.ShowToggle
 import com.anilibertytv.box.feature.common.SideSheet
+import com.anilibertytv.box.feature.common.typePhysical
 import com.anilibertytv.box.feature.search.Caret
 import com.anilibertytv.shared.account.OtpState
 import com.anilibertytv.shared.input.KeyboardTrailing
@@ -283,7 +287,7 @@ fun PasswordContent(form: PasswordForm, actions: PasswordActions) {
         Modifier
             .fillMaxSize()
             .background(AppColors.Bg)
-            .onPreviewKeyEvent { e -> !system && typePhysical(e.nativeKeyEvent, actions) },
+            .onPreviewKeyEvent { e -> !system && typePhysical(e.nativeKeyEvent, actions::onKey, actions::next) },
     ) {
         val keyboardW = (maxWidth * if (large) 0.5f else 0.46f).coerceAtMost(480.dp)
         Row(
@@ -384,136 +388,3 @@ fun PasswordContent(form: PasswordForm, actions: PasswordActions) {
     }
 }
 
-@Composable
-private fun FieldLabel(text: String) {
-    Text(text.uppercase(), style = AppType.Overline, color = AppColors.Muted, modifier = Modifier.padding(bottom = 8.dp))
-}
-
-/**
- * Поле формы. Активное (куда печатает клавиатура) — с белой рамкой и курсором; в фокусе пульта —
- * светлее. В режиме [system] это настоящее поле ввода для системной клавиатуры и телефона.
- */
-@Composable
-private fun InputField(
-    text: String,
-    active: Boolean,
-    secret: Boolean,
-    system: Boolean,
-    onClick: () -> Unit,
-    onSystemText: (String) -> Unit,
-    onSystemDone: () -> Unit,
-    trailing: (@Composable () -> Unit)? = null,
-) {
-    val shape = RoundedCornerShape(12.dp)
-    val textStyle = AppType.BodyL.copy(fontSize = 22.sp, lineHeight = 28.sp, color = AppColors.Text)
-    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-        if (system) {
-            val ime = LocalSoftwareKeyboardController.current
-            val edit = remember { FocusRequester() }
-            LaunchedEffect(Unit) {
-                edit.requestFocusAfterFrame()
-                ime?.show()
-            }
-            Row(
-                Modifier.weight(1f).heightIn(min = 56.dp).background(AppColors.Elevated, shape).border(2.dp, AppColors.Text, shape).padding(horizontal = 18.dp),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                BasicTextField(
-                    value = text,
-                    onValueChange = onSystemText,
-                    singleLine = true,
-                    textStyle = textStyle,
-                    cursorBrush = SolidColor(AppColors.Brand),
-                    visualTransformation = if (secret) PasswordVisualTransformation() else VisualTransformation.None,
-                    keyboardOptions = KeyboardOptions(
-                        keyboardType = if (secret) KeyboardType.Password else KeyboardType.Email,
-                        imeAction = if (secret) ImeAction.Done else ImeAction.Next,
-                        autoCorrectEnabled = false,
-                    ),
-                    keyboardActions = KeyboardActions(onNext = { ime?.hide(); onSystemDone() }, onDone = { ime?.hide(); onSystemDone() }),
-                    modifier = Modifier.weight(1f).focusRequester(edit),
-                )
-            }
-        } else {
-            Surface(
-                onClick = onClick,
-                modifier = Modifier.weight(1f).heightIn(min = 56.dp),
-                shape = ClickableSurfaceDefaults.shape(shape),
-                scale = ClickableSurfaceDefaults.scale(focusedScale = 1f),
-                border = ClickableSurfaceDefaults.border(
-                    border = Border(BorderStroke(if (active) 2.dp else 1.dp, if (active) AppColors.Text else AppColors.Border), shape = shape),
-                    focusedBorder = Border(BorderStroke(2.dp, AppColors.Text), shape = shape),
-                ),
-                colors = ClickableSurfaceDefaults.colors(
-                    containerColor = AppColors.Surface,
-                    contentColor = AppColors.Text,
-                    focusedContainerColor = AppColors.Elevated,
-                    focusedContentColor = AppColors.Text,
-                ),
-            ) {
-                Row(Modifier.fillMaxWidth().heightIn(min = 56.dp).padding(horizontal = 18.dp), verticalAlignment = Alignment.CenterVertically) {
-                    val shown = if (secret) "•".repeat(text.length) else text
-                    Text(
-                        shown,
-                        style = textStyle.copy(letterSpacing = if (secret) 0.12.em else textStyle.letterSpacing),
-                        maxLines = 1,
-                        overflow = TextOverflow.StartEllipsis,
-                        modifier = Modifier.weight(1f, fill = false),
-                    )
-                    if (active) {
-                        Spacer(Modifier.width(2.dp))
-                        Caret(24.dp)
-                    }
-                }
-            }
-        }
-        trailing?.invoke()
-    }
-}
-
-@Composable
-private fun ShowToggle(shown: Boolean, onClick: () -> Unit) {
-    var focused by remember { mutableStateOf(false) }
-    Surface(
-        onClick = onClick,
-        modifier = Modifier.heightIn(min = 56.dp).onFocusChanged { focused = it.isFocused },
-        shape = ClickableSurfaceDefaults.shape(RoundedCornerShape(12.dp)),
-        scale = ClickableSurfaceDefaults.scale(focusedScale = 1f),
-        colors = ClickableSurfaceDefaults.colors(
-            containerColor = AppColors.Surface,
-            contentColor = AppColors.Muted,
-            focusedContainerColor = AppColors.Text,
-            focusedContentColor = AppColors.Bg,
-        ),
-    ) {
-        Row(Modifier.heightIn(min = 56.dp).padding(horizontal = 14.dp), verticalAlignment = Alignment.CenterVertically) {
-            Icon(AppIcons.Eye, contentDescription = null, modifier = Modifier.size(20.dp))
-            Spacer(Modifier.width(8.dp))
-            Text(stringResource(if (shown) R.string.password_hide else R.string.password_show), style = AppType.Label, maxLines = 1)
-        }
-    }
-}
-
-/** Символы, которые печатает физическая клавиатура в логин и пароль. */
-private const val PUNCTUATION = " -._@!?#\$%&*()+=/\\:;,\"'<>[]{}~^|`"
-
-/** USB- или Bluetooth-клавиатура печатает прямо в активное поле; Enter — «Далее». */
-private fun typePhysical(n: NativeKeyEvent, actions: PasswordActions): Boolean {
-    if (n.action != NativeKeyEvent.ACTION_DOWN) return false
-    when (n.keyCode) {
-        NativeKeyEvent.KEYCODE_DEL -> {
-            actions.onKey(KeyboardEvent.Backspace(1))
-            return true
-        }
-        NativeKeyEvent.KEYCODE_ENTER, NativeKeyEvent.KEYCODE_NUMPAD_ENTER -> {
-            actions.next()
-            return true
-        }
-    }
-    val code = n.unicodeChar
-    if (code == 0) return false
-    val c = code.toChar()
-    if (!c.isLetterOrDigit() && c !in PUNCTUATION) return false
-    actions.onKey(KeyboardEvent.Type(c))
-    return true
-}

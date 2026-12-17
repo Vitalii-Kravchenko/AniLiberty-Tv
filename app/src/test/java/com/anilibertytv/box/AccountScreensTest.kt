@@ -5,6 +5,29 @@ import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.remember
+import com.anilibertytv.box.core.util.UiState
+import com.anilibertytv.box.feature.account.AccountEdit
+import com.anilibertytv.box.feature.account.AccountForm
+import com.anilibertytv.box.feature.account.AccountFormActions
+import com.anilibertytv.box.feature.account.AccountFormContent
+import com.anilibertytv.box.feature.account.AccountHostLayout
+import com.anilibertytv.box.feature.account.AccountPaneActions
+import com.anilibertytv.box.feature.account.AccountPaneState
+import com.anilibertytv.box.feature.account.AccountSettingsViewModel
+import com.anilibertytv.box.feature.account.AdToggleState
+import com.anilibertytv.box.feature.account.NoAccountActions
+import com.anilibertytv.box.feature.settings.SettingsAccount
+import com.anilibertytv.box.feature.settings.SettingsContent
+import com.anilibertytv.box.feature.settings.SettingsSection
+import com.anilibertytv.box.feature.update.UpdateActions
+import com.anilibertytv.shared.account.AdToggle
+import com.anilibertytv.shared.account.SessionLocationDto
+import com.anilibertytv.shared.account.UserSessionDto
+import com.anilibertytv.box.core.update.UpdateSettings
+import com.anilibertytv.box.core.update.UpdateState
+import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.JsonPrimitive
 import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.SemanticsProperties
@@ -201,7 +224,41 @@ class AccountScreensTest {
 
     // ── профиль и меню ──
 
-    private fun profileScreen(p: ProfileDto? = profile, fontScale: Float = 1f) {
+    private val sessions = listOf(
+        UserSessionDto("tv", isCurrent = true, location = SessionLocationDto("Ukraine", "UA"), lastActive = "2026-12-17T10:00:00+00:00"),
+        UserSessionDto(
+            "pc",
+            browser = JsonObject(mapOf("name" to JsonPrimitive("Chrome"), "version" to JsonPrimitive(143))),
+            device = JsonObject(mapOf("name" to JsonPrimitive(false), "platform" to JsonPrimitive("Windows"))),
+            location = SessionLocationDto("Ukraine", "UA"),
+            isDesktop = true,
+            lastActive = "2026-12-16T21:40:00+00:00",
+        ),
+        UserSessionDto(
+            "phone",
+            browser = JsonObject(mapOf("name" to JsonPrimitive("Safari"), "version" to JsonPrimitive(27.2))),
+            device = JsonObject(mapOf("name" to JsonPrimitive("iPhone"), "platform" to JsonPrimitive("iOS"))),
+            location = SessionLocationDto("Ukraine", "UA"),
+            isMobile = true,
+            lastActive = "2026-12-15T08:05:00+00:00",
+        ),
+    )
+    private val adsProfile = profile.copy(isWithVideoAds = true, isWithVideoAdsAlways = false, isWithContentAds = true)
+
+    private class RecordingActions : AccountPaneActions {
+        val log = mutableListOf<String>()
+        override fun edit(kind: AccountEdit) { log += "edit:$kind" }
+        override fun toggleAd(t: AdToggle) { log += "ad:$t" }
+        override fun askClose(id: String) { log += "close:$id" }
+        override fun retrySessions() { log += "retry" }
+    }
+
+    private fun profileScreen(
+        p: ProfileDto? = adsProfile,
+        fontScale: Float = 1f,
+        pane: AccountPaneState = AccountPaneState(UiState.Content(sessions)),
+        actions: AccountPaneActions = NoAccountActions,
+    ) {
         compose.setContent {
             val d = LocalDensity.current
             CompositionLocalProvider(LocalDensity provides Density(d.density, fontScale)) {
@@ -210,7 +267,7 @@ class AccountScreensTest {
                         RailItem.Account, {},
                         account = RailAccount(true, p?.displayName.orEmpty(), avatar = { s -> ProfileAvatar(p, s) }),
                     ) {
-                        ProfileContent(p, ProfileStats(favorites = 18, watching = 7, watched = 64, planned = 23), onSignOut = {})
+                        ProfileContent(p, ProfileStats(favorites = 18, watching = 7, watched = 64, planned = 23), onSignOut = {}, account = pane, actions = actions)
                     }
                 }
             }
@@ -220,14 +277,23 @@ class AccountScreensTest {
 
     @Test fun profile() {
         profileScreen()
-        compose.onNode(hasText("Animeshnik")).assertExists()
+        compose.onAllNodes(hasText("Animeshnik")).onFirst().assertExists()
         compose.onNode(hasText("@animeshnik_488 · с 2021 года")).assertExists()
-        assertTrue(focused().contains("Выйти из аккаунта"))
+        assertTrue(focused().contains("Сменить никнейм"))
+        // макет 25: справа реклама и сессии, своя — «Текущая», остальные закрываются
+        compose.onNode(hasText("СЕССИИ · 3 УСТРОЙСТВА")).assertExists()
+        compose.onNode(hasText("Текущая")).assertExists()
+        compose.onNode(hasText("Chrome 143 · Windows")).assertExists()
+        compose.onNode(hasText("Safari 27.2 · iPhone")).assertExists()
+        compose.onNode(hasText("Этот телевизор · AniLiberty")).assertExists()
+        compose.onNode(hasText("Украина · сейчас")).assertExists()
         shot("profile")
     }
 
     @Test fun profileLogoutConfirm() {
         profileScreen()
+        compose.onNode(hasText("Выйти из аккаунта")).requestFocus()
+        compose.waitForIdle()
         key(Key.DirectionCenter)
         compose.onNode(hasText("Выйти из аккаунта?")).assertExists()
         compose.onNode(hasText("Остаться")).assertExists()
@@ -257,5 +323,274 @@ class AccountScreensTest {
         }
         compose.onNode(hasText("Animeshnik")).assertExists()
         shot("rail-user")
+    }
+
+    @Config(qualifiers = "ru-w1260dp-h540dp-land-television-xhdpi")
+    @Test fun profile21x9() { profileScreen(); shot("profile-21x9") }
+
+    @Test fun profileActions() {
+        val a = RecordingActions()
+        profileScreen(actions = a)
+        key(Key.DirectionCenter)
+        compose.onNode(hasText("Показывать контентную рекламу")).requestFocus()
+        compose.waitForIdle()
+        key(Key.DirectionCenter)
+        // своя сессия не в фокусе: вниз с последнего переключателя — сразу на чужую
+        compose.onNode(hasText("Chrome 143 · Windows")).requestFocus()
+        compose.waitForIdle()
+        key(Key.DirectionCenter)
+        compose.onNode(hasText("Выйти на других устройствах")).requestFocus()
+        compose.waitForIdle()
+        key(Key.DirectionCenter)
+        assertEquals(listOf("edit:Nickname", "ad:ContentAds", "close:pc", "close:*"), a.log)
+    }
+
+    @Test fun profileSessionsLoading() {
+        profileScreen(pane = AccountPaneState(UiState.Loading))
+        compose.onNode(hasText("СЕССИИ")).assertExists()
+        shot("profile-sessions-loading")
+    }
+
+    @Test fun profileSessionsError() {
+        val a = RecordingActions()
+        profileScreen(pane = AccountPaneState(UiState.Error("boom")), actions = a)
+        compose.onNode(hasText("Не удалось загрузить список сессий")).assertExists()
+        compose.onNode(hasText("Повторить")).requestFocus()
+        compose.waitForIdle()
+        key(Key.DirectionCenter)
+        assertEquals(listOf("retry"), a.log)
+    }
+
+    @Test fun profileOnlyThisDevice() {
+        profileScreen(pane = AccountPaneState(UiState.Content(sessions.take(1))))
+        compose.onNode(hasText("Других активных сессий нет")).assertExists()
+        compose.onNode(hasText("Выйти на других устройствах")).assertDoesNotExist()
+    }
+
+    // ── формы смены никнейма, логина и пароля (§7.4) ──
+
+    /** Форма с той же логикой, что у ViewModel (клавиши, «Далее», проверки), без сервера. */
+    /** Профиль внутри [AccountHostLayout]: форма открывается по OK, закрывается Назад или сохранением. */
+    private fun hostedProfile(): () -> AccountForm? {
+        var current: AccountForm? = null
+        compose.setContent {
+            var f by remember { mutableStateOf<AccountForm?>(null) }
+            val actions = remember {
+                object : AccountFormActions {
+                    fun set(n: AccountForm?) { f = n; current = n }
+                    override fun onKey(e: KeyboardEvent) = set(f?.onKey(e))
+                    override fun focusField(i: Int) = set(f?.focus(i))
+                    override fun setText(text: String) = set(f?.withText(text))
+                    override fun toggleShow() = Unit
+                    override fun next() = Unit
+                    override fun submit() = set(f?.copy(done = true))
+                    override fun close() = set(null)
+                }
+            }
+            AniLibertyTheme {
+                AppScaffold(RailItem.Account, {}, account = RailAccount(true, "Animeshnik")) {
+                    AccountHostLayout(
+                        form = f,
+                        pane = AccountPaneState(UiState.Content(sessions)),
+                        notice = null,
+                        formActions = actions,
+                        onEdit = { k -> actions.set(AccountForm.of(k, profile.nickname, profile.login)) },
+                        onToggleAd = {}, onRetrySessions = {}, onCloseSession = {}, onNoticeDone = {},
+                    ) { pane, a ->
+                        ProfileContent(adsProfile, ProfileStats(favorites = 18), onSignOut = {}, account = pane, actions = a)
+                    }
+                }
+            }
+        }
+        compose.waitForIdle()
+        return { current }
+    }
+
+    @Test fun formBackReturnsFocusToRow() {
+        val f = hostedProfile()
+        compose.onNode(hasText("Сменить логин")).requestFocus()
+        compose.waitForIdle()
+        key(Key.DirectionCenter)
+        compose.onNode(hasText("Ваш логин", ignoreCase = true)).assertExists()
+        compose.runOnUiThread { compose.activity.onBackPressedDispatcher.onBackPressed() }
+        compose.waitForIdle()
+        assertEquals(null, f())
+        compose.onNode(hasText("Сменить логин") and isFocused()).assertExists()
+        // стрелки снова ходят по экрану
+        key(Key.DirectionDown)
+        compose.onNode(hasText("Сменить пароль") and isFocused()).assertExists()
+    }
+
+    @Test fun formSaveReturnsFocusToRow() {
+        val f = hostedProfile()
+        compose.onNode(hasText("Сменить пароль")).requestFocus()
+        compose.waitForIdle()
+        key(Key.DirectionCenter)
+        compose.onAllNodes(hasText("Обновить пароль")).onFirst().requestFocus()
+        compose.waitForIdle()
+        key(Key.DirectionCenter)
+        compose.waitForIdle()
+        assertEquals(null, f())
+        compose.onNode(hasText("Сменить пароль") and isFocused()).assertExists()
+    }
+
+    private fun form(kind: AccountEdit, fontScale: Float = 1f, prepare: (AccountForm) -> AccountForm = { it }): () -> AccountForm {
+        var current = prepare(AccountForm.of(kind, profile.nickname, profile.login))
+        compose.setContent {
+            var f by remember { mutableStateOf(current) }
+            val actions = remember {
+                object : AccountFormActions {
+                    fun set(n: AccountForm) { f = n; current = n }
+                    override fun onKey(e: KeyboardEvent) = set(f.onKey(e))
+                    override fun focusField(i: Int) = set(f.focus(i))
+                    override fun setText(text: String) = set(f.withText(text))
+                    override fun toggleShow() = set(f.copy(showPassword = !f.showPassword))
+                    override fun next() = if (f.isLast) submit() else set(f.focus(f.current + 1))
+                    override fun submit() {
+                        val e = AccountSettingsViewModel.validate(f, profile.nickname, profile.login)
+                        set(if (e != null) f.copy(error = e, current = e.field) else f.copy(done = true))
+                    }
+                    override fun close() = Unit
+                }
+            }
+            val d = LocalDensity.current
+            CompositionLocalProvider(LocalDensity provides Density(d.density, fontScale)) {
+                AniLibertyTheme { AppScaffold(RailItem.Settings, {}) { AccountFormContent(f, actions) } }
+            }
+        }
+        compose.waitForIdle()
+        return { current }
+    }
+
+    @Test fun nicknameForm() {
+        val f = form(AccountEdit.Nickname)
+        compose.onAllNodes(hasText("Animeshnik")).onFirst().assertExists()
+        // фокус сразу на клавиатуре (первая буква): OK дописывает её к нику
+        key(Key.DirectionCenter)
+        assertTrue(f().fields[0].text.startsWith("Animeshnik"))
+        assertEquals(11, f().fields[0].text.length)
+        shot("account-nickname")
+    }
+
+    @Test fun nicknameSameIsError() {
+        val f = form(AccountEdit.Nickname)
+        compose.onAllNodes(hasText("Сохранить")).onFirst().requestFocus()
+        compose.waitForIdle()
+        key(Key.DirectionCenter)
+        compose.onNode(hasText("Так уже и есть — введите новое значение")).assertExists()
+        assertEquals(false, f().done)
+    }
+
+    @Test fun loginFormRejectsSpaces() {
+        val f = form(AccountEdit.Login) { it.withText("a b!") }
+        compose.onAllNodes(hasText("Сохранить")).onFirst().requestFocus()
+        compose.waitForIdle()
+        key(Key.DirectionCenter)
+        compose.onNode(hasText("Только латинские буквы, цифры, точка, дефис и подчёркивание")).assertExists()
+        assertEquals(false, f().done)
+        shot("account-login-error")
+    }
+
+    @Test fun loginFormSaves() {
+        val f = form(AccountEdit.Login) { it.withText("anime_fan.2") }
+        compose.onAllNodes(hasText("Сохранить")).onFirst().requestFocus()
+        compose.waitForIdle()
+        key(Key.DirectionCenter)
+        assertEquals(true, f().done)
+    }
+
+    @Test fun passwordFormMismatch() {
+        val f = form(AccountEdit.Password) { it.focus(1).withText("secret1").focus(2).withText("secret2").focus(0) }
+        compose.onNode(hasText("Текущий пароль".uppercase())).assertExists()
+        compose.onAllNodes(hasText("Обновить пароль")).onFirst().requestFocus()
+        compose.waitForIdle()
+        key(Key.DirectionCenter)
+        compose.onNode(hasText("Пароли не совпадают")).assertExists()
+        assertEquals(2, f().current)
+        // пароли скрыты точками
+        compose.onNode(hasText("secret1")).assertDoesNotExist()
+        shot("account-password-error")
+    }
+
+    @Test fun passwordFormFont130() {
+        form(AccountEdit.Password, 1.3f) { it.focus(1).withText("secret1") }
+        shot("account-password-font130")
+    }
+
+    @Config(qualifiers = "ru-w960dp-h540dp-land-television-tvdpi")
+    @Test fun passwordForm720p() {
+        form(AccountEdit.Password) { it.focus(1).withText("secret1") }
+        shot("account-password-720p")
+    }
+
+    // ── «Настройки → Аккаунт / Реклама» ──
+
+    private fun settings(section: SettingsSection, account: SettingsAccount, actions: AccountPaneActions = NoAccountActions, fontScale: Float = 1f, onLogin: () -> Unit = {}) {
+        compose.setContent {
+            val d = LocalDensity.current
+            CompositionLocalProvider(LocalDensity provides Density(d.density, fontScale)) {
+                AniLibertyTheme {
+                    AppScaffold(RailItem.Settings, {}) {
+                        SettingsContent(
+                            UpdateState.Idle, UpdateSettings(), true, UpdateActions(), {}, {}, {},
+                            initial = section, account = account, accountActions = actions, onLogin = onLogin,
+                        )
+                    }
+                }
+            }
+        }
+        compose.waitForIdle()
+    }
+
+    private val signedIn = SettingsAccount(true, adsProfile, AccountPaneState(UiState.Content(sessions)))
+
+    @Test fun settingsAccount() {
+        val a = RecordingActions()
+        settings(SettingsSection.Account, signedIn, a)
+        compose.onNode(hasText("Сменить логин")).assertExists()
+        compose.onNode(hasText("СЕССИИ · 3 УСТРОЙСТВА")).assertExists()
+        // раздел сам загружает сессии
+        assertTrue(a.log.contains("retry"))
+        shot("settings-account")
+    }
+
+    @Test fun settingsAccountFont130() { settings(SettingsSection.Account, signedIn, fontScale = 1.3f); shot("settings-account-font130") }
+
+    @Config(qualifiers = "ru-w960dp-h540dp-land-television-tvdpi")
+    @Test fun settingsAccount720p() { settings(SettingsSection.Account, signedIn); shot("settings-account-720p") }
+
+    @Test fun settingsAccountGuest() {
+        var login = 0
+        settings(SettingsSection.Account, SettingsAccount(), onLogin = { login++ })
+        compose.onNode(hasText("Войдите, чтобы изменить профиль")).assertExists()
+        compose.onAllNodes(hasText("Войти")).onLast().requestFocus()
+        compose.waitForIdle()
+        key(Key.DirectionCenter)
+        assertEquals(1, login)
+        shot("settings-account-guest")
+    }
+
+    @Test fun settingsAds() {
+        val a = RecordingActions()
+        settings(SettingsSection.Ads, signedIn, a)
+        compose.onNode(hasText("Показывать видео рекламу")).assertExists()
+        compose.onNode(hasText("Показывать рекламу перед каждым эпизодом")).requestFocus()
+        compose.waitForIdle()
+        key(Key.DirectionCenter)
+        assertEquals(listOf("ad:VideoAdsAlways"), a.log)
+        shot("settings-ads")
+    }
+
+    @Test fun settingsAdsFailed() {
+        settings(SettingsSection.Ads, signedIn.copy(pane = signedIn.pane.copy(ads = AdToggleState(failed = AdToggle.VideoAds))))
+        compose.onNode(hasText("Не удалось изменить настройку. Попробуйте ещё раз")).assertExists()
+    }
+
+    @Test fun settingsAdsFont130() { settings(SettingsSection.Ads, signedIn, fontScale = 1.3f); shot("settings-ads-font130") }
+
+    @Test fun settingsAdsGuest() {
+        settings(SettingsSection.Ads, SettingsAccount())
+        compose.onNode(hasText("Гостям реклама показывается всегда")).assertExists()
+        shot("settings-ads-guest")
     }
 }

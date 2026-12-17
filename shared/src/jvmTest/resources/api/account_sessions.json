@@ -1,0 +1,48 @@
+[
+  {
+    "id": "currentSessionId000000000000000a",
+    "device": {
+      "name": false,
+      "version": false,
+      "platform": false
+    },
+    "browser": {
+      "name": false,
+      "version": false
+    },
+    "user_id": 42,
+    "location": {
+      "country": "Netherlands",
+      "iso_code": "NL"
+    },
+    "is_mobile": false,
+    "ip_address": "203.0.113.7",
+    "user_agent": "Mozilla/5.0",
+    "is_desktop": false,
+    "is_current": true,
+    "last_active": "2026-12-17T00:27:20+00:00"
+  },
+  {
+    "id": "otherSessionId00000000000000000b",
+    "device": {
+      "name": "iPhone",
+      "version": 18.7,
+      "platform": "iOS"
+    },
+    "browser": {
+      "name": "Safari",
+      "version": 27.2
+    },
+    "user_id": 42,
+    "location": {
+      "country": "Germany",
+      "iso_code": "DE"
+    },
+    "is_mobile": true,
+    "ip_address": "203.0.113.7",
+    "user_agent": "Mozilla/5.0",
+    "is_desktop": false,
+    "is_current": false,
+    "last_active": "2026-12-17T00:03:10+00:00"
+  }
+]

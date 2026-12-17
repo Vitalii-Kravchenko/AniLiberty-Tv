@@ -58,8 +58,20 @@ import com.anilibertytv.box.core.designsystem.RowTrailing
 import com.anilibertytv.box.core.designsystem.SettingsRow
 import com.anilibertytv.box.core.designsystem.rememberImageRequest
 import com.anilibertytv.box.core.designsystem.requestFocusAfterFrame
-import com.anilibertytv.box.core.qr.QrCode
 import com.anilibertytv.box.feature.common.ConfirmDialog
+import com.anilibertytv.box.feature.account.AccountHost
+import com.anilibertytv.box.feature.account.AccountPaneActions
+import com.anilibertytv.box.feature.account.AccountPaneState
+import com.anilibertytv.box.feature.account.AccountRows
+import com.anilibertytv.box.feature.account.AccountSettingsViewModel
+import com.anilibertytv.box.feature.account.NoAccountActions
+import com.anilibertytv.box.feature.account.adToggleItems
+import com.anilibertytv.box.feature.account.sessionItems
+import com.anilibertytv.box.feature.account.sessionsHeader
+import com.anilibertytv.box.core.designsystem.SectionHeader
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.lazy.LazyColumn
 import com.anilibertytv.shared.account.CollectionType
 import com.anilibertytv.shared.account.ProfileDto
 import com.anilibertytv.shared.image.ImageUrlResolver
@@ -106,27 +118,39 @@ class ProfileViewModel @Inject constructor(
 }
 
 @Composable
-fun ProfileScreen(onSignedOut: () -> Unit, viewModel: ProfileViewModel = hiltViewModel()) {
+fun ProfileScreen(
+    onSignedOut: () -> Unit,
+    viewModel: ProfileViewModel = hiltViewModel(),
+    account: AccountSettingsViewModel = hiltViewModel(),
+) {
     val s by viewModel.state.collectAsStateWithLifecycle()
     val stats by viewModel.stats.collectAsStateWithLifecycle()
     LaunchedEffect(s) { if (s is Session.Guest) onSignedOut() }
-    ProfileContent((s as? Session.User)?.profile, stats, onSignOut = { viewModel.signOut(onSignedOut) })
+    AccountHost(account) { state, actions ->
+        ProfileContent((s as? Session.User)?.profile, stats, onSignOut = { viewModel.signOut(onSignedOut) }, account = state, actions = actions)
+    }
 }
 
 /**
- * Профиль (макет 25, §7.2): аватар, ник, логин и год регистрации, счётчики, «Выйти».
- * Никнейм, логин, пароль, сессии и реклама — этап 4; пока на их месте QR на настройки сайта.
+ * Профиль (макет 25, §7.2, §7.4): слева аватар, ник, логин и год регистрации, счётчики и смена
+ * никнейма, логина, пароля и аватара; справа реклама аккаунта и сессии.
  */
 @Composable
-fun ProfileContent(profile: ProfileDto?, stats: ProfileStats, onSignOut: () -> Unit) {
+fun ProfileContent(
+    profile: ProfileDto?,
+    stats: ProfileStats,
+    onSignOut: () -> Unit,
+    account: AccountPaneState = AccountPaneState(),
+    actions: AccountPaneActions = NoAccountActions,
+) {
     var confirm by remember { mutableStateOf(false) }
     val first = remember { FocusRequester() }
     LaunchedEffect(Unit) { first.requestFocusAfterFrame() }
     Row(
-        Modifier.fillMaxSize().padding(start = 40.dp, end = AppDimens.SafeH, top = AppDimens.SafeV + 16.dp, bottom = AppDimens.SafeV),
+        Modifier.fillMaxSize().padding(start = 40.dp, end = AppDimens.SafeH, top = AppDimens.SafeV + 16.dp),
         horizontalArrangement = Arrangement.spacedBy(40.dp),
     ) {
-        Column(Modifier.weight(1f).verticalScroll(rememberScrollState())) {
+        Column(Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(bottom = AppDimens.SafeV)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 ProfileAvatar(profile, 84.dp)
                 Spacer(Modifier.width(20.dp))
@@ -153,7 +177,7 @@ fun ProfileContent(profile: ProfileDto?, stats: ProfileStats, onSignOut: () -> U
                     }
                 }
             }
-            Spacer(Modifier.height(24.dp))
+            Spacer(Modifier.height(20.dp))
             Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                 StatTile(stats.favorites, stringResource(R.string.my_favorites), Modifier.weight(1f))
                 StatTile(stats.watching, stringResource(R.string.collection_watching), Modifier.weight(1f))
@@ -163,23 +187,19 @@ fun ProfileContent(profile: ProfileDto?, stats: ProfileStats, onSignOut: () -> U
                 StatTile(stats.watched, stringResource(R.string.collection_watched), Modifier.weight(1f))
                 StatTile(stats.planned, stringResource(R.string.collection_planned), Modifier.weight(1f))
             }
-            Spacer(Modifier.height(20.dp))
-            SettingsRow(
-                title = stringResource(R.string.profile_logout),
-                subtitle = null,
-                trailing = RowTrailing.None,
-                onClick = { confirm = true },
-                modifier = Modifier.focusRequester(first),
-            )
+            Spacer(Modifier.height(14.dp))
+            AccountRows(profile, actions::edit, onSignOut = { confirm = true }, firstModifier = Modifier.focusRequester(first), rowFocus = actions::rowFocus)
         }
-        Column(Modifier.widthIn(max = 400.dp).weight(0.8f)) {
-            Text(stringResource(R.string.profile_site_title).uppercase(), style = AppType.Overline, color = AppColors.Muted)
-            Spacer(Modifier.height(10.dp))
-            Text(stringResource(R.string.profile_site_text), style = AppType.Body, color = AppColors.Muted)
-            Spacer(Modifier.height(16.dp))
-            QrCode("https://aniliberty.top/me/profile", 140.dp)
-            Spacer(Modifier.height(8.dp))
-            Text(stringResource(R.string.profile_site_link), style = AppType.Caption, color = AppColors.Faint)
+        LazyColumn(
+            Modifier.weight(1f).fillMaxHeight(),
+            contentPadding = PaddingValues(bottom = AppDimens.SafeV),
+        ) {
+            item(key = "ads-header") { SectionHeader(stringResource(R.string.account_ads_header), Modifier.padding(start = 16.dp)) }
+            adToggleItems(profile, account.ads, actions::toggleAd)
+            item(key = "sessions-header") {
+                SectionHeader(sessionsHeader(account.sessions), Modifier.padding(start = 16.dp, top = 10.dp))
+            }
+            sessionItems(account.sessions, account.closing, actions::askClose, actions::retrySessions)
         }
     }
     if (confirm) {
@@ -197,18 +217,17 @@ fun ProfileContent(profile: ProfileDto?, stats: ProfileStats, onSignOut: () -> U
 @Composable
 private fun StatTile(value: Int, label: String, modifier: Modifier) {
     val shape = RoundedCornerShape(AppDimens.RadiusCard)
-    Row(
+    // число над подписью: «Запланировано» помещается целиком и при крупном тексте
+    Column(
         modifier
             .heightIn(min = 56.dp)
             .clip(shape)
             .background(AppColors.Surface)
             .border(1.dp, AppColors.Border, shape)
-            .padding(horizontal = 16.dp, vertical = 10.dp),
-        verticalAlignment = Alignment.CenterVertically,
+            .padding(horizontal = 16.dp, vertical = 8.dp),
     ) {
-        Text(value.toString(), style = AppType.H1, maxLines = 1)
-        Spacer(Modifier.width(10.dp))
-        Text(label, style = AppType.Body, color = AppColors.Muted, maxLines = 1, overflow = TextOverflow.Ellipsis)
+        Text(value.toString(), style = AppType.H2, maxLines = 1)
+        Text(label, style = AppType.Caption, color = AppColors.Muted, maxLines = 1, overflow = TextOverflow.Ellipsis)
     }
 }
 

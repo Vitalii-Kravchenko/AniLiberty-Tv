@@ -207,6 +207,78 @@ class AccountApiTest {
         assertEquals(PasswordLoginResult.WrongCredentials, a.passwordLogin("u", "bad"))
         assertEquals(PasswordLoginResult.Success("T"), a.passwordLogin("u", "good"))
     }
+
+    // ── Настройки аккаунта (§7.4) ──
+
+    private val profileJson = """{"id":42,"login":"animeshnik","nickname":"Новый","is_with_video_ads":true,"is_with_video_ads_always":false,"is_with_content_ads":false}"""
+
+    @Test fun updateNicknameSendsBodyAndReturnsProfile() = runTest {
+        var path = ""
+        var body = ""
+        val a = api { req ->
+            path = req.url.encodedPath
+            body = req.bodyText()
+            assertEquals(HttpMethod.Post, req.method)
+            respond(profileJson, HttpStatusCode.OK, json)
+        }
+        assertEquals("Новый", a.updateNickname("Новый").nickname)
+        assertEquals("/api/v1/accounts/users/me/settings/account/updateNickname", path)
+        assertEquals("""{"new_nickname":"Новый"}""", body)
+    }
+
+    @Test fun passwordErrorsPickFieldLikeSite() = runTest {
+        val a = api {
+            respond(
+                """{"errors":{"new_password":["Не совпадает"],"current_password":["Текущий пароль указан не верно"]}}""",
+                HttpStatusCode.UnprocessableEntity, json,
+            )
+        }
+        val e = assertFailsWith<AccountFormException> { a.updatePassword("x", "123456", "1234567") }
+        assertEquals("current_password", e.field)
+        assertEquals("Текущий пароль указан не верно", e.message)
+    }
+
+    @Test fun formErrorWithoutFields() {
+        val e = parseFormError("""{"message":"Слишком много попыток"}""", listOf("new_login"))
+        assertNull(e.field)
+        assertEquals("Слишком много попыток", e.message)
+    }
+
+    @Test fun sessionsCloseAndToggle() = runTest {
+        val calls = mutableListOf<String>()
+        val a = api { req ->
+            calls += "${req.method.value} ${req.url.encodedPath}"
+            if (req.url.encodedPath.contains("/site/")) respond(profileJson, HttpStatusCode.OK, json)
+            else respond("", HttpStatusCode.NoContent)
+        }
+        a.closeSession("abc")
+        a.closeOtherSessions()
+        val p = a.toggleAd(AdToggle.ContentAds)
+        assertFalse(AdToggle.ContentAds.valueIn(p))
+        assertTrue(AdToggle.VideoAds.valueIn(p))
+        assertEquals(
+            listOf(
+                "DELETE /api/v1/accounts/users/me/settings/sessions/deleteUserSession/abc",
+                "DELETE /api/v1/accounts/users/me/settings/sessions/deleteAllOtherSessions",
+                "POST /api/v1/accounts/users/me/settings/site/toggleIsWithContentAds",
+            ),
+            calls,
+        )
+    }
+
+    @Test fun accountRules() {
+        assertEquals(AccountRules.Problem.Empty, AccountRules.nickname("  ", "a"))
+        assertEquals(AccountRules.Problem.Same, AccountRules.nickname("Animeshnik ", "Animeshnik"))
+        assertEquals(AccountRules.Problem.TooLong, AccountRules.nickname("x".repeat(33), null))
+        assertNull(AccountRules.nickname("Аниме-фан", "Animeshnik"))
+        // сервер такой логин принимает, мы — нет
+        assertEquals(AccountRules.Problem.BadChars, AccountRules.login("a b!", "old"))
+        assertEquals(AccountRules.Problem.TooShort, AccountRules.login("ab", "old"))
+        assertNull(AccountRules.login("anime_fan.2", "old"))
+        assertEquals(AccountRules.Problem.Mismatch, AccountRules.password("123456", "123457"))
+        assertEquals(AccountRules.Problem.TooShort, AccountRules.password("12345", "12345"))
+        assertNull(AccountRules.password("123456", "123456"))
+    }
 }
 
 /** Опрос кода входа на виртуальном времени. */

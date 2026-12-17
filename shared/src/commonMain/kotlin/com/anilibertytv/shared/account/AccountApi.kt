@@ -15,6 +15,7 @@ import io.ktor.client.request.parameter
 import io.ktor.client.request.request
 import io.ktor.client.request.setBody
 import io.ktor.client.statement.HttpResponse
+import io.ktor.client.statement.bodyAsText
 import io.ktor.http.ContentType
 import io.ktor.http.HttpHeaders
 import io.ktor.http.HttpMethod
@@ -258,5 +259,57 @@ class AccountApi(
     suspend fun removeRating(releaseId: Int) {
         call(HttpMethod.Delete, "/anime/releases/$releaseId/rating", auth = true)
         writes++
+    }
+
+    // ── Настройки аккаунта (§7.4; форматы из кода сайта, проверены 17.12.2026) ──
+
+    /** POST формы настроек: 422 превращается в [AccountFormException] с полем из [fields]. */
+    private suspend fun form(path: String, body: Any, fields: List<String>): HttpResponse = try {
+        authJson(HttpMethod.Post, path, body)
+    } catch (e: ClientRequestException) {
+        if (e.response.status != HttpStatusCode.UnprocessableEntity) throw e
+        throw parseFormError(e.response.bodyAsText(), fields)
+    }
+
+    /** Новый никнейм; ответ — профиль целиком. */
+    suspend fun updateNickname(nickname: String): ProfileDto =
+        form("$ACCOUNT_SETTINGS/updateNickname", NicknameBody(nickname), listOf("new_nickname")).body()
+
+    /** Новый логин; ответ — профиль целиком. Проверять формат до вызова: сервер не проверяет ([AccountRules]). */
+    suspend fun updateLogin(login: String): ProfileDto =
+        form("$ACCOUNT_SETTINGS/updateLogin", LoginBody(login), listOf("new_login")).body()
+
+    /** Смена пароля. Текущий пустой — если пароля не было (так у сайта). */
+    suspend fun updatePassword(current: String, new: String, confirmation: String) {
+        form(
+            "$ACCOUNT_SETTINGS/updatePassword",
+            PasswordBody(current, new, confirmation),
+            listOf("current_password", "new_password", "new_password_confirmation"),
+        )
+    }
+
+    /** Устройства, где выполнен вход. */
+    suspend fun sessions(): List<UserSessionDto> = authGet("/accounts/users/me/settings/sessions/fetchUserSessions")
+
+    suspend fun closeSession(id: String) {
+        call(HttpMethod.Delete, "/accounts/users/me/settings/sessions/deleteUserSession/$id", auth = true)
+        writes++
+    }
+
+    suspend fun closeOtherSessions() {
+        call(HttpMethod.Delete, "/accounts/users/me/settings/sessions/deleteAllOtherSessions", auth = true)
+        writes++
+    }
+
+    /**
+     * Переворачивает рекламный флаг; ответ — профиль с новым значением. Повторный запрос того же
+     * флага сразу после первого сервер не выполняет (проверено 17.12.2026), поэтому верим только
+     * ответу, а не своему ожиданию.
+     */
+    suspend fun toggleAd(toggle: AdToggle): ProfileDto =
+        call(HttpMethod.Post, "/accounts/users/me/settings/site/${toggle.endpoint}", auth = true).also { writes++ }.body()
+
+    private companion object {
+        const val ACCOUNT_SETTINGS = "/accounts/users/me/settings/account"
     }
 }

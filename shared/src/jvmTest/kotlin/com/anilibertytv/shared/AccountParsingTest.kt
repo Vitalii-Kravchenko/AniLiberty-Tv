@@ -2,6 +2,7 @@ package com.anilibertytv.shared
 
 import com.anilibertytv.shared.account.HistoryPageDto
 import com.anilibertytv.shared.account.ProfileDto
+import com.anilibertytv.shared.account.UserSessionDto
 import com.anilibertytv.shared.api.ApiJson
 import com.anilibertytv.shared.model.PageDto
 import com.anilibertytv.shared.model.ReleaseDto
@@ -44,5 +45,21 @@ class AccountParsingTest {
         val p = ApiJson.decodeFromString<PageDto<ReleaseDto>>(read("account_favorites.json"))
         assertEquals(9433, p.data.single().id)
         assertEquals(1, p.meta.pagination.total)
+    }
+
+    /** Сессии (17.12.2026): у телевизора устройство — `false`, у телефона версии — числа. */
+    @Test fun sessions() {
+        val list = ApiJson.decodeFromString<List<UserSessionDto>>(read("account_sessions.json"))
+        assertEquals(2, list.size)
+        val tv = list[0]
+        assertTrue(tv.isCurrent)
+        assertNull(tv.title)
+        assertNull(tv.deviceName)
+        assertEquals("Netherlands", tv.country)
+        val phone = list[1]
+        assertEquals("Safari 27.2 · iPhone", phone.title)
+        assertEquals("iOS", phone.platform)
+        assertTrue(phone.isMobile)
+        assertEquals("2026-12-17T00:03:10+00:00", phone.lastActive)
     }
 }

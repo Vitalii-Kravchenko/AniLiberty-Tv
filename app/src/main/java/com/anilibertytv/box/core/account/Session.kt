@@ -121,6 +121,13 @@ class SessionRepository(
         store.setProfile(p)
     }
 
+    /** Профиль из ответа настроек (никнейм, логин, реклама): сразу на экраны, без лишнего запроса. */
+    suspend fun applyProfile(p: ProfileDto) {
+        if (tokens.token() == null) return
+        profile.value = p
+        store.setProfile(p)
+    }
+
     /** Выход: сессия на сервере закрывается, токен забывается; прогресс на устройстве остаётся. */
     suspend fun signOut() {
         api.logout()

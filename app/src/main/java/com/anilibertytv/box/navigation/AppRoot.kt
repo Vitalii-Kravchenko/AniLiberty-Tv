@@ -311,7 +311,7 @@ fun AppRoot(
                         onOpenFranchise = { nav.navigate(FranchiseRoute(it)) },
                     )
                 }
-                composable<SettingsRoute> { SettingsScreen(onOverscan = { calibrating = true }, onTeam = { nav.navigate(TeamRoute) }) }
+                composable<SettingsRoute> { SettingsScreen(onOverscan = { calibrating = true }, onTeam = { nav.navigate(TeamRoute) }, onLogin = { nav.navigate(LoginRoute) }) }
             }
         }
       }
