@@ -849,7 +849,7 @@
     <string name="report_sending">Отправляем отчёт %1$s…</string>
     <string name="report_sending_text">Обычно это занимает пару секунд.</string>
     <string name="report_sent">Отчёт %1$s отправлен</string>
-    <string name="report_sent_qr">Наведите камеру телефона на код и опишите, что случилось. Аккаунт не нужен — описание прикрепится к этому отчёту.</string>
+    <string name="report_sent_qr">Наведите камеру телефона на код и опишите, что случилось. Можно приложить до 3 фото экрана. Аккаунт не нужен: описание прикрепится к этому отчёту.</string>
     <string name="report_sent_text">Спасибо! Разработчик получит его вместе с технической информацией.</string>
     <string name="report_ready">Отчёт %1$s готов</string>
     <string name="report_fallback_qr">Наведите камеру телефона на код: откроется готовая задача на GitHub с технической информацией. Допишите, что случилось, и отправьте (нужен вход в GitHub).</string>

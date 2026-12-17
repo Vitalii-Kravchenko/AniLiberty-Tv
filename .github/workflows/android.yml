@@ -50,6 +50,9 @@ jobs:
       - name: Сборка, тесты и lint
         run: ./gradlew :shared:jvmTest :app:assembleDebug :app:lintDebug :app:recordRoborazziDebug --stacktrace
 
+      - name: Сервер отчётов (Worker)
+        run: node tools/reports-worker/test.mjs
+
       - name: APK (debug)
         uses: actions/upload-artifact@v7
         with:
