@@ -8,6 +8,7 @@ coroutines = "1.11.0"
 serialization = "1.13.0"
 ktor = "3.6.2"
 coil = "3.7.0"
+leakcanary = "2.14"
 composeBom = "2026.12.00"
 tvMaterial = "1.1.0"
 activityCompose = "1.13.0"
@@ -38,6 +39,7 @@ ktor-client-content-negotiation = { module = "io.ktor:ktor-client-content-negoti
 ktor-serialization-kotlinx-json = { module = "io.ktor:ktor-serialization-kotlinx-json", version.ref = "ktor" }
 ktor-client-okhttp = { module = "io.ktor:ktor-client-okhttp", version.ref = "ktor" }
 ktor-client-mock = { module = "io.ktor:ktor-client-mock", version.ref = "ktor" }
+leakcanary = { module = "com.squareup.leakcanary:leakcanary-android", version.ref = "leakcanary" }
 coil-compose = { module = "io.coil-kt.coil3:coil-compose", version.ref = "coil" }
 coil-network-okhttp = { module = "io.coil-kt.coil3:coil-network-okhttp", version.ref = "coil" }
 androidx-compose-bom = { module = "androidx.compose:compose-bom", version.ref = "composeBom" }

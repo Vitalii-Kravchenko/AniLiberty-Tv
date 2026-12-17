@@ -149,6 +149,8 @@ dependencies {
 
     debugImplementation(libs.androidx.compose.ui.tooling)
     debugImplementation(libs.androidx.compose.ui.test.manifest)
+    // утечки памяти — только в debug-сборке (чек-лист §8); в релиз не попадает
+    debugImplementation(libs.leakcanary)
 
     testImplementation(libs.junit)
     testImplementation(libs.robolectric)

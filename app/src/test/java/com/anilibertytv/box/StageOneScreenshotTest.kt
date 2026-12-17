@@ -115,10 +115,16 @@ class StageOneScreenshotTest {
                 AppScaffold(RailItem.Home, {}) { ReleaseContent(UiState.Content(Samples.releaseData), Samples.timecodes, {}) }
             }
             // без сети — сохранённая версия с плашкой справа сверху (§6.4)
-            shot("s6-home-offline$sfx", fs) {
+            shot("s1-home-offline$sfx", fs) {
                 AppScaffold(RailItem.Home, {}) { HomeContent(UiState.Content(Samples.home.copy(offline = true)), Samples.continueItems, loginHint = true, onRetry = {}) }
             }
-            shot("s6-release-offline$sfx", fs) {
+            // релиз без эпизодов и недоступный в регионе (§8 «Данные», «Плеер»): плашка, нет «Смотреть»
+            shot("s1-release-blocked$sfx", fs) {
+                AppScaffold(RailItem.Home, {}) {
+                    ReleaseContent(UiState.Content(Samples.releaseData.copy(release = Samples.release.copy(episodes = emptyList(), isBlockedByGeo = true))), emptyMap(), {})
+                }
+            }
+            shot("s1-release-offline$sfx", fs) {
                 AppScaffold(RailItem.Home, {}) { ReleaseContent(UiState.Content(Samples.releaseData.copy(offline = true)), Samples.timecodes, {}) }
             }
             shot("s1-player-controls$sfx", fs, before = focusByDescription("Пауза")) { Player(controls = true) }
@@ -179,6 +185,25 @@ class StageOneScreenshotTest {
 
     @Config(qualifiers = "ru-w1080dp-h540dp-land-television-xhdpi")
     @Test fun screensDci() = allScreens("dci")
+
+    /** Релиз без эпизодов и с блокировкой: понятная плашка, кнопок просмотра нет, ничего не падает. */
+    @Test fun releaseBlockedWithoutEpisodes() {
+        compose.setContent {
+            AniLibertyTheme {
+                AppScaffold(RailItem.Home, {}) {
+                    ReleaseContent(UiState.Content(Samples.releaseData.copy(release = Samples.release.copy(episodes = emptyList(), isBlockedByCopyrights = true))), emptyMap(), {})
+                }
+            }
+        }
+        compose.waitForIdle()
+        compose.onNode(hasText("Недоступно по требованию правообладателя")).assertExists()
+        compose.onNode(hasText("Смотреть") and hasClickAction()).assertDoesNotExist()
+        compose.onNode(hasText("Продолжить") and hasClickAction()).assertDoesNotExist()
+    }
+
+    /** Чек-лист §8: самый узкий телевизор из §3.7 — 1024×540 dp (1280×540 — это 21:9 выше). */
+    @Config(qualifiers = "ru-w1024dp-h540dp-land-television-xhdpi")
+    @Test fun screens1024() = allScreens("1024")
 
     /**
      * Заставка (§4.1): кадры 0,3 / 0,7 / 1,1 / 1,3 с, середина полёта и конец.
