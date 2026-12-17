@@ -51,6 +51,46 @@ object Format {
         }
     }
 
+    /**
+     * Когда вышла серия (`published_at`): «сегодня в 14:30», «вчера в 09:10», «позавчера» или
+     * «13 дек». Старше [maxDays] дней — null: дата давней серии зрителю ничего не говорит.
+     */
+    fun published(
+        res: Resources,
+        iso: String?,
+        maxDays: Long = 6,
+        today: LocalDate = LocalDate.now(),
+        zone: ZoneId = ZoneId.systemDefault(),
+    ): String? {
+        val t = iso?.let { runCatching { OffsetDateTime.parse(it).atZoneSameInstant(zone) }.getOrNull() } ?: return null
+        val days = today.toEpochDay() - t.toLocalDate().toEpochDay()
+        if (days !in 0..maxDays) return null
+        val time = hhmm.format(t)
+        return when (days) {
+            0L -> res.getString(R.string.fmt_today_at, time)
+            1L -> res.getString(R.string.fmt_yesterday_at, time)
+            else -> relativeDay(res, iso, today, zone)
+        }
+    }
+
+    private val hhmm = DateTimeFormatter.ofPattern("HH:mm")
+
+    /**
+     * Плашка на кадре серии: «вчера в 21:40 · 24 мин» у вышедшей за неделю, иначе «24 мин».
+     * Варианты — от длинного к короткому: карточка берёт первый, что влезает.
+     */
+    fun episodeChip(
+        res: Resources,
+        durationSec: Int,
+        publishedIso: String?,
+        today: LocalDate = LocalDate.now(),
+        zone: ZoneId = ZoneId.systemDefault(),
+    ): List<String> {
+        val dur = if (durationSec > 0) minutes(res, durationSec) else null
+        val pub = published(res, publishedIso, today = today, zone = zone)
+        return listOfNotNull(if (pub != null && dur != null) "$pub · $dur" else null, pub, dur)
+    }
+
     /** «26 мин» из секунд. */
     fun minutes(res: Resources, sec: Int): String = res.getString(R.string.fmt_minutes, (sec + 30) / 60)
 

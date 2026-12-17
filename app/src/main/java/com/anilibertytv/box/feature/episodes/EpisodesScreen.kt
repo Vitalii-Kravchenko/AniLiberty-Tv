@@ -308,7 +308,7 @@ fun EpisodesContent(
                                 preview = ImageUrlResolver.resolve(ep.preview?.best()),
                                 title = stringResource(R.string.episode_n, ep.number),
                                 subtitle = ep.name?.takeIf { it.isNotBlank() },
-                                chip = if (dur > 0) listOf(Format.minutes(res, dur)) else emptyList(),
+                                chip = Format.episodeChip(res, dur, ep.publishedAt),
                                 progress = tc?.let { if (dur > 0 && !watched) it.positionSec.toFloat() / dur else null },
                                 watched = watched,
                                 width = cardW,

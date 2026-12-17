@@ -70,6 +70,8 @@
     <string name="fmt_today">сегодня</string>
     <string name="fmt_yesterday">вчера</string>
     <string name="fmt_day_before">позавчера</string>
+    <string name="fmt_today_at">сегодня в %1$s</string>
+    <string name="fmt_yesterday_at">вчера в %1$s</string>
     <plurals name="fmt_episodes">
         <item quantity="one">%1$d эпизод</item>
         <item quantity="few">%1$d эпизода</item>
@@ -153,8 +155,10 @@
     <string name="release_watch_episode">Смотреть Э%1$s</string>
     <string name="release_episodes">Эпизоды</string>
     <string name="release_external_only">Этот релиз доступен только во внешнем плеере — откройте его на сайте по QR-коду ниже</string>
-    <string name="release_ongoing">В озвучке</string>
-    <string name="release_finished">Завершён</string>
+    <string name="release_ongoing">Онгоинг</string>
+    <string name="release_dubbing">В озвучке</string>
+    <string name="release_dubbing_done">Озвучка завершена</string>
+    <string name="release_announce">Анонс</string>
     <string name="release_shikimori">Шикимори</string>
     <string name="release_franchise">Франшиза</string>
     <string name="release_similar">Похожие</string>
@@ -432,6 +436,7 @@
     <string name="schedule_waiting">Ждём %1$d-й из %2$d</string>
     <string name="schedule_waiting_open">Ждём %1$d-й</string>
     <string name="schedule_released">%1$d эпизод</string>
+    <string name="schedule_released_at">%1$d эпизод · %2$s</string>
     <string name="schedule_complete">Сезон вышел целиком</string>
     <string name="schedule_mine">Только мои</string>
     <string name="schedule_empty_mine">В этот день ничего из избранного, «Смотрю» и «Запланировано»</string>
@@ -562,10 +567,12 @@
     <string name="my_filters">Фильтры</string>
     <string name="my_filters_title">Фильтры избранного</string>
     <string name="my_filters_hint">Здесь только то, что есть в вашем избранном.</string>
+    <string name="my_filters_hint_col">Здесь то, что есть в ваших коллекциях. Фильтры общие для всех коллекций.</string>
     <string name="my_filters_year">Год</string>
     <string name="my_filters_loading">Загружаем фильтры…</string>
     <string name="my_filters_error">Не удалось загрузить фильтры. Проверьте соединение.</string>
     <string name="my_filters_none">В избранном пока нечего фильтровать.</string>
+    <string name="my_filters_none_col">В коллекциях пока нечего фильтровать.</string>
     <string name="my_filtered_empty">Ничего не нашлось: попробуйте убрать часть фильтров.</string>
     <string name="my_status_title">Эпизоды</string>
     <string name="my_status_all">Все эпизоды</string>

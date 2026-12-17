@@ -76,6 +76,7 @@ class ReleaseViewModel @Inject constructor(
     private val session: SessionRepository,
     private val cache: com.anilibertytv.box.core.data.DiskCache,
     private val warmup: com.anilibertytv.box.core.prefetch.PlaybackWarmup,
+    private val covers: com.anilibertytv.box.core.data.CoverStore,
 ) : ViewModel() {
     private val idOrAlias = savedState.toRoute<ReleaseRoute>().idOrAlias
 
@@ -115,6 +116,10 @@ class ReleaseViewModel @Inject constructor(
 
     init {
         load()
+        // широкий кадр релиза — и для главной: там списки его не отдают
+        viewModelScope.launch {
+            _state.filterIsInstance<UiState.Content<ReleaseData>>().collect { covers.remember(it.data.release) }
+        }
         // быстрый старт (§14 п.2): серия главной кнопки готовится, пока зритель читает описание
         viewModelScope.launch {
             combine(_state.filterIsInstance<UiState.Content<ReleaseData>>().map { it.data.release }, timecodes) { r, tcs -> playTarget(r, tcs) }

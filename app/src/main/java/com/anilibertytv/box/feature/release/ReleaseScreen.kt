@@ -217,10 +217,12 @@ private fun ReleaseLoaded(
     }
 
     val playable = r.episodes.filter { it.hasHls }
-    val backdrop = r.episodes.lastOrNull()?.preview?.best() ?: r.poster?.small()
+    // широкий фоновый кадр релиза, если команда его добавила; иначе — кадр последнего эпизода
+    val cover = r.backgroundCovers.firstOrNull { !it.preview.isNullOrBlank() }
+    val backdrop = cover?.preview ?: r.episodes.lastOrNull()?.preview?.best() ?: r.poster?.small()
 
     Box(Modifier.fillMaxSize()) {
-        HeroBackdrop(backdrop)
+        HeroBackdrop(backdrop, placeholder = cover?.thumbnail)
         CompositionLocalProvider(LocalBringIntoViewSpec provides NoAutoScroll) {
             LazyColumn(state = list, contentPadding = PaddingValues(bottom = 48.dp), modifier = Modifier.fillMaxSize()) {
                 item(key = "header") {
@@ -392,12 +394,24 @@ private fun Header(
 }
 
 private fun tagsOf(res: Resources, r: ReleaseDto): List<String> = listOfNotNull(
-    res.getString(if (r.isOngoing) R.string.release_ongoing else R.string.release_finished),
+    // статус — как на сайте: «Онгоинг», пока аниме выходит, иначе — что с озвучкой
+    res.getString(if (r.isOngoing) R.string.release_ongoing else dubbingTag(r)),
     r.ageRating?.label,
     r.type?.description,
     r.year?.toString(),
     r.season?.description,
 )
+
+/**
+ * Озвучка (`is_in_production`), как на сайте: «В озвучке»; есть серии или релиз заблокирован —
+ * «Озвучка завершена»; ни того ни другого — «Анонс».
+ */
+@androidx.annotation.StringRes
+internal fun dubbingTag(r: ReleaseDto): Int = when {
+    r.isInProduction -> R.string.release_dubbing
+    r.episodes.isNotEmpty() || r.isBlockedByGeo || r.isBlockedByCopyrights -> R.string.release_dubbing_done
+    else -> R.string.release_announce
+}
 
 /**
  * Теги в одну строку (§3.7 п.8): что не влезло, сворачивается в «+N»;
@@ -591,7 +605,7 @@ private fun Episodes(
                         preview = ImageUrlResolver.resolve(ep.preview?.best()),
                         title = stringResource(R.string.episode_n, ep.number),
                         subtitle = ep.name?.takeIf { it.isNotBlank() },
-                        chip = if (dur > 0) listOf(Format.minutes(LocalResources.current, dur)) else emptyList(),
+                        chip = Format.episodeChip(LocalResources.current, dur, ep.publishedAt),
                         progress = tc?.let { if (dur > 0) it.positionSec.toFloat() / dur else null },
                         watched = watched,
                         onClick = { onPlay(ep) },

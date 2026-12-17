@@ -154,7 +154,16 @@ data class ReleaseDto(
     @SerialName("latest_episode") val latestEpisode: EpisodeDto? = null,
     val episodes: List<EpisodeDto> = emptyList(),
     val members: List<MemberDto> = emptyList(),
+    /**
+     * Широкие фоновые кадры (1920×1080) и их миниатюры 32×18 для размытой подложки. В документации
+     * API их нет, сайт их показывает; приходят только в полном релизе (`/anime/releases/{id}`).
+     */
+    @SerialName("background_covers") val backgroundCovers: List<BackgroundCoverDto> = emptyList(),
 )
+
+/** Фоновый кадр релиза: большой кадр и крошечная миниатюра для размытой подложки. */
+@Serializable
+data class BackgroundCoverDto(val preview: String? = null, val thumbnail: String? = null)
 
 /** Старое имя краткого релиза — тот же класс. */
 typealias ReleaseShortDto = ReleaseDto

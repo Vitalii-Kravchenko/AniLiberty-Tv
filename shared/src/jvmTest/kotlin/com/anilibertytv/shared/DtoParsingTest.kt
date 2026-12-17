@@ -34,6 +34,18 @@ class DtoParsingTest {
     }
 
     @Test
+    fun backgroundCovers() {
+        // поле не описано в документации API: кадр 1920×1080 и миниатюра 32×18
+        val json = """{"id": 1, "background_covers": [
+            {"preview": "/storage/releases/background-covers/1/a.jpg", "thumbnail": "/storage/releases/background-covers/1/b.jpg"}]}"""
+        val r = ApiJson.decodeFromString<ReleaseDto>(json)
+        assertEquals("/storage/releases/background-covers/1/a.jpg", r.backgroundCovers.single().preview)
+        assertEquals("/storage/releases/background-covers/1/b.jpg", r.backgroundCovers.single().thumbnail)
+        assertTrue(ApiJson.decodeFromString<ReleaseDto>(read("release.json")).backgroundCovers.isEmpty())
+        assertNotNull(ApiJson.decodeFromString<ReleaseDto>(read("release.json")).episodes.first().publishedAt)
+    }
+
+    @Test
     fun latestHasLatestEpisode() {
         val list = ApiJson.decodeFromString<List<ReleaseDto>>(read("latest.json"))
         assertEquals(2, list.size)

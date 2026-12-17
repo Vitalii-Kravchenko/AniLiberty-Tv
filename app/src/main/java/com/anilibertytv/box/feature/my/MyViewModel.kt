@@ -103,11 +103,21 @@ class MyViewModel @Inject constructor(
     private val _filter = MutableStateFlow(
         saved.get<String>(KEY_FILTER)?.let { runCatching { ApiJson.decodeFromString(FavoriteFilter.serializer(), it) }.getOrNull() } ?: FavoriteFilter(),
     )
-    val filter: StateFlow<FavoriteFilter> = _filter
+
+    /** Фильтры коллекций — один на все пять: значения для них API отдаёт общие. */
+    private val _colFilter = MutableStateFlow(
+        saved.get<String>(KEY_COL_FILTER)?.let { runCatching { ApiJson.decodeFromString(FavoriteFilter.serializer(), it) }.getOrNull() } ?: FavoriteFilter(),
+    )
+
+    /** Фильтр открытой вкладки: избранного или коллекций. */
+    val filter: StateFlow<FavoriteFilter> = combine(_tab, _filter, _colFilter) { t, f, c -> if (t.collection != null) c else f }
+        .stateIn(viewModelScope, SharingStarted.Eagerly, FavoriteFilter())
 
     /** Значения для фильтров: грузятся, только когда открыли «Фильтры»; null — ещё не просили. */
     private val _refs = MutableStateFlow<UiState<FavoriteRefs>?>(null)
-    val refs: StateFlow<UiState<FavoriteRefs>?> = _refs
+    private val _colRefs = MutableStateFlow<UiState<FavoriteRefs>?>(null)
+    val refs: StateFlow<UiState<FavoriteRefs>?> = combine(_tab, _refs, _colRefs) { t, f, c -> if (t.collection != null) c else f }
+        .stateIn(viewModelScope, SharingStarted.Eagerly, null)
 
     /** Счётчики на вкладках: из ID в памяти, без запросов. */
     val counts: StateFlow<Map<MyTab, Int>> = combine(library.favorites, library.collections) { favs, cols ->
@@ -153,12 +163,12 @@ class MyViewModel @Inject constructor(
     private fun pager(t: MyTab): Pager<ReleaseDto> = pagers.getOrPut(t) {
         Pager<ReleaseDto>(viewModelScope, key = { it.id }) { page ->
             val type = t.collection
-            val f = _filter.value
+            val f = if (type == null) _filter.value else _colFilter.value
             val load: suspend () -> PageDto<ReleaseDto> = {
-                if (type == null) api.favorites(page, PAGE, _sort.value, filter = f) else api.collection(type, page, PAGE)
+                if (type == null) api.favorites(page, PAGE, _sort.value, filter = f) else api.collection(type, page, PAGE, filter = f)
             }
             // с фильтрами не сохраняем: без сети показываем ошибку, а не чужую выборку
-            if (type == null && !f.isEmpty) load() else firstPageCached(if (type == null) "${t.name}:${_sort.value.name}" else t.name, ReleaseDto.serializer(), page, load)
+            if (!f.isEmpty) load() else firstPageCached(if (type == null) "${t.name}:${_sort.value.name}" else t.name, ReleaseDto.serializer(), page, load)
         }.also { it.reset() }
     }
 
@@ -197,6 +207,7 @@ class MyViewModel @Inject constructor(
                 stale += MyTab.entries
                 // в избранном другое — и значения фильтров могли поменяться
                 if (_refs.value !is UiState.Loading) _refs.value = null
+                if (_colRefs.value !is UiState.Loading) _colRefs.value = null
                 refreshIfStale()
             }
         }
@@ -240,20 +251,29 @@ class MyViewModel @Inject constructor(
     }
 
     fun setFilter(f: FavoriteFilter) {
+        if (_tab.value.collection != null) {
+            if (_colFilter.value == f) return
+            _colFilter.value = f
+            saved[KEY_COL_FILTER] = ApiJson.encodeToString(FavoriteFilter.serializer(), f)
+            MyTab.entries.filter { it.collection != null }.forEach { pagers[it]?.reset() }
+            return
+        }
         if (_filter.value == f) return
         _filter.value = f
         saved[KEY_FILTER] = ApiJson.encodeToString(FavoriteFilter.serializer(), f)
         pagers[MyTab.Favorites]?.reset()
     }
 
-    /** Открыли «Фильтры»: значения из избранного (4 коротких запроса), повторно — из памяти. */
+    /** Открыли «Фильтры»: значения из избранного или коллекций (4 коротких запроса), повторно — из памяти. */
     fun loadRefs(force: Boolean = false) {
-        val cur = _refs.value
+        val collections = _tab.value.collection != null
+        val target = if (collections) _colRefs else _refs
+        val cur = target.value
         if (cur is UiState.Loading || (cur is UiState.Content && !force)) return
-        _refs.value = UiState.Loading
+        target.value = UiState.Loading
         viewModelScope.launch {
-            _refs.value = try {
-                UiState.Content(api.favoriteRefs())
+            target.value = try {
+                UiState.Content(if (collections) api.collectionRefs() else api.favoriteRefs())
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
@@ -289,6 +309,7 @@ class MyViewModel @Inject constructor(
         private const val KEY_TAB = "my_tab"
         private const val KEY_SORT = "my_sort"
         private const val KEY_FILTER = "my_filter"
+        private const val KEY_COL_FILTER = "my_col_filter"
 
         fun ReleaseDto.toMy(seen: ReleaseSeen?, flagNew: Boolean): MyRelease {
             val out = latestEpisode?.ordinal?.takeIf { it > 0 } ?: episodesTotal?.toDouble()
@@ -299,7 +320,7 @@ class MyViewModel @Inject constructor(
 
         /** Вышел эпизод новее последнего просмотренного (бейдж «НОВАЯ СЕРИЯ», §4.3). */
         fun ReleaseDto.hasNewEpisode(seen: ReleaseSeen?): Boolean = seen?.lastNumber != null && NewEpisodes.hasNew(
-            latestEpisode?.ordinal, SyncRepository.parseMs(freshAt), NewEpisodes.LastSeen(seen.lastNumber, seen.lastAt),
+            latestEpisode?.ordinal, SyncRepository.parseMs(latestEpisode?.publishedAt ?: freshAt), NewEpisodes.LastSeen(seen.lastNumber, seen.lastAt),
         )
     }
 }

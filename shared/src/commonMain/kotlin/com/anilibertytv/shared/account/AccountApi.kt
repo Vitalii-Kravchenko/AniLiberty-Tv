@@ -185,8 +185,12 @@ class AccountApi(
      * Значения фильтров избранного — четыре коротких запроса параллельно, только когда
      * открыли «Фильтры». Жанры по алфавиту, годы от новых к старым.
      */
-    suspend fun favoriteRefs(): FavoriteRefs = coroutineScope {
-        val base = "/accounts/users/me/favorites/references"
+    suspend fun favoriteRefs(): FavoriteRefs = refs("/accounts/users/me/favorites/references")
+
+    /** Значения фильтров коллекций — общие для всех пяти коллекций (так их отдаёт API). */
+    suspend fun collectionRefs(): FavoriteRefs = refs("/accounts/users/me/collections/references")
+
+    private suspend fun refs(base: String): FavoriteRefs = coroutineScope {
         val genres = async { authGet<List<GenreDto>>("$base/genres") }
         val types = async { authGet<List<ValueDto>>("$base/types") }
         val years = async { authGet<List<Int>>("$base/years") }
@@ -218,12 +222,15 @@ class AccountApi(
         page: Int,
         limit: Int = 30,
         search: String? = null,
+        filter: FavoriteFilter = FavoriteFilter(),
     ): PageDto<ReleaseDto> = authGet("/accounts/users/me/collections/releases") {
         parameter("type_of_collection", type.apiValue)
         parameter("page", page)
         parameter("limit", limit)
         parameter("exclude", CatalogFilter.GRID_EXCLUDE)
         if (!search.isNullOrBlank()) parameter("f[search]", search)
+        // те же фильтры, что у избранного (`f[genres]`, `f[types]`, `f[years]`, `f[age_ratings]`)
+        filter.params().forEach { (k, v) -> parameter(k, v) }
     }
 
     /** Кладёт релиз в коллекцию; если он был в другой — сервер его переносит. */

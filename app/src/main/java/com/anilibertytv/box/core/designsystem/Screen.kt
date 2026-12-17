@@ -92,9 +92,13 @@ fun backdropSize(window: IntSize, weak: Boolean): IntSize {
     return IntSize(max, (window.height.toLong() * max / window.width).toInt())
 }
 
-/** Фон hero (главная, релиз): кадр справа, слева и снизу уходит в цвет фона (§3.3). */
+/**
+ * Фон hero (главная, релиз): кадр справа, слева и снизу уходит в цвет фона (§3.3).
+ * [placeholder] — крошечная миниатюра широкого кадра (32×18): растянутая, она выглядит размытым
+ * кадром и видна, пока большой ещё грузится.
+ */
 @Composable
-fun HeroBackdrop(url: String?, modifier: Modifier = Modifier, dim: Float = 0f) {
+fun HeroBackdrop(url: String?, modifier: Modifier = Modifier, dim: Float = 0f, placeholder: String? = null) {
     val context = LocalContext.current
     val window = LocalWindowInfo.current.containerSize
     // crossfade фона — только в «Полных» анимациях (§3.5 п.10)
@@ -110,7 +114,14 @@ fun HeroBackdrop(url: String?, modifier: Modifier = Modifier, dim: Float = 0f) {
                 .build()
         }
     }
+    val under = remember(placeholder) {
+        placeholder?.let { ImageRequest.Builder(context).data(ImageUrlResolver.resolve(it)).crossfade(false).build() }
+    }
+    val layer = Modifier.fillMaxSize().graphicsLayer { alpha = 0.9f - dim; compositingStrategy = CompositingStrategy.ModulateAlpha }
     Box(modifier.fillMaxSize()) {
+        if (under != null) {
+            AsyncImage(model = under, contentDescription = null, contentScale = ContentScale.Crop, alignment = Alignment.TopEnd, modifier = layer)
+        }
         if (request != null) {
             AsyncImage(
                 model = request,
@@ -118,7 +129,7 @@ fun HeroBackdrop(url: String?, modifier: Modifier = Modifier, dim: Float = 0f) {
                 contentScale = ContentScale.Crop,
                 alignment = Alignment.TopEnd,
                 // ModulateAlpha: прозрачность прямо в отрисовке картинки, без отдельного слоя во весь экран
-                modifier = Modifier.fillMaxSize().graphicsLayer { alpha = 0.9f - dim; compositingStrategy = CompositingStrategy.ModulateAlpha },
+                modifier = layer,
             )
         }
         Box(Modifier.fillMaxSize().background(HeroFadeLeft))

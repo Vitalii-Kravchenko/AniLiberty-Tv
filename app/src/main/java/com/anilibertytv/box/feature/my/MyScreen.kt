@@ -178,18 +178,19 @@ fun MyContent(
                 OfflineBadge(edge = false)
                 Spacer(Modifier.width(12.dp))
             }
+            // «Фильтры» — у избранного и коллекций. Без сети их всё равно не загрузить — кнопку
+            // прячем, чтобы строка не теснилась
+            if (tab != MyTab.History && !offline) {
+                AppButton(
+                    stringResource(R.string.my_filters),
+                    onClick = { actions.loadRefs(false); sheet = MySheet.Filters },
+                    icon = AppIcons.Filter,
+                    extra = filter.count.takeIf { it > 0 }?.toString(),
+                )
+                if (tab == MyTab.Favorites) Spacer(Modifier.width(12.dp))
+            }
             when (tab) {
                 MyTab.Favorites -> {
-                    // без сети фильтры всё равно не загрузить — кнопку прячем, чтобы строка не теснилась
-                    if (!offline) {
-                        AppButton(
-                            stringResource(R.string.my_filters),
-                            onClick = { actions.loadRefs(false); sheet = MySheet.Filters },
-                            icon = AppIcons.Filter,
-                            extra = filter.count.takeIf { it > 0 }?.toString(),
-                        )
-                        Spacer(Modifier.width(12.dp))
-                    }
                     AppButton(sortName(sort), onClick = { sheet = MySheet.Sort }, icon = AppIcons.Sort, trailingIcon = AppIcons.ChevronDown)
                 }
                 MyTab.History -> {
@@ -226,7 +227,7 @@ fun MyContent(
         when {
             signedIn == null || st.firstLoad -> GridSkeleton(minColumns = minCols, contentPadding = pad)
             st.items.isEmpty() && st.error != null -> ErrorState(stringResource(R.string.my_error_title), stringResource(R.string.catalog_offline_text), actions.retry, details = st.error)
-            st.items.isEmpty() && tab == MyTab.Favorites && !filter.isEmpty -> FilteredEmpty { actions.setFilter(FavoriteFilter()) }
+            st.items.isEmpty() && tab != MyTab.History && !filter.isEmpty -> FilteredEmpty { actions.setFilter(FavoriteFilter()) }
             st.items.isEmpty() && tab == MyTab.History && (period != null || status != null) ->
                 FilteredEmpty { actions.setPeriod(null); actions.setStatus(null) }
             st.items.isEmpty() -> EmptyTab(tab)
@@ -299,6 +300,7 @@ fun MyContent(
         MySheet.Filters -> FavoriteFilterSheet(
             refs = refs,
             filter = filter,
+            collections = tab.collection != null,
             onApply = actions.setFilter,
             onRetry = { actions.loadRefs(true) },
             onClose = { sheet = null },
@@ -385,6 +387,7 @@ private fun statusName(s: HistoryStatus?): String = stringResource(
 private fun FavoriteFilterSheet(
     refs: UiState<FavoriteRefs>?,
     filter: FavoriteFilter,
+    collections: Boolean,
     onApply: (FavoriteFilter) -> Unit,
     onRetry: () -> Unit,
     onClose: () -> Unit,
@@ -415,9 +418,9 @@ private fun FavoriteFilterSheet(
                 AppButton(stringResource(R.string.action_retry), onClick = onRetry, icon = AppIcons.Refresh)
             }
             r == null -> Text(stringResource(R.string.my_filters_loading), style = AppType.Body, color = AppColors.Muted)
-            !any -> Text(stringResource(R.string.my_filters_none), style = AppType.Body, color = AppColors.Muted)
+            !any -> Text(stringResource(if (collections) R.string.my_filters_none_col else R.string.my_filters_none), style = AppType.Body, color = AppColors.Muted)
             else -> {
-                Text(stringResource(R.string.my_filters_hint), style = AppType.Caption, color = AppColors.Faint)
+                Text(stringResource(if (collections) R.string.my_filters_hint_col else R.string.my_filters_hint), style = AppType.Caption, color = AppColors.Faint)
                 var firstSet = false
                 fun Modifier.firstFocus(): Modifier = if (firstSet) this else { firstSet = true; focusRequester(first) }
                 if (r.genres.isNotEmpty()) {

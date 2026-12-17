@@ -12,6 +12,7 @@ import io.ktor.http.HttpHeaders
 import io.ktor.http.HttpMethod
 import io.ktor.http.HttpStatusCode
 import io.ktor.http.content.OutgoingContent
+import io.ktor.http.decodeURLQueryComponent
 import io.ktor.http.headersOf
 import kotlinx.coroutines.flow.toList
 import kotlinx.coroutines.test.currentTime
@@ -199,6 +200,33 @@ class AccountApiTest {
         assertEquals(listOf(2023, 2020, 2019), r.years)
         assertEquals("ТВ", r.types.single().description)
         assertEquals("16+", r.ageRatings.single().label)
+    }
+
+    @Test fun collectionFiltersAndRefs() = runTest {
+        val urls = mutableListOf<String>()
+        val a = api { req ->
+            urls += req.url.encodedPath + "?" + req.url.encodedQuery
+            val p = req.url.encodedPath
+            val body = when {
+                p.endsWith("/collections/releases") -> """{"data":[],"meta":{"pagination":{"total":0,"count":0,"per_page":30,"current_page":1,"total_pages":1}}}"""
+                p.endsWith("/genres") -> """[{"id":8,"name":"Драма"}]"""
+                p.endsWith("/types") -> """[{"value":"TV","description":"ТВ"}]"""
+                p.endsWith("/years") -> "[2020,2023]"
+                p.endsWith("/age-ratings") -> "[]"
+                else -> error(p)
+            }
+            respond(body, HttpStatusCode.OK, json)
+        }
+        a.collection(CollectionType.Watching, 1, filter = FavoriteFilter(genres = setOf(8, 5), years = setOf(2023)))
+        val q = urls.single().decodeURLQueryComponent()
+        assertTrue("type_of_collection=WATCHING" in q, q)
+        assertTrue("f[genres]=5,8" in q, q)
+        assertTrue("f[years]=2023" in q, q)
+        urls.clear()
+        val r = a.collectionRefs()
+        assertTrue(urls.all { it.startsWith("/api/v1/accounts/users/me/collections/references/") }, urls.toString())
+        assertEquals(4, urls.size)
+        assertEquals(listOf(2023, 2020), r.years)
     }
 
     @Test fun historyPage() = runTest {

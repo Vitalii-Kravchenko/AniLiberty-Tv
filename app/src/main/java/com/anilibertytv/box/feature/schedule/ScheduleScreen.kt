@@ -41,6 +41,8 @@ import androidx.lifecycle.viewModelScope
 import androidx.tv.material3.Icon
 import androidx.tv.material3.Text
 import com.anilibertytv.box.R
+import com.anilibertytv.box.core.util.Format
+import androidx.compose.ui.platform.LocalResources
 import com.anilibertytv.box.core.account.LibraryRepository
 import com.anilibertytv.box.core.account.SessionRepository
 import com.anilibertytv.box.core.datastore.UiPrefs
@@ -275,7 +277,12 @@ fun ScheduleContent(
                             releaseId = r.id,
                             meta = meta ?: r.yearAndType(),
                             metaAccent = accent,
-                            metaShort = if (!accent && next != null && next > 0) stringResource(R.string.schedule_waiting_open, next) else null,
+                            metaShort = when {
+                                !accent && next != null && next > 0 -> stringResource(R.string.schedule_waiting_open, next)
+                                // длинное «11 эпизод · сегодня в 14:30» не влезло — без времени
+                                accent -> item.publishedEpisode?.ordinal?.toInt()?.let { stringResource(R.string.schedule_released, it) }
+                                else -> null
+                            },
                             onClick = { onOpen(r.routeKey) },
                             modifier = Modifier
                                 .then(if (r.id == lastFocus) Modifier.focusRequester(restore) else Modifier)
@@ -299,7 +306,11 @@ private fun scheduleLabel(item: ScheduleItemDto): Pair<String?, Boolean> {
     val next = item.nextEpisodeNumber
     val total = item.release.episodesTotal
     return when {
-        published != null && published > 0 -> stringResource(R.string.schedule_released, published) to true
+        published != null && published > 0 -> {
+            // когда именно вышла (`published_at`): «11 эпизод · сегодня в 14:30»
+            val at = Format.published(LocalResources.current, item.publishedEpisode?.publishedAt)
+            (if (at != null) stringResource(R.string.schedule_released_at, published, at) else stringResource(R.string.schedule_released, published)) to true
+        }
         next != null && next > 0 && total != null && total > 0 -> stringResource(R.string.schedule_waiting, next, total) to false
         next != null && next > 0 -> stringResource(R.string.schedule_waiting_open, next) to false
         item.fullSeasonReleased -> stringResource(R.string.schedule_complete) to false

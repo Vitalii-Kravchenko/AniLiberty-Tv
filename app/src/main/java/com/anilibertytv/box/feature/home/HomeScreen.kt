@@ -61,6 +61,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.State
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -106,6 +107,7 @@ import com.anilibertytv.box.core.designsystem.AppIcons
 import com.anilibertytv.box.core.designsystem.AppType
 import com.anilibertytv.box.core.designsystem.EpisodeCard
 import com.anilibertytv.box.core.designsystem.HeroBackdrop
+import com.anilibertytv.box.core.data.CoverEntry
 import com.anilibertytv.box.core.designsystem.NoAutoScroll
 import com.anilibertytv.box.core.designsystem.toTop
 import com.anilibertytv.box.core.designsystem.LocalDpadHold
@@ -139,6 +141,8 @@ data class HeroInfo(
     val backdrop: String?,
     /** Промо без релиза (объявление проекта или реклама): вместо текста — баннер (§4.3, §7.6). */
     val promo: PromotionDto? = null,
+    /** Релиз, чей широкий фоновый кадр заменяет [backdrop], когда он известен. */
+    val coverId: Int? = null,
 )
 
 @Composable
@@ -170,6 +174,8 @@ fun HomeScreen(
     val newEpisodes by viewModel.newEpisodes.collectAsStateWithLifecycle()
     val rows by viewModel.rows.collectAsStateWithLifecycle()
     val favoriteUpdates by viewModel.favoriteUpdates.collectAsStateWithLifecycle()
+    // State, а не значение: новый кадр перерисовывает только фон, а не всю главную
+    val covers = viewModel.covers.collectAsStateWithLifecycle()
     // вернулись на главную (из плеера, с сайта) — свежий «Продолжить просмотр» аккаунта, не чаще раза в 2 мин
     LifecycleResumeEffect(Unit) {
         viewModel.refreshAccount()
@@ -198,6 +204,8 @@ fun HomeScreen(
             favoriteUpdates = favoriteUpdates,
             onOpenGenre = onOpenGenre,
             onOpenFranchise = onOpenFranchise,
+            covers = covers,
+            onWantCover = viewModel::wantCover,
         )
     }
     // Назад на главной — «Выйти?» (§2.1, §4.3)
@@ -232,6 +240,8 @@ fun HomeContent(
     favoriteUpdates: List<ReleaseDto> = emptyList(),
     onOpenGenre: (GenreDto) -> Unit = {},
     onOpenFranchise: (String) -> Unit = {},
+    covers: State<Map<Int, CoverEntry>> = NoCovers,
+    onWantCover: (Int) -> Unit = {},
 ) {
     when (state) {
         UiState.Loading -> HomeSkeleton()
@@ -242,7 +252,7 @@ fun HomeContent(
             onRetry,
             details = state.message,
         )
-        is UiState.Content -> HomeLoaded(state.data, continueItems, loginHint, deviceOnly, onOpenRelease, onPlay, onLogin, onHideHint, onPromoShown, onPromoOpened, newEpisodes, rows, favoriteUpdates, onOpenGenre, onOpenFranchise)
+        is UiState.Content -> HomeLoaded(state.data, continueItems, loginHint, deviceOnly, onOpenRelease, onPlay, onLogin, onHideHint, onPromoShown, onPromoOpened, newEpisodes, rows, favoriteUpdates, onOpenGenre, onOpenFranchise, covers, onWantCover)
     }
 }
 
@@ -263,6 +273,8 @@ private fun HomeLoaded(
     favoriteUpdates: List<ReleaseDto>,
     onOpenGenre: (GenreDto) -> Unit,
     onOpenFranchise: (String) -> Unit,
+    covers: State<Map<Int, CoverEntry>>,
+    onWantCover: (Int) -> Unit,
 ) {
     val hold = LocalDpadHold.current
     val density = LocalDensity.current
@@ -286,13 +298,21 @@ private fun HomeLoaded(
     val window = LocalWindowInfo.current.containerSize
     LaunchedEffect(cardInfo) {
         delay(120)
-        if (hold?.holding != true) prefetchBackdrop(context, cardInfo?.backdrop, window)
+        if (hold?.holding != true) prefetchBackdrop(context, cardInfo?.let { backdropFor(it, covers.value).first }, window)
         delay(180)
         shownCard = cardInfo
     }
     // и фон следующего слайда — до автосмены
     LaunchedEffect(slide, slides.size) {
-        if (slides.size > 1) prefetchBackdrop(context, slides[(slide + 1) % slides.size].backdrop, window)
+        if (slides.size > 1) {
+            val next = slides[(slide + 1) % slides.size]
+            val cover = next.release?.takeIf { !next.banner }?.let { covers.value[it.id]?.preview }
+            prefetchBackdrop(context, cover ?: next.backdrop, window)
+        }
+    }
+    // широкие кадры релизов из слайдов — сразу: их немного, а слайды сменяются сами
+    LaunchedEffect(slides) {
+        slides.forEach { s -> if (!s.banner) s.release?.let { onWantCover(it.id) } }
     }
     // автосмена слайдов каждые 8 с, только пока фокус в hero
     LaunchedEffect(heroFocused, slides.size) {
@@ -318,7 +338,13 @@ private fun HomeLoaded(
     val res = LocalResources.current
     val current = slides.getOrNull(slide)
     val slideShown = heroFocused || shownCard == null
-    val info = if (slideShown) current?.let { s -> s.release?.let { heroOf(res, it, stringResource(s.overline), s.backdrop) } ?: promoInfo(s) } else shownCard
+    val info = if (slideShown) current?.let { s -> s.release?.let { heroOf(res, it, stringResource(s.overline), s.backdrop, coverId = if (s.banner) null else it.id) } ?: promoInfo(s) } else shownCard
+    // фокус задержался на релизе — узнаём его широкий кадр (при удержании стрелки — нет)
+    LaunchedEffect(info?.coverId) {
+        val id = info?.coverId ?: return@LaunchedEffect
+        delay(500)
+        if (hold?.holding != true) onWantCover(id)
+    }
     // рекламный слайд на экране — показ засчитываем (один раз за запуск, как сайт)
     val promoOnScreen = current?.promo?.takeIf { slideShown }
     LaunchedEffect(promoOnScreen?.id) { promoOnScreen?.let(onPromoShown) }
@@ -345,7 +371,7 @@ private fun HomeLoaded(
             .onFocusChanged { if (it.isFocused) { lastFocus = key; onFocus() } }
 
     Box(Modifier.fillMaxSize()) {
-        HeroBackdrop(info?.backdrop)
+        HomeBackdrop(info, covers)
         CompositionLocalProvider(LocalBringIntoViewSpec provides NoAutoScroll) {
             LazyColumn(
                 state = listState,
@@ -744,13 +770,15 @@ private fun ContinueCard(c: ContinueItem, onPlay: (PlayerRoute) -> Unit, modifie
 private fun LatestCard(r: ReleaseDto, onOpen: (String) -> Unit, modifier: Modifier, newEpisode: Boolean = false) {
     val ep = r.latestEpisode?.number
     val res = LocalResources.current
-    val day = Format.relativeDay(res, r.freshAt)
+    // дата выхода самой серии (`published_at`); «поднятие» релиза (`fresh_at`) — если её нет
+    val at = r.latestEpisode?.publishedAt ?: r.freshAt
+    val day = Format.relativeDay(res, at)
     PosterCard(
         title = r.name.main,
         poster = ImageUrlResolver.resolve(r.poster?.best()),
         rating = r.rating?.average,
         releaseId = r.id,
-        isNew = !newEpisode && Format.daysAgo(r.freshAt) == 0L,
+        isNew = !newEpisode && Format.daysAgo(at) == 0L,
         newEpisode = newEpisode,
         label = if (ep == null) emptyList() else listOfNotNull(
             day?.let { res.getString(R.string.home_latest_label, ep, it) },
@@ -769,7 +797,8 @@ private fun ScheduleCard(s: ScheduleItemDto, onOpen: (String) -> Unit, modifier:
     val next = s.nextEpisodeNumber
     val total = r.episodesTotal
     val label = when {
-        published != null -> listOf(
+        published != null -> listOfNotNull(
+            Format.relativeDay(LocalResources.current, s.publishedEpisode?.publishedAt)?.let { stringResource(R.string.home_latest_label, published, it) },
             stringResource(R.string.home_published_label, published),
             stringResource(R.string.home_published_label_short, published),
             stringResource(R.string.episode_abbr, published),
@@ -850,17 +879,33 @@ fun episodesOf(res: Resources, r: ReleaseDto): String? {
     }
 }
 
-fun heroOf(res: Resources, r: ReleaseDto, overline: String, backdrop: String?) = HeroInfo(
+private val NoCovers: State<Map<Int, CoverEntry>> = mutableStateOf(emptyMap())
+
+/** Фон hero и его размытая подложка: широкий кадр релиза, если известен, иначе обычный фон. */
+private fun backdropFor(info: HeroInfo, covers: Map<Int, CoverEntry>): Pair<String?, String?> {
+    val cover = info.coverId?.let { covers[it] }?.takeIf { it.preview != null }
+    return if (cover != null) cover.preview to cover.thumbnail else info.backdrop to null
+}
+
+/** Фон главной: читает кадры здесь, чтобы новый кадр перерисовывал только фон. */
+@Composable
+private fun HomeBackdrop(info: HeroInfo?, covers: State<Map<Int, CoverEntry>>) {
+    val (url, under) = info?.let { backdropFor(it, covers.value) } ?: (null to null)
+    HeroBackdrop(url, placeholder = under)
+}
+
+fun heroOf(res: Resources, r: ReleaseDto, overline: String, backdrop: String?, coverId: Int? = r.id) = HeroInfo(
     overline = overline,
     title = r.name.main,
     meta = metaOf(res, r),
     genres = r.genres.joinToString("  •  ") { it.name },
     description = r.description?.replace(Regex("\\s+"), " ")?.trim(),
     backdrop = backdrop,
+    coverId = coverId,
 )
 
 private fun ReleaseDto.latestInfo(res: Resources): HeroInfo {
-    val day = Format.relativeDay(res, freshAt)
+    val day = Format.relativeDay(res, latestEpisode?.publishedAt ?: freshAt)
     val over = listOfNotNull(res.getString(R.string.home_over_new_episode), day?.uppercase(AppLocale.RU)).joinToString(" · ")
     return heroOf(res, this, over, HomeViewModel.backdropOf(this))
 }
@@ -875,6 +920,7 @@ private fun ContinueItem.heroInfo(res: Resources): HeroInfo {
         genres = "",
         description = null,
         backdrop = preview ?: poster,
+        coverId = releaseId,
     )
 }
 

@@ -59,6 +59,8 @@ data class HeroSlide(
     @StringRes val overline: Int,
     val backdrop: String?,
     val promo: PromotionDto? = null,
+    /** Фон — баннер промо сайта: широкий кадр релиза его не заменяет. */
+    val banner: Boolean = false,
 ) {
     /** id для «Смотреть» и «Подробнее»; у промо без релиза — null. */
     val releaseKey: String? get() = release?.let { r -> r.alias.ifEmpty { r.id.toString() } }
@@ -107,7 +109,14 @@ class HomeViewModel @Inject constructor(
     library: LibraryRepository,
     private val account: AccountApi,
     private val cache: DiskCache,
+    private val coverStore: com.anilibertytv.box.core.data.CoverStore,
 ) : ViewModel() {
+
+    /** Широкие фоновые кадры релизов: hero показывает их вместо кадра эпизода. */
+    val covers: StateFlow<Map<Int, com.anilibertytv.box.core.data.CoverEntry>> = coverStore.covers
+
+    /** Фокус задержался на релизе — узнать его широкий кадр (раз в неделю на релиз). */
+    fun wantCover(releaseId: Int) = coverStore.request(releaseId)
 
     /** Вошёл ли зритель: подсказка о входе и подпись «на этом устройстве» — только гостю (§3.8). */
     val signedIn: StateFlow<Boolean> = session.session.map { it.isUser }
@@ -294,7 +303,7 @@ class HomeViewModel @Inject constructor(
             promo.forEach { p ->
                 val r = p.release
                 when {
-                    r != null -> if (ids.add(r.id)) out += HeroSlide(r, R.string.home_over_recommended, p.image?.best() ?: backdropOf(r))
+                    r != null -> if (ids.add(r.id)) out += HeroSlide(r, R.string.home_over_recommended, p.image?.best() ?: backdropOf(r), banner = p.image?.best() != null)
                     p.isAd && !account.withContentAds -> Unit
                     // «Объявления AniLiberty в баннере» выключены; реклама — только по разделу «Реклама»
                     !p.isAd && !projectPromos -> Unit
