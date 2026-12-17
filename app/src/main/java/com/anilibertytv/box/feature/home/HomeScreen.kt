@@ -867,7 +867,7 @@ fun metaOf(res: Resources, r: ReleaseDto, extra: String? = null): AnnotatedStrin
     }
 }
 
-/** «5 из 12 эпизодов», «12 эпизодов» или «эпизод 5». */
+/** «5 из 12 эпизодов», «12 эпизодов» или «5 эпизод» (с цифры: строка может начинаться с него). */
 fun episodesOf(res: Resources, r: ReleaseDto): String? {
     val last = r.latestEpisode?.number ?: r.episodes.maxByOrNull { it.ordinal }?.number
     val total = r.episodesTotal

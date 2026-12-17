@@ -103,7 +103,7 @@
         <item quantity="other">%1$d оценки зрителей</item>
     </plurals>
     <string name="episode_n">Эпизод %1$s</string>
-    <string name="episode_n_lower">эпизод %1$s</string>
+    <string name="episode_n_lower">%1$s эпизод</string>
     <string name="episode_short">Э%1$s</string>
     <string name="episode_abbr">Эп. %1$s</string>
 
