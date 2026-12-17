@@ -64,6 +64,7 @@
 | [`shared/`](shared) | Общая логика на Kotlin Multiplatform: клиент API, зеркала, модели данных, проверка обновлений, рекламный VAST-движок, тесты |
 | [`baselineprofile/`](baselineprofile) | Профиль запуска (Baseline Profile) и замеры скорости (Macrobenchmark); как запустить — [`docs/benchmark.md`](docs/benchmark.md) |
 | [`tools/reports-worker/`](tools/reports-worker) | Сервер отчётов о проблемах (Cloudflare Worker): создаёт задачи в приватном репозитории, страница описания для телефона |
+| [`.github/workflows/release-check.yml`](.github/workflows/release-check.yml) | Проверка перед релизом: четыре эмулятора Android TV (720p, 1080p, 4K, 1 ГБ) проходят приложение пультом, время старта и кадры — в отчёте |
 | [`.github/workflows/android.yml`](.github/workflows/android.yml) | Автосборка: APK, тесты, lint и скриншоты на каждый push; подписанный релиз кнопкой или по тегу `v*` |
 | [`PLAN.md`](PLAN.md) | Полный план: исследование API и сайта, управление пультом, дизайн-система, все экраны, плеер, архитектура, аккаунт и настройки, реклама как в оригинале, чек-лист надёжности, карта API, этапы разработки, дополнительные функции |
 | [`design/`](design) | Макеты всех экранов 1920×1080 (PNG) с реальными данными и постерами из API |
