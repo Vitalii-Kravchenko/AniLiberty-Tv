@@ -20,4 +20,4 @@ dependencyResolutionManagement {
 }
 
 rootProject.name = "AniLiberty-Tv"
-include(":shared", ":app")
+include(":shared", ":app", ":baselineprofile")

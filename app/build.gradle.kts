@@ -9,6 +9,7 @@ plugins {
     alias(libs.plugins.ksp)
     alias(libs.plugins.hilt)
     alias(libs.plugins.roborazzi)
+    alias(libs.plugins.baselineprofile)
 }
 
 // Подпись релиза: ключ и пароли берутся из keystore.properties (локально) или переменных окружения (CI).
@@ -78,7 +79,13 @@ android {
     splits {
         abi { isEnable = false }
     }
-    defaultConfig { ndk { abiFilters += listOf("arm64-v8a", "armeabi-v7a") } }
+    defaultConfig {
+        ndk {
+            abiFilters += listOf("arm64-v8a", "armeabi-v7a")
+            // профиль запуска снимается на эмуляторе x86 в CI (-Paniliberty.x86=true); в релиз не попадает
+            if (providers.gradleProperty("aniliberty.x86").isPresent) abiFilters += listOf("x86", "x86_64")
+        }
+    }
 
     compileOptions {
         sourceCompatibility = JavaVersion.VERSION_17
@@ -149,6 +156,9 @@ dependencies {
 
     debugImplementation(libs.androidx.compose.ui.tooling)
     debugImplementation(libs.androidx.compose.ui.test.manifest)
+    // профиль запуска (этап 6г): снимается модулем :baselineprofile, ставится ProfileInstaller
+    baselineProfile(project(":baselineprofile"))
+    implementation(libs.androidx.profileinstaller)
     // утечки памяти — только в debug-сборке (чек-лист §8); в релиз не попадает
     debugImplementation(libs.leakcanary)
 
@@ -160,4 +170,12 @@ dependencies {
     testImplementation(libs.androidx.test.ext.junit)
     testImplementation(libs.kotlinx.coroutines.test)
     testImplementation(libs.ktor.client.mock)
+}
+
+baselineProfile {
+    // профиль снимаем вручную (workflow «Baseline Profile» или с приставки), а не при каждой сборке
+    automaticGenerationDuringBuild = false
+    saveInSrc = true
+    // один профиль на все сборки: app/src/main/generated/baselineProfiles/
+    mergeIntoMain = true
 }
