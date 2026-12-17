@@ -745,6 +745,20 @@ class PlayerViewModel @Inject constructor(
         prepare(ep, q, resumeAfterStartMs, playWhenReady = playAfterStart && ui.resumeAsk == null)
     }
 
+    /**
+     * Выход из плеера (Назад, «К релизу»). Звук и картинка останавливаются сразу, а не после
+     * анимации перехода: раньше видео играло под гаснущим экраном. stop() отпускает декодеры
+     * на потоке плеера, поэтому release() в [onStop] потом не держит главный поток.
+     */
+    fun onLeaving() {
+        saveNow()
+        _adPlayer.value?.pause()
+        _player.value?.let {
+            it.pause()
+            it.stop()
+        }
+    }
+
     fun onStop() {
         if (stopped) return
         stopped = true

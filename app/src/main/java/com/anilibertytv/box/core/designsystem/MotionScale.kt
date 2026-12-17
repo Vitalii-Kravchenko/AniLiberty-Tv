@@ -20,13 +20,15 @@ import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.channels.awaitClose
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
-import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.callbackFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.flow.catch
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.Job
 import javax.inject.Inject
 import javax.inject.Singleton
 
@@ -94,15 +96,30 @@ class AppMotion @Inject constructor(
 
     val device: DeviceProfile = DeviceProfile.of(context)
 
+    private val stored = combine(prefs.animations, prefs.animationsSlow) { c, slow -> c to slow }
+        .catch { emit(null to false) }
+
+    private val _slow = MutableStateFlow(false)
+    private val _auto = MutableStateFlow(if (device.weak) AnimationMode.Reduced else AnimationMode.Full)
+    private val _choice = MutableStateFlow<AnimationMode?>(null)
+    private val _mode = MutableStateFlow(if (readSystemScale() == 0f) AnimationMode.Off else _auto.value)
+    private val _ready = MutableStateFlow(false)
+
     /** JankStats увидел, что «Полные» здесь подёргиваются: «Авто» на этой приставке — «Упрощённые». */
-    val slow: StateFlow<Boolean> = prefs.animationsSlow.stateIn(scope, SharingStarted.Eagerly, false)
+    val slow: StateFlow<Boolean> = _slow
 
     /** «Авто»: на слабой или не успевающей приставке — «Упрощённые», иначе «Полные». */
-    val auto: StateFlow<AnimationMode> = slow.map { if (device.weak || it) AnimationMode.Reduced else AnimationMode.Full }
-        .stateIn(scope, SharingStarted.Eagerly, if (device.weak) AnimationMode.Reduced else AnimationMode.Full)
+    val auto: StateFlow<AnimationMode> = _auto
 
     /** Выбор в настройках; null — «Авто». */
-    val choice: StateFlow<AnimationMode?> = prefs.animations.stateIn(scope, SharingStarted.Eagerly, null)
+    val choice: StateFlow<AnimationMode?> = _choice
+
+    /**
+     * Настройки анимаций прочитаны. До этого интерфейс не собирается (системный splash держится):
+     * иначе первые анимации, заставка в том числе, стартовали бы в режиме по умолчанию,
+     * а через долю секунды режим и множитель менялись бы прямо посреди движения.
+     */
+    val ready: StateFlow<Boolean> = _ready
 
     /** «Авто» только что стали «Упрощёнными»: один раз показать подсказку. */
     val slowNotice = MutableStateFlow(false)
@@ -121,15 +138,46 @@ class AppMotion @Inject constructor(
     }.distinctUntilChanged().stateIn(scope, SharingStarted.Eagerly, readSystemScale())
 
     /** Действующий режим. */
-    val mode: StateFlow<AnimationMode> = combine(choice, systemScale, auto) { c, s, a -> if (s == 0f) AnimationMode.Off else c ?: a }
-        .stateIn(scope, SharingStarted.Eagerly, if (readSystemScale() == 0f) AnimationMode.Off else auto.value)
+    val mode: StateFlow<AnimationMode> = _mode
 
     /** Множитель для Recomposer окна. */
     val scale = AppMotionScale()
 
+    /** Время последнего кадра окна (System.nanoTime, мс): по нему ищем паузу между анимациями. */
+    @Volatile private var lastFrameMs = 0L
+    private var scaleJob: Job? = null
+
     init {
         scope.launch {
-            combine(choice, systemScale, auto) { c, s, a -> s * (c ?: a).factor }.collect { scale.set(it) }
+            // всё — в одном сборщике и одним шагом: режим, «Авто», выбор и готовность меняются вместе
+            combine(stored, systemScale) { st, sys -> st to sys }.collect { (st, sys) ->
+                val (c, slowNow) = st
+                val a = if (device.weak || slowNow) AnimationMode.Reduced else AnimationMode.Full
+                _slow.value = slowNow
+                _auto.value = a
+                _choice.value = c
+                _mode.value = if (sys == 0f) AnimationMode.Off else c ?: a
+                applyScale(sys * (c ?: a).factor)
+                _ready.value = true
+            }
+        }
+    }
+
+    /**
+     * Новый множитель длительностей. Анимация Compose пересчитывает своё время через множитель
+     * на каждом кадре, и смена посреди движения — скачок (как было у заставки). Поэтому до
+     * первого кадра меняем сразу, а потом ждём паузы без кадров ([quiet]).
+     */
+    private fun applyScale(v: Float) {
+        scaleJob?.cancel()
+        if (!_ready.value || scale.scaleFactor == v) {
+            scale.set(v)
+            return
+        }
+        scaleJob = scope.launch {
+            val since = nowMs()
+            while (!quiet(nowMs(), lastFrameMs, since)) delay(QUIET_MS / 2)
+            scale.set(v)
         }
     }
 
@@ -142,6 +190,7 @@ class AppMotion @Inject constructor(
      * не трогаем. Вердикт «не успевает» — «Авто» насовсем становится «Упрощёнными».
      */
     fun onFrame(frameStartNanos: Long, isJank: Boolean) {
+        lastFrameMs = nowMs()
         if (choice.value != null || mode.value != AnimationMode.Full) return
         if (jank.onFrame(frameStartNanos / 1_000_000, isJank)) {
             scope.launch {
@@ -153,6 +202,20 @@ class AppMotion @Inject constructor(
 
     /** Приложение не на экране: окно подсчёта не тянется через паузу. */
     fun onFramesPaused() = jank.pause()
+
+    internal companion object {
+        /** Столько без кадров — значит, ни одна анимация не идёт. */
+        const val QUIET_MS = 200L
+
+        /** Дольше паузы не ждём: применяем, даже если экран всё время что-то рисует. */
+        const val MAX_WAIT_MS = 5_000L
+
+        fun nowMs(): Long = System.nanoTime() / 1_000_000
+
+        /** Можно ли сейчас сменить множитель, не дёрнув идущую анимацию. */
+        fun quiet(nowMs: Long, lastFrameMs: Long, sinceMs: Long): Boolean =
+            nowMs - lastFrameMs >= QUIET_MS || nowMs - sinceMs >= MAX_WAIT_MS
+    }
 
     private fun readSystemScale(): Float =
         runCatching { Settings.Global.getFloat(context.contentResolver, Settings.Global.ANIMATOR_DURATION_SCALE, 1f) }.getOrDefault(1f)

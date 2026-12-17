@@ -132,7 +132,7 @@ fun AppToggle(checked: Boolean, modifier: Modifier = Modifier) {
         modifier
             .size(44.dp, 24.dp)
             .clip(CircleShape)
-            .background(track)
+            .drawBehind { drawRect(track) }
             .padding(3.dp),
     ) {
         Box(

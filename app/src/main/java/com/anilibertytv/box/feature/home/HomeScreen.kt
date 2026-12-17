@@ -72,6 +72,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawWithContent
+import androidx.compose.ui.draw.drawWithCache
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.focusRestorer
@@ -355,13 +356,12 @@ private fun HomeLoaded(
                     // ряды, уехавшие вверх, растворяются под текстом hero. Маске нужен отдельный
                     // слой во весь экран — включаем его, только когда ряды правда заехали под текст
                     .graphicsLayer { compositingStrategy = if (underText) CompositingStrategy.Offscreen else CompositingStrategy.Auto }
-                    .drawWithContent {
-                        drawContent()
-                        if (underText && infoHeight > 0) {
-                            drawRect(
-                                Brush.verticalGradient(listOf(Color.Transparent, Color.Black), startY = fadeFrom, endY = fadeTo),
-                                blendMode = BlendMode.DstIn,
-                            )
+                    // градиент — один на высоту описания, а не новый на каждом кадре прокрутки
+                    .drawWithCache {
+                        val mask = Brush.verticalGradient(HeroMask, startY = fadeFrom, endY = fadeTo)
+                        onDrawWithContent {
+                            drawContent()
+                            if (underText && infoHeight > 0) drawRect(mask, blendMode = BlendMode.DstIn)
                         }
                     },
             ) {
@@ -906,3 +906,6 @@ private fun GenreDto.heroInfo(res: Resources): HeroInfo = HeroInfo(
     description = null,
     backdrop = image?.best(),
 )
+
+/** Маска рядов под текстом hero. */
+private val HeroMask = listOf(Color.Transparent, Color.Black)

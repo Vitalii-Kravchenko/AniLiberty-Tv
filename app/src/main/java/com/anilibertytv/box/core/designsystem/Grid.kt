@@ -24,6 +24,7 @@ import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.draw.drawWithContent
+import androidx.compose.ui.draw.drawWithCache
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.selected
@@ -247,23 +248,21 @@ fun JustifiedFlow(
     }
 }
 
+private val EdgeOut = listOf(Color.Black, Color.Transparent)
+private val EdgeIn = listOf(Color.Transparent, Color.Black)
+
 /** Плавное затухание краёв горизонтального ряда, если в ту сторону есть ещё элементы. */
 fun Modifier.edgeFade(state: androidx.compose.foundation.gestures.ScrollableState, width: androidx.compose.ui.unit.Dp = 40.dp): Modifier =
     this
         .graphicsLayer { compositingStrategy = androidx.compose.ui.graphics.CompositingStrategy.Offscreen }
-        .then(Modifier.drawWithContent {
-            drawContent()
+        // градиенты строятся один раз на размер ряда: ряд перерисовывается на каждом кадре прокрутки
+        .then(Modifier.drawWithCache {
             val w = width.toPx()
-            if (state.canScrollForward) {
-                drawRect(
-                    androidx.compose.ui.graphics.Brush.horizontalGradient(listOf(Color.Black, Color.Transparent), startX = size.width - w, endX = size.width),
-                    blendMode = androidx.compose.ui.graphics.BlendMode.DstIn,
-                )
-            }
-            if (state.canScrollBackward) {
-                drawRect(
-                    androidx.compose.ui.graphics.Brush.horizontalGradient(listOf(Color.Transparent, Color.Black), startX = 0f, endX = w),
-                    blendMode = androidx.compose.ui.graphics.BlendMode.DstIn,
-                )
+            val end = androidx.compose.ui.graphics.Brush.horizontalGradient(EdgeOut, startX = size.width - w, endX = size.width)
+            val start = androidx.compose.ui.graphics.Brush.horizontalGradient(EdgeIn, startX = 0f, endX = w)
+            onDrawWithContent {
+                drawContent()
+                if (state.canScrollForward) drawRect(end, blendMode = androidx.compose.ui.graphics.BlendMode.DstIn)
+                if (state.canScrollBackward) drawRect(start, blendMode = androidx.compose.ui.graphics.BlendMode.DstIn)
             }
         })

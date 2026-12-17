@@ -105,6 +105,13 @@ enum class PlayerPanel { Episodes, Quality, Speed, Frame }
 @Composable
 fun PlayerScreen(onBack: () -> Unit, onOpenRelease: (String) -> Unit) {
     val vm: PlayerViewModel = hiltViewModel()
+    // уходим из плеера: видео (SurfaceView не гаснет вместе с экраном) убираем сразу —
+    // экран плавно гаснет чёрным, без застывшего кадра поверх анимации перехода
+    var leaving by remember { mutableStateOf(false) }
+    val latestBack by rememberUpdatedState(onBack)
+    val latestOpen by rememberUpdatedState(onOpenRelease)
+    val leaveBack: () -> Unit = remember(vm) { { leaving = true; vm.onLeaving(); latestBack() } }
+    val leaveToRelease: (String) -> Unit = remember(vm) { { alias -> leaving = true; vm.onLeaving(); latestOpen(alias) } }
     val ui by vm.ui.collectAsStateWithLifecycle()
     val tick = vm.tick.collectAsStateWithLifecycle()
     val player by vm.player.collectAsStateWithLifecycle()
@@ -133,8 +140,8 @@ fun PlayerScreen(onBack: () -> Unit, onOpenRelease: (String) -> Unit) {
         AdScreen(
             ad = shownAd,
             actions = adActions,
-            onBack = onBack,
-            video = { adPlayer?.let { ContentFrame(player = it, modifier = Modifier.fillMaxSize(), contentScale = ContentScale.Fit) } },
+            onBack = leaveBack,
+            video = { if (!leaving) adPlayer?.let { ContentFrame(player = it, modifier = Modifier.fillMaxSize(), contentScale = ContentScale.Fit) } },
         )
         return
     }
@@ -143,10 +150,10 @@ fun PlayerScreen(onBack: () -> Unit, onOpenRelease: (String) -> Unit) {
         ui = ui,
         tick = tick,
         actions = actions,
-        onBack = onBack,
-        onOpenRelease = onOpenRelease,
+        onBack = leaveBack,
+        onOpenRelease = leaveToRelease,
         video = { scale ->
-            player?.let { ContentFrame(player = it, modifier = Modifier.fillMaxSize(), contentScale = scale) }
+            if (!leaving) player?.let { ContentFrame(player = it, modifier = Modifier.fillMaxSize(), contentScale = scale) }
         },
     )
 }
@@ -408,8 +415,11 @@ fun PlayerContent(
         if (buffering && !blocking && !saver) BufferingRing(Modifier.align(Alignment.Center))
 
         // под боковой панелью интерфейс прячем (макет 11), но не убираем: фокус вернётся на его кнопку
-        val controlsAlpha by animateFloatAsState(if (controls && !blocking && !dialog && panel == null) 1f else 0f, tween(200), label = "controls")
-        if (controls || controlsAlpha > 0f) {
+        // значения анимаций читаем только в graphicsLayer и лямбдах: в композиции они
+        // пересобирали бы весь экран плеера каждый кадр появления и скрытия
+        val controlsAlpha = animateFloatAsState(if (controls && !blocking && !dialog && panel == null) 1f else 0f, tween(200), label = "controls")
+        val controlsLeft by remember { derivedStateOf { controlsAlpha.value > 0f } }
+        if (controls || controlsLeft) {
             ControlsOverlay(
                 ui = ui,
                 tick = tick,
@@ -419,7 +429,7 @@ fun PlayerContent(
                 skipVisible = showSkip,
                 onPanel = { openPanel(it) },
                 onInput = { lastInput = System.nanoTime() },
-                modifier = Modifier.fillMaxSize().graphicsLayer { alpha = controlsAlpha },
+                modifier = Modifier.fillMaxSize().graphicsLayer { alpha = controlsAlpha.value },
             )
         } else if (seekMini && !blocking) {
             SeekOnlyOverlay(ui, tick, Modifier.fillMaxSize())
@@ -459,9 +469,10 @@ fun PlayerContent(
         }
 
         val panelShown by animateFloatAsState(if (panel != null) 1f else 0f, tween(300), label = "panel")
+        val panelLeft by remember { derivedStateOf { panelShown > 0f } }
         var lastPanel by remember { mutableStateOf(panel) }
         if (panel != null) lastPanel = panel
-        if (panel != null || panelShown > 0f) {
+        if (panel != null || panelLeft) {
             when (val p = panel ?: lastPanel) {
                 PlayerPanel.Episodes -> EpisodesPanel(
                     ui = ui,
@@ -504,9 +515,10 @@ fun PlayerContent(
             }
         }
 
-        val saverAlpha by animateFloatAsState(if (saver) 1f else 0f, tween(1_000), label = "saver")
-        if (saverAlpha > 0f) {
-            PauseScreensaver(ui, tick, Modifier.fillMaxSize().graphicsLayer { alpha = saverAlpha })
+        val saverAlpha = animateFloatAsState(if (saver) 1f else 0f, tween(1_000), label = "saver")
+        val saverLeft by remember { derivedStateOf { saverAlpha.value > 0f } }
+        if (saverLeft) {
+            PauseScreensaver(ui, tick, Modifier.fillMaxSize().graphicsLayer { alpha = saverAlpha.value })
         }
     }
 }

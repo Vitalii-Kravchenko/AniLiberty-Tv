@@ -15,6 +15,7 @@ import androidx.compose.ui.graphics.BlendMode
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.draw.drawWithContent
+import androidx.compose.ui.draw.drawWithCache
 import androidx.compose.ui.graphics.CompositingStrategy
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.animation.AnimatedVisibility
@@ -344,15 +345,12 @@ fun NotesList(notes: List<String>, modifier: Modifier = Modifier) {
                 .weight(1f, fill = false)
                 // если список не влез, низ плавно гаснет, а не обрывается на полстроки
                 .graphicsLayer { compositingStrategy = CompositingStrategy.Offscreen }
-                .drawWithContent {
-                    drawContent()
-                    if (scroll.canScrollForward) {
-                        val h = 28.dp.toPx()
-                        drawRect(
-                            Brush.verticalGradient(listOf(Color.Black, Color.Transparent), startY = size.height - h, endY = size.height),
-                            topLeft = Offset(0f, size.height - h),
-                            blendMode = BlendMode.DstIn,
-                        )
+                .drawWithCache {
+                    val h = 28.dp.toPx()
+                    val fade = Brush.verticalGradient(NotesFade, startY = size.height - h, endY = size.height)
+                    onDrawWithContent {
+                        drawContent()
+                        if (scroll.canScrollForward) drawRect(fade, topLeft = Offset(0f, size.height - h), blendMode = BlendMode.DstIn)
                     }
                 }
                 .verticalScroll(scroll),
@@ -463,3 +461,6 @@ fun HintToast(
         }
     }
 }
+
+/** Затухание низа списка изменений. */
+private val NotesFade = listOf(Color.Black, Color.Transparent)

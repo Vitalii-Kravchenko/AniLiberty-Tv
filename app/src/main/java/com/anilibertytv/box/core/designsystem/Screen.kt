@@ -121,27 +121,23 @@ fun HeroBackdrop(url: String?, modifier: Modifier = Modifier, dim: Float = 0f) {
                 modifier = Modifier.fillMaxSize().graphicsLayer { alpha = 0.9f - dim; compositingStrategy = CompositingStrategy.ModulateAlpha },
             )
         }
-        Box(
-            Modifier.fillMaxSize().background(
-                Brush.horizontalGradient(
-                    0f to AppColors.Bg,
-                    0.35f to AppColors.Bg.copy(alpha = 0.85f),
-                    0.65f to AppColors.Bg.copy(alpha = 0.35f),
-                    1f to Color.Transparent,
-                ),
-            ),
-        )
-        Box(
-            Modifier.fillMaxSize().background(
-                Brush.verticalGradient(
-                    0f to Color.Transparent,
-                    0.45f to AppColors.Bg.copy(alpha = 0.55f),
-                    0.8f to AppColors.Bg,
-                ),
-            ),
-        )
+        Box(Modifier.fillMaxSize().background(HeroFadeLeft))
+        Box(Modifier.fillMaxSize().background(HeroFadeBottom))
     }
 }
+
+// градиенты hero — одни на всё приложение: фон пересобирается при каждой смене слайда
+private val HeroFadeLeft = Brush.horizontalGradient(
+    0f to AppColors.Bg,
+    0.35f to AppColors.Bg.copy(alpha = 0.85f),
+    0.65f to AppColors.Bg.copy(alpha = 0.35f),
+    1f to Color.Transparent,
+)
+private val HeroFadeBottom = Brush.verticalGradient(
+    0f to Color.Transparent,
+    0.45f to AppColors.Bg.copy(alpha = 0.55f),
+    0.8f to AppColors.Bg,
+)
 
 /**
  * «Поля экрана» (§3.7 п.7): отступ от краёв, который AppScaffold добавляет ко всему интерфейсу.

@@ -25,6 +25,7 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.State
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -285,10 +286,11 @@ private fun TitleLine(s: AdState, ad: AdUi, takingLong: Boolean) {
 /** Золотая шкала ролика, белая отметка — с какого места можно пропустить; при загрузке пульсирует. */
 @Composable
 private fun Timeline(s: AdState) {
-    val pulse = if (s.loading) {
+    // пульс читается только в graphicsLayer: в композиции шкала пересобиралась бы каждый кадр загрузки
+    val pulse: State<Float> = if (s.loading) {
         val t = rememberInfiniteTransition(label = "adPulse")
-        t.animateFloat(1f, 0.45f, infiniteRepeatable(tween(1_000), RepeatMode.Reverse), label = "adPulseA").value
-    } else 1f
+        t.animateFloat(1f, 0.45f, infiniteRepeatable(tween(1_000), RepeatMode.Reverse), label = "adPulseA")
+    } else Opaque
     val dur = s.durationSec ?: 0.0
     val progress = if (dur > 0) (s.currentSec / dur).coerceIn(0.0, 1.0).toFloat() else 0f
     val mark = s.skipAfterSec?.takeIf { !s.skippable && dur > 0 && it < dur }?.let { (it / dur).toFloat() }
@@ -296,7 +298,7 @@ private fun Timeline(s: AdState) {
         Modifier
             .fillMaxWidth()
             .height(28.dp)
-            .graphicsLayer { alpha = pulse }
+            .graphicsLayer { alpha = pulse.value }
             .drawBehind {
                 val h = 4.dp.toPx()
                 val y = size.height / 2 - h / 2
@@ -395,3 +397,5 @@ private fun AdButton(
         }
     }
 }
+
+private val Opaque: State<Float> = androidx.compose.runtime.mutableFloatStateOf(1f)

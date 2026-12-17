@@ -30,6 +30,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
@@ -196,6 +197,17 @@ fun ProgressLine(progress: Float, modifier: Modifier = Modifier) {
     Box(modifier.fillMaxWidth().height(4.dp).background(Color.White.copy(alpha = 0.25f))) {
         Box(Modifier.fillMaxWidth(progress.coerceIn(0f, 1f)).height(4.dp).background(AppColors.Brand))
     }
+}
+
+/** То же для анимации: доля читается при рисовании, и экран не пересобирается на каждом кадре. */
+@Composable
+fun ProgressLine(progress: () -> Float, modifier: Modifier = Modifier) {
+    Box(
+        modifier.fillMaxWidth().height(4.dp).drawBehind {
+            drawRect(Color.White.copy(alpha = 0.25f))
+            drawRect(AppColors.Brand, size = androidx.compose.ui.geometry.Size(size.width * progress().coerceIn(0f, 1f), size.height))
+        },
+    )
 }
 
 /**

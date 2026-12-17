@@ -405,12 +405,15 @@ private fun SeekBar(
                 }
                 if (t.durationMs > 0 && ep != null) {
                     val notch = 2.dp.toPx()
-                    listOfNotNull(ep.opening, ep.ending).filter { it.isValid }.forEach { s ->
-                        // засечка только между частями: в самом начале и в конце эпизода (эндинг до финала) её нет
-                        listOf(s.start!!, s.stop!!).filter { sec -> sec * 1000L in 1_000L..(t.durationMs - 1_000L) }.forEach { sec ->
+                    // засечка только между частями: в самом начале и в конце эпизода (эндинг до финала) её нет.
+                    // Полоса перерисовывается на каждом тике позиции — без временных списков
+                    fun mark(sec: Int?) {
+                        if (sec != null && sec * 1000L in 1_000L..(t.durationMs - 1_000L)) {
                             drawRect(Color.Black.copy(alpha = 0.35f), Offset(x(sec * 1000L) - notch / 2, y - h / 2), Size(notch, h))
                         }
                     }
+                    ep.opening?.takeIf { it.isValid }?.let { mark(it.start); mark(it.stop) }
+                    ep.ending?.takeIf { it.isValid }?.let { mark(it.start); mark(it.stop) }
                 }
                 if (grow > 0f || t.targetMs != null) {
                     val rad = 8.dp.toPx() * maxOf(grow, if (t.targetMs != null) 1f else 0f)
@@ -568,7 +571,7 @@ fun NextEpisodeCard(
                     val target = (total - left).toFloat() / total
                     if (p.targetValue != target) withContext(RealTimeMotion) { p.animateTo(target, tween(1_000, easing = LinearEasing)) }
                 }
-                ProgressLine(p.value, Modifier.align(Alignment.BottomCenter))
+                ProgressLine({ p.value }, Modifier.align(Alignment.BottomCenter))
             }
         }
         Column(Modifier.padding(16.dp)) {

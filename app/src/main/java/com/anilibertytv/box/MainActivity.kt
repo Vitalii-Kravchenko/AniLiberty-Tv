@@ -74,9 +74,9 @@ class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         val system = installSplashScreen()
         super.onCreate(savedInstanceState)
-        // системный splash — пустой тёмный экран; держим его, пока не прочитаны настройки,
-        // дальше анимированная заставка начинается с того же кадра (§4.1 п.1)
-        system.setKeepOnScreenCondition { !root.loaded.value }
+        // системный splash — пустой тёмный экран; держим его, пока не прочитаны настройки
+        // (и режим анимаций), дальше анимированная заставка начинается с того же кадра (§4.1 п.1)
+        system.setKeepOnScreenCondition { !root.loaded.value || !motion.ready.value }
         // после пересоздания активности по ссылке уже перешли — граф навигации восстановится сам
         if (savedInstanceState == null) link.value = parseIntent(intent)
         val coldStart = savedInstanceState == null
@@ -85,7 +85,11 @@ class MainActivity : ComponentActivity() {
             val target by link.collectAsStateWithLifecycle()
             val mode by motion.mode.collectAsStateWithLifecycle()
             val ui by root.ui.collectAsStateWithLifecycle()
-            CompositionLocalProvider(LocalAnimationMode provides mode, LocalInputPrefs provides InputPrefs(ui.keyboard, ui.voice)) {
+            val loaded by root.loaded.collectAsStateWithLifecycle()
+            val motionReady by motion.ready.collectAsStateWithLifecycle()
+            // интерфейс собираем только с прочитанными настройками: иначе заставка и первые
+            // анимации начались бы в режиме по умолчанию и сменили бы его посреди движения
+            if (loaded && motionReady) CompositionLocalProvider(LocalAnimationMode provides mode, LocalInputPrefs provides InputPrefs(ui.keyboard, ui.voice)) {
                 AniLibertyTheme(textScale = ui.textSize.factor) {
                     AppRoot(link = target, onLinkHandled = { link.value = null }, splash = coldStart, root = root)
                     val counting by frames.enabled.collectAsStateWithLifecycle()

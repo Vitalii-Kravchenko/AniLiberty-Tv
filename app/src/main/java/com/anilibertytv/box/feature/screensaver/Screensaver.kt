@@ -32,6 +32,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.Stable
+import androidx.compose.runtime.State
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -53,6 +54,7 @@ import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.tv.material3.Text
@@ -202,19 +204,26 @@ private fun dpText(size: Dp): TextStyle = with(LocalDensity.current) {
 private val EdgeH = 72.dp
 private val EdgeV = 51.dp
 
+/**
+ * Сдвиг OLED. Значение анимации читается только при размещении ([shifted]), а не в композиции:
+ * раньше каждый кадр полуторасекундного сдвига пересобирал весь экран заставки.
+ */
 @Composable
-private fun shiftOf(state: SaverState): Pair<Dp, Dp> {
+private fun shiftOf(state: SaverState): Pair<State<Dp>, State<Dp>> {
     val full = LocalAnimationMode.current == AnimationMode.Full
-    val x by animateDpAsState(state.shift.first.dp, if (full) tween(1500) else snap(), label = "shiftX")
-    val y by animateDpAsState(state.shift.second.dp, if (full) tween(1500) else snap(), label = "shiftY")
+    val x = animateDpAsState(state.shift.first.dp, if (full) tween(1500) else snap(), label = "shiftX")
+    val y = animateDpAsState(state.shift.second.dp, if (full) tween(1500) else snap(), label = "shiftY")
     return x to y
 }
+
+private fun Modifier.shifted(shift: Pair<State<Dp>, State<Dp>>): Modifier =
+    offset { IntOffset(shift.first.value.roundToPx(), shift.second.value.roundToPx()) }
 
 /** Логотип слева, часы справа, подсказка и точки внизу. */
 @Composable
 private fun Chrome(now: LocalDateTime, state: SaverState, hint: Int, dots: Int) {
-    val (dx, dy) = shiftOf(state)
-    Box(Modifier.fillMaxSize().padding(horizontal = EdgeH, vertical = EdgeV).offset(dx, dy)) {
+    val shift = shiftOf(state)
+    Box(Modifier.fillMaxSize().padding(horizontal = EdgeH, vertical = EdgeV).shifted(shift)) {
         Row(Modifier.align(Alignment.TopStart), verticalAlignment = Alignment.CenterVertically) {
             AppLogoBadge(size = 22.dp)
             Spacer(Modifier.width(8.dp))
@@ -246,14 +255,17 @@ private fun Modifier.dim(alpha: Float = 0.3f) = drawWithContent {
     drawRect(Color.Black.copy(alpha = alpha))
 }
 
-/** «Медленный наезд» / «дыхание»: масштаб за время показа кадра, только в «Полных» анимациях. */
+/**
+ * «Медленный наезд» / «дыхание»: масштаб за время показа кадра, только в «Полных» анимациях.
+ * Отдаёт состояние: читать его в graphicsLayer, иначе кадр пересобирается каждый кадр анимации.
+ */
 @Composable
-private fun breathing(key: Any, mode: AnimationMode, to: Float): Float {
+private fun breathing(key: Any, mode: AnimationMode, to: Float): State<Float> {
     val scale = remember(key) { Animatable(1f) }
     if (mode == AnimationMode.Full) {
         LaunchedEffect(key) { scale.animateTo(to, tween(SaverPlan.SWITCH_MS.toInt(), easing = LinearEasing)) }
     }
-    return scale.value
+    return scale.asState()
 }
 
 // ── «Постеры» ──
@@ -268,15 +280,15 @@ private fun PosterSlide(item: SaverItem, mode: AnimationMode, state: SaverState)
         }
         AsyncImage(blur, null, Modifier.fillMaxSize(), contentScale = ContentScale.Crop)
         Box(Modifier.fillMaxSize().background(Brush.horizontalGradient(listOf(Color.Black.copy(alpha = 0.55f), Color.Black.copy(alpha = 0.78f)))))
-        val (dx, dy) = shiftOf(state)
+        val shift = shiftOf(state)
         BoxWithConstraints(Modifier.fillMaxSize().padding(horizontal = EdgeH, vertical = EdgeV + 36.dp), contentAlignment = Alignment.Center) {
             val posterH = (maxHeight * 0.86f).coerceAtMost(320.dp)
             val posterW = posterH / 1.42f
-            Row(Modifier.widthIn(max = 840.dp).fillMaxWidth().offset(dx, dy), verticalAlignment = Alignment.CenterVertically) {
+            Row(Modifier.widthIn(max = 840.dp).fillMaxWidth().shifted(shift), verticalAlignment = Alignment.CenterVertically) {
                 val scale = breathing(item.releaseId, mode, 1.03f)
                 AsyncImage(
                     item.poster, item.title,
-                    Modifier.size(posterW, posterH).graphicsLayer { scaleX = scale; scaleY = scale }
+                    Modifier.size(posterW, posterH).graphicsLayer { scaleX = scale.value; scaleY = scale.value }
                         .clip(RoundedCornerShape(10.dp)).dim(0.12f),
                     contentScale = ContentScale.Crop,
                 )
@@ -384,7 +396,7 @@ private fun FrameSlide(item: SaverItem, frame: SaverFrame, mode: AnimationMode) 
         val scale = breathing(frame.url, mode, 1.06f)
         AsyncImage(
             frame.url, null,
-            Modifier.fillMaxSize().graphicsLayer { scaleX = scale; scaleY = scale }.dim(),
+            Modifier.fillMaxSize().graphicsLayer { scaleX = scale.value; scaleY = scale.value }.dim(),
             contentScale = ContentScale.Crop,
         )
         Box(Modifier.fillMaxSize().background(Brush.verticalGradient(0.45f to Color.Transparent, 1f to Color.Black.copy(alpha = 0.85f))))
@@ -461,8 +473,8 @@ private fun PosterWall(items: List<SaverItem>, now: LocalDateTime, state: SaverS
 
 @Composable
 private fun CenterClock(now: LocalDateTime, state: SaverState) {
-    val (dx, dy) = shiftOf(state)
-    Column(Modifier.fillMaxSize().offset(dx, dy), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center) {
+    val shift = shiftOf(state)
+    Column(Modifier.fillMaxSize().shifted(shift), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center) {
         AppLogoBadge(size = 44.dp)
         Spacer(Modifier.height(10.dp))
         Text(now.format(TimeFmt), style = dpText(72.dp), maxLines = 1)

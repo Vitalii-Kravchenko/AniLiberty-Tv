@@ -84,6 +84,7 @@ private class TvFocusNode(
     private var ringOutline: Outline? = null
     private var ringSize = Size.Unspecified
     private var ringShape: Shape? = null
+    private var ringStroke: Stroke? = null
 
     private val layerBlock: GraphicsLayerScope.() -> Unit = {
         val s = currentScale()
@@ -174,9 +175,10 @@ private class TvFocusNode(
             ringShape = shape
         }
         val outline = ringOutline ?: return
+        val stroke = ringStroke?.takeIf { it.width == w } ?: Stroke(width = w).also { ringStroke = it }
         // рисование этого узла уже внутри его слоя: рамка увеличивается вместе с карточкой сама
         translate(w / 2, w / 2) {
-            drawOutline(outline, Color.White, alpha = a, style = Stroke(width = w))
+            drawOutline(outline, Color.White, alpha = a, style = stroke)
         }
     }
 }

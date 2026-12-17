@@ -41,6 +41,7 @@ import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.focusRestorer
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.unit.dp
@@ -96,7 +97,9 @@ fun NavRail(
     var hasFocus by remember { mutableStateOf(false) }
     val lock = Modifier.focusProperties { canFocus = focusable }
     val expanded = hasFocus || forceExpanded
-    val reveal by animateFloatAsState(if (expanded) 1f else 0f, tween(Motion.Short, easing = Motion.Standard), label = "railReveal")
+    // проявление читается только при рисовании: в композиции оно пересобирало меню на каждом кадре
+    val revealState = animateFloatAsState(if (expanded) 1f else 0f, tween(Motion.Short, easing = Motion.Standard), label = "railReveal")
+    val reveal = remember(revealState) { { revealState.value } }
     val selectedRequester = remember { FocusRequester() }
 
     Box(modifier.fillMaxHeight().zIndex(10f)) {
@@ -106,14 +109,8 @@ fun NavRail(
             Modifier
                 .fillMaxHeight()
                 .width(AppDimens.RailExpanded + 96.dp)
-                .alpha(reveal)
-                .background(
-                    Brush.horizontalGradient(
-                        0f to AppColors.Surface,
-                        0.7f to AppColors.Surface,
-                        1f to Color.Transparent,
-                    ),
-                ),
+                .graphicsLayer { alpha = reveal() }
+                .background(RailFade),
         )
 
         BoxWithConstraints(Modifier.fillMaxHeight()) {
@@ -169,6 +166,13 @@ fun NavRail(
     }
 }
 
+/** Фон раскрытого меню: один на всё приложение, а не новый на каждой сборке. */
+private val RailFade = Brush.horizontalGradient(
+    0f to AppColors.Surface,
+    0.7f to AppColors.Surface,
+    1f to Color.Transparent,
+)
+
 /** Высота нижнего пункта «Войти» / аватар. */
 private val AccountH = 48.dp
 
@@ -178,7 +182,7 @@ private fun RailButton(
     isSelected: Boolean,
     dot: Boolean,
     expanded: Boolean,
-    labelAlpha: Float,
+    labelAlpha: () -> Float,
     onClick: () -> Unit,
     height: androidx.compose.ui.unit.Dp = 48.dp,
     modifier: Modifier = Modifier,
@@ -223,7 +227,7 @@ private fun RailButton(
                         stringResource(item.label),
                         style = AppType.Label.copy(fontSize = AppType.BodyL.fontSize),
                         maxLines = 1,
-                        modifier = Modifier.padding(start = 20.dp).alpha(labelAlpha),
+                        modifier = Modifier.padding(start = 20.dp).graphicsLayer { alpha = labelAlpha() },
                     )
                 }
             }
@@ -240,7 +244,7 @@ private fun AccountButton(
     account: RailAccount,
     isSelected: Boolean,
     expanded: Boolean,
-    labelAlpha: Float,
+    labelAlpha: () -> Float,
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
     lock: Modifier = Modifier,
@@ -285,7 +289,7 @@ private fun AccountButton(
                     }
                 }
                 if (expanded) {
-                    Column(Modifier.padding(start = 12.dp, end = 12.dp).alpha(labelAlpha)) {
+                    Column(Modifier.padding(start = 12.dp, end = 12.dp).graphicsLayer { alpha = labelAlpha() }) {
                         Text(title, style = AppType.Label.copy(fontSize = AppType.BodyL.fontSize), maxLines = 1, overflow = TextOverflow.Ellipsis)
                         if (!account.signedIn) {
                             Text(
