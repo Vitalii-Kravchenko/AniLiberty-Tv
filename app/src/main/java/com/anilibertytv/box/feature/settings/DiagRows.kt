@@ -44,6 +44,7 @@ import com.anilibertytv.box.core.designsystem.SectionHeader
 import com.anilibertytv.box.core.designsystem.SettingsRow
 import com.anilibertytv.box.core.designsystem.requestFocusAfterFrame
 import com.anilibertytv.box.core.diag.AppLog
+import com.anilibertytv.box.core.diag.FrameCounter
 import com.anilibertytv.box.core.diag.ReportRepository
 import com.anilibertytv.box.feature.report.LocalReportProblem
 import com.anilibertytv.shared.diag.DiagEntry
@@ -57,11 +58,17 @@ import javax.inject.Inject
 
 /** «Поддержка» в «О приложении» (§6.8, §7.5): журнал — новые записи сверху. */
 @Immutable
-data class DiagState(val autoCrash: Boolean = false, val entries: List<DiagEntry> = emptyList())
+data class DiagState(
+    val autoCrash: Boolean = false,
+    val entries: List<DiagEntry> = emptyList(),
+    /** Скрытый счётчик кадров включён (7 нажатий на версию). */
+    val frameCounter: Boolean = false,
+)
 
 interface DiagActions {
     fun setAutoCrash(on: Boolean) {}
     fun clearLog() {}
+    fun toggleFrameCounter() {}
 }
 
 object NoDiagActions : DiagActions
@@ -70,10 +77,11 @@ object NoDiagActions : DiagActions
 class DiagViewModel @Inject constructor(
     private val log: AppLog,
     private val reports: ReportRepository,
+    private val frames: FrameCounter,
 ) : ViewModel(), DiagActions {
     // снимок журнала берём только когда число записей изменилось — без опроса
-    val state: StateFlow<DiagState> = combine(log.count, reports.autoCrash) { _, auto ->
-        DiagState(auto, log.entries().asReversed())
+    val state: StateFlow<DiagState> = combine(log.count, reports.autoCrash, frames.enabled) { _, auto, counting ->
+        DiagState(auto, log.entries().asReversed(), counting)
     }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), DiagState())
 
     override fun setAutoCrash(on: Boolean) {
@@ -81,6 +89,8 @@ class DiagViewModel @Inject constructor(
     }
 
     override fun clearLog() = log.clear()
+
+    override fun toggleFrameCounter() = frames.toggle()
 }
 
 @Composable

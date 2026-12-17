@@ -15,6 +15,8 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.core.splashscreen.SplashScreen.Companion.installSplashScreen
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.metrics.performance.JankStats
+import com.anilibertytv.box.core.diag.FrameCounter
+import com.anilibertytv.box.feature.settings.FrameOverlay
 import androidx.compose.ui.InternalComposeUiApi
 import androidx.compose.ui.platform.compositionContext
 import androidx.compose.ui.platform.createLifecycleAwareWindowRecomposer
@@ -34,6 +36,7 @@ import javax.inject.Inject
 class MainActivity : ComponentActivity() {
     @Inject lateinit var updates: UpdateManager
     @Inject lateinit var motion: AppMotion
+    @Inject lateinit var frames: FrameCounter
     private val root: RootViewModel by viewModels()
 
     /** Ссылка, по которой открыли приложение (§6.5); AppRoot переходит по ней и сбрасывает. */
@@ -83,10 +86,20 @@ class MainActivity : ComponentActivity() {
             val mode by motion.mode.collectAsStateWithLifecycle()
             val ui by root.ui.collectAsStateWithLifecycle()
             CompositionLocalProvider(LocalAnimationMode provides mode, LocalInputPrefs provides InputPrefs(ui.keyboard, ui.voice)) {
-                AniLibertyTheme(textScale = ui.textSize.factor) { AppRoot(link = target, onLinkHandled = { link.value = null }, splash = coldStart, root = root) }
+                AniLibertyTheme(textScale = ui.textSize.factor) {
+                    AppRoot(link = target, onLinkHandled = { link.value = null }, splash = coldStart, root = root)
+                    val counting by frames.enabled.collectAsStateWithLifecycle()
+                    if (counting) {
+                        val stats by frames.stats.collectAsStateWithLifecycle()
+                        FrameOverlay(stats)
+                    }
+                }
             }
         }
-        jankStats = runCatching { JankStats.createAndTrack(window) { f -> motion.onFrame(f.frameStartNanos, f.isJank) } }.getOrNull()
+        jankStats = runCatching { JankStats.createAndTrack(window) { f ->
+            motion.onFrame(f.frameStartNanos, f.isJank)
+            frames.onFrame(f.frameDurationUiNanos, f.isJank)
+        } }.getOrNull()
     }
 
     /**

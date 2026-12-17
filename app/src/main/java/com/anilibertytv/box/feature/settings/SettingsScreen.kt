@@ -48,7 +48,10 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.ui.res.pluralStringResource
+import kotlinx.coroutines.delay
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -458,14 +461,7 @@ private fun AboutPane(
         }
     }
     Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(bottom = AppDimens.SafeV)) {
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            AppLogoBadge(size = 46.dp)
-            Spacer(Modifier.width(13.dp))
-            Column {
-                Text(stringResource(R.string.about_title), style = AppType.H2, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                Text(stringResource(R.string.about_version, BuildConfig.VERSION_NAME), style = AppType.Caption, color = AppColors.Muted, maxLines = 1, overflow = TextOverflow.Ellipsis)
-            }
-        }
+        VersionHeader(diag.frameCounter, diagActions::toggleFrameCounter)
         Spacer(Modifier.height(13.dp))
         UpdateCard(update, settings.channel, installable, actions)
         SectionHeader(stringResource(R.string.about_updates))
@@ -483,6 +479,58 @@ private fun AboutPane(
         SettingsRow(stringResource(R.string.about_team), stringResource(R.string.about_team_text), RowTrailing.Chevron, onTeam, Modifier.focusRequester(teamFocus))
     }
 }
+
+/**
+ * Название и версия. Как «Номер сборки» в Android: 7 нажатий OK подряд включают и выключают
+ * скрытый счётчик кадров (§10.1 этап 6); с 3-го нажатия подпись считает, сколько осталось.
+ */
+@Composable
+private fun VersionHeader(counting: Boolean, onToggle: () -> Unit) {
+    var taps by remember { mutableIntStateOf(0) }
+    var toggled by remember { mutableStateOf(false) }
+    LaunchedEffect(taps, toggled) {
+        if (taps == 0 && !toggled) return@LaunchedEffect
+        delay(3_000)
+        taps = 0
+        toggled = false
+    }
+    Surface(
+        onClick = {
+            if (taps + 1 >= VERSION_TAPS) {
+                taps = 0
+                toggled = true
+                onToggle()
+            } else {
+                taps++
+                toggled = false
+            }
+        },
+        shape = ClickableSurfaceDefaults.shape(RoundedCornerShape(9.dp)),
+        scale = ClickableSurfaceDefaults.scale(focusedScale = 1f),
+        colors = ClickableSurfaceDefaults.colors(
+            containerColor = Color.Transparent,
+            contentColor = AppColors.Text,
+            focusedContainerColor = AppColors.Text.copy(alpha = 0.12f),
+            focusedContentColor = AppColors.Text,
+        ),
+    ) {
+        Row(Modifier.padding(horizontal = 8.dp, vertical = 6.dp), verticalAlignment = Alignment.CenterVertically) {
+            AppLogoBadge(size = 46.dp)
+            Spacer(Modifier.width(13.dp))
+            Column {
+                Text(stringResource(R.string.about_title), style = AppType.H2, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                val caption = when {
+                    toggled -> stringResource(if (counting) R.string.frames_on else R.string.frames_off)
+                    taps >= 3 -> pluralStringResource(R.plurals.frames_taps_left, VERSION_TAPS - taps, VERSION_TAPS - taps)
+                    else -> stringResource(R.string.about_version, BuildConfig.VERSION_NAME)
+                }
+                Text(caption, style = AppType.Caption, color = AppColors.Muted, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            }
+        }
+    }
+}
+
+private const val VERSION_TAPS = 7
 
 /** «Что нового» из настроек. Назад или OK закрывает. */
 @Composable

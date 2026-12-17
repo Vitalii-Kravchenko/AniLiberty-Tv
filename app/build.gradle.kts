@@ -113,6 +113,17 @@ kotlin {
     compilerOptions { jvmTarget.set(JvmTarget.JVM_17) }
 }
 
+composeCompiler {
+    // неизменяемые классы shared и java.time — стабильные (сравнение по equals, а не по ссылке)
+    stabilityConfigurationFiles.add(rootProject.layout.projectDirectory.file("app/compose-stability.conf"))
+    // Отчёты компилятора Compose (§10.1 этап 6): ./gradlew :app:compileReleaseKotlin --rerun -Paniliberty.composeReports
+    // → app/build/compose_compiler. Какие параметры нестабильны и какие функции не пропускаются.
+    if (providers.gradleProperty("aniliberty.composeReports").isPresent) {
+        reportsDestination = layout.buildDirectory.dir("compose_compiler")
+        metricsDestination = layout.buildDirectory.dir("compose_compiler")
+    }
+}
+
 dependencies {
     implementation(project(":shared"))
 

@@ -28,7 +28,9 @@ import com.anilibertytv.box.feature.common.ErrorState
 import com.anilibertytv.box.feature.report.LocalReportProblem
 import com.anilibertytv.box.feature.report.ReportDialog
 import com.anilibertytv.box.feature.report.ReportStep
+import com.anilibertytv.box.core.diag.FrameStats
 import com.anilibertytv.box.feature.settings.DiagActions
+import com.anilibertytv.box.feature.settings.FrameOverlay
 import com.anilibertytv.box.feature.settings.DiagState
 import com.anilibertytv.box.feature.settings.LogSheet
 import com.anilibertytv.box.feature.settings.SettingsContent
@@ -175,6 +177,43 @@ class ReportTest {
         key(Key.DirectionDown)
         key(Key.DirectionCenter)
         assertEquals(1, cleared)
+    }
+
+    /** Скрытый счётчик кадров: 7 нажатий OK на версию, с 3-го подпись считает остаток. */
+    @Test fun versionSevenTapsTogglesFrameCounter() {
+        var counting by mutableStateOf(false)
+        val actions = object : DiagActions {
+            override fun toggleFrameCounter() { counting = !counting }
+        }
+        show {
+            SettingsContent(
+                UpdateState.Idle, UpdateSettings(), true, UpdateActions(), {}, {}, {},
+                initial = SettingsSection.About, diag = DiagState(frameCounter = counting), diagActions = actions,
+            )
+        }
+        compose.onNode(hasClickAction() and hasText("AniLiberty для Android TV", substring = true)).requestFocus()
+        compose.waitForIdle()
+        repeat(6) { key(Key.DirectionCenter) }
+        compose.onNode(hasText("Ещё 1 нажатие — счётчик кадров")).assertExists()
+        assertEquals(false, counting)
+        key(Key.DirectionCenter)
+        assertEquals(true, counting)
+        compose.onNode(hasText("Счётчик кадров включён до перезапуска")).assertExists()
+        shot("settings-about-frames-on")
+        repeat(7) { key(Key.DirectionCenter) }
+        assertEquals(false, counting)
+    }
+
+    @Test fun frameOverlay() {
+        show { FrameOverlay(FrameStats(fps = 58, janky = 12, total = 1400, worstMs = 41)) }
+        compose.onNode(hasText("58 к/с · рывков 12 (0,9 %) · макс 41 мс")).assertExists()
+        shot("frame-overlay")
+    }
+
+    @Config(qualifiers = "ru-w960dp-h540dp-land-television-tvdpi")
+    @Test fun frameOverlay720pFont130() {
+        show(1.3f) { FrameOverlay(FrameStats(fps = 60, janky = 123, total = 10_000, worstMs = 67)) }
+        shot("frame-overlay-720p-font130")
     }
 
     @Config(qualifiers = "ru-w960dp-h540dp-land-television-tvdpi")

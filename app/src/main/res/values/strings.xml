@@ -885,4 +885,14 @@
     <string name="pref_prefetch_small_device">Память устройства — %1$s, а для загрузки заранее нужно хотя бы 8&#160;ГБ. Видео идёт обычным потоком — смотреть это не мешает.</string>
     <string name="pref_prefetch_low_ram">Android считает это устройство слабым, поэтому серии заранее не загружаются. Видео идёт обычным потоком — смотреть это не мешает.</string>
     <string name="pref_prefetch_recheck">Проверить снова</string>
+    <!-- Скрытый счётчик кадров (7 нажатий на версию, §10.1 этап 6) -->
+    <string name="frames_on">Счётчик кадров включён до перезапуска</string>
+    <string name="frames_off">Счётчик кадров выключен</string>
+    <plurals name="frames_taps_left">
+        <item quantity="one">Ещё %1$d нажатие — счётчик кадров</item>
+        <item quantity="few">Ещё %1$d нажатия — счётчик кадров</item>
+        <item quantity="many">Ещё %1$d нажатий — счётчик кадров</item>
+        <item quantity="other">Ещё %1$d нажатия — счётчик кадров</item>
+    </plurals>
+    <string name="frames_overlay">%1$d к/с · рывков %2$d (%3$s %%) · макс %4$d мс</string>
 </resources>
