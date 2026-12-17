@@ -1,5 +1,7 @@
 package com.anilibertytv.box.feature.account
 
+import com.anilibertytv.box.core.datastore.KeyboardPref
+import com.anilibertytv.box.core.datastore.LocalInputPrefs
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -357,10 +359,12 @@ interface AccountFormActions {
 @Composable
 fun AccountFormContent(form: AccountForm, actions: AccountFormActions, startPadding: androidx.compose.ui.unit.Dp = 40.dp) {
     val firstKey = remember { FocusRequester() }
-    var system by rememberSaveable { mutableStateOf(false) }
+    // «Клавиатура → Системная» (§7.5): поле сразу с клавиатурой телевизора
+    val systemFirst = LocalInputPrefs.current.keyboard == KeyboardPref.System
+    var system by rememberSaveable { mutableStateOf(systemFirst) }
     val large = LocalDensity.current.fontScale > 1.15f
     val scope = rememberCoroutineScope()
-    LaunchedEffect(form.kind) { firstKey.requestFocusAfterFrame() }
+    LaunchedEffect(form.kind) { if (!system) firstKey.requestFocusAfterFrame() }
     // «Парковка» фокуса, пока поле меняется на системное и обратно (как в поиске): иначе
     // фокус на кадр уходит в боковое меню и оно мигает
     val park = remember { FocusRequester() }

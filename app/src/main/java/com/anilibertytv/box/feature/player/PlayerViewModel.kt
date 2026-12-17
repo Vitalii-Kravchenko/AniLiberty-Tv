@@ -208,7 +208,10 @@ class PlayerViewModel @Inject constructor(
                 val episodes = PlaybackRules.ordered(r.episodes)
                 val tcs = progress.release(r.id).first()
                 _ui.update {
-                    it.copy(release = r, episodes = episodes, timecodes = tcs, settings = settings, speed = settings.speed, quality = settings.quality)
+                    it.copy(
+                        release = r, episodes = episodes, timecodes = tcs, settings = settings, speed = settings.speed, quality = settings.quality,
+                        frame = if (settings.fillScreen) FrameMode.Fill else FrameMode.Fit,
+                    )
                 }
                 viewModelScope.launch { progress.release(r.id).collect { m -> _ui.update { it.copy(timecodes = m) } } }
 

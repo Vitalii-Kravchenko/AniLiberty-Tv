@@ -63,6 +63,9 @@ class PromoSlidesTest {
         // реклама — только если аккаунт её разрешает (гостю — всегда)
         val noAds = HomeViewModel.slides(listOf(withRelease, ad, tg), Samples.others, AdAccount(isAuthorized = true, withContentAds = false))
         assertEquals(listOf("fool-night", "tg", "r0", "r1", "r2", "r3"), noAds.map { it.release?.alias ?: it.promo!!.id })
+        // «Объявления AniLiberty в баннере» выключены: остаются релизы и реклама (её — по разделу «Реклама»)
+        val noProject = HomeViewModel.slides(listOf(withRelease, ad, tg, notice), Samples.others, projectPromos = false)
+        assertEquals(listOf("fool-night", "ad1", "r0", "r1", "r2", "r3"), noProject.map { it.release?.alias ?: it.promo!!.id })
         // много промо — свежие эпизоды не добавляем, повторы релизов убираем
         val many = HomeViewModel.slides(List(7) { tg.copy(id = "t$it") } + withRelease, listOf(Samples.release) + Samples.others)
         assertEquals(8, many.size)

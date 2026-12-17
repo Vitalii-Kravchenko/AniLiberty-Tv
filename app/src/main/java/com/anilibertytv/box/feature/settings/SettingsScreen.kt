@@ -112,8 +112,10 @@ fun SettingsScreen(
     vm: UpdateViewModel = hiltViewModel(),
     root: RootViewModel = hiltViewModel(),
     accountVm: AccountSettingsViewModel = hiltViewModel(),
+    prefsVm: AppPrefsViewModel = hiltViewModel(),
 ) {
     val session by accountVm.state.collectAsStateWithLifecycle()
+    val prefs by prefsVm.state.collectAsStateWithLifecycle()
     val overscan by root.saved.collectAsStateWithLifecycle()
     val animations by root.animations.collectAsStateWithLifecycle()
     val watchNext by root.watchNext.collectAsStateWithLifecycle()
@@ -144,6 +146,8 @@ fun SettingsScreen(
         accountActions = accountActions,
         onLogin = onLogin,
         onSignOut = { accountVm.signOut {} },
+        prefs = prefs,
+        prefsActions = prefsVm,
     )
     }
 }
@@ -178,6 +182,8 @@ fun SettingsContent(
     accountActions: AccountPaneActions = NoAccountActions,
     onLogin: () -> Unit = {},
     onSignOut: () -> Unit = {},
+    prefs: PrefsState = PrefsState(),
+    prefsActions: PrefsActions = NoPrefsActions,
 ) {
     var section by rememberSaveable { mutableStateOf(initial) }
     var showNotes by rememberSaveable { mutableStateOf(false) }
@@ -216,7 +222,15 @@ fun SettingsContent(
             } else if (section == SettingsSection.Ads) {
                 AdsPane(account, accountActions, onLogin)
             } else if (section == SettingsSection.Interface) {
-                InterfacePane(overscan, onOverscan, animations, onAnimations, watchNext, onWatchNext)
+                InterfacePane(overscan, onOverscan, animations, onAnimations, watchNext, onWatchNext, prefs, prefsActions)
+            } else if (section == SettingsSection.Player) {
+                PlayerPane(prefs, prefsActions)
+            } else if (section == SettingsSection.Skips) {
+                SkipsPane(prefs, prefsActions)
+            } else if (section == SettingsSection.Autoplay) {
+                AutoplayPane(prefs, prefsActions)
+            } else if (section == SettingsSection.HomePage) {
+                HomePane(prefs, prefsActions, account.signedIn)
             } else {
                 Column {
                     Text(stringResource(section.title), style = AppType.H2)
@@ -328,7 +342,7 @@ private fun SectionItem(s: SettingsSection, selected: Boolean, dot: Boolean, mod
     }
 }
 
-/** «Интерфейс» (макет 27): «Анимации», «Поля экрана» и «Продолжить просмотр» в Google TV», остальное — на этапе 5. */
+/** «Интерфейс» (макет 27). */
 @Composable
 private fun InterfacePane(
     overscan: Overscan,
@@ -337,8 +351,11 @@ private fun InterfacePane(
     onAnimations: (AnimationMode?) -> Unit,
     watchNext: Boolean?,
     onWatchNext: (Boolean) -> Unit,
+    prefs: PrefsState,
+    prefsActions: PrefsActions,
 ) {
     var pick by rememberSaveable { mutableStateOf(false) }
+    var sheet by rememberSaveable { mutableStateOf<String?>(null) }
     Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(bottom = AppDimens.SafeV)) {
         Text(stringResource(R.string.settings_interface), style = AppType.H2)
         Spacer(Modifier.height(8.dp))
@@ -353,12 +370,15 @@ private fun InterfacePane(
             RowTrailing.Value(value),
             { pick = true },
         )
+        TextSizeRow(prefs) { sheet = "text" }
         SettingsRow(
             stringResource(R.string.overscan_title),
             stringResource(R.string.settings_overscan_text),
             RowTrailing.Value(stringResource(R.string.settings_value_percent, stringResource(overscan.label), overscan.percent)),
             onOverscan,
         )
+        InputRows(prefs, onKeyboard = { sheet = "keyboard" }, onVoice = { sheet = "voice" })
+        PauseSaverRow(prefs, prefsActions)
         // только где есть системный ряд Watch Next (§1.6 п.3)
         if (watchNext != null) {
             SettingsRow(
@@ -368,10 +388,9 @@ private fun InterfacePane(
                 { onWatchNext(!watchNext) },
             )
         }
-        Spacer(Modifier.height(12.dp))
-        Text(stringResource(R.string.settings_interface_later), style = AppType.Body, color = AppColors.Muted)
     }
     if (pick) AnimationsSheet(animations, onPick = { onAnimations(it); pick = false }, onClose = { pick = false })
+    InterfaceSheets(sheet, prefs, prefsActions) { sheet = null }
 }
 
 /** Выбор «Анимации» (§3.5 п.10): «Авто» и три режима с пояснениями. */

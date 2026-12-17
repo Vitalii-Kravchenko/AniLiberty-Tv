@@ -36,6 +36,78 @@ data class PlayerSettings(
     val skipOpening: SkipMode = SkipMode.Manual,
     val skipEnding: SkipMode = SkipMode.Manual,
     val pauseScreensaver: Boolean = true,
+    /** «Заполнить экран»: плеер открывается в режиме «Заполнить» вместо «Вписать». */
+    val fillScreen: Boolean = false,
+    /** «Шаг перемотки» ← / → в секундах. */
+    val seekStepSec: Int = 10,
+    /** «Показывать время окончания»: «закончится в 23:41» справа от шкалы. */
+    val showEndTime: Boolean = false,
+    /** Отсчёт перед следующим эпизодом, секунды. */
+    val nextCountdownSec: Int = 10,
+    /** «Моментальный автопропуск» — без отсчёта 5 с. */
+    val instantSkip: Boolean = false,
+) {
+    companion object {
+        val SEEK_STEPS = listOf(5, 10, 15, 30)
+        val COUNTDOWNS = listOf(5, 10, 15)
+    }
+}
+
+/** «Клавиатура» (§3.6): своя или системная сразу. */
+enum class KeyboardPref(@StringRes val label: Int) { Own(R.string.pref_kb_own), System(R.string.pref_kb_system) }
+
+/** Клавиатура и голос для экранов ввода (поиск, вход, формы аккаунта). */
+data class InputPrefs(val keyboard: KeyboardPref = KeyboardPref.Own, val voice: VoicePref = VoicePref.Auto)
+
+val LocalInputPrefs = androidx.compose.runtime.staticCompositionLocalOf { InputPrefs() }
+
+/** «Голосовой ввод» (§3.6). */
+enum class VoicePref(@StringRes val label: Int, @StringRes val text: Int) {
+    Auto(R.string.pref_voice_auto, R.string.pref_voice_auto_text),
+    SystemOnly(R.string.pref_voice_system, R.string.pref_voice_system_text),
+    Off(R.string.pref_voice_off, R.string.pref_voice_off_text),
+}
+
+/** «Размер текста» (§3.7 п.8): «Крупный» — системный × 1,2, вместе не больше 130%. */
+enum class TextSize(@StringRes val label: Int, val factor: Float) {
+    Standard(R.string.text_standard, 1f),
+    Large(R.string.text_large, 1.2f),
+}
+
+/** Ряды главной (§7.5 «Главная страница»): порядок по умолчанию. */
+enum class HomeRow(@StringRes val label: Int) {
+    Continue(R.string.home_row_continue),
+    Latest(R.string.home_row_latest),
+    Today(R.string.home_row_today),
+    NewEpisodes(R.string.home_row_new_episodes),
+    Videos(R.string.home_row_videos),
+    Season(R.string.home_row_season_short),
+    Recommended(R.string.home_row_recommended),
+    ;
+
+    companion object {
+        /** «Continue,Latest,-Today,…»: минус — ряд скрыт. Незнакомые пропускаем, новые ряды — в конец. */
+        fun decode(raw: String?): List<Pair<HomeRow, Boolean>> {
+            val saved = raw.orEmpty().split(',').mapNotNull { t ->
+                val hidden = t.startsWith("-")
+                runCatching { valueOf(t.removePrefix("-")) }.getOrNull()?.let { it to !hidden }
+            }.distinctBy { it.first }
+            return saved + entries.filter { r -> saved.none { it.first == r } }.map { it to true }
+        }
+
+        fun encode(rows: List<Pair<HomeRow, Boolean>>): String =
+            rows.joinToString(",") { (r, shown) -> if (shown) r.name else "-" + r.name }
+    }
+}
+
+/** «Главная страница» и «Интерфейс» (§7.5), кроме уже отдельных «Анимаций» и полей экрана. */
+data class UiSettings(
+    val homeRows: List<Pair<HomeRow, Boolean>> = HomeRow.decode(null),
+    /** Объявления проекта в баннере (реклама с «Реклама» и erid — по настройкам «Реклама»). */
+    val projectPromos: Boolean = true,
+    val keyboard: KeyboardPref = KeyboardPref.Own,
+    val voice: VoicePref = VoicePref.Auto,
+    val textSize: TextSize = TextSize.Standard,
 )
 
 /** Настройки интерфейса и плеера и состояние первого запуска (§3.8). */
@@ -58,6 +130,16 @@ class UiPrefs(private val context: Context) {
         val pauseSaver = booleanPreferencesKey("pl_pause_saver")
         val searchHistory = stringPreferencesKey("search_history")
         val searchLatin = booleanPreferencesKey("search_latin")
+        val fill = booleanPreferencesKey("pl_fill")
+        val seekStep = intPreferencesKey("pl_seek_step")
+        val endTime = booleanPreferencesKey("pl_end_time")
+        val countdown = intPreferencesKey("pl_countdown")
+        val skipInstant = booleanPreferencesKey("pl_skip_instant")
+        val homeRows = stringPreferencesKey("home_rows")
+        val promos = booleanPreferencesKey("home_promos")
+        val keyboard = stringPreferencesKey("ui_keyboard")
+        val voice = stringPreferencesKey("ui_voice")
+        val textSize = stringPreferencesKey("ui_text_size")
     }
 
     val overscan: Flow<Overscan> = context.appPrefs.data
@@ -121,15 +203,51 @@ class UiPrefs(private val context: Context) {
     }
 
     val player: Flow<PlayerSettings> = context.appPrefs.data.map { p ->
+        val instant = p[K.skipInstant] == true
+        fun skip(raw: String?): SkipMode {
+            val on = raw?.let { runCatching { SkipMode.valueOf(it) }.getOrNull() }?.let { it != SkipMode.Manual } == true
+            return if (!on) SkipMode.Manual else if (instant) SkipMode.Instant else SkipMode.Countdown
+        }
         PlayerSettings(
             quality = p[K.quality]?.let { runCatching { Quality.valueOf(it) }.getOrNull() },
             speed = p[K.speed] ?: 1f,
             autoNext = p[K.autoNext] ?: true,
-            skipOpening = p[K.skipOp]?.let { runCatching { SkipMode.valueOf(it) }.getOrNull() } ?: SkipMode.Manual,
-            skipEnding = p[K.skipEd]?.let { runCatching { SkipMode.valueOf(it) }.getOrNull() } ?: SkipMode.Manual,
+            skipOpening = skip(p[K.skipOp]),
+            skipEnding = skip(p[K.skipEd]),
             pauseScreensaver = p[K.pauseSaver] ?: true,
+            fillScreen = p[K.fill] == true,
+            seekStepSec = p[K.seekStep]?.takeIf { it in PlayerSettings.SEEK_STEPS } ?: 10,
+            showEndTime = p[K.endTime] == true,
+            nextCountdownSec = p[K.countdown]?.takeIf { it in PlayerSettings.COUNTDOWNS } ?: 10,
+            instantSkip = instant,
         )
     }.distinctUntilChanged()
+
+    suspend fun setSkipOpening(on: Boolean) = edit { it[K.skipOp] = (if (on) SkipMode.Countdown else SkipMode.Manual).name }
+    suspend fun setSkipEnding(on: Boolean) = edit { it[K.skipEd] = (if (on) SkipMode.Countdown else SkipMode.Manual).name }
+    suspend fun setSkipInstant(on: Boolean) = edit { it[K.skipInstant] = on }
+    suspend fun setAutoNext(on: Boolean) = edit { it[K.autoNext] = on }
+    suspend fun setNextCountdown(sec: Int) = edit { it[K.countdown] = sec }
+    suspend fun setFillScreen(on: Boolean) = edit { it[K.fill] = on }
+    suspend fun setSeekStep(sec: Int) = edit { it[K.seekStep] = sec }
+    suspend fun setShowEndTime(on: Boolean) = edit { it[K.endTime] = on }
+    suspend fun setPauseScreensaver(on: Boolean) = edit { it[K.pauseSaver] = on }
+
+    val ui: Flow<UiSettings> = context.appPrefs.data.map { p ->
+        UiSettings(
+            homeRows = HomeRow.decode(p[K.homeRows]),
+            projectPromos = p[K.promos] != false,
+            keyboard = p[K.keyboard]?.let { runCatching { KeyboardPref.valueOf(it) }.getOrNull() } ?: KeyboardPref.Own,
+            voice = p[K.voice]?.let { runCatching { VoicePref.valueOf(it) }.getOrNull() } ?: VoicePref.Auto,
+            textSize = p[K.textSize]?.let { runCatching { TextSize.valueOf(it) }.getOrNull() } ?: TextSize.Standard,
+        )
+    }.distinctUntilChanged()
+
+    suspend fun setHomeRows(rows: List<Pair<HomeRow, Boolean>>) = edit { it[K.homeRows] = HomeRow.encode(rows) }
+    suspend fun setProjectPromos(on: Boolean) = edit { it[K.promos] = on }
+    suspend fun setKeyboard(v: KeyboardPref) = edit { it[K.keyboard] = v.name }
+    suspend fun setVoice(v: VoicePref) = edit { it[K.voice] = v.name }
+    suspend fun setTextSize(v: TextSize) = edit { it[K.textSize] = v.name }
 
     suspend fun playerNow(): PlayerSettings = player.first()
 

@@ -116,6 +116,10 @@ class StageOneScreenshotTest {
             }
             shot("s1-player-controls$sfx", fs, before = focusByDescription("Пауза")) { Player(controls = true) }
             shot("s1-player-skip$sfx", fs) { Player() }
+            // «Показывать время окончания» (§7.5): «−24:24 · до 23:41»
+            shot("s1-player-endtime$sfx", fs, before = focusByDescription("Пауза")) {
+                Player(ui = Samples.player.copy(settings = Samples.player.settings.copy(showEndTime = true)), controls = true)
+            }
             shot("s1-player-episodes$sfx", fs) { Player(controls = true, panel = PlayerPanel.Episodes) }
             shot("s1-player-quality$sfx", fs) { Player(controls = true, panel = PlayerPanel.Quality) }
             shot("s1-player-resume$sfx", fs) { Player(ui = Samples.player.copy(resumeAsk = 751), tick = paused) }

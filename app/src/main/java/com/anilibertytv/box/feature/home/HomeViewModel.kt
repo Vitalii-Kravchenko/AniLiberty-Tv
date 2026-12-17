@@ -17,6 +17,7 @@ import com.anilibertytv.box.core.ads.adAccount
 import com.anilibertytv.box.core.account.SyncRepository
 import com.anilibertytv.box.core.database.ProgressRepository
 import com.anilibertytv.box.core.datastore.UiPrefs
+import com.anilibertytv.box.core.datastore.HomeRow
 import com.anilibertytv.box.core.util.UiState
 import com.anilibertytv.shared.ads.AdAccount
 import com.anilibertytv.shared.api.AniLibertyApi
@@ -40,6 +41,7 @@ import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.flow.first
 import javax.inject.Inject
 
 /**
@@ -121,17 +123,25 @@ class HomeViewModel @Inject constructor(
     }
         .stateIn(viewModelScope, SharingStarted.Eagerly, false)
 
-    /** Промо как пришли с сервера: слайды пересобираются, когда в аккаунте меняют «Контентную рекламу». */
+    /** Промо как пришли с сервера: слайды пересобираются, когда меняют «Контентную рекламу» или объявления. */
     private var promos: List<PromotionDto> = emptyList()
+
+    /** Видимые ряды главной в выбранном порядке (§7.5). */
+    val rows: StateFlow<List<HomeRow>> = prefs.ui.map { u -> u.homeRows.filter { it.second }.map { it.first } }
+        .distinctUntilChanged()
+        .stateIn(viewModelScope, SharingStarted.Eagerly, HomeRow.entries)
+
+    private suspend fun projectPromos() = prefs.ui.first().projectPromos
 
     init {
         viewModelScope.launch { launch.value = prefs.countLaunch() }
         load()
         viewModelScope.launch {
-            session.session.map { it.adAccount().withContentAds }.distinctUntilChanged().drop(1).collect {
-                val c = _state.value as? UiState.Content ?: return@collect
-                _state.value = UiState.Content(c.data.copy(slides = slides(promos, c.data.latest, session.session.value.adAccount())))
-            }
+            combine(session.session.map { it.adAccount().withContentAds }, prefs.ui.map { it.projectPromos }) { a, b -> a to b }
+                .distinctUntilChanged().drop(1).collect { (_, project) ->
+                    val c = _state.value as? UiState.Content ?: return@collect
+                    _state.value = UiState.Content(c.data.copy(slides = slides(promos, c.data.latest, session.session.value.adAccount(), project)))
+                }
         }
     }
 
@@ -158,7 +168,7 @@ class HomeViewModel @Inject constructor(
                     val l = latest.await()
                     promos = promo.await()
                     HomeData(
-                        slides(promos, l, account = session.session.value.adAccount()), l, today.await(), rec.await(),
+                        slides(promos, l, account = session.session.value.adAccount(), projectPromos = projectPromos()), l, today.await(), rec.await(),
                         videos = videos.await(),
                         season = season.await(),
                         seasonKey = SeasonKey(AnimeSeason.ofMonth(now.monthValue).ordinal, now.year),
@@ -193,7 +203,7 @@ class HomeViewModel @Inject constructor(
          * если её разрешает аккаунт (`is_with_content_ads`; гостю — всегда), §7.6. Если промо меньше 6,
          * добавляем свежие эпизоды. Без повторов релизов.
          */
-        fun slides(promo: List<PromotionDto>, latest: List<ReleaseDto>, account: AdAccount = AdAccount()): List<HeroSlide> {
+        fun slides(promo: List<PromotionDto>, latest: List<ReleaseDto>, account: AdAccount = AdAccount(), projectPromos: Boolean = true): List<HeroSlide> {
             val out = mutableListOf<HeroSlide>()
             val ids = mutableSetOf<Int>()
             promo.forEach { p ->
@@ -201,6 +211,8 @@ class HomeViewModel @Inject constructor(
                 when {
                     r != null -> if (ids.add(r.id)) out += HeroSlide(r, R.string.home_over_recommended, p.image?.best() ?: backdropOf(r))
                     p.isAd && !account.withContentAds -> Unit
+                    // «Объявления AniLiberty в баннере» выключены; реклама — только по разделу «Реклама»
+                    !p.isAd && !projectPromos -> Unit
                     p.image?.best() != null -> out += HeroSlide(null, if (p.isAd) R.string.ad_title else R.string.home_over_project, p.image?.best(), p)
                 }
             }

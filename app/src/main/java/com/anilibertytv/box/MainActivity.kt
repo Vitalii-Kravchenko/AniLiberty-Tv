@@ -4,6 +4,8 @@ import android.app.SearchManager
 import android.content.Context
 import android.content.Intent
 import android.os.Bundle
+import com.anilibertytv.box.core.datastore.InputPrefs
+import com.anilibertytv.box.core.datastore.LocalInputPrefs
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.viewModels
@@ -79,8 +81,9 @@ class MainActivity : ComponentActivity() {
         setContent {
             val target by link.collectAsStateWithLifecycle()
             val mode by motion.mode.collectAsStateWithLifecycle()
-            CompositionLocalProvider(LocalAnimationMode provides mode) {
-                AniLibertyTheme { AppRoot(link = target, onLinkHandled = { link.value = null }, splash = coldStart, root = root) }
+            val ui by root.ui.collectAsStateWithLifecycle()
+            CompositionLocalProvider(LocalAnimationMode provides mode, LocalInputPrefs provides InputPrefs(ui.keyboard, ui.voice)) {
+                AniLibertyTheme(textScale = ui.textSize.factor) { AppRoot(link = target, onLinkHandled = { link.value = null }, splash = coldStart, root = root) }
             }
         }
         jankStats = runCatching { JankStats.createAndTrack(window) { f -> motion.onFrame(f.frameStartNanos, f.isJank) } }.getOrNull()

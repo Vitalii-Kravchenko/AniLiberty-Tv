@@ -1,5 +1,6 @@
 package com.anilibertytv.box.feature.home
 
+import com.anilibertytv.box.core.datastore.HomeRow
 import com.anilibertytv.shared.model.VideoDto
 
 import com.anilibertytv.box.core.designsystem.VideoCard
@@ -158,6 +159,7 @@ fun HomeScreen(
     val hint by viewModel.loginHint.collectAsStateWithLifecycle()
     val signedIn by viewModel.signedIn.collectAsStateWithLifecycle()
     val newEpisodes by viewModel.newEpisodes.collectAsStateWithLifecycle()
+    val rows by viewModel.rows.collectAsStateWithLifecycle()
     // вернулись на главную (из плеера, с сайта) — свежий «Продолжить просмотр» аккаунта, не чаще раза в 2 мин
     LifecycleResumeEffect(Unit) {
         viewModel.refreshAccount()
@@ -181,6 +183,7 @@ fun HomeScreen(
             onPromoShown = viewModel::promoShown,
             onPromoOpened = viewModel::promoOpened,
             newEpisodes = newEpisodes,
+            rows = rows,
         )
     }
     // Назад на главной — «Выйти?» (§2.1, §4.3)
@@ -211,6 +214,7 @@ fun HomeContent(
     onPromoShown: (PromotionDto) -> Unit = {},
     onPromoOpened: (PromotionDto) -> Unit = {},
     newEpisodes: List<ReleaseDto> = emptyList(),
+    rows: List<HomeRow> = HomeRow.entries,
 ) {
     when (state) {
         UiState.Loading -> HomeSkeleton()
@@ -221,7 +225,7 @@ fun HomeContent(
             onRetry,
             details = state.message,
         )
-        is UiState.Content -> HomeLoaded(state.data, continueItems, loginHint, deviceOnly, onOpenRelease, onPlay, onLogin, onHideHint, onPromoShown, onPromoOpened, newEpisodes)
+        is UiState.Content -> HomeLoaded(state.data, continueItems, loginHint, deviceOnly, onOpenRelease, onPlay, onLogin, onHideHint, onPromoShown, onPromoOpened, newEpisodes, rows)
     }
 }
 
@@ -238,6 +242,7 @@ private fun HomeLoaded(
     onPromoShown: (PromotionDto) -> Unit,
     onPromoOpened: (PromotionDto) -> Unit,
     newEpisodes: List<ReleaseDto>,
+    rows: List<HomeRow>,
 ) {
     val hold = LocalDpadHold.current
     val density = LocalDensity.current
@@ -372,87 +377,106 @@ private fun HomeLoaded(
                         )
                     }
                 }
-                if (continueItems.isNotEmpty()) {
-                    row("continue", res.getString(R.string.home_row_continue), if (deviceOnly) res.getString(R.string.home_row_continue_hint) else null, ::bringRow) { entry ->
-                        itemsIndexed(continueItems, key = { _, c -> c.episodeId }) { i, c ->
-                            ContinueCard(c, onPlay, entry.item(i).then(focusMod("c:${c.episodeId}") { cardInfo = c.heroInfo(res) }))
+                // ряды в порядке из «Настройки → Главная страница», скрытые не строятся
+                rows.forEach { homeRow ->
+                    when (homeRow) {
+                        HomeRow.Continue -> {
+                            if (continueItems.isNotEmpty()) {
+                                row("continue", res.getString(R.string.home_row_continue), if (deviceOnly) res.getString(R.string.home_row_continue_hint) else null, ::bringRow) { entry ->
+                                    itemsIndexed(continueItems, key = { _, c -> c.episodeId }) { i, c ->
+                                        ContinueCard(c, onPlay, entry.item(i).then(focusMod("c:${c.episodeId}") { cardInfo = c.heroInfo(res) }))
+                                    }
+                                }
+                            }
                         }
-                    }
-                }
-                if (data.latest.isNotEmpty()) {
-                    row("latest", res.getString(R.string.home_row_latest), res.getString(R.string.home_row_latest_hint), ::bringRow) { entry ->
-                        itemsIndexed(data.latest, key = { _, r -> r.id }) { i, r ->
-                            LatestCard(r, onOpenRelease, entry.item(i).then(focusMod("l:${r.id}") { cardInfo = r.latestInfo(res) }))
+                        HomeRow.Latest -> {
+                            if (data.latest.isNotEmpty()) {
+                                row("latest", res.getString(R.string.home_row_latest), res.getString(R.string.home_row_latest_hint), ::bringRow) { entry ->
+                                    itemsIndexed(data.latest, key = { _, r -> r.id }) { i, r ->
+                                        LatestCard(r, onOpenRelease, entry.item(i).then(focusMod("l:${r.id}") { cardInfo = r.latestInfo(res) }))
+                                    }
+                                }
+                            }
                         }
-                    }
-                }
-                if (data.today.isNotEmpty()) {
-                    row("today", res.getString(R.string.home_row_today), null, ::bringRow) { entry ->
-                        itemsIndexed(data.today, key = { _, s -> s.release.id }) { i, s ->
-                            ScheduleCard(s, onOpenRelease, entry.item(i).then(focusMod("t:${s.release.id}") { cardInfo = heroOf(res, s.release, res.getString(R.string.home_over_today), HomeViewModel.backdropOf(s.release)) }))
+                        HomeRow.Today -> {
+                            if (data.today.isNotEmpty()) {
+                                row("today", res.getString(R.string.home_row_today), null, ::bringRow) { entry ->
+                                    itemsIndexed(data.today, key = { _, s -> s.release.id }) { i, s ->
+                                        ScheduleCard(s, onOpenRelease, entry.item(i).then(focusMod("t:${s.release.id}") { cardInfo = heroOf(res, s.release, res.getString(R.string.home_over_today), HomeViewModel.backdropOf(s.release)) }))
+                                    }
+                                }
+                            }
                         }
-                    }
-                }
-                if (newEpisodes.isNotEmpty()) {
-                    row("new", res.getString(R.string.home_row_new_episodes), res.getString(R.string.home_row_new_episodes_hint), ::bringRow) { entry ->
-                        itemsIndexed(newEpisodes, key = { _, r -> r.id }) { i, r ->
-                            LatestCard(r, onOpenRelease, entry.item(i).then(focusMod("n:${r.id}") { cardInfo = r.latestInfo(res) }), newEpisode = true)
+                        HomeRow.NewEpisodes -> {
+                            if (newEpisodes.isNotEmpty()) {
+                                row("new", res.getString(R.string.home_row_new_episodes), res.getString(R.string.home_row_new_episodes_hint), ::bringRow) { entry ->
+                                    itemsIndexed(newEpisodes, key = { _, r -> r.id }) { i, r ->
+                                        LatestCard(r, onOpenRelease, entry.item(i).then(focusMod("n:${r.id}") { cardInfo = r.latestInfo(res) }), newEpisode = true)
+                                    }
+                                }
+                            }
                         }
-                    }
-                }
-                if (data.videos.isNotEmpty()) {
-                    row("videos", res.getString(R.string.home_row_videos), null, ::bringRow, icon = AppIcons.Video) { entry ->
-                        itemsIndexed(data.videos, key = { _, v -> v.id }) { i, v ->
-                            val views = Format.views(res, v.views)
-                            VideoCard(
-                                title = v.title,
-                                preview = ImageUrlResolver.resolve(v.image?.best()),
-                                views = views,
-                                announce = v.isAnnounce,
-                                onClick = { if (!openVideo(context, v)) videoDialog = v },
-                                modifier = entry.item(i).then(
-                                    focusMod("v:${v.id}") {
-                                        cardInfo = HeroInfo(
-                                            overline = res.getString(R.string.home_over_video),
+                        HomeRow.Videos -> {
+                            if (data.videos.isNotEmpty()) {
+                                row("videos", res.getString(R.string.home_row_videos), null, ::bringRow, icon = AppIcons.Video) { entry ->
+                                    itemsIndexed(data.videos, key = { _, v -> v.id }) { i, v ->
+                                        val views = Format.views(res, v.views)
+                                        VideoCard(
                                             title = v.title,
-                                            meta = AnnotatedString(views),
-                                            genres = "",
-                                            description = null,
-                                            backdrop = v.image?.best(),
+                                            preview = ImageUrlResolver.resolve(v.image?.best()),
+                                            views = views,
+                                            announce = v.isAnnounce,
+                                            onClick = { if (!openVideo(context, v)) videoDialog = v },
+                                            modifier = entry.item(i).then(
+                                                focusMod("v:${v.id}") {
+                                                    cardInfo = HeroInfo(
+                                                        overline = res.getString(R.string.home_over_video),
+                                                        title = v.title,
+                                                        meta = AnnotatedString(views),
+                                                        genres = "",
+                                                        description = null,
+                                                        backdrop = v.image?.best(),
+                                                    )
+                                                },
+                                            ),
                                         )
-                                    },
-                                ),
-                            )
+                                    }
+                                }
+                            }
                         }
-                    }
-                }
-                val seasonKey = data.seasonKey
-                if (data.season.isNotEmpty() && seasonKey != null) {
-                    val seasonName = res.getStringArray(R.array.seasons)[seasonKey.index]
-                    row("season", res.getString(R.string.home_row_season, seasonName, seasonKey.year), res.getString(R.string.home_row_season_hint), ::bringRow) { entry ->
-                        itemsIndexed(data.season, key = { _, r -> r.id }) { i, r ->
-                            PosterCard(
-                                title = r.name.main,
-                                poster = ImageUrlResolver.resolve(r.poster?.best()),
-                                rating = r.rating?.average,
-                                releaseId = r.id,
-                                onClick = { onOpenRelease(r.alias.ifEmpty { r.id.toString() }) },
-                                modifier = entry.item(i).then(focusMod("s:${r.id}") { cardInfo = heroOf(res, r, res.getString(R.string.home_over_season), HomeViewModel.backdropOf(r)) }),
-                            )
+                        HomeRow.Season -> {
+                            val seasonKey = data.seasonKey
+                            if (data.season.isNotEmpty() && seasonKey != null) {
+                                val seasonName = res.getStringArray(R.array.seasons)[seasonKey.index]
+                                row("season", res.getString(R.string.home_row_season, seasonName, seasonKey.year), res.getString(R.string.home_row_season_hint), ::bringRow) { entry ->
+                                    itemsIndexed(data.season, key = { _, r -> r.id }) { i, r ->
+                                        PosterCard(
+                                            title = r.name.main,
+                                            poster = ImageUrlResolver.resolve(r.poster?.best()),
+                                            rating = r.rating?.average,
+                                            releaseId = r.id,
+                                            onClick = { onOpenRelease(r.alias.ifEmpty { r.id.toString() }) },
+                                            modifier = entry.item(i).then(focusMod("s:${r.id}") { cardInfo = heroOf(res, r, res.getString(R.string.home_over_season), HomeViewModel.backdropOf(r)) }),
+                                        )
+                                    }
+                                }
+                            }
                         }
-                    }
-                }
-                if (data.recommended.isNotEmpty()) {
-                    row("recommended", res.getString(R.string.home_row_recommended), null, ::bringRow) { entry ->
-                        itemsIndexed(data.recommended, key = { _, r -> r.id }) { i, r ->
-                            PosterCard(
-                                title = r.name.main,
-                                poster = ImageUrlResolver.resolve(r.poster?.best()),
-                                rating = r.rating?.average,
-                                releaseId = r.id,
-                                onClick = { onOpenRelease(r.alias.ifEmpty { r.id.toString() }) },
-                                modifier = entry.item(i).then(focusMod("r:${r.id}") { cardInfo = heroOf(res, r, res.getString(R.string.home_over_recommended), HomeViewModel.backdropOf(r)) }),
-                            )
+                        HomeRow.Recommended -> {
+                            if (data.recommended.isNotEmpty()) {
+                                row("recommended", res.getString(R.string.home_row_recommended), null, ::bringRow) { entry ->
+                                    itemsIndexed(data.recommended, key = { _, r -> r.id }) { i, r ->
+                                        PosterCard(
+                                            title = r.name.main,
+                                            poster = ImageUrlResolver.resolve(r.poster?.best()),
+                                            rating = r.rating?.average,
+                                            releaseId = r.id,
+                                            onClick = { onOpenRelease(r.alias.ifEmpty { r.id.toString() }) },
+                                            modifier = entry.item(i).then(focusMod("r:${r.id}") { cardInfo = heroOf(res, r, res.getString(R.string.home_over_recommended), HomeViewModel.backdropOf(r)) }),
+                                        )
+                                    }
+                                }
+                            }
                         }
                     }
                 }

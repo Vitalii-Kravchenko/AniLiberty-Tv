@@ -1,5 +1,7 @@
 package com.anilibertytv.box.feature.login
 
+import com.anilibertytv.box.core.datastore.KeyboardPref
+import com.anilibertytv.box.core.datastore.LocalInputPrefs
 import android.view.KeyEvent as NativeKeyEvent
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.BorderStroke
@@ -277,10 +279,12 @@ interface PasswordActions {
 @Composable
 fun PasswordContent(form: PasswordForm, actions: PasswordActions) {
     val firstKey = remember { FocusRequester() }
-    var system by rememberSaveable { mutableStateOf(false) }
+    // «Клавиатура → Системная» (§7.5): поле сразу с клавиатурой телевизора
+    val systemFirst = LocalInputPrefs.current.keyboard == KeyboardPref.System
+    var system by rememberSaveable { mutableStateOf(systemFirst) }
     var forgot by rememberSaveable { mutableStateOf(false) }
     val large = LocalDensity.current.fontScale > 1.15f
-    LaunchedEffect(Unit) { firstKey.requestFocusAfterFrame() }
+    LaunchedEffect(Unit) { if (!system) firstKey.requestFocusAfterFrame() }
     BackHandler(enabled = system) { system = false }
 
     BoxWithConstraints(

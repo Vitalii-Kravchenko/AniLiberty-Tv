@@ -11,10 +11,11 @@ import androidx.tv.material3.darkColorScheme
 /** Предел размера текста: системный (и наш «Крупный») вместе не больше 130% (PLAN §3.7 п. 8). */
 const val MAX_FONT_SCALE = 1.3f
 
+/** [textScale] — «Размер текста» (§7.5): 1 или 1,2 для «Крупного». */
 @Composable
-fun AniLibertyTheme(content: @Composable () -> Unit) {
+fun AniLibertyTheme(textScale: Float = 1f, content: @Composable () -> Unit) {
     val density = LocalDensity.current
-    val capped = Density(density.density, density.fontScale.coerceAtMost(MAX_FONT_SCALE))
+    val capped = Density(density.density, (density.fontScale * textScale).coerceAtMost(MAX_FONT_SCALE))
     MaterialTheme(
         colorScheme = darkColorScheme(
             primary = AppColors.Brand,

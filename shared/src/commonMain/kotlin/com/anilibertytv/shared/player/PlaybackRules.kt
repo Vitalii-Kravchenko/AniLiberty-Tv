@@ -77,12 +77,13 @@ object PlaybackRules {
 
     /**
      * Шаг перемотки при удержании ← / → (PLAN §2.2): 10 → 30 → 60 с.
-     * [repeats] — сколько шагов уже сделано, не отпуская кнопку.
+     * [repeats] — сколько шагов уже сделано, не отпуская кнопку; [baseSec] — «Шаг перемотки»
+     * из настроек: при удержании шаг не становится меньше него.
      */
     fun seekStepSec(repeats: Int, baseSec: Int = 10): Int = when {
         repeats < 5 -> baseSec
-        repeats < 12 -> 30
-        else -> 60
+        repeats < 12 -> maxOf(30, baseSec)
+        else -> maxOf(60, baseSec)
     }
 
     /** «1:18», «25:42», «1:02:15». */

@@ -1,6 +1,8 @@
 package com.anilibertytv.box.feature.search
 
 import android.Manifest
+import com.anilibertytv.box.core.datastore.LocalInputPrefs
+import com.anilibertytv.box.core.datastore.VoicePref
 import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
@@ -84,7 +86,14 @@ class VoiceController internal constructor(
         context.packageManager.queryIntentActivities(Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH), 0).isNotEmpty()
     }.getOrDefault(false)
 
-    override val available: Boolean get() = recognitionAvailable || systemDialogAvailable
+    /** «Голосовой ввод» из настроек (§7.5). */
+    var pref by mutableStateOf(VoicePref.Auto)
+
+    override val available: Boolean get() = when (pref) {
+        VoicePref.Off -> false
+        VoicePref.SystemOnly -> systemDialogAvailable
+        VoicePref.Auto -> recognitionAvailable || systemDialogAvailable
+    }
 
     override val dimmed: Boolean get() = policy.micDimmed
 
@@ -97,6 +106,11 @@ class VoiceController internal constructor(
      * уже дважды молчал (иначе серый 🎤 сразу открывает панель).
      */
     override fun start(force: Boolean) {
+        if (pref == VoicePref.Off) return
+        if (pref == VoicePref.SystemOnly) {
+            if (systemDialogAvailable) openSystemDialog() else ui = VoiceUi.Panel(VoicePanel.Unavailable)
+            return
+        }
         policy.onStart()
         if (policy.micDimmed && !force) {
             ui = VoiceUi.Panel(VoicePanel.NoSound)
@@ -257,6 +271,7 @@ fun rememberVoiceController(policy: VoicePolicy, onPartial: (String) -> Unit, on
     val activity = LocalActivity.current
     val scope = rememberCoroutineScope()
     val controller = remember(policy) { VoiceController(context, scope, policy) }
+    controller.pref = LocalInputPrefs.current.voice
     val partial by rememberUpdatedState(onPartial)
     val final by rememberUpdatedState(onFinal)
     val permission = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->

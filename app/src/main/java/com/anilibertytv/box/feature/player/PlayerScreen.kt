@@ -334,7 +334,7 @@ fun PlayerContent(
                 true
             }
             Key.DirectionLeft, Key.DirectionRight -> {
-                val step = PlaybackRules.seekStepSec(repeats)
+                val step = PlaybackRules.seekStepSec(repeats, ui.settings.seekStepSec)
                 actions.seekBy(if (e.key == Key.DirectionLeft) -step else step)
                 seekMini = true
                 lastInput = System.nanoTime()
@@ -370,8 +370,8 @@ fun PlayerContent(
                     Key.MediaPlayPause -> { actions.togglePlay(); true }
                     Key.MediaPlay -> { actions.play(); true }
                     Key.MediaPause -> { actions.pause(); showControls(); true }
-                    Key.MediaFastForward -> { actions.seekBy(PlaybackRules.seekStepSec(e.nativeKeyEvent.repeatCount)); seekMini = !controls; true }
-                    Key.MediaRewind -> { actions.seekBy(-PlaybackRules.seekStepSec(e.nativeKeyEvent.repeatCount)); seekMini = !controls; true }
+                    Key.MediaFastForward -> { actions.seekBy(PlaybackRules.seekStepSec(e.nativeKeyEvent.repeatCount, ui.settings.seekStepSec)); seekMini = !controls; true }
+                    Key.MediaRewind -> { actions.seekBy(-PlaybackRules.seekStepSec(e.nativeKeyEvent.repeatCount, ui.settings.seekStepSec)); seekMini = !controls; true }
                     Key.MediaNext -> { actions.playNext(); true }
                     Key.MediaPrevious -> { actions.playPrevious(); true }
                     else -> false
@@ -441,6 +441,7 @@ fun PlayerContent(
                 onPlay = actions::playNext,
                 onCancel = actions::dismissNext,
                 modifier = Modifier.align(Alignment.BottomEnd),
+                total = ui.settings.nextCountdownSec,
             )
         }
 

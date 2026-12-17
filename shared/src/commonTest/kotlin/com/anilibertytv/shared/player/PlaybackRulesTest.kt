@@ -54,6 +54,12 @@ class PlaybackRulesTest {
         assertEquals(10, PlaybackRules.seekStepSec(0))
         assertEquals(30, PlaybackRules.seekStepSec(6))
         assertEquals(60, PlaybackRules.seekStepSec(20))
+        // «Шаг перемотки» из настроек: при удержании шаг не меньше выбранного
+        assertEquals(5, PlaybackRules.seekStepSec(0, 5))
+        assertEquals(30, PlaybackRules.seekStepSec(6, 5))
+        assertEquals(30, PlaybackRules.seekStepSec(0, 30))
+        assertEquals(30, PlaybackRules.seekStepSec(6, 30))
+        assertEquals(60, PlaybackRules.seekStepSec(20, 30))
     }
 
     @Test

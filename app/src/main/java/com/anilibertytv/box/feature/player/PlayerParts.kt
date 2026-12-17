@@ -133,6 +133,11 @@ private fun overlayPadding(): PaddingValues {
 
 private fun clock(ms: Long) = PlaybackRules.clock(ms / 1000)
 
+/** Время по часам ТВ, когда серия закончится при текущей скорости: «23:41». */
+private fun endClock(leftMs: Long, speed: Float): String =
+    java.time.LocalTime.now().plusSeconds((leftMs / 1000 / speed.coerceAtLeast(0.1f)).toLong())
+        .format(java.time.format.DateTimeFormatter.ofPattern("H:mm"))
+
 private val ru = Locale.forLanguageTag("ru")
 
 /** Текущее время, обновляется в начале каждой минуты. */
@@ -265,9 +270,9 @@ fun ControlsOverlay(
                 ClockText()
             }
             Spacer(Modifier.weight(1f))
-            TimeRow(tick)
+            TimeRow(tick, ui.settings.showEndTime, ui.speed)
             Spacer(Modifier.height(10.dp))
-            SeekBar(tick, ui.episode, focus, active, actions, onInput, skipVisible = skipVisible)
+            SeekBar(tick, ui.episode, focus, active, actions, onInput, skipVisible = skipVisible, stepSec = ui.settings.seekStepSec)
             Spacer(Modifier.height(18.dp))
             val up = Modifier.focusProperties { this.up = focus.seek }
             ThreeSlotRow(
@@ -277,14 +282,14 @@ fun ControlsOverlay(
                 center = {
                     Row(horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {
                         if (ui.previous != null) PlayerButton(actions::playPrevious, AppIcons.Prev, up, active = active, description = stringResource(R.string.player_prev))
-                        PlayerButton({ actions.seekBy(-10) }, AppIcons.Rewind, up, active = active, description = stringResource(R.string.player_rewind))
+                        PlayerButton({ actions.seekBy(-ui.settings.seekStepSec) }, AppIcons.Rewind, up, active = active, description = stringResource(R.string.player_rewind))
                         val playing by remember { androidx.compose.runtime.derivedStateOf { tick.value.isPlaying } }
                         PlayerButton(
                             actions::togglePlay, if (playing) AppIcons.Pause else AppIcons.Play,
                             up.focusRequester(focus.play), big = true, active = active,
                             description = stringResource(if (playing) R.string.player_pause else R.string.player_play),
                         )
-                        PlayerButton({ actions.seekBy(10) }, AppIcons.Forward, up, active = active, description = stringResource(R.string.player_forward))
+                        PlayerButton({ actions.seekBy(ui.settings.seekStepSec) }, AppIcons.Forward, up, active = active, description = stringResource(R.string.player_forward))
                         if (ui.next != null) PlayerButton(actions::playNext, AppIcons.Next, up, active = active, description = stringResource(R.string.player_next))
                     }
                 },
@@ -305,9 +310,9 @@ fun ControlsOverlay(
 fun speedLabel(v: Float): String =
     (if (v % 1f == 0f) v.toInt().toString() else v.toString().replace('.', ',')) + "×"
 
-/** «1:18 / 25:42» слева и «−24:24» справа. */
+/** «1:18 / 25:42» слева и «−24:24» справа; с «Показывать время окончания» — «−24:24 · до 23:41». */
 @Composable
-private fun TimeRow(tick: State<Tick>) {
+private fun TimeRow(tick: State<Tick>, endTime: Boolean = false, speed: Float = 1f) {
     val t = tick.value
     Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.Bottom) {
         Text(
@@ -325,7 +330,9 @@ private fun TimeRow(tick: State<Tick>) {
         }
         Spacer(Modifier.weight(1f))
         if (t.durationMs > 0) {
-            Text("−" + clock((t.durationMs - t.shownMs).coerceAtLeast(0)), style = AppType.BodyStrong.copy(fontSize = 17.sp), color = AppColors.Muted, maxLines = 1, softWrap = false)
+            val left = (t.durationMs - t.shownMs).coerceAtLeast(0)
+            val text = "−" + clock(left) + if (endTime) " · " + stringResource(R.string.player_ends_at, endClock(left, speed)) else ""
+            Text(text, style = AppType.BodyStrong.copy(fontSize = 17.sp), color = AppColors.Muted, maxLines = 1, softWrap = false)
         }
     }
 }
@@ -344,6 +351,7 @@ private fun SeekBar(
     actions: PlayerActions,
     onInput: () -> Unit,
     skipVisible: Boolean,
+    stepSec: Int = 10,
 ) {
     var focused by remember { mutableStateOf(false) }
     val grow by animateFloatAsState(if (focused) 1f else 0f, tween(150), label = "seek")
@@ -368,7 +376,7 @@ private fun SeekBar(
                 onInput()
                 when (e.key) {
                     Key.DirectionLeft, Key.DirectionRight -> {
-                        val step = PlaybackRules.seekStepSec(e.nativeKeyEvent.repeatCount)
+                        val step = PlaybackRules.seekStepSec(e.nativeKeyEvent.repeatCount, stepSec)
                         actions.scrubBy(if (e.key == Key.DirectionLeft) -step else step)
                         true
                     }
@@ -419,7 +427,7 @@ fun SeekOnlyOverlay(ui: PlayerUi, tick: State<Tick>, modifier: Modifier = Modifi
                 .background(Brush.verticalGradient(listOf(Color.Transparent, Color.Black.copy(alpha = 0.8f)))),
         )
         Column(Modifier.align(Alignment.BottomCenter).fillMaxWidth().padding(overlayPadding()).padding(bottom = 58.dp)) {
-            TimeRow(tick)
+            TimeRow(tick, ui.settings.showEndTime, ui.speed)
             Spacer(Modifier.height(10.dp))
             Box(
                 Modifier.fillMaxWidth().height(24.dp).drawBehind {
@@ -518,8 +526,8 @@ fun NextEpisodeCard(
     onPlay: () -> Unit,
     onCancel: () -> Unit,
     modifier: Modifier = Modifier,
+    total: Int = PlaybackRules.NEXT_COUNTDOWN_SEC,
 ) {
-    val total = PlaybackRules.NEXT_COUNTDOWN_SEC
     var left by remember(next.id) { mutableIntStateOf(total) }
     if (countdown) {
         LaunchedEffect(next.id, running) {

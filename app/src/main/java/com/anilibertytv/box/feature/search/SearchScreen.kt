@@ -36,6 +36,8 @@ import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.runtime.Composable
+import com.anilibertytv.box.core.datastore.KeyboardPref
+import com.anilibertytv.box.core.datastore.LocalInputPrefs
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -185,7 +187,9 @@ fun SearchContent(
     val gridState = rememberLazyGridState()
     var lastFocus by rememberSaveable { mutableStateOf<Int?>(null) }
     var keyboardFocused by remember { mutableStateOf(false) }
-    var systemMode by rememberSaveable { mutableStateOf(false) }
+    // «Клавиатура → Системная» (§7.5): сразу клавиатура телевизора
+    val systemFirst = LocalInputPrefs.current.keyboard == KeyboardPref.System
+    var systemMode by rememberSaveable { mutableStateOf(systemFirst) }
     val query = SearchHistory.normalize(input.text)
     val searching = SearchRules.shouldSearch(query)
     val shown: List<ReleaseDto> = if (searching) results.items else (popular as? UiState.Content)?.data.orEmpty()
@@ -217,9 +221,13 @@ fun SearchContent(
     // «Поиск» выбран в меню (§4.2): фокус на первую букву
     OnPageStart(RailItem.Search) {
         lastFocus = null
-        systemMode = false
         gridState.scrollToItem(0)
-        firstKey.requestFocusAfterFrame()
+        if (systemFirst) {
+            if (!systemMode) openSystem()
+        } else {
+            systemMode = false
+            firstKey.requestFocusAfterFrame()
+        }
     }
     LaunchedEffect(results.query) { if (results.query.isNotEmpty()) gridState.scrollToItem(0) }
 

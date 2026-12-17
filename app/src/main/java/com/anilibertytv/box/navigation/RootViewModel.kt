@@ -9,6 +9,8 @@ import com.anilibertytv.box.core.designsystem.AnimationMode
 import com.anilibertytv.box.core.designsystem.AnimationSettings
 import com.anilibertytv.box.core.designsystem.AppMotion
 import com.anilibertytv.box.core.datastore.UiPrefs
+import com.anilibertytv.box.core.datastore.UiSettings
+import kotlinx.coroutines.flow.first
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharedFlow
@@ -72,6 +74,10 @@ class RootViewModel @Inject constructor(
     val overscan: StateFlow<Overscan> = combine(prefs.overscan, prefs.overscanPreview) { s, p -> p ?: s }
         .stateIn(viewModelScope, SharingStarted.Eagerly, Overscan.None)
 
+    /** «Размер текста», клавиатура, голос и ряды главной (§7.5). */
+    private val _ui = MutableStateFlow(UiSettings())
+    val ui: StateFlow<UiSettings> = _ui.asStateFlow()
+
     /** Настройки прочитаны: до этого держим системный splash (пустой тёмный экран). */
     val loaded = MutableStateFlow(false)
 
@@ -85,9 +91,12 @@ class RootViewModel @Inject constructor(
     init {
         viewModelScope.launch {
             val asked = prefs.overscanAsked()
+            // размер текста известен до первого кадра — экран не «прыгает» после заставки
+            _ui.value = prefs.ui.first()
             _askOverscan.value = !asked
             repeatLaunch.value = asked
             loaded.value = true
+            prefs.ui.collect { _ui.value = it }
         }
     }
 
