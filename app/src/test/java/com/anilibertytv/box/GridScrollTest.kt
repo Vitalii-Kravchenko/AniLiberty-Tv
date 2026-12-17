@@ -1,0 +1,94 @@
+package com.anilibertytv.box
+
+import androidx.activity.ComponentActivity
+import androidx.compose.foundation.ExperimentalFoundationApi
+import androidx.compose.foundation.gestures.BringIntoViewSpec
+import androidx.compose.foundation.gestures.LocalBringIntoViewSpec
+import androidx.compose.foundation.lazy.grid.LazyGridState
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.ui.input.key.Key
+import androidx.compose.ui.test.hasClickAction
+import androidx.compose.ui.test.onFirst
+import androidx.compose.ui.test.isFocused
+import androidx.compose.ui.test.junit4.createAndroidComposeRule
+import androidx.compose.ui.test.onRoot
+import androidx.compose.ui.test.performKeyInput
+import androidx.compose.ui.test.pressKey
+import androidx.compose.ui.test.requestFocus
+import androidx.test.ext.junit.runners.AndroidJUnit4
+import com.anilibertytv.box.core.designsystem.AniLibertyTheme
+import com.anilibertytv.box.feature.common.ReleaseGrid
+import com.anilibertytv.box.feature.common.ReleaseGridCard
+import com.anilibertytv.shared.model.NameDto
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
+import org.junit.Rule
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.annotation.Config
+import org.robolectric.annotation.GraphicsMode
+
+/**
+ * Жалоба с приставки: в каталоге ниже первого ряда ←/→ подёргивали картинку вверх-вниз.
+ * Снаружи ставим правило прокрутки как у Android TV (элемент в фокусе — на 30 % высоты):
+ * сетка должна прокручиваться только «по краю», и ←/→ внутри ряда её не двигают.
+ */
+@OptIn(ExperimentalFoundationApi::class)
+@RunWith(AndroidJUnit4::class)
+@GraphicsMode(GraphicsMode.Mode.NATIVE)
+@Config(sdk = [35], qualifiers = "ru-w960dp-h540dp-land-television-xhdpi")
+class GridScrollTest {
+    @get:Rule val compose = createAndroidComposeRule<ComponentActivity>()
+
+    private val tvPivot = object : BringIntoViewSpec {
+        override fun calculateScrollDistance(offset: Float, size: Float, containerSize: Float): Float =
+            offset - containerSize * 0.3f
+    }
+
+    private fun press(k: Key) {
+        compose.onRoot().performKeyInput { pressKey(k) }
+        compose.waitForIdle()
+    }
+
+    @Test fun sidewaysInLowerRowDoesNotScroll() {
+        // названия разной длины: карточки в ряду разной высоты
+        val items = (0 until 40).map { i ->
+            Samples.others[i % Samples.others.size].copy(id = 1000 + i, alias = "g$i", name = NameDto(if (i % 3 == 0) "Очень длинное название аниме номер $i для двух строк" else "Аниме $i"))
+        }
+        val state = LazyGridState()
+        compose.setContent {
+            AniLibertyTheme {
+                CompositionLocalProvider(LocalBringIntoViewSpec provides tvPivot) {
+                    ReleaseGrid(items, state = state) { r, _, w -> ReleaseGridCard(r, w, {}) }
+                }
+            }
+        }
+        compose.waitForIdle()
+        compose.onAllNodes(hasClickAction()).onFirst().requestFocus()
+        compose.waitForIdle()
+        repeat(3) { press(Key.DirectionDown) }
+        // первый проход может один раз подтянуть ряд под самую высокую карточку (название в две строки)
+        repeat(3) { press(Key.DirectionRight) }
+        repeat(3) { press(Key.DirectionLeft) }
+        // покадрово: при ←/→ сетка не должна сдвигаться ни на кадр (раньше ехала на ~8 px и обратно)
+        val before = state.firstVisibleItemIndex to state.firstVisibleItemScrollOffset
+        compose.mainClock.autoAdvance = false
+        val seen = mutableSetOf(before)
+        repeat(2) {
+            listOf(Key.DirectionRight, Key.DirectionRight, Key.DirectionLeft, Key.DirectionLeft).forEach { k ->
+                compose.onRoot().performKeyInput { pressKey(k) }
+                repeat(30) {
+                    compose.mainClock.advanceTimeByFrame()
+                    seen += state.firstVisibleItemIndex to state.firstVisibleItemScrollOffset
+                }
+            }
+        }
+        compose.mainClock.autoAdvance = true
+        compose.waitForIdle()
+        assertEquals("←/→ в нижнем ряду сдвигали сетку: $seen", setOf(before), seen)
+        // карточка в фокусе видна целиком
+        val n = compose.onNode(isFocused()).fetchSemanticsNode()
+        val h = compose.onRoot().fetchSemanticsNode().size.height
+        assertTrue(n.positionInRoot.y >= 0f && n.positionInRoot.y + n.size.height <= h)
+    }
+}

@@ -1,6 +1,7 @@
 package com.anilibertytv.box.feature.release
 
 import com.anilibertytv.box.core.designsystem.rememberImageRequest
+import com.anilibertytv.box.core.designsystem.rememberFocusMemory
 import com.anilibertytv.box.core.designsystem.AppDialog
 import com.anilibertytv.box.core.designsystem.requestFocusAfterFrame
 import android.content.res.Resources
@@ -89,7 +90,10 @@ import com.anilibertytv.box.core.designsystem.PivotRow
 import com.anilibertytv.box.core.designsystem.rememberRowEntry
 import com.anilibertytv.box.core.designsystem.PosterCard
 import com.anilibertytv.box.core.designsystem.Skeleton
-import com.anilibertytv.box.core.designsystem.reveal
+import com.anilibertytv.box.core.designsystem.revealSpan
+import kotlinx.coroutines.Job
+import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.layout.LayoutCoordinates
 import com.anilibertytv.box.core.designsystem.tvFocus
 import com.anilibertytv.box.core.qr.QrCode
 import com.anilibertytv.box.core.util.Format
@@ -194,7 +198,7 @@ private fun ReleaseLoaded(
     val margin = with(LocalDensity.current) { 24.dp.toPx() }
     val main = remember { FocusRequester() }
     val restore = remember { FocusRequester() }
-    var lastFocus by rememberSaveable { mutableStateOf<String?>(null) }
+    var lastFocus by rememberFocusMemory<String>()
     var fullText by remember { mutableStateOf(false) }
     var member by remember { mutableStateOf<MemberDto?>(null) }
     var sheet by remember { mutableStateOf(AccountSheet.None) }
@@ -206,9 +210,23 @@ private fun ReleaseLoaded(
         (if (k == lastFocus) Modifier.focusRequester(restore) else Modifier)
             .onFocusChanged { if (it.isFocused) lastFocus = k }
 
-    fun reveal(k: String) {
-        scope.launch { list.reveal(k, hold?.holding == true, margin) }
+    // ряды ниже шапки: прокрутка к ряду, где фокус, по его настоящим границам на экране
+    val spans = remember { HashMap<String, LayoutCoordinates>() }
+    val listBox = remember { arrayOfNulls<LayoutCoordinates>(1) }
+    val revealJob = remember { arrayOfNulls<Job>(1) }
+    val titleRoom = with(LocalDensity.current) { 44.dp.toPx() }
+
+    fun revealNow(k: String, extraTop: Float) {
+        val c = spans[k] ?: return
+        val l = listBox[0] ?: return
+        if (!c.isAttached || !l.isAttached) return
+        val b = l.localBoundingBoxOf(c, clipBounds = false)
+        revealJob[0]?.cancel()
+        revealJob[0] = scope.launch { list.revealSpan(b.top, b.bottom, l.size.height.toFloat(), hold?.holding == true, margin, extraTop) }
     }
+
+    fun revealArea(k: String, extraTop: Float = 0f): Modifier =
+        Modifier.onGloballyPositioned { spans[k] = it }.onFocusChanged { if (it.hasFocus) revealNow(k, extraTop) }
 
     LaunchedEffect(Unit) {
         // фокус — туда, где был до плеера; иначе на главную кнопку
@@ -224,7 +242,11 @@ private fun ReleaseLoaded(
     Box(Modifier.fillMaxSize()) {
         HeroBackdrop(backdrop, placeholder = cover?.thumbnail)
         CompositionLocalProvider(LocalBringIntoViewSpec provides NoAutoScroll) {
-            LazyColumn(state = list, contentPadding = PaddingValues(bottom = 48.dp), modifier = Modifier.fillMaxSize()) {
+            LazyColumn(
+                state = list,
+                contentPadding = PaddingValues(bottom = 48.dp),
+                modifier = Modifier.fillMaxSize().onGloballyPositioned { listBox[0] = it },
+            ) {
                 item(key = "header") {
                     Header(
                         r = r,
@@ -249,7 +271,7 @@ private fun ReleaseLoaded(
                             r, timecodes, focusMod = ::focusMod,
                             onPlay = { ep -> onPlay(PlayerRoute(key, ep.id)) },
                             onMenu = { menuFor = it },
-                            modifier = Modifier.padding(top = 8.dp).onFocusChanged { if (it.hasFocus) reveal("episodes") },
+                            modifier = Modifier.padding(top = 8.dp).then(revealArea("episodes")),
                         )
                     }
                 }
@@ -258,15 +280,19 @@ private fun ReleaseLoaded(
                         ReleaseTeam(
                             r.members,
                             onMember = { member = it },
-                            chipModifier = ::focusMod,
-                            modifier = Modifier.padding(top = AppDimens.RowGap).onFocusChanged { if (it.hasFocus) reveal("team") },
+                            // чип и подпись группы рядом; сверху запас под заголовок «Команда»
+                            chipModifier = { k -> focusMod(k).then(revealArea(k, titleRoom)) },
+                            modifier = Modifier.padding(top = AppDimens.RowGap),
                         )
                     }
                 }
                 item(key = "more") {
                     More(
                         data, focusMod = ::focusMod, onOpenRelease = onOpenRelease, onFranchise = onFranchise,
-                        modifier = Modifier.padding(top = AppDimens.RowGap).onFocusChanged { if (it.hasFocus) reveal("more") },
+                        rowModifier = { k -> revealArea(k) },
+                        modifier = Modifier.padding(top = AppDimens.RowGap).then(
+                            if (data.franchise == null && data.similar.isEmpty()) revealArea("more") else Modifier,
+                        ),
                     )
                 }
             }
@@ -376,7 +402,13 @@ private fun Header(
                         modifier = (if (first == null) Modifier.focusRequester(mainRequester) else Modifier).then(focusMod("episodesBtn")),
                     )
                 }
-                FavoriteButton(account.favorite, if (account.signedIn) account.favorites else r.favorites, onClick = onFavorite, modifier = focusMod("fav"))
+                // анонс без серий: ни «Смотреть», ни «Эпизодов» — фокус на ♥, иначе экран оставался без фокуса
+                // и его забирало боковое меню
+                val noMain = cont == null && first == null && r.episodes.isEmpty()
+                FavoriteButton(
+                    account.favorite, if (account.signedIn) account.favorites else r.favorites, onClick = onFavorite,
+                    modifier = (if (noMain) Modifier.focusRequester(mainRequester) else Modifier).then(focusMod("fav")),
+                )
                 CollectionButton(account.collection, onClick = onCollection, modifier = focusMod("collection"))
             }
             if (playable.isEmpty() && r.episodes.isNotEmpty()) {
@@ -647,7 +679,14 @@ private fun RangeChip(text: String, selected: Boolean, onClick: () -> Unit) {
 // ——— ниже: франшиза, похожие, оценки, QR ———
 
 @Composable
-private fun More(data: ReleaseData, focusMod: (String) -> Modifier, onOpenRelease: (String) -> Unit, onFranchise: (String) -> Unit, modifier: Modifier) {
+private fun More(
+    data: ReleaseData,
+    focusMod: (String) -> Modifier,
+    onOpenRelease: (String) -> Unit,
+    onFranchise: (String) -> Unit,
+    modifier: Modifier,
+    rowModifier: (String) -> Modifier = { Modifier },
+) {
     val r = data.release
     Row(modifier.fillMaxWidth().padding(end = AppDimens.SafeH)) {
         Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(AppDimens.RowGap)) {
@@ -665,6 +704,7 @@ private fun More(data: ReleaseData, focusMod: (String) -> Modifier, onOpenReleas
                     onOpenRelease,
                     current = r.id,
                     label = { x -> if (x.id == r.id) listOf(here) else partLabel(x) },
+                    modifier = rowModifier("franchiseRow"),
                 ) {
                     if (fr != null) {
                         AllTile(
@@ -677,7 +717,9 @@ private fun More(data: ReleaseData, focusMod: (String) -> Modifier, onOpenReleas
                     }
                 }
             }
-            if (data.similar.isNotEmpty()) PosterRow(stringResource(R.string.release_similar), null, data.similar, focusMod, onOpenRelease)
+            if (data.similar.isNotEmpty()) {
+                PosterRow(stringResource(R.string.release_similar), null, data.similar, focusMod, onOpenRelease, modifier = rowModifier("similarRow"))
+            }
             val nothingFocusable = parts.isEmpty() && data.similar.isEmpty()
             if (nothingFocusable) Spacer(Modifier.height(1.dp))
         }
@@ -697,9 +739,10 @@ private fun PosterRow(
     onOpen: (String) -> Unit,
     current: Int? = null,
     label: (ReleaseDto) -> List<String> = { emptyList() },
+    modifier: Modifier = Modifier,
     trailing: (@Composable () -> Unit)? = null,
 ) {
-    Column {
+    Column(modifier) {
         RowHeader(title, subtitle)
         Spacer(Modifier.height(4.dp))
         val entry = rememberRowEntry()

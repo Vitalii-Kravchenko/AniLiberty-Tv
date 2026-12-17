@@ -52,6 +52,7 @@ import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.stateIn
 import androidx.compose.ui.Alignment
 import com.anilibertytv.box.core.designsystem.AppColors
+import com.anilibertytv.box.core.designsystem.rememberFocusMemory
 import com.anilibertytv.box.core.designsystem.AppDimens
 import com.anilibertytv.box.core.designsystem.AppIcons
 import com.anilibertytv.box.core.designsystem.AppType
@@ -182,7 +183,7 @@ fun ScheduleContent(
     offline: Boolean = false,
 ) {
     var day by rememberSaveable { mutableIntStateOf(today) }
-    var lastFocus by rememberSaveable { mutableStateOf<Int?>(null) }
+    var lastFocus by rememberFocusMemory<Int>()
     val todayTab = remember { FocusRequester() }
     val restore = remember { FocusRequester() }
     val tabs = rememberLazyListState()

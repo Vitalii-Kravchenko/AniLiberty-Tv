@@ -10,6 +10,7 @@ import com.anilibertytv.box.core.datastore.HomeRow
 import com.anilibertytv.shared.model.VideoDto
 
 import com.anilibertytv.box.core.designsystem.VideoCard
+import com.anilibertytv.box.core.designsystem.rememberFocusMemory
 
 import androidx.compose.ui.graphics.vector.ImageVector
 
@@ -286,7 +287,7 @@ private fun HomeLoaded(
     var cardInfo by remember { mutableStateOf<HeroInfo?>(null) }
     var shownCard by remember { mutableStateOf<HeroInfo?>(null) }
     // фокус возвращается туда, где был до перехода на релиз или в плеер (§6.5)
-    var lastFocus by rememberSaveable { mutableStateOf<String?>(null) }
+    var lastFocus by rememberFocusMemory<String>()
     val restore = remember { FocusRequester() }
     val watch = remember { FocusRequester() }
 

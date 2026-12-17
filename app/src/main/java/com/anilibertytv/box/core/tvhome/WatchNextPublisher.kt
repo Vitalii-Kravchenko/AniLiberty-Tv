@@ -135,11 +135,7 @@ class WatchNextPublisher @Inject constructor(
     @SuppressLint("RestrictedApi")
     private fun program(card: WatchNextPlan.Card): WatchNextProgram {
         val number = context.getString(R.string.episode_n, card.episodeNumber)
-        val link = Uri.Builder().scheme("anilibertytv").authority("release").appendPath(card.releaseKey)
-            .appendQueryParameter("episode", card.episodeId)
-            .apply { if (card.positionSec > 0) appendQueryParameter("t", card.positionSec.toString()) }
-            .appendQueryParameter("src", "tvhome")
-            .build()
+        val link = link(card)
         return WatchNextProgram.Builder()
             .setType(TvContractCompat.PreviewPrograms.TYPE_TV_EPISODE)
             .setWatchNextType(
@@ -162,6 +158,13 @@ class WatchNextPublisher @Inject constructor(
 
     companion object {
         private const val TAG = "WatchNext"
+
+        /** Ссылка карточки: сразу в плеер с места остановки (`src=tvhome` — назад ведёт на страницу релиза). */
+        fun link(card: WatchNextPlan.Card): Uri = Uri.Builder().scheme("anilibertytv").authority("release").appendPath(card.releaseKey)
+            .appendQueryParameter("episode", card.episodeId)
+            .apply { if (card.positionSec > 0) appendQueryParameter("t", card.positionSec.toString()) }
+            .appendQueryParameter("src", "tvhome")
+            .build()
     }
 }
 

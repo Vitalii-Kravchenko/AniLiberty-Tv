@@ -31,6 +31,7 @@ import androidx.navigation.toRoute
 import androidx.tv.material3.Text
 import com.anilibertytv.box.R
 import com.anilibertytv.box.core.designsystem.AppColors
+import com.anilibertytv.box.core.designsystem.rememberFocusMemory
 import com.anilibertytv.box.core.designsystem.AppDimens
 import com.anilibertytv.box.core.designsystem.AppType
 import com.anilibertytv.box.core.designsystem.GridDimens
@@ -73,7 +74,7 @@ fun GenreScreen(onOpenRelease: (String) -> Unit, viewModel: GenreViewModel = hil
 /** Жанр: заголовок с числом релизов и сетка постеров с подгрузкой, как в каталоге. */
 @Composable
 fun GenreContent(name: String, results: PagedState<ReleaseDto>, onOpen: (String) -> Unit, onMore: () -> Unit, onRetry: () -> Unit) {
-    var lastFocus by rememberSaveable { mutableStateOf<Int?>(null) }
+    var lastFocus by rememberFocusMemory<Int>()
     val first = remember { FocusRequester() }
     val restore = remember { FocusRequester() }
     val grid = rememberLazyGridState()

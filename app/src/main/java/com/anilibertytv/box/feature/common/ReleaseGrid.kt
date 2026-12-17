@@ -46,6 +46,7 @@ import com.anilibertytv.box.core.designsystem.AppDimens
 import com.anilibertytv.box.core.designsystem.AppIcons
 import com.anilibertytv.box.core.designsystem.AppType
 import com.anilibertytv.box.core.designsystem.GridDimens
+import com.anilibertytv.box.core.designsystem.EdgeScroll
 import com.anilibertytv.box.core.designsystem.GridPoster
 import com.anilibertytv.box.core.designsystem.Skeleton
 import com.anilibertytv.box.core.designsystem.gridLayout
@@ -98,28 +99,31 @@ fun ReleaseGrid(
                 .distinctUntilChanged()
                 .collect { last -> if (items.isNotEmpty() && last >= items.size - cols * 3) near() }
         }
-        LazyVerticalGrid(
-            columns = GridCells.Fixed(cols),
-            state = state,
-            contentPadding = contentPadding,
-            horizontalArrangement = Arrangement.spacedBy(GridDimens.Gap, Alignment.Start),
-            verticalArrangement = Arrangement.spacedBy(GridDimens.RowGap),
-            modifier = if (enterFirst && items.isNotEmpty()) Modifier.focusRestorer(first).focusGroup() else Modifier,
-        ) {
-            header?.invoke(this, cols)
-            // contentType: ленивая сетка переиспользует карточку только для карточки, а скелет — для скелета
-            itemsIndexed(items, key = { _, r -> r.id }, contentType = { _, _ -> "poster" }) { i, r ->
-                if (enterFirst && i == 0) Box(Modifier.focusRequester(first)) { card(r, i, cardW) } else card(r, i, cardW)
-            }
-            if (loadingMore) {
-                items(cols, key = { "more$it" }, contentType = { "skeleton" }) { SkeletonPoster(cardW) }
-            }
-            if (moreError) {
-                item(key = "moreError", span = { GridItemSpan(maxLineSpan) }, contentType = "error") {
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        Text(stringResource(R.string.catalog_more_error), style = AppType.Body, color = AppColors.Muted)
-                        Spacer(Modifier.width(16.dp))
-                        AppButton(stringResource(R.string.action_retry), onClick = onRetryMore, icon = AppIcons.Refresh)
+        // запас снизу — под название и «2027 • ТВ» под постером
+        EdgeScroll(top = GridDimens.FocusRoom, bottom = GridDimens.FocusRoom + 64.dp) {
+            LazyVerticalGrid(
+                columns = GridCells.Fixed(cols),
+                state = state,
+                contentPadding = contentPadding,
+                horizontalArrangement = Arrangement.spacedBy(GridDimens.Gap, Alignment.Start),
+                verticalArrangement = Arrangement.spacedBy(GridDimens.RowGap),
+                modifier = if (enterFirst && items.isNotEmpty()) Modifier.focusRestorer(first).focusGroup() else Modifier,
+            ) {
+                header?.invoke(this, cols)
+                // contentType: ленивая сетка переиспользует карточку только для карточки, а скелет — для скелета
+                itemsIndexed(items, key = { _, r -> r.id }, contentType = { _, _ -> "poster" }) { i, r ->
+                    if (enterFirst && i == 0) Box(Modifier.focusRequester(first)) { card(r, i, cardW) } else card(r, i, cardW)
+                }
+                if (loadingMore) {
+                    items(cols, key = { "more$it" }, contentType = { "skeleton" }) { SkeletonPoster(cardW) }
+                }
+                if (moreError) {
+                    item(key = "moreError", span = { GridItemSpan(maxLineSpan) }, contentType = "error") {
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Text(stringResource(R.string.catalog_more_error), style = AppType.Body, color = AppColors.Muted)
+                            Spacer(Modifier.width(16.dp))
+                            AppButton(stringResource(R.string.action_retry), onClick = onRetryMore, icon = AppIcons.Refresh)
+                        }
                     }
                 }
             }

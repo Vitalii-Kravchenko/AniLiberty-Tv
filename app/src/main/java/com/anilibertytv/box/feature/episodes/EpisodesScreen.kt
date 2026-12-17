@@ -57,7 +57,9 @@ import com.anilibertytv.box.feature.common.EpisodeMenu
 import com.anilibertytv.box.feature.common.EpisodeMenuActions
 import com.anilibertytv.box.core.database.ProgressRepository
 import com.anilibertytv.box.core.database.timecodeOf
+import com.anilibertytv.box.core.designsystem.EdgeScroll
 import com.anilibertytv.box.core.designsystem.AppButton
+import com.anilibertytv.box.core.designsystem.rememberFocusMemory
 import com.anilibertytv.box.core.designsystem.AppColors
 import com.anilibertytv.box.core.designsystem.AppDimens
 import com.anilibertytv.box.core.designsystem.AppIcons
@@ -211,7 +213,7 @@ fun EpisodesContent(
     val large = LocalDensity.current.fontScale > 1.15f
     var descending by rememberSaveable { mutableStateOf(false) }
     var range by rememberSaveable { mutableIntStateOf(0) }
-    var lastFocus by rememberSaveable { mutableStateOf<String?>(null) }
+    var lastFocus by rememberFocusMemory<String>()
     val first = remember { FocusRequester() }
     val restore = remember { FocusRequester() }
     val grid = rememberLazyGridState()
@@ -245,82 +247,85 @@ fun EpisodesContent(
         val cols = if (large) 3 else 4
         val inner = maxWidth - side - AppDimens.SafeH
         val cardW = min((inner - gap * (cols - 1)) / cols, 300.dp)
-        LazyVerticalGrid(
-            columns = GridCells.Fixed(cols),
-            state = grid,
-            contentPadding = PaddingValues(start = side, end = AppDimens.SafeH, top = AppDimens.SafeV + 8.dp, bottom = AppDimens.SafeV + 24.dp),
-            horizontalArrangement = Arrangement.spacedBy(gap, Alignment.Start),
-            verticalArrangement = Arrangement.spacedBy(22.dp),
-            modifier = Modifier.fillMaxSize(),
-        ) {
-            item(key = "header", span = { GridItemSpan(maxLineSpan) }, contentType = "header") {
-                Column {
-                    Text(stringResource(R.string.release_episodes), style = AppType.H1, maxLines = 1)
-                    if (r != null) {
-                        Spacer(Modifier.height(4.dp))
-                        val total = r.episodesTotal
-                        val count = if (total != null && total > 0) stringResource(R.string.fmt_of, released.size.toString(), total.toString()) else Format.episodes(res, released.size)
-                        Text("${r.name.main} · $count", style = AppType.BodyL, color = AppColors.Muted, maxLines = 2, overflow = TextOverflow.Ellipsis)
-                        Spacer(Modifier.height(14.dp))
-                        FlowRow(
-                            horizontalArrangement = Arrangement.spacedBy(10.dp),
-                            verticalArrangement = Arrangement.spacedBy(10.dp),
-                            itemVerticalAlignment = Alignment.CenterVertically,
-                        ) {
-                            AppButton(
-                                stringResource(if (descending) R.string.episodes_sort_desc else R.string.episodes_sort_asc),
-                                onClick = { descending = !descending; range = 0 },
-                                icon = AppIcons.Sort,
-                            )
-                            AppButton(
-                                stringResource(if (watchedAll) R.string.episodes_unmark_all else R.string.episodes_mark_all),
-                                onClick = if (watchedAll) onReset else onMarkAll,
-                                icon = if (watchedAll) AppIcons.Close else AppIcons.Check,
-                            )
-                            if (chunks.size > 1) {
-                                chunks.forEachIndexed { i, c ->
-                                    FilterChip("${c.first().number()}–${c.last().number()}", selected = i == range, onClick = { range = i })
+        // запас снизу — под название серии под кадром
+        EdgeScroll(top = 12.dp, bottom = 76.dp) {
+            LazyVerticalGrid(
+                columns = GridCells.Fixed(cols),
+                state = grid,
+                contentPadding = PaddingValues(start = side, end = AppDimens.SafeH, top = AppDimens.SafeV + 8.dp, bottom = AppDimens.SafeV + 24.dp),
+                horizontalArrangement = Arrangement.spacedBy(gap, Alignment.Start),
+                verticalArrangement = Arrangement.spacedBy(22.dp),
+                modifier = Modifier.fillMaxSize(),
+            ) {
+                item(key = "header", span = { GridItemSpan(maxLineSpan) }, contentType = "header") {
+                    Column {
+                        Text(stringResource(R.string.release_episodes), style = AppType.H1, maxLines = 1)
+                        if (r != null) {
+                            Spacer(Modifier.height(4.dp))
+                            val total = r.episodesTotal
+                            val count = if (total != null && total > 0) stringResource(R.string.fmt_of, released.size.toString(), total.toString()) else Format.episodes(res, released.size)
+                            Text("${r.name.main} · $count", style = AppType.BodyL, color = AppColors.Muted, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                            Spacer(Modifier.height(14.dp))
+                            FlowRow(
+                                horizontalArrangement = Arrangement.spacedBy(10.dp),
+                                verticalArrangement = Arrangement.spacedBy(10.dp),
+                                itemVerticalAlignment = Alignment.CenterVertically,
+                            ) {
+                                AppButton(
+                                    stringResource(if (descending) R.string.episodes_sort_desc else R.string.episodes_sort_asc),
+                                    onClick = { descending = !descending; range = 0 },
+                                    icon = AppIcons.Sort,
+                                )
+                                AppButton(
+                                    stringResource(if (watchedAll) R.string.episodes_unmark_all else R.string.episodes_mark_all),
+                                    onClick = if (watchedAll) onReset else onMarkAll,
+                                    icon = if (watchedAll) AppIcons.Close else AppIcons.Check,
+                                )
+                                if (chunks.size > 1) {
+                                    chunks.forEachIndexed { i, c ->
+                                        FilterChip("${c.first().number()}–${c.last().number()}", selected = i == range, onClick = { range = i })
+                                    }
                                 }
                             }
                         }
-                    }
-                    Spacer(Modifier.height(4.dp))
-                }
-            }
-            if (r == null) {
-                items(cols * 2, key = { "sk$it" }, contentType = { "skeleton" }) {
-                    Column {
-                        Skeleton(Modifier.size(cardW, cardW * (EpisodeCardH / EpisodeCardW)))
-                        Spacer(Modifier.height(8.dp))
-                        Skeleton(Modifier.fillMaxWidth(0.6f).height(14.dp))
+                        Spacer(Modifier.height(4.dp))
                     }
                 }
-            } else {
-                items(shown, key = { s -> if (s is Slot.Released) s.ep.id else "f${(s as Slot.Future).number}" }, contentType = { s -> if (s is Slot.Released) "episode" else "future" }) { s ->
-                    when (s) {
-                        is Slot.Released -> {
-                            val ep = s.ep
-                            val tc = timecodes[ep.id]
-                            val dur = tc?.durationSec?.takeIf { it > 0 } ?: ep.duration ?: 0
-                            val watched = tc != null && (tc.watched || PlaybackRules.isWatched(tc.positionSec, dur))
-                            val isFirst = s == shown.firstOrNull()
-                            EpisodeCard(
-                                preview = ImageUrlResolver.resolve(ep.preview?.best()),
-                                title = stringResource(R.string.episode_n, ep.number),
-                                subtitle = ep.name?.takeIf { it.isNotBlank() },
-                                chip = Format.episodeChip(res, dur, ep.publishedAt),
-                                progress = tc?.let { if (dur > 0 && !watched) it.positionSec.toFloat() / dur else null },
-                                watched = watched,
-                                width = cardW,
-                                onClick = { onPlay(PlayerRoute(r.alias.ifEmpty { r.id.toString() }, ep.id)) },
-                                onLongClick = { menuFor = ep },
-                                modifier = Modifier
-                                    .then(if (isFirst) Modifier.focusRequester(first) else Modifier)
-                                    .then(if (ep.id == lastFocus) Modifier.focusRequester(restore) else Modifier)
-                                    .onFocusChanged { if (it.isFocused) lastFocus = ep.id },
-                            )
+                if (r == null) {
+                    items(cols * 2, key = { "sk$it" }, contentType = { "skeleton" }) {
+                        Column {
+                            Skeleton(Modifier.size(cardW, cardW * (EpisodeCardH / EpisodeCardW)))
+                            Spacer(Modifier.height(8.dp))
+                            Skeleton(Modifier.fillMaxWidth(0.6f).height(14.dp))
                         }
-                        is Slot.Future -> FutureEpisode(s.number, cardW)
+                    }
+                } else {
+                    items(shown, key = { s -> if (s is Slot.Released) s.ep.id else "f${(s as Slot.Future).number}" }, contentType = { s -> if (s is Slot.Released) "episode" else "future" }) { s ->
+                        when (s) {
+                            is Slot.Released -> {
+                                val ep = s.ep
+                                val tc = timecodes[ep.id]
+                                val dur = tc?.durationSec?.takeIf { it > 0 } ?: ep.duration ?: 0
+                                val watched = tc != null && (tc.watched || PlaybackRules.isWatched(tc.positionSec, dur))
+                                val isFirst = s == shown.firstOrNull()
+                                EpisodeCard(
+                                    preview = ImageUrlResolver.resolve(ep.preview?.best()),
+                                    title = stringResource(R.string.episode_n, ep.number),
+                                    subtitle = ep.name?.takeIf { it.isNotBlank() },
+                                    chip = Format.episodeChip(res, dur, ep.publishedAt),
+                                    progress = tc?.let { if (dur > 0 && !watched) it.positionSec.toFloat() / dur else null },
+                                    watched = watched,
+                                    width = cardW,
+                                    onClick = { onPlay(PlayerRoute(r.alias.ifEmpty { r.id.toString() }, ep.id)) },
+                                    onLongClick = { menuFor = ep },
+                                    modifier = Modifier
+                                        .then(if (isFirst) Modifier.focusRequester(first) else Modifier)
+                                        .then(if (ep.id == lastFocus) Modifier.focusRequester(restore) else Modifier)
+                                        .onFocusChanged { if (it.isFocused) lastFocus = ep.id },
+                                )
+                            }
+                            is Slot.Future -> FutureEpisode(s.number, cardW)
+                        }
                     }
                 }
             }

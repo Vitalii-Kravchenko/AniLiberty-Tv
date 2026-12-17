@@ -34,9 +34,22 @@ object AdRules {
      * Нужен ли pre-roll — дословно правило сайта (стор `app.ads`):
      * гость — всегда; «перед каждым эпизодом» — всегда; «видеореклама» — не чаще раза в 40 мин.
      */
-    fun shouldWatch(account: AdAccount, lastWatchedAtMs: Long?, nowMs: Long): Boolean =
-        !account.isAuthorized || account.withVideoAdsAlways ||
-            (account.withVideoAds && (lastWatchedAtMs == null || (nowMs - lastWatchedAtMs) / 60_000.0 > INTERVAL_MIN))
+    fun shouldWatch(account: AdAccount, lastWatchedAtMs: Long?, nowMs: Long, noFillAtMs: Long? = null): Boolean =
+        !recentNoFill(noFillAtMs, nowMs) && (
+            !account.isAuthorized || account.withVideoAdsAlways ||
+                (account.withVideoAds && (lastWatchedAtMs == null || (nowMs - lastWatchedAtMs) / 60_000.0 > INTERVAL_MIN))
+            )
+
+    /** Пауза после «объявлений нет», мин. */
+    const val NO_FILL_PAUSE_MIN = 15
+
+    /**
+     * Сети недавно ответили «объявлений нет» на весь водопад (код 303 — так бывает в странах, куда
+     * рекламу не продают): следующие серии не ждут те же 10–15 с с «Реклама загружается» впустую.
+     * Ролика всё равно не было бы; после паузы (и после перезапуска приложения) пробуем снова.
+     */
+    fun recentNoFill(noFillAtMs: Long?, nowMs: Long): Boolean =
+        noFillAtMs != null && nowMs >= noFillAtMs && nowMs - noFillAtMs < NO_FILL_PAUSE_MIN * 60_000L
 
     /** Запоминать ли время показа: да, кроме «не было», «прервали» и «не запустился». */
     fun countsAsWatched(outcome: AdOutcome) = outcome !in setOf(AdOutcome.None, AdOutcome.Aborted, AdOutcome.Refused)

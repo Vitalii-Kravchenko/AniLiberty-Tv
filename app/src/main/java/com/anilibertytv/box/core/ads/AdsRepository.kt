@@ -67,8 +67,13 @@ class AdsRepository @Inject constructor(
 
     suspend fun shouldWatch(nowMs: Long = System.currentTimeMillis()): Boolean {
         val last = context.appPrefs.data.first()[lastKey]
-        return AdRules.shouldWatch(account(), last, nowMs)
+        return AdRules.shouldWatch(account(), last, nowMs, noFillAtMs)
     }
+
+    /** Когда водопад последний раз кончился «объявлений нет» (только в памяти: перезапуск пробует снова). */
+    @Volatile private var noFillAtMs: Long? = null
+
+    fun markNoFill(nowMs: Long = System.currentTimeMillis()) { noFillAtMs = nowMs }
 
     suspend fun markWatched(nowMs: Long = System.currentTimeMillis()) {
         context.appPrefs.edit { it[lastKey] = nowMs }

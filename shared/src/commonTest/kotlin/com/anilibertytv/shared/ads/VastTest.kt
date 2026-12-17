@@ -129,6 +129,18 @@ class VastTest {
         assertTrue(AdRules.countsAsWatched(AdOutcome.Failed))
     }
 
+    @Test fun noFillPausesWaterfall() {
+        val now = 10_000_000L
+        val guest = AdAccount(isAuthorized = false)
+        // недавно «объявлений нет» — гость не ждёт водопад снова
+        assertTrue(!AdRules.shouldWatch(guest, null, now, noFillAtMs = now - 60_000L))
+        assertTrue(!AdRules.shouldWatch(guest.copy(), null, now, noFillAtMs = now - 14 * 60_000L))
+        // через 15 мин — снова пробуем
+        assertTrue(AdRules.shouldWatch(guest, null, now, noFillAtMs = now - 15 * 60_000L))
+        // часы ушли назад — паузы нет
+        assertTrue(AdRules.shouldWatch(guest, null, now, noFillAtMs = now + 60_000L))
+    }
+
     @Test fun macros() {
         val c = MacroContext(deviceUa = "Mozilla/5.0 (Linux; Android 14)", domain = "anilibria.top", code = 402, playheadSec = 65.25)
         val r = VastMacros.forTracker(

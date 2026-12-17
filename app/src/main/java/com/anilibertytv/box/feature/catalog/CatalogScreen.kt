@@ -61,6 +61,7 @@ import androidx.tv.material3.Text
 import com.anilibertytv.box.R
 import com.anilibertytv.box.core.data.CatalogRefs
 import com.anilibertytv.box.core.designsystem.AppButton
+import com.anilibertytv.box.core.designsystem.rememberFocusMemory
 import com.anilibertytv.box.core.designsystem.AppColors
 import com.anilibertytv.box.core.designsystem.AppDimens
 import com.anilibertytv.box.core.designsystem.AppIcons
@@ -137,7 +138,7 @@ fun CatalogContent(
     val panelFocus = remember { FocusRequester() }
     val restore = remember { FocusRequester() }
     // фокус возвращается на карточку, с которой открыли релиз (§6.5)
-    var lastFocus by rememberSaveable { mutableStateOf<Int?>(null) }
+    var lastFocus by rememberFocusMemory<Int>()
     var sheet by remember { mutableStateOf<Sheet?>(null) }
 
     LaunchedEffect(Unit) { if (lastFocus != null) restore.requestFocusAfterFrame() }

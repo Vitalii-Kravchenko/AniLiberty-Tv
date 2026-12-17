@@ -44,6 +44,7 @@ import androidx.tv.material3.Icon
 import androidx.tv.material3.Text
 import com.anilibertytv.box.R
 import com.anilibertytv.box.core.designsystem.AppButton
+import com.anilibertytv.box.core.designsystem.rememberFocusMemory
 import com.anilibertytv.box.core.designsystem.AppColors
 import com.anilibertytv.box.core.designsystem.AppDimens
 import com.anilibertytv.box.core.designsystem.AppIcons
@@ -150,7 +151,7 @@ fun MyContent(
     val restore = remember { FocusRequester() }
     val tabs = rememberLazyListState()
     val grid = rememberLazyGridState()
-    var lastFocus by rememberSaveable { mutableStateOf<Int?>(null) }
+    var lastFocus by rememberFocusMemory<Int>()
     var focusedTab by remember { mutableStateOf<MyTab?>(null) }
     var sheet by remember { mutableStateOf<MySheet?>(null) }
 

@@ -19,6 +19,8 @@ object WatchNextPlan {
         val episodeNumber: String,
         val episodeName: String?,
         val image: String?,
+        /** Постер 2:3 — для нашего канала (в системном ряду — кадр [image]). */
+        val poster: String? = null,
         val positionSec: Int,
         val durationSec: Int,
         val next: Boolean,
@@ -58,6 +60,7 @@ object WatchNextPlan {
                     episodeNumber = c.episodeNumber,
                     episodeName = c.episodeName?.takeIf { it.isNotBlank() },
                     image = c.preview ?: c.poster,
+                    poster = c.poster,
                     positionSec = if (c.isNext) 0 else c.positionSec,
                     durationSec = c.durationSec,
                     next = c.isNext,

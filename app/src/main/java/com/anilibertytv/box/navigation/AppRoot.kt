@@ -23,6 +23,7 @@ import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.onStart
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.withTimeoutOrNull
+import com.anilibertytv.box.core.designsystem.EdgeScroll
 import com.anilibertytv.box.core.designsystem.AppIcons
 import com.anilibertytv.box.feature.update.HintToast
 import com.anilibertytv.box.feature.my.MyScreen
@@ -67,6 +68,7 @@ import androidx.compose.ui.unit.DpSize
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.layout.layout
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.input.key.key
@@ -278,6 +280,9 @@ fun AppRoot(
             navKey = entry?.id,
             dotOn = if (update.hasNewVersion) RailItem.Settings else null,
             showRail = !fullScreen && !loginScreen,
+            // место под меню у входа остаётся: экран входа сам заходит под него. Иначе в момент
+            // перехода «В коллекцию» → вход уходящий релиз прыгал влево на ширину меню
+            railSpace = !fullScreen,
             edgeToEdge = fullScreen,
             account = RailAccount(
                 signedIn = user != null,
@@ -317,13 +322,15 @@ fun AppRoot(
                     )
                 }
                 composable<LoginRoute> {
-                    LoginScreen(
-                        onDone = {
-                            welcome = ""
-                            nav.popBackStack()
-                        },
-                        onBack = { nav.popBackStack() },
-                    )
+                    Box(Modifier.fillMaxSize().underRail()) {
+                        LoginScreen(
+                            onDone = {
+                                welcome = ""
+                                nav.popBackStack()
+                            },
+                            onBack = { nav.popBackStack() },
+                        )
+                    }
                 }
                 composable<ProfileRoute> {
                     ProfileScreen(
@@ -504,6 +511,7 @@ fun AppScaffold(
     forceExpanded: Boolean = false,
     dotOn: RailItem? = null,
     showRail: Boolean = true,
+    railSpace: Boolean = showRail,
     overscan: Float = 0f,
     onLogoPlaced: (Rect) -> Unit = {},
     logoHidden: Boolean = false,
@@ -520,7 +528,9 @@ fun AppScaffold(
     // Переход между экранами (не из меню): старый экран уходит вместе с фокусом, и Android отдаёт
     // фокус первому, что найдёт слева, — меню. Оно раскрывалось на долю секунды («Мне повезёт»,
     // клавиатура поиска) или так и оставалось с фокусом (Назад из «Команды»). Пока новый экран
-    // не взял фокус (до 1,5 с), меню фокус не принимает; не взял — отдаём его экрану
+    // не взял фокус, меню фокус не принимает. Раньше замок держался 1,5 с, а релиз на приставке
+    // грузится дольше: меню раскрывалось и сворачивалось, когда экран загрузился. Теперь замок —
+    // пока экран не возьмёт фокус; раньше его снимает только ← (зритель сам идёт в меню) или 15 с
     var railLocked by remember { mutableStateOf(false) }
     var lastKey by remember { mutableStateOf(navKey) }
     LaunchedEffect(navKey) {
@@ -528,7 +538,12 @@ fun AppScaffold(
         lastKey = navKey
         if (railFocused) return@LaunchedEffect // выбрали пункт меню: дальше решает select()
         railLocked = true
-        withTimeoutOrNull(1_500) { snapshotFlow { contentFocused }.first { it } }
+        withTimeoutOrNull(15_000) {
+            // старый экран, пока гаснет, ещё держит фокус — это не «новый экран взял фокус».
+            // Ждём, пока он его отпустит; не отпустил за 1 с — фокус перешёл сразу на новый
+            val dropped = withTimeoutOrNull(1_000) { snapshotFlow { contentFocused }.first { !it } } != null
+            if (dropped) snapshotFlow { contentFocused || !railLocked }.first { it }
+        }
         railLocked = false
         if (!contentFocused && !railFocused) runCatching { contentFocus.requestFocus() }
     }
@@ -567,18 +582,43 @@ fun AppScaffold(
         val os = DpSize(maxWidth * overscan, maxHeight * overscan)
         val pad = if (!edgeToEdge) os else DpSize(0.dp, 0.dp)
         CompositionLocalProvider(LocalDpadHold provides hold, LocalOverscanPadding provides (if (!edgeToEdge) DpSize(0.dp, 0.dp) else os)) {
-            Box(Modifier.fillMaxSize().padding(horizontal = pad.width, vertical = pad.height).dpadHold(hold)) {
+            Box(
+                Modifier
+                    .fillMaxSize()
+                    .padding(horizontal = pad.width, vertical = pad.height)
+                    .dpadHold(hold)
+                    .onPreviewKeyEvent {
+                        // экран ещё без фокуса, а зритель жмёт ←: пускаем в меню
+                        if (railLocked && !contentFocused && it.type == KeyEventType.KeyDown && it.key == Key.DirectionLeft) railLocked = false
+                        false
+                    },
+            ) {
                 Box(
                     Modifier
                         .fillMaxSize()
-                        .padding(start = if (showRail) AppDimens.RailCollapsed else 0.dp)
+                        .padding(start = if (railSpace) AppDimens.RailCollapsed else 0.dp)
                         .onFocusChanged { contentFocused = it.hasFocus }
                         .focusRequester(contentFocus),
-                ) { content() }
-                if (showRail) NavRail(selected = selected, onSelect = select, modifier = Modifier.onFocusChanged { railFocused = it.hasFocus; if (!it.hasFocus) leftRail = true }, forceExpanded = forceExpanded, dotOn = dotOn, onLogoPlaced = onLogoPlaced, logoHidden = logoHidden, account = account, focusable = !railLocked && !overlayLock)
+                ) {
+                    // прокрутка к фокусу «по краю» для всех списков. Системное правило Android TV ставит
+                    // элемент в фокусе на 30 % высоты: список серий подъезжал снизу, сетки дёргались.
+                    // Ряды с пивотом (PivotRow) и экраны с ручной прокруткой задают своё правило внутри
+                    EdgeScroll(top = 12.dp, bottom = 12.dp) { content() }
+                }
+                // меню гаснет вместе с уходящим экраном, а не пропадает рывком
+                AnimatedVisibility(showRail, enter = fadeIn(tween(Motion.Medium)), exit = fadeOut(tween(Motion.Short))) {
+                    NavRail(selected = selected, onSelect = select, modifier = Modifier.onFocusChanged { railFocused = it.hasFocus; if (!it.hasFocus) leftRail = true }, forceExpanded = forceExpanded, dotOn = dotOn, onLogoPlaced = onLogoPlaced, logoHidden = logoHidden, account = account, focusable = showRail && !railLocked && !overlayLock)
+                }
             }
         }
     }
+}
+
+/** Экран без меню на месте, где меню оставлено: растягивается влево под него. */
+private fun Modifier.underRail(): Modifier = layout { m, c ->
+    val extra = AppDimens.RailCollapsed.roundToPx()
+    val p = m.measure(c.copy(minWidth = c.minWidth + extra, maxWidth = c.maxWidth + extra))
+    layout(c.maxWidth, p.height) { p.place(-extra, 0) }
 }
 
 private val ScreenEnter: EnterTransition =

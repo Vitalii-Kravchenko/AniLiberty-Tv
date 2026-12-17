@@ -23,13 +23,32 @@ object ChannelPlan {
         val mine: Boolean,
         val weight: Int,
         val episodeNumber: String?,
+        /** Карточка «Продолжить»: эпизод, с которого продолжать (null — обычная карточка новой серии). */
+        val continueEpisodeId: String? = null,
+        /** Ссылка карточки «Продолжить» — сразу в плеер с места остановки. */
+        val link: String? = null,
     ) {
         /** Ключ карточки: релиз и его последний эпизод. Вышла следующая серия — карточка обновится. */
-        val key: String get() = key(releaseId, episodeNumber)
+        val key: String get() = continueEpisodeId?.let { "c:$it" } ?: key(releaseId, episodeNumber)
+    }
+
+    /** Сколько недосмотренных серий ставим в начало канала. */
+    const val CONTINUE_LIMIT = 3
+
+    /**
+     * Канал целиком: сначала «Продолжить» ([cont], уже в нужном порядке), потом новые серии [news]
+     * без релизов, которые уже стоят в «Продолжить». Google TV свой ряд «Продолжить просмотр»
+     * сторонним приложениям не даёт (только партнёрам Google), поэтому недосмотренное — здесь.
+     */
+    fun withContinue(cont: List<Card>, news: List<Card>, limit: Int = LIMIT): List<Card> {
+        val c = cont.distinctBy { it.releaseId }.take(CONTINUE_LIMIT)
+        val ids = c.map { it.releaseId }.toSet()
+        val all = (c + news.filter { it.releaseId !in ids }).take(limit)
+        return all.mapIndexed { i, card -> card.copy(weight = all.size - i) }
     }
 
     /** Карточка, которая уже есть в канале. */
-    data class Existing(val programId: Long, val key: String, val weight: Int, val description: String, val title: String)
+    data class Existing(val programId: Long, val key: String, val weight: Int, val description: String, val title: String, val link: String? = null)
 
     data class Ops(val insert: List<Card>, val update: List<Pair<Long, Card>>, val delete: List<Long>) {
         val isEmpty: Boolean get() = insert.isEmpty() && update.isEmpty() && delete.isEmpty()
@@ -82,7 +101,7 @@ object ChannelPlan {
             val e = kept[c.key]
             when {
                 e == null -> insert += c
-                e.weight != c.weight || e.description != c.description || e.title != c.title -> update += e.programId to c
+                e.weight != c.weight || e.description != c.description || e.title != c.title || e.link != c.link -> update += e.programId to c
             }
         }
         return Ops(insert, update, delete)

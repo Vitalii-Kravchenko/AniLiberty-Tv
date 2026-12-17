@@ -79,7 +79,9 @@ class AniLibertyApp : Application(), SingletonImageLoader.Factory {
         content.trimMemory()
         // до отложенного запуска «Серии заранее» могли и не создаваться — тогда и чистить нечего
         if (startup.started) prefetcher.get().trimMemory()
-        if (action == TrimAction.All) okHttp.connectionPool.evictAll()
+        // закрытие TLS-соединения пишет в сеть: на главном потоке Android роняет приложение
+        // (NetworkOnMainThreadException, отчёт R-R3YH) — закрываем в фоне
+        if (action == TrimAction.All) okHttp.dispatcher.executorService.execute { runCatching { okHttp.connectionPool.evictAll() } }
     }
 
     /**

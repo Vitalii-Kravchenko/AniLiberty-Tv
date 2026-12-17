@@ -42,8 +42,10 @@ import dagger.hilt.components.SingletonComponent
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.FlowPreview
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.debounce
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.drop
 import kotlinx.coroutines.flow.first
@@ -88,7 +90,19 @@ class ChannelPublisher @Inject constructor(
                 .distinctUntilChanged()
                 .collect { ChannelWorker.runNow(context) }
         }
-        // ♥ и «Смотрю» загрузились или изменились — новые серии из них переезжают в начало ряда
+        // недосмотренное в начале канала: пересобираем, когда меняется первая тройка
+        // (минутная точность — не дёргаем систему каждые 10 с таймкода)
+        scope.launch {
+            @OptIn(FlowPreview::class)
+            combine(progress.continueWatching, prefs.watchNext, prefs.watchNextHidden) { items, on, hidden ->
+                WatchNextPlan.desired(items, hidden, on).take(ChannelPlan.CONTINUE_LIMIT).map { Triple(it.episodeId, it.positionSec / 60, it.next) }
+            }
+                .distinctUntilChanged()
+                .drop(1)
+                .debounce(5_000)
+                .collect { ChannelWorker.runNow(context) }
+        }
+                // ♥ и «Смотрю» загрузились или изменились — новые серии из них переезжают в начало ряда
         scope.launch {
             combine(library.favorites, library.collections) { f, c -> f to c }.distinctUntilChanged().drop(1)
                 .collect { ChannelWorker.runNow(context) }
@@ -117,7 +131,7 @@ class ChannelPublisher @Inject constructor(
         }
         if (latest.isEmpty()) return@withContext true
         val mine = mine(latest)
-        val cards = ChannelPlan.cards(latest, mine, ::describe)
+        val cards = ChannelPlan.withContinue(continueCards(), ChannelPlan.cards(latest, mine, ::describe))
         val channelId = existing?.id ?: createChannel(helper) ?: return@withContext false
         val ops = ChannelPlan.diff(programs(channelId), cards)
         if (ops.isEmpty) return@withContext true
@@ -125,6 +139,31 @@ class ChannelPublisher @Inject constructor(
         ops.update.forEach { (id, card) -> runCatching { helper.updatePreviewProgram(id, program(channelId, card)) } }
         ops.insert.forEach { card -> runCatching { helper.publishPreviewProgram(program(channelId, card)) } }
         true
+    }
+
+    /**
+     * Недосмотренные серии (гостя — по локальным таймкодам, с аккаунтом — по синхронизированным)
+     * для начала канала. Подчиняются переключателю «Продолжить просмотр» и убранным карточкам.
+     */
+    private suspend fun continueCards(): List<ChannelPlan.Card> {
+        val items = WatchNextPlan.desired(progress.continueWatching.first(), prefs.watchNextHidden.first(), prefs.watchNext.first())
+        val res = context.resources
+        return items.take(ChannelPlan.CONTINUE_LIMIT).map { c ->
+            val left = ((c.durationSec - c.positionSec).coerceAtLeast(0) + 59) / 60
+            ChannelPlan.Card(
+                releaseId = c.releaseId,
+                alias = c.releaseKey,
+                title = c.title,
+                description = if (c.next || c.durationSec <= 0) res.getString(R.string.channel_next, c.episodeNumber)
+                else res.getString(R.string.channel_continue, c.episodeNumber, left),
+                poster = c.poster ?: c.image,
+                mine = true,
+                weight = 0,
+                episodeNumber = c.episodeNumber,
+                continueEpisodeId = c.episodeId,
+                link = WatchNextPublisher.link(c).toString(),
+            )
+        }
     }
 
     /** С аккаунтом — релизы из ♥ и «Смотрю», где вышла серия новее просмотренной (как «Вышли новые серии»). */
@@ -181,7 +220,9 @@ class ChannelPublisher @Inject constructor(
             buildList {
                 while (c.moveToNext()) {
                     val p = PreviewProgram.fromCursor(c)
-                    add(ChannelPlan.Existing(p.id, p.internalProviderId.orEmpty(), p.weight, p.description.orEmpty(), p.title.orEmpty()))
+                    val key = p.internalProviderId.orEmpty()
+                    val link = if (key.startsWith("c:")) p.intentUri?.toString() else null
+                    add(ChannelPlan.Existing(p.id, key, p.weight, p.description.orEmpty(), p.title.orEmpty(), link))
                 }
             }
         }.orEmpty()
@@ -197,7 +238,7 @@ class ChannelPublisher @Inject constructor(
             .setDescription(card.description)
             .apply { ImageUrlResolver.resolve(card.poster)?.let { setPosterArtUri(it.toUri()) } }
             .setPosterArtAspectRatio(TvContractCompat.PreviewPrograms.ASPECT_RATIO_2_3)
-            .setIntentUri("anilibertytv://release/${android.net.Uri.encode(card.alias)}".toUri())
+            .setIntentUri((card.link ?: "anilibertytv://release/${android.net.Uri.encode(card.alias)}").toUri())
             .setInternalProviderId(card.key)
             .setWeight(card.weight)
             .build()

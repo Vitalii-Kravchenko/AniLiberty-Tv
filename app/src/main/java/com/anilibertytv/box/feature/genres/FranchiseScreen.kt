@@ -40,6 +40,7 @@ import androidx.navigation.toRoute
 import androidx.tv.material3.Text
 import com.anilibertytv.box.R
 import com.anilibertytv.box.core.designsystem.AppColors
+import com.anilibertytv.box.core.designsystem.rememberFocusMemory
 import com.anilibertytv.box.core.designsystem.AppDimens
 import com.anilibertytv.box.core.designsystem.AppType
 import com.anilibertytv.box.core.designsystem.DeferredImage
@@ -102,7 +103,7 @@ fun FranchiseScreen(onOpenRelease: (String) -> Unit, viewModel: FranchiseViewMod
  */
 @Composable
 fun FranchiseContent(state: UiState<FranchiseDto>, onOpen: (String) -> Unit, onRetry: () -> Unit) {
-    var lastFocus by rememberSaveable { mutableStateOf<Int?>(null) }
+    var lastFocus by rememberFocusMemory<Int>()
     val first = remember { FocusRequester() }
     val restore = remember { FocusRequester() }
     val grid = rememberLazyGridState()

@@ -57,6 +57,7 @@ import androidx.tv.material3.Text
 import com.anilibertytv.box.R
 import com.anilibertytv.box.core.data.ContentRepository
 import com.anilibertytv.box.core.designsystem.AppColors
+import com.anilibertytv.box.core.designsystem.rememberFocusMemory
 import com.anilibertytv.box.core.designsystem.AppDimens
 import com.anilibertytv.box.core.designsystem.AppType
 import com.anilibertytv.box.core.designsystem.DeferredImage
@@ -150,7 +151,7 @@ fun GenresContent(
 ) {
     val large = LocalDensity.current.fontScale > 1.15f
     var tab by rememberSaveable { mutableStateOf(GenresTab.Genres) }
-    var lastFocus by rememberSaveable { mutableStateOf<String?>(null) }
+    var lastFocus by rememberFocusMemory<String>()
     val firstTab = remember { FocusRequester() }
     val restore = remember { FocusRequester() }
     val genreGrid = rememberLazyGridState()

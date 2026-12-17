@@ -56,6 +56,22 @@ suspend fun LazyListState.reveal(key: Any, instant: Boolean, marginPx: Float = 0
     if (instant) scrollBy(distance) else animateScrollBy(distance, tween(Motion.Medium, easing = Motion.Standard))
 }
 
+/**
+ * Прокрутить так, чтобы ряд с границами [top]..[bottom] (в координатах видимой области списка)
+ * был виден целиком с запасом [marginPx]. В отличие от [reveal] работает по самому ряду, а не по
+ * элементу списка: элемент может быть выше экрана (франшиза + похожие) или уже целиком уйти за край.
+ */
+suspend fun LazyListState.revealSpan(top: Float, bottom: Float, height: Float, instant: Boolean, marginPx: Float, topExtraPx: Float = 0f) {
+    val upper = top - marginPx - topExtraPx
+    val distance = when {
+        upper < 0f -> upper
+        bottom + marginPx > height -> minOf(bottom + marginPx - height, upper)
+        else -> 0f
+    }
+    if (kotlin.math.abs(distance) < 1f) return
+    if (instant) scrollBy(distance) else animateScrollBy(distance, tween(Motion.Medium, easing = Motion.Standard))
+}
+
 /** Поставить элемент [key] в начало видимой области (под hero). */
 suspend fun LazyListState.toTop(key: Any, instant: Boolean) {
     val item = layoutInfo.visibleItemsInfo.firstOrNull { it.key == key } ?: return

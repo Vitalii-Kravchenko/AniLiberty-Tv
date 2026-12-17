@@ -61,4 +61,24 @@ class ChannelPlanTest {
         val ops = ChannelPlan.diff(listOf(Existing(10, card.key, card.weight, "3 эпизод · вчера", card.title)), listOf(card))
         assertEquals(listOf(10L), ops.update.map { it.first })
     }
+
+    /** Google TV не даёт свой ряд «Продолжить просмотр» сторонним приложениям: недосмотренное — первым в канале. */
+    @Test fun continueGoesFirst() {
+        val news = ChannelPlan.cards((1..5).map { release(it) }, emptySet(), describe)
+        fun cont(id: Int, ep: String) = ChannelPlan.Card(
+            releaseId = id, alias = "r$id", title = "Релиз $id", description = "Продолжить", poster = null, mine = true,
+            weight = 0, episodeNumber = ep, continueEpisodeId = "x$id", link = "anilibertytv://release/r$id?episode=x$id",
+        )
+        val all = ChannelPlan.withContinue(listOf(cont(3, "2"), cont(9, "1"), cont(9, "2"), cont(8, "1"), cont(7, "1")), news)
+        // не больше трёх, по одной на релиз; релиз 3 в новых сериях не повторяется
+        assertEquals(listOf(3, 9, 8, 1, 2, 4, 5), all.map { it.releaseId })
+        assertEquals((7 downTo 1).toList(), all.map { it.weight })
+        assertEquals("c:x3", all[0].key)
+        // ссылка поменялась (досмотрели дальше) — карточка обновляется
+        val ops = ChannelPlan.diff(
+            listOf(Existing(10, "c:x3", 7, "Продолжить", "Релиз 3", "anilibertytv://release/r3?episode=x3&t=5")),
+            all.take(1),
+        )
+        assertEquals(listOf(10L), ops.update.map { it.first })
+    }
 }

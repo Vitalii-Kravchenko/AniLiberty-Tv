@@ -127,3 +127,42 @@ fun PivotRow(pivot: Dp, content: @Composable () -> Unit) {
     }
     CompositionLocalProvider(LocalBringIntoViewSpec provides spec, content = content)
 }
+
+/**
+ * Прокрутка сетки «по краю»: экран едет, только когда элемент в фокусе выходит за край
+ * (с запасом [top] сверху и [bottom] снизу — под название под постером). ←/→ внутри ряда
+ * экран не двигают совсем. Без этого на приставке действовало системное правило Android TV
+ * (элемент в фокусе — на 30 % высоты) по границам увеличенной карточки, которые меняются,
+ * пока она увеличивается, — и в нижних рядах картинка подёргивалась вверх-вниз.
+ */
+@Composable
+fun EdgeScroll(top: Dp, bottom: Dp, content: @Composable () -> Unit) {
+    val hold = LocalDpadHold.current
+    val density = LocalDensity.current
+    val topPx = with(density) { top.toPx() }
+    val bottomPx = with(density) { bottom.toPx() }
+    val spec = remember(hold, topPx, bottomPx) {
+        object : BringIntoViewSpec {
+            private val smooth: AnimationSpec<Float> = tween(Motion.Medium, easing = Motion.Standard)
+
+            @Suppress("OVERRIDE_DEPRECATION")
+            override val scrollAnimationSpec: AnimationSpec<Float>
+                get() = if (hold?.holding == true) snap() else smooth
+
+            override fun calculateScrollDistance(offset: Float, size: Float, containerSize: Float): Float {
+                // границы приходят с увеличением карточки в фокусе (до ×1,06), и пока оно анимируется,
+                // они «дышат» на несколько пикселей. Мелкий выход за край не считаем — иначе ←/→
+                // подталкивали сетку; запас у краёв больше этого допуска, и карточку не обрезает
+                val tol = size * (FocusScale.Poster - 1f) + 2f
+                val upper = offset - topPx - tol
+                val lower = offset + size + bottomPx + tol
+                return when {
+                    upper < -tol -> upper
+                    lower - containerSize > tol -> minOf(lower - containerSize, upper.coerceAtLeast(0f))
+                    else -> 0f
+                }
+            }
+        }
+    }
+    CompositionLocalProvider(LocalBringIntoViewSpec provides spec, content = content)
+}

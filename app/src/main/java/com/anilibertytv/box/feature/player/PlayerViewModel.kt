@@ -40,6 +40,7 @@ import com.anilibertytv.shared.ads.AdOutcome
 import com.anilibertytv.shared.ads.AdRules
 import com.anilibertytv.shared.ads.AdSession
 import com.anilibertytv.shared.ads.AdState
+import com.anilibertytv.shared.ads.VastError
 import com.anilibertytv.shared.model.AdMarkingDto
 import com.anilibertytv.box.core.datastore.PlayerSettings
 import com.anilibertytv.box.core.datastore.SkipMode
@@ -383,6 +384,7 @@ class PlayerViewModel @Inject constructor(
             }
             val outcome = try { s.run() } finally { follow.cancel() }
             if (AdRules.countsAsWatched(outcome)) ads.markWatched()
+            if (outcome == AdOutcome.Failed && s.finalCode == VastError.NO_ADS) ads.markNoFill()
             logAd(outcome, s.finalCode, s.trace)
             return outcome
         } catch (e: CancellationException) {
