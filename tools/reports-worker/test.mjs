@@ -27,6 +27,8 @@ let html = await r.text();
 assert.match(html, /type="file"/);
 assert.match(html, /до 3\)/);
 assert.match(html, /const MAX = 3, BYTES = 600000/);
+assert.match(html, /integrity = HEIF_SRI/);
+assert.match(html, /image\\\/hei\[cf\]/);
 
 // описание с двумя фото и одной «картинкой», которая на деле HTML
 let fd = new FormData();
@@ -75,6 +77,14 @@ assert.equal(r.status, 400);
 r = await call("/r/R-TEST", { method: "POST", body: new URLSearchParams({ text: "с пульта", source: "tv" }) });
 assert.equal(r.status, 200);
 assert.match(github.at(-1).body.body, /с телевизора/);
+
+// телефон сообщил, что фото не открылось (HEIF, который не удалось перевести, или битый файл)
+fd = new FormData();
+fd.append("text", "фото не открылось");
+fd.append("failed", "1");
+html = await (await call("/r/R-TEST", { method: "POST", body: fd })).text();
+assert.match(html, /не открылось на телефоне: 1/);
+assert.match(github.at(-1).body.body, /не открылось на телефоне: 1/);
 
 // дневной лимит фото на сервер
 const day = new Date().toISOString().slice(0, 10);

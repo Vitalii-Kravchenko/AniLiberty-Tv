@@ -103,33 +103,86 @@ async function describePage(id, env) {
 }
 
 /**
- * Скрипт страницы: фото уменьшаются и пережимаются в JPEG прямо в телефоне (заодно пропадают
- * EXIF с местом съёмки), лишние отбрасываются. Без скрипта форма уйдёт как есть — сервер проверит сам.
+ * Скрипт страницы. Фото готовятся сразу после выбора: уменьшаются и пережимаются в JPEG прямо
+ * в телефоне (заодно пропадают EXIF с местом съёмки), лишние отбрасываются. Если браузер сам фото
+ * не открыл, а это HEIC/HEIF (часть телефонов Android снимает в нём, а Chrome его не открывает),
+ * подгружается libheif и переводит фото в JPEG тоже в телефоне. Только тогда, один раз; версия
+ * закреплена, браузер сверяет контрольную сумму файла (integrity). Что не открылось — человек
+ * видит сразу, и сервер тоже узнаёт (поле failed). Без скрипта форма уйдёт как есть — сервер проверит сам.
  */
+const HEIF_URL = "https://cdn.jsdelivr.net/npm/libheif-js@1.23.7/libheif-wasm/libheif-bundle.js";
+const HEIF_SRI = "sha384-x9UvWia1cwXQ1bSGV24+ZOT7MoeR/up1MJPAiPzn19qQSowlk92cXyvr1MoeWVSd";
+
 const PHONE_JS = `
-const MAX = __MAX__, BYTES = __BYTES__;
+const MAX = __MAX__, BYTES = __BYTES__, HEIF_URL = "${HEIF_URL}", HEIF_SRI = "${HEIF_SRI}";
 const form = document.querySelector("form"), input = form.querySelector("input[type=file]");
 const hint = document.getElementById("photos");
-if (input) input.addEventListener("change", () => {
-  const n = input.files.length;
-  if (n > MAX) hint.textContent = "Выбрано " + n + ", отправятся первые " + MAX + ".";
-  else if (n) hint.textContent = "Выбрано фото: " + n + ".";
-});
+let prepared = Promise.resolve({ blobs: [], failed: 0 });
+function say(t, warn) { if (hint) { hint.textContent = t; hint.className = warn ? "hint warn" : "hint"; } }
+if (input) input.addEventListener("change", () => { prepared = prepare(Array.from(input.files)); });
+async function prepare(files) {
+  const take = files.slice(0, MAX), blobs = [];
+  let failed = 0;
+  for (let i = 0; i < take.length; i++) {
+    say("Готовим фото " + (i + 1) + " из " + take.length + "…");
+    try { const b = await shrink(take[i]); if (b) blobs.push(b); else failed++; } catch (_) { failed++; }
+  }
+  let t = blobs.length ? "Фото готово к отправке: " + blobs.length + "." : "";
+  if (files.length > MAX) t += " Можно до " + MAX + ", лишние не отправятся.";
+  if (failed) t += " Не удалось открыть фото: " + failed + ". Сделайте снимок экрана или выберите другое фото.";
+  say(t.trim(), failed > 0);
+  return { blobs, failed };
+}
 function load(file) {
   return new Promise((ok, fail) => {
     const img = new Image(), u = URL.createObjectURL(file);
     img.onload = () => { URL.revokeObjectURL(u); ok(img); };
-    img.onerror = () => { URL.revokeObjectURL(u); fail(); };
+    img.onerror = () => { URL.revokeObjectURL(u); fail(new Error("img")); };
     img.src = u;
   });
 }
+async function isHeif(file) {
+  if (/image\\/hei[cf]/i.test(file.type) || /\\.hei[cf]$/i.test(file.name)) return true;
+  const b = String.fromCharCode(...new Uint8Array(await file.slice(4, 12).arrayBuffer()));
+  return b.startsWith("ftyp") && /^(heic|heix|hevc|heim|heis|mif1|msf1)$/.test(b.slice(4));
+}
+let lib = null;
+function heifLib() {
+  return lib = lib || new Promise((ok, fail) => {
+    const s = document.createElement("script");
+    s.src = HEIF_URL; s.integrity = HEIF_SRI; s.crossOrigin = "anonymous";
+    s.onload = () => Promise.resolve(window.libheif()).then(ok, fail);
+    s.onerror = () => { lib = null; fail(new Error("heif")); };
+    document.head.appendChild(s);
+  });
+}
+async function heif(file) {
+  const L = await heifLib();
+  const im = new L.HeifDecoder().decode(new Uint8Array(await file.arrayBuffer()))[0];
+  if (!im) throw new Error("heif");
+  const w = im.get_width(), h = im.get_height();
+  const c = document.createElement("canvas");
+  c.width = w; c.height = h;
+  const ctx = c.getContext("2d"), d = ctx.createImageData(w, h);
+  await new Promise((ok, fail) => im.display(d, (r) => (r ? ok() : fail(new Error("heif")))));
+  if (im.free) im.free();
+  ctx.putImageData(d, 0, 0);
+  return c;
+}
+async function source(file) {
+  try { return await load(file); } catch (e) {
+    if (!(await isHeif(file))) throw e;
+    return await heif(file);
+  }
+}
 async function shrink(file) {
-  const img = await load(file);
+  const src = await source(file);
+  const W = src.naturalWidth || src.width, H = src.naturalHeight || src.height;
   for (const [side, q] of [[1600, 0.8], [1280, 0.7], [1024, 0.6]]) {
-    const k = Math.min(1, side / Math.max(img.naturalWidth, img.naturalHeight));
+    const k = Math.min(1, side / Math.max(W, H));
     const c = document.createElement("canvas");
-    c.width = Math.round(img.naturalWidth * k); c.height = Math.round(img.naturalHeight * k);
-    c.getContext("2d").drawImage(img, 0, 0, c.width, c.height);
+    c.width = Math.round(W * k); c.height = Math.round(H * k);
+    c.getContext("2d").drawImage(src, 0, 0, c.width, c.height);
     const b = await new Promise((ok) => c.toBlob(ok, "image/jpeg", q));
     if (b && b.size <= BYTES) return b;
   }
@@ -139,12 +192,18 @@ form.addEventListener("submit", async (e) => {
   e.preventDefault();
   const btn = form.querySelector("button");
   btn.disabled = true; btn.textContent = "Отправляем…";
-  const fd = new FormData();
-  fd.append("text", form.elements.text.value);
-  fd.append("contact", form.elements.contact.value);
-  if (input) for (const f of Array.from(input.files).slice(0, MAX)) {
-    try { const b = await shrink(f); if (b) fd.append("photo", b, "photo.jpg"); } catch (_) {}
+  const { blobs, failed } = await prepared;
+  const text = form.elements.text.value;
+  if (!text.trim() && !blobs.length) {
+    btn.disabled = false; btn.textContent = "Отправить";
+    say("Напишите, что случилось, или добавьте фото.", true);
+    return;
   }
+  const fd = new FormData();
+  fd.append("text", text);
+  fd.append("contact", form.elements.contact.value);
+  for (const b of blobs) fd.append("photo", b, "photo.jpg");
+  if (failed) fd.append("failed", String(failed));
   try {
     const r = await fetch(location.href, { method: "POST", body: fd });
     document.open(); document.write(await r.text()); document.close();
@@ -168,7 +227,11 @@ async function describe(id, request, env, url) {
   if (!note && !files.length) return page(`Отчёт ${id}`, "<p>Описание пустое. Вернитесь назад и напишите, что случилось.</p>", 400);
   if (!(await countUp(env, `rd:${id}`, NOTES_LIMIT, 30 * DAY))) return page("Спасибо!", "<p>К этому отчёту уже добавлено достаточно описаний.</p>", 429);
 
-  const { links, skipped } = await savePhotos(env, id, files, url.origin);
+  const saved = await savePhotos(env, id, files, url.origin);
+  const links = saved.links;
+  // фото, которые телефон не смог открыть (скрипт страницы сообщает их число)
+  const failed = Math.min(10, Math.max(0, parseInt(String(form.get("failed") || "0"), 10) || 0));
+  const skipped = [saved.skipped, failed ? `не открылось на телефоне: ${failed}` : ""].filter(Boolean).join(", ");
   const quote = note ? note.split("\n").map((l) => "> " + l).join("\n") : "> (без текста)";
   const pics = links.map((u, i) => `![Фото ${i + 1}](${u})`).join("\n");
   await gh(env, `/issues/${issue}/comments`, "POST", {
@@ -275,6 +338,7 @@ function page(title, content, status = 200) {
   p{color:#b5b5b5}
   label{display:block;margin:18px 0 0;font-weight:600}
   .hint{margin:6px 0 0;font-size:14px}
+  .warn{color:#f0a04b}
   .pick{display:block;margin-top:8px;padding:12px;border-radius:10px;border:1px dashed #555;background:#1a1a1a;text-align:center;font-weight:600;cursor:pointer}
   .hide{position:absolute;width:1px;height:1px;opacity:0}
   textarea,input{box-sizing:border-box;width:100%;margin-top:8px;padding:12px;border-radius:10px;border:1px solid #333;background:#1a1a1a;color:#f2f2f2;font:inherit}
