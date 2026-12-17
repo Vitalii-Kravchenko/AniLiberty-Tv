@@ -139,7 +139,8 @@ class AccountSettingsViewModel @Inject constructor(
     private var sessionsJob: Job? = null
 
     init {
-        viewModelScope.launch { session.refreshProfile() }
+        // флаги рекламы и имена могли поменять на сайте; гостю запрашивать нечего
+        if (session.session.value is Session.User) viewModelScope.launch { session.refreshProfile() }
     }
 
     fun consumeNotice() { _notice.value = null }

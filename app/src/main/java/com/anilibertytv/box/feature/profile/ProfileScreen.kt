@@ -105,7 +105,7 @@ class ProfileViewModel @Inject constructor(
         )
     }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), ProfileStats())
 
-    init { viewModelScope.launch { session.refreshProfile() } }
+    // свежий профиль запрашивает AccountSettingsViewModel (он есть на этом экране) — один запрос
 
     /** Перед выходом отправляем несохранённый прогресс, чтобы он не остался только на устройстве. */
     fun signOut(onDone: () -> Unit) {
