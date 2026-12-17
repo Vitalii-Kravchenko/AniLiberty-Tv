@@ -68,36 +68,40 @@ key DPAD_CENTER 1 1
 wait_text "Эпизод" 30
 sleep 5
 shot 05-release
-key DPAD_DOWN 1 1.5
+# фокус на «Смотреть»; вниз — ряд эпизодов, и обратно
+key DPAD_DOWN 3 1.2
 sleep 2
 shot 06-release-episodes
+key DPAD_UP 3 1.2
 
 # эпизод: у гостя сначала реклама, как на сайте; потом серия
 key DPAD_CENTER 1 1
 sleep 8
 shot 07-player-start
-sleep 30
+sleep 35
 shot 08-player
 key DPAD_CENTER 1 2
 shot 09-player-controls
 key DPAD_DOWN 1 2
-shot 10-player-episodes
+shot 10-player-panel
 
 stop_rec
-adb shell screenrecord --size 1920x1080 --bit-rate 12000000 --time-limit 150 /sdcard/tour2.mp4 &
+adb shell screenrecord --size 1920x1080 --bit-rate 12000000 --time-limit 170 /sdcard/tour2.mp4 &
 REC=$!
 sleep 1
 
-key BACK 1 1
-key BACK 1 1
-key BACK 1 2
+# назад на главную: по одному Назад, пока не увидим главную; окно выхода — «Остаться»
+for _ in 1 2 3 4 5 6; do
+  ui=$(dump)
+  if echo "$ui" | grep -q "Выйти из AniLiberty"; then key DPAD_CENTER 1 1.5; break; fi
+  if echo "$ui" | grep -q "Подробнее"; then break; fi
+  key BACK 1 2
+done
 sleep 2
-shot 11-after-player
-# назад на главную, если ещё не там
-dump | grep -q "Подробнее" || key BACK 1 2
+shot 11-home-again
 
 # боковое меню: ← открывает его на текущем разделе (главная)
-key DPAD_LEFT 3 0.8
+key DPAD_LEFT 4 0.8
 sleep 1
 shot 12-rail
 key DPAD_DOWN 1 0.8   # «Каталог»
@@ -105,35 +109,38 @@ key DPAD_CENTER 1 1
 sleep 6
 shot 13-catalog
 
-key DPAD_LEFT 4 0.8
+key DPAD_LEFT 5 0.8
 key DPAD_DOWN 1 0.8   # «Расписание»
 key DPAD_CENTER 1 1
 sleep 6
 shot 14-schedule
 
-key DPAD_LEFT 4 0.8
+key DPAD_LEFT 5 0.8
 key DPAD_UP 3 0.8     # «Поиск»
 key DPAD_CENTER 1 1
 sleep 3
-# набираем запрос своей клавиатурой: несколько букв подряд
-key DPAD_CENTER 1 0.8
-key DPAD_RIGHT 1 0.5
-key DPAD_CENTER 1 0.8
-sleep 4
-shot 15-search
+shot 15-search-empty
+# «маг» своей клавиатурой: фокус начинается на «й»
+key DPAD_DOWN 2 0.6; key DPAD_RIGHT 3 0.6; key DPAD_CENTER 1 0.8   # м
+key DPAD_UP 1 0.6; key DPAD_CENTER 1 0.8                           # а
+key DPAD_UP 1 0.6; key DPAD_RIGHT 3 0.6; key DPAD_CENTER 1 0.8     # г
+sleep 6
+shot 16-search
 
-key BACK 1 1
-key DPAD_LEFT 4 0.8
-key DPAD_DOWN 4 0.8   # «Моё»
+key DPAD_LEFT 8 0.5
+key DPAD_DOWN 5 0.8   # «Жанры»
 key DPAD_CENTER 1 1
-sleep 4
-shot 16-my
+sleep 5
+shot 17-genres
 
-key DPAD_LEFT 4 0.8
-key DPAD_DOWN 2 0.8   # «Настройки»
+key DPAD_LEFT 5 0.8
+key DPAD_DOWN 1 0.8   # «Настройки»
 key DPAD_CENTER 1 1
 sleep 3
-shot 17-settings
+shot 18-settings
+key DPAD_DOWN 6 0.6   # «Интерфейс»
+key DPAD_CENTER 1 2
+shot 19-settings-interface
 
 stop_rec
 adb pull /sdcard/tour1.mp4 "$OUT/" || true

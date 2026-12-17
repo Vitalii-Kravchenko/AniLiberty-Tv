@@ -58,6 +58,8 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.ui.platform.LocalWindowInfo
+import androidx.compose.runtime.withFrameNanos
 import androidx.navigation.toRoute
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -286,6 +288,8 @@ fun AppRoot(
             onLogoPlaced = { railLogo = it },
             // пока летит логотип заставки, настоящий значок скрыт — иначе видно два логотипа
             logoHidden = splashing,
+            // вопрос о краях и калибровка — отдельные окна: после них фокус возвращается на экран
+            overlayShown = askOverscan || calibrating,
         ) {
             NavHost(
                 navController = nav,
@@ -500,6 +504,7 @@ fun AppScaffold(
     account: RailAccount = RailAccount(signedIn = false),
     edgeToEdge: Boolean = !showRail,
     navKey: Any? = null,
+    overlayShown: Boolean = false,
     content: @Composable () -> Unit,
 ) {
     val hold = rememberDpadHoldState()
@@ -520,6 +525,20 @@ fun AppScaffold(
         withTimeoutOrNull(1_500) { snapshotFlow { contentFocused }.first { it } }
         railLocked = false
         if (!contentFocused && !railFocused) runCatching { contentFocus.requestFocus() }
+    }
+    // Окно поверх приложения (вопрос о краях экрана при первом запуске, калибровка) закрылось:
+    // главная под ним ещё ни разу не получала фокус, и Android отдавал его первому, что найдёт,
+    // — меню (оно раскрывалось). Возвращаем фокус экрану, как при обычном запуске
+    var overlayWasShown by remember { mutableStateOf(overlayShown) }
+    val windowInfo = LocalWindowInfo.current
+    LaunchedEffect(overlayShown) {
+        if (overlayShown) { overlayWasShown = true; return@LaunchedEffect }
+        if (!overlayWasShown) return@LaunchedEffect
+        overlayWasShown = false
+        // окно приложения сначала должно снова стать активным: иначе Android раздаст фокус после нас
+        withTimeoutOrNull(1_000) { snapshotFlow { windowInfo.isWindowFocused }.first { it } }
+        withFrameNanos { }
+        if (!contentFocused) runCatching { contentFocus.requestFocus() }
     }
     // фокус хоть раз уходил из меню после последнего выбора вкладки
     var leftRail by remember { mutableStateOf(true) }
