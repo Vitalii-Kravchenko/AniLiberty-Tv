@@ -28,8 +28,16 @@ import org.junit.runner.RunWith
 import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
 import java.io.File
+import androidx.compose.ui.test.ExperimentalTestApi
+import org.junit.Assert.assertTrue
+import androidx.compose.ui.input.key.Key
+import androidx.compose.ui.test.pressKey
+import androidx.compose.ui.test.performKeyInput
+import androidx.compose.ui.test.isFocused
+import androidx.compose.ui.test.hasText
 
 /** Экраны обновления (макеты 38–41, PLAN §6.9): все состояния, текст 100% и 130%, 720p/4K/21:9. */
+@OptIn(ExperimentalTestApi::class)
 @RunWith(AndroidJUnit4::class)
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
 @Config(sdk = [35], qualifiers = "ru-w960dp-h540dp-land-television-xhdpi")
@@ -83,6 +91,26 @@ class UpdateScreenshotTest {
                 UpdateDialog(info.copy(minSupportedVersionCode = 500), "0.4.0", mandatory = true, {}, {}, {}, {})
             }
         }
+    }
+
+    /** Жалоба с приставки: в «Что нового» 0.8.2 (11 пунктов) низ обрезался и не листался. */
+    @Test fun dialogLongNotesScroll() {
+        val long = info.copy(notes = (1..14).map { "Пункт номер $it: длинное описание исправления, чтобы строка переносилась на две" })
+        shot("upd-dialog-long", 1.3f) {
+            AppScaffold(RailItem.Home, {}) {}
+            UpdateDialog(long, "0.4.0", mandatory = false, {}, {}, {}, {})
+        }
+        val last = compose.onNode(hasText("Пункт номер 14", substring = true))
+        val h = compose.onRoot().fetchSemanticsNode().size.height
+        fun bottom() = last.fetchSemanticsNode().let { it.positionInRoot.y + it.size.height }
+        assertTrue("список влез целиком — тест ничего не проверяет", bottom() > h)
+        compose.onNode(hasText("↑ ↓ ЛИСТАТЬ")).assertExists()
+        repeat(25) { compose.onRoot().performKeyInput { pressKey(Key.DirectionDown) }; compose.waitForIdle() }
+        compose.mainClock.advanceTimeBy(600)
+        compose.onRoot().captureRoboImage("build/outputs/roborazzi/upd-dialog-long-end.png")
+        assertTrue("последний пункт так и не показался: ${bottom()} > $h", bottom() <= h)
+        // лишние ↓ после конца списка переводят фокус по кнопкам, но не теряют его
+        compose.onNode(isFocused()).assertExists()
     }
 
     @Test fun permission() {

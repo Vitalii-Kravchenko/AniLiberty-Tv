@@ -71,6 +71,24 @@ class HomeRowsTest {
         assert(focused().startsWith(Samples.home.latest[3].name.main)) { focused() }
     }
 
+    /** Ряд перестроился (новые данные), а вернулись в него ↑: фокус на том же аниме, а не на том же номере. */
+    @Test fun returnToReorderedRowKeepsSameRelease() {
+        val state = androidx.compose.runtime.mutableStateOf(Samples.home)
+        compose.setContent { AniLibertyTheme { HomeContent(UiState.Content(state.value), emptyList(), false, {}) } }
+        compose.waitForIdle()
+        press(Key.DirectionDown)
+        press(Key.DirectionRight, 2)
+        val name = Samples.home.latest[2].name.main
+        assert(focused().startsWith(name)) { focused() }
+        press(Key.DirectionDown)
+        // карточка из конца ряда переехала в начало: остальные сдвинулись на одну вправо
+        val l = Samples.home.latest
+        state.value = Samples.home.copy(latest = listOf(l.last()) + l.dropLast(1))
+        compose.waitForIdle()
+        press(Key.DirectionUp)
+        assert(focused().startsWith(name)) { "вернулись не на «$name»: ${focused()}" }
+    }
+
     /** Жалоба с приставки: черточки слайдов hero просвечивали сквозь описание, когда фокус в рядах. */
     @Test fun heroActionsHiddenUnderText() {
         compose.setContent { AniLibertyTheme { HomeContent(UiState.Content(Samples.home), emptyList(), false, {}) } }

@@ -32,6 +32,12 @@ class RowEntry(val state: LazyListState) {
     private var last by mutableIntStateOf(-1)
 
     /**
+     * Её ключ: ряд мог перестроиться (после просмотра «Продолжить» встаёт первым), и на прежнем
+     * номере уже другое аниме. Ищем по ключу, номер — запасной путь для рядов без ключей.
+     */
+    private var lastKey: Any? = null
+
+    /**
      * Куда входить: на прежнюю карточку, если в ряду уже были и она видна целиком (вернулись тем
      * же ↓/↑), иначе — на первую видимую слева. Раньше без прежней карточки фокус шёл на
      * ближайшую по высоте: из «Команды» вверх попадали на 3-ю серию, вниз в «Похожие» — на 2-ю.
@@ -39,7 +45,8 @@ class RowEntry(val state: LazyListState) {
     private val entryIndex by derivedStateOf {
         val info = state.layoutInfo
         val visible = info.visibleItemsInfo
-        val back = last
+        val key = lastKey
+        val back = if (key != null) visible.firstOrNull { it.key == key }?.index ?: -1 else last
         if (back >= 0 && visible.any { it.index == back && it.offset >= info.viewportStartOffset && it.offset + it.size <= info.viewportEndOffset }) back
         else visible.firstOrNull { it.offset >= info.viewportStartOffset }?.index ?: state.firstVisibleItemIndex
     }
@@ -58,7 +65,15 @@ class RowEntry(val state: LazyListState) {
     @Composable
     fun item(index: Int): Modifier {
         val entry by remember(index) { derivedStateOf { entryIndex == index } }
-        val track = remember(index) { Modifier.onFocusChanged { if (it.hasFocus) last = index } }
+        val track = remember(index) {
+            Modifier.onFocusChanged {
+                if (it.hasFocus) {
+                    last = index
+                    // ключ ленивого ряда; у элементов без своего ключа он служебный и равен номеру
+                    lastKey = state.layoutInfo.visibleItemsInfo.firstOrNull { v -> v.index == index }?.key
+                }
+            }
+        }
         return if (entry) track.focusRequester(requester) else track
     }
 }

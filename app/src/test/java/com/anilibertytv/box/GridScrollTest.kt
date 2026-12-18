@@ -117,4 +117,22 @@ class GridScrollTest {
         listOf("d1" to Key.DirectionDown, "d2" to Key.DirectionDown, "r1" to Key.DirectionRight, "r2" to Key.DirectionRight, "d3" to Key.DirectionDown, "r3" to Key.DirectionRight, "u1" to Key.DirectionUp, "u2" to Key.DirectionUp)
             .forEach { (n, k) -> press(k); check(n) }
     }
+
+    /** Внизу списка ряд нельзя поставить к верху: ←/→ и ↑/↓ не зацикливают прокрутку. */
+    @Test fun bottomOfListSettles() {
+        val items = (0 until 18).map { i -> Samples.others[i % Samples.others.size].copy(id = 2000 + i, alias = "b$i") }
+        val state = LazyGridState()
+        compose.setContent {
+            AniLibertyTheme { ReleaseGrid(items, state = state) { r, _, w -> ReleaseGridCard(r, w, {}) } }
+        }
+        compose.waitForIdle()
+        compose.onAllNodes(hasClickAction()).onFirst().requestFocus()
+        compose.waitForIdle()
+        repeat(6) { press(Key.DirectionDown) }
+        val bottom = state.firstVisibleItemIndex to state.firstVisibleItemScrollOffset
+        repeat(3) { press(Key.DirectionRight) }
+        repeat(3) { press(Key.DirectionLeft) }
+        assertEquals("внизу ←/→ двигали сетку", bottom, state.firstVisibleItemIndex to state.firstVisibleItemScrollOffset)
+        assertTrue(compose.onNode(isFocused()).fetchSemanticsNode().positionInRoot.y >= -4f)
+    }
 }

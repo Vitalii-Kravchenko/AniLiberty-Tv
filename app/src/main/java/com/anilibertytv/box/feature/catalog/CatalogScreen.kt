@@ -192,7 +192,7 @@ fun CatalogContent(
             }
         }
         Column(Modifier.weight(1f).fillMaxHeight().padding(top = AppDimens.SafeV + 8.dp)) {
-            ResultsHeader(refs, filter, results, actions, onEmptied = { sortFocus.requestFocus() })
+            ResultsHeader(refs, filter, results, actions, onEmptied = { runCatching { sortFocus.requestFocus() } })
             Spacer(Modifier.height(6.dp))
             val pad = PaddingValues(start = 20.dp, end = 32.dp, top = GridDimens.FocusRoom, bottom = AppDimens.SafeV + 24.dp)
             when {

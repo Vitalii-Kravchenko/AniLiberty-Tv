@@ -459,7 +459,8 @@ fun AppRoot(
         // «Анимации: Авто» стали «Упрощёнными»: приставка не успевала (§3.5 п.10)
         val slowNotice by root.slowNotice.collectAsStateWithLifecycle()
         HintToast(
-            shown = slowNotice && justUpdated == null,
+            // в плеере не всплывает: замедление чаще всего замечаем именно там, а подсказка закрывала кадр
+            shown = slowNotice && justUpdated == null && !fullScreen,
             title = stringResource(R.string.anim_slow_title),
             text = stringResource(R.string.anim_slow_text),
             icon = AppIcons.Info,
@@ -486,9 +487,11 @@ fun AppRoot(
 
     // окно «Доступно обновление»: один раз за запуск, только на главной, никогда в плеере
     var dialog by remember { mutableStateOf<UpdateState.Ready?>(null) }
-    LaunchedEffect(update, selected, splashing, reportStep) {
+    // плеер открывается и с вкладки «Главная» (карточка на главном экране ТВ): без !fullScreen окно
+    // всплывало поверх серии, как только проверка обновления заканчивалась
+    LaunchedEffect(update, selected, splashing, reportStep, fullScreen) {
         val ready = update as? UpdateState.Ready
-        if (ready != null && !splashing && reportStep == null && topLevel == RailItem.Home && dialog == null && m.shouldShowDialog()) dialog = ready
+        if (ready != null && !splashing && !fullScreen && reportStep == null && topLevel == RailItem.Home && dialog == null && m.shouldShowDialog()) dialog = ready
     }
     dialog?.let { d ->
         val later = { dialog = null; m.snooze(); Unit }
@@ -637,9 +640,9 @@ fun AppScaffold(
 
 /** Сколько места вокруг экрана занимают меню и «Поля экрана» (§3.7 п.7). */
 @Immutable
-private data class ScreenBleed(val start: Dp = 0.dp, val end: Dp = 0.dp, val vertical: Dp = 0.dp, val overscan: DpSize = DpSize(0.dp, 0.dp))
+internal data class ScreenBleed(val start: Dp = 0.dp, val end: Dp = 0.dp, val vertical: Dp = 0.dp, val overscan: DpSize = DpSize(0.dp, 0.dp))
 
-private val LocalScreenBleed = staticCompositionLocalOf { ScreenBleed() }
+internal val LocalScreenBleed = staticCompositionLocalOf { ScreenBleed() }
 
 /**
  * Полноэкранный экран (плеер): кадр до краёв, под меню и поля экрана; поля получает только его
@@ -647,7 +650,7 @@ private val LocalScreenBleed = staticCompositionLocalOf { ScreenBleed() }
  * уходящий экран не сдвигается в момент перехода.
  */
 @Composable
-private fun FullBleed(content: @Composable () -> Unit) {
+internal fun FullBleed(content: @Composable () -> Unit) {
     val b = LocalScreenBleed.current
     CompositionLocalProvider(LocalOverscanPadding provides b.overscan) {
         Box(

@@ -412,7 +412,12 @@ fun PlayerContent(
             .background(Color.Black)
             .onFocusChanged { focusInside[0] = it.hasFocus }
             .onPreviewKeyEvent { e ->
-                if (e.key in OkKeys) okHeld[0] = e.type == KeyEventType.KeyDown
+                if (e.key in OkKeys) {
+                    okHeld[0] = e.type == KeyEventType.KeyDown
+                    // новое нажатие: флаг от прошлого (отпускание до плеера так и не дошло) не должен
+                    // съесть это — иначе кнопка в фокусе не нажималась бы с первого раза
+                    if (e.type == KeyEventType.KeyDown && e.nativeKeyEvent.repeatCount == 0) swallowOkUp = false
+                }
                 lastInput = System.nanoTime()
                 if (e.key != Key.Back) hiddenByBackAt = 0L
                 if (saver) {
