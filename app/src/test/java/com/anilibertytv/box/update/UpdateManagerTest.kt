@@ -182,10 +182,10 @@ class UpdateManagerTest {
         assertTrue(m.shouldShowDialog())
         assertFalse(m.shouldShowDialog())
         // ушли на 5 минут — это не новый запуск
-        m.onReturn(5 * 60_000L)
+        assertTrue(m.onReturn(5 * 60_000L) == null)
         assertFalse(m.shouldShowDialog())
         // вернулись через 10 часов — как новый запуск: проверка и окно ещё раз
-        m.onReturn(10 * 60 * 60_000L)
+        m.onReturn(10 * 60 * 60_000L)?.join()
         assertTrue(m.awaitSettled() is UpdateState.Ready)
         assertTrue("после долгого отсутствия окно должно появиться снова", m.shouldShowDialog())
     }

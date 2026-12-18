@@ -79,10 +79,10 @@ class UpdateManager(
      * проверка (не чаще раза в [STARTUP_INTERVAL_MS]) и окно снова можно показать один раз.
      * «Позже» по-прежнему откладывает версию на сутки.
      */
-    fun onReturn(awayMs: Long) {
-        if (awayMs < RETURN_AFTER_MS) return
+    fun onReturn(awayMs: Long): Job? {
+        if (awayMs < RETURN_AFTER_MS) return null
         dialogShown = false
-        checkOnStart()
+        return checkOnStart()
     }
 
     fun consumeJustUpdated() { _justUpdatedTo.value = null }
