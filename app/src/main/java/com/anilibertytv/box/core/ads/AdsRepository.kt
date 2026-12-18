@@ -55,6 +55,7 @@ class AdsRepository @Inject constructor(
     // у сайта: сети ставят их в первом ответе и ждут обратно в следующих (обёртки, трекеры).
     private val http = okHttp.newBuilder().cache(null).cookieJar(MemoryCookieJar()).build()
     private val lastKey = longPreferencesKey("ad_last_video_at")
+    private val noFillKey = longPreferencesKey("ad_no_fill_at")
 
     private val markMutex = Mutex()
     private var marks: Map<String, AdMarkingDto> = emptyMap()
@@ -67,13 +68,13 @@ class AdsRepository @Inject constructor(
 
     suspend fun shouldWatch(nowMs: Long = System.currentTimeMillis()): Boolean {
         val last = context.appPrefs.data.first()[lastKey]
-        return AdRules.shouldWatch(account(), last, nowMs, noFillAtMs)
+        return AdRules.shouldWatch(account(), last, nowMs, context.appPrefs.data.first()[noFillKey])
     }
 
-    /** Когда водопад последний раз кончился «объявлений нет» (только в памяти: перезапуск пробует снова). */
-    @Volatile private var noFillAtMs: Long? = null
-
-    fun markNoFill(nowMs: Long = System.currentTimeMillis()) { noFillAtMs = nowMs }
+    /** Водопад кончился без единого ролика (§7.6): время хранится на диске, перезапуск паузу не сбрасывает. */
+    suspend fun markNoFill(nowMs: Long = System.currentTimeMillis()) {
+        context.appPrefs.edit { it[noFillKey] = nowMs }
+    }
 
     suspend fun markWatched(nowMs: Long = System.currentTimeMillis()) {
         context.appPrefs.edit { it[lastKey] = nowMs }

@@ -228,6 +228,9 @@ fun SettingsContent(
     val paneFocus = remember { FocusRequester() }
     // в «О приложении» сверху шапка с версией, а первый нужный пункт — кнопка карточки обновления
     val aboutEntry = remember { FocusRequester() }
+    fun enterPane(): Boolean =
+        (section == SettingsSection.About && runCatching { aboutEntry.requestFocus() }.getOrDefault(false)) ||
+            runCatching { paneFocus.requestFocus(FocusDirection.Down) }.getOrDefault(false)
     OnPageStart(RailItem.Settings) {
         sectionFocus.requestFocusAfterFrame()
     }
@@ -242,16 +245,15 @@ fun SettingsContent(
                     .focusRestorer(sectionFocus)
                     .focusGroup()
                     .onPreviewKeyEvent {
-                        it.type == KeyEventType.KeyDown && it.key == Key.DirectionRight && (
-                            (section == SettingsSection.About && runCatching { aboutEntry.requestFocus() }.getOrDefault(false)) ||
-                                runCatching { paneFocus.requestFocus(FocusDirection.Down) }.getOrDefault(false)
-                            )
+                        it.type == KeyEventType.KeyDown && it.key == Key.DirectionRight && enterPane()
                     },
                 verticalArrangement = Arrangement.spacedBy(2.dp)) {
                 items(SettingsSection.entries) { s ->
                     SectionItem(
                         s, selected = s == section, dot = s == SettingsSection.About && update.hasNewVersion,
                         modifier = if (s == section) Modifier.focusRequester(sectionFocus) else Modifier,
+                        // OK на разделе — как →: сразу к первому пункту справа
+                        onClick = { section = s; enterPane() },
                     ) { section = s }
                 }
             }
@@ -367,9 +369,9 @@ private fun UpdateActions.copyWith(showNotes: () -> Unit) =
     UpdateActions(check, download, cancel, install, showNotes, skip)
 
 @Composable
-private fun SectionItem(s: SettingsSection, selected: Boolean, dot: Boolean, modifier: Modifier = Modifier, onFocus: () -> Unit) {
+private fun SectionItem(s: SettingsSection, selected: Boolean, dot: Boolean, modifier: Modifier = Modifier, onClick: () -> Unit = {}, onFocus: () -> Unit) {
     Surface(
-        onClick = onFocus,
+        onClick = onClick,
         modifier = modifier.fillMaxWidth().height(42.dp).onFocusChanged { if (it.isFocused) onFocus() },
         shape = ClickableSurfaceDefaults.shape(RoundedCornerShape(9.dp)),
         scale = ClickableSurfaceDefaults.scale(focusedScale = 1f),

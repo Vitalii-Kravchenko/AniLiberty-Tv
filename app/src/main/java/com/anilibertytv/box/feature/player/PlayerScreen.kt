@@ -32,6 +32,7 @@ import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.input.key.KeyEvent
 import androidx.compose.ui.input.key.KeyEventType
 import androidx.compose.ui.input.key.key
+import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.input.key.onKeyEvent
 import androidx.compose.ui.input.key.onPreviewKeyEvent
 import androidx.compose.ui.input.key.type
@@ -219,6 +220,7 @@ fun PlayerContent(
     // карточкой и забирала фокус по → с «Смотреть»; дальше эндинга и так только следующая серия
     val showSkip = segment != null && !blocking && !dialog && panel == null && !showNext
 
+    val cardFocus = remember { booleanArrayOf(false) }
     fun focusIdle() = if (showSkip) f.skip else if (showNext) f.next else f.root
 
     fun showControls(focus: FocusRequester? = f.play) {
@@ -234,7 +236,8 @@ fun PlayerContent(
         shownByBack = false
         panel = null
         actions.cancelScrub()
-        pendingFocus = focusIdle()
+        // фокус уже на кнопке карточки «Далее» («Отмена»): не перекидываем его на «Смотреть сейчас»
+        if (!(showNext && cardFocus[0])) pendingFocus = focusIdle()
     }
 
     fun openPanel(p: PlayerPanel) {
@@ -259,7 +262,9 @@ fun PlayerContent(
         val target = pendingFocus ?: return@LaunchedEffect
         withFrameNanos { }
         if (runCatching { target.requestFocus() }.isFailure) runCatching { f.root.requestFocus() }
-        pendingFocus = null
+        // за этот кадр могли попросить другой фокус (карточка «Далее» появилась сразу после ↑):
+        // не стираем новый запрос, иначе он терялся
+        if (pendingFocus === target) pendingFocus = null
     }
 
     // интерфейс скрывается через 4 с бездействия во время воспроизведения (§2.2)
@@ -284,6 +289,15 @@ fun PlayerContent(
     LaunchedEffect(showNext) {
         if (showNext) pendingFocus = f.next
         else if (!controls && panel == null) pendingFocus = focusIdle()
+    }
+    // карточка «Следующая серия» или «Пропустить» исчезла («Отмена», следующая серия, конец
+    // отрезка), а фокус был на её кнопке: он терялся, и видимое управление не отвечало на пульт
+    // и не скрывалось. Возвращаем фокус на «Пауза» (управление видно) или туда, где он ждёт кнопок
+    val focusInside = remember { booleanArrayOf(false) }
+    LaunchedEffect(showNext, showSkip) {
+        withFrameNanos { }
+        withFrameNanos { }
+        if (!focusInside[0] && !blocking && !dialog && panel == null) pendingFocus = if (controls) f.play else focusIdle()
     }
     LaunchedEffect(dialog, blocking) {
         if (dialog) {
@@ -376,6 +390,7 @@ fun PlayerContent(
         Modifier
             .fillMaxSize()
             .background(Color.Black)
+            .onFocusChanged { focusInside[0] = it.hasFocus }
             .onPreviewKeyEvent { e ->
                 lastInput = System.nanoTime()
                 if (e.key != Key.Back) hiddenByBackAt = 0L
@@ -392,6 +407,14 @@ fun PlayerContent(
                     return@onPreviewKeyEvent true
                 }
                 if (e.type != KeyEventType.KeyDown || blocking) return@onPreviewKeyEvent false
+                // OK после перемотки на одной полосе (интерфейс скрыт) только подтверждает место:
+                // раньше он ставил паузу и открывал управление, а в зоне эндинга нажимал «Смотреть»
+                // на карточке следующей серии, которая успела забрать фокус
+                if (seekMini && !controls && !dialog && e.key in OkKeys) {
+                    seekMini = false
+                    swallowOkUp = true
+                    return@onPreviewKeyEvent true
+                }
                 when (e.key) {
                     Key.MediaPlayPause -> { actions.togglePlay(); true }
                     Key.MediaPlay -> { actions.play(); true }
@@ -470,7 +493,7 @@ fun PlayerContent(
                 focus = f,
                 onPlay = actions::playNext,
                 onCancel = actions::dismissNext,
-                modifier = Modifier.align(Alignment.BottomEnd),
+                modifier = Modifier.align(Alignment.BottomEnd).onFocusChanged { cardFocus[0] = it.hasFocus },
                 total = ui.settings.nextCountdownSec,
                 ready = nextReady,
             )

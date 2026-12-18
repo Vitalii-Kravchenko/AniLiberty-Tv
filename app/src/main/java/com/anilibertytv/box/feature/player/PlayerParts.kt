@@ -61,6 +61,10 @@ import androidx.compose.ui.focus.focusProperties
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.geometry.CornerRadius
+import androidx.compose.ui.geometry.RoundRect
+import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.drawscope.clipPath
+import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
@@ -397,16 +401,8 @@ private fun SeekBar(
                 val dur = t.durationMs.toFloat().coerceAtLeast(1f)
                 val h = (4.dp + 2.dp * grow).toPx()
                 val y = size.height / 2
-                val r = CornerRadius(h / 2)
                 fun x(ms: Long) = (ms / dur).coerceIn(0f, 1f) * size.width
-                drawRoundRect(Color.White.copy(alpha = 0.25f), Offset(0f, y - h / 2), Size(size.width, h), r)
-                // скачанное заранее (§5.5 п.6) — светлее дорожки, буфер плеера — ещё светлее
-                if (t.cachedMs > 0) drawRoundRect(Color.White.copy(alpha = 0.35f), Offset(0f, y - h / 2), Size(x(t.cachedMs), h), r)
-                drawRoundRect(Color.White.copy(alpha = 0.45f), Offset(0f, y - h / 2), Size(x(t.bufferedMs), h), r)
-                drawRoundRect(AppColors.Brand, Offset(0f, y - h / 2), Size(x(t.positionMs), h), r)
-                if (t.targetMs != null) {
-                    drawRoundRect(Color.White.copy(alpha = 0.8f), Offset(minOf(x(t.positionMs), x(t.targetMs)), y - h / 2), Size(kotlin.math.abs(x(t.targetMs) - x(t.positionMs)), h), r)
-                }
+                drawTrack(y, h, ::x, played = t.positionMs, target = t.targetMs, buffered = t.bufferedMs, cached = t.cachedMs)
                 if (t.durationMs > 0 && ep != null) {
                     val notch = 2.dp.toPx()
                     // засечка только между частями: в самом начале и в конце эпизода (эндинг до финала) её нет.
@@ -425,6 +421,38 @@ private fun SeekBar(
                 }
             },
     )
+}
+
+/**
+ * Полоса прогресса: одна дорожка со скруглёнными внешними краями. Участки внутри — просмотрено,
+ * перемотка, буфер плеера, скачанное заранее (§5.5 п.6), остаток — идут друг за другом без
+ * наложения: раньше каждый рисовался своей скруглённой полосой от нуля, полупрозрачные слои
+ * просвечивали друг через друга, а на стыке красной и белой были видны скругления.
+ */
+private fun DrawScope.drawTrack(y: Float, h: Float, x: (Long) -> Float, played: Long, target: Long?, buffered: Long, cached: Long) {
+    val top = y - h / 2
+    val clip = Path().apply { addRoundRect(RoundRect(0f, top, size.width, top + h, CornerRadius(h / 2))) }
+    clipPath(clip) {
+        var from = 0f
+        fun seg(to: Float, color: Color) {
+            if (to > from) {
+                drawRect(color, Offset(from, top), Size(to - from, h))
+                from = to
+            }
+        }
+        val p = x(played)
+        if (target != null && target < played) {
+            // назад: красное до метки, светлое — от метки до текущего места
+            seg(x(target), AppColors.Brand)
+            seg(p, Color.White.copy(alpha = 0.6f))
+        } else {
+            seg(p, AppColors.Brand)
+            if (target != null) seg(x(target), Color.White)
+        }
+        seg(x(buffered), Color.White.copy(alpha = 0.45f))
+        seg(x(cached), Color.White.copy(alpha = 0.35f))
+        seg(size.width, Color.White.copy(alpha = 0.25f))
+    }
 }
 
 /** Перемотка со скрытым интерфейсом: только время и полоса внизу. */
@@ -446,8 +474,7 @@ fun SeekOnlyOverlay(ui: PlayerUi, tick: State<Tick>, modifier: Modifier = Modifi
                     val h = 6.dp.toPx()
                     val y = size.height / 2
                     fun x(ms: Long) = (ms / dur).coerceIn(0f, 1f) * size.width
-                    drawRoundRect(Color.White.copy(alpha = 0.25f), Offset(0f, y - h / 2), Size(size.width, h), CornerRadius(h / 2))
-                    drawRoundRect(AppColors.Brand, Offset(0f, y - h / 2), Size(x(t.shownMs), h), CornerRadius(h / 2))
+                    drawTrack(y, h, ::x, played = t.shownMs, target = null, buffered = t.bufferedMs, cached = t.cachedMs)
                     drawCircle(Color.White, 8.dp.toPx(), Offset(x(t.shownMs), y))
                 },
             )
@@ -560,10 +587,13 @@ fun SkipButton(
                 pressedContentColor = AppColors.Bg,
             ),
         ) {
-            Icon(AppIcons.Skip, contentDescription = null, modifier = Modifier.size(22.dp))
-            Spacer(Modifier.width(14.dp))
-            val text = if (mode == SkipMode.Countdown && left > 0) stringResource(R.string.player_skip_countdown, name, left) else stringResource(R.string.player_skip, name)
-            Text(text, style = AppType.BodyL.copy(fontWeight = FontWeight.SemiBold), maxLines = 1, softWrap = false)
+            // строка во всю минимальную высоту (52 − 2×12 dp): иначе содержимое стояло выше середины
+            Row(Modifier.heightIn(min = 28.dp), verticalAlignment = Alignment.CenterVertically) {
+                Icon(AppIcons.Skip, contentDescription = null, modifier = Modifier.size(22.dp))
+                Spacer(Modifier.width(14.dp))
+                val text = if (mode == SkipMode.Countdown && left > 0) stringResource(R.string.player_skip_countdown, name, left) else stringResource(R.string.player_skip, name)
+                Text(text, style = AppType.BodyL.copy(fontWeight = FontWeight.SemiBold), maxLines = 1, softWrap = false)
+            }
         }
     }
 }

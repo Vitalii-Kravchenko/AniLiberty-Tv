@@ -42,6 +42,8 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.focusRestorer
+import androidx.compose.ui.focus.focusProperties
+import androidx.compose.ui.focus.FocusDirection
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalDensity
@@ -311,20 +313,46 @@ fun ReleaseTeam(
 ) {
     val groups = remember(members) { TeamDirectory.groupMembers(members) }
     if (groups.isEmpty()) return
-    Column(modifier.padding(horizontal = AppDimens.SafeH)) {
+    // вход в блок ↓ — на первый ник первой роли, ↑ — на первый ник последней роли, а не на ник,
+    // ближайший по горизонтали к прежнему фокусу
+    val firstChip = remember { FocusRequester() }
+    val lastRowChip = remember { FocusRequester() }
+    Column(
+        modifier
+            .focusProperties {
+                onEnter = {
+                    when (requestedFocusDirection) {
+                        FocusDirection.Down -> runCatching { firstChip.requestFocus() }
+                        FocusDirection.Up -> runCatching { lastRowChip.requestFocus() }
+                        else -> Unit
+                    }
+                }
+            }
+            .focusGroup()
+            .padding(horizontal = AppDimens.SafeH),
+    ) {
         Text(stringResource(R.string.release_team), style = AppType.RowTitle, maxLines = 1)
         Spacer(Modifier.height(10.dp))
         BoxWithConstraints {
             val labelW = (maxWidth * 0.26f).coerceIn(140.dp, 260.dp)
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                groups.forEach { (label, list) ->
+                groups.forEachIndexed { g, (label, list) ->
                     Row {
                         Text(
                             label, style = AppType.Body, color = AppColors.Muted, maxLines = 2, overflow = TextOverflow.Ellipsis,
                             modifier = Modifier.width(labelW).padding(top = 7.dp, end = 12.dp),
                         )
                         FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                            list.forEach { m -> MemberChip(m.nickname, onClick = { onMember(m) }, modifier = chipModifier("m:${label}:${m.nickname}")) }
+                            list.forEachIndexed { i, m ->
+                                val entry = when {
+                                    i != 0 -> Modifier
+                                    g == 0 && g == groups.lastIndex -> Modifier.focusRequester(firstChip).focusRequester(lastRowChip)
+                                    g == 0 -> Modifier.focusRequester(firstChip)
+                                    g == groups.lastIndex -> Modifier.focusRequester(lastRowChip)
+                                    else -> Modifier
+                                }
+                                MemberChip(m.nickname, onClick = { onMember(m) }, modifier = entry.then(chipModifier("m:${label}:${m.nickname}")))
+                            }
                         }
                     }
                 }

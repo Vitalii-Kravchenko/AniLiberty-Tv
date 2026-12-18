@@ -100,7 +100,7 @@ fun ReleaseGrid(
                 .collect { last -> if (items.isNotEmpty() && last >= items.size - cols * 3) near() }
         }
         // запас снизу — под название и «2027 • ТВ» под постером
-        EdgeScroll(top = GridDimens.FocusRoom, bottom = GridDimens.FocusRoom + 64.dp) {
+        EdgeScroll(top = GridDimens.FocusRoom, bottom = GridDimens.FocusRoom + 64.dp, alignRows = true) {
             LazyVerticalGrid(
                 columns = GridCells.Fixed(cols),
                 state = state,

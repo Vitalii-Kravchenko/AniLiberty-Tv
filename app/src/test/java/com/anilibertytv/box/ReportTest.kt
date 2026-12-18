@@ -261,11 +261,48 @@ class ReportTest {
         key(Key.DirectionDown)
         key(Key.DirectionDown)
         key(Key.DirectionDown)
-        // под списком две кнопки: ↓ ставит на безопасную «Закрыть», «Очистить журнал» — левее
-        compose.onNode(hasText("Закрыть") and isFocused()).assertExists()
-        key(Key.DirectionLeft)
+        // ↓ с последней записи — на первую кнопку под списком, «Очистить журнал» (баг с приставки:
+        // фокус попадал на «Закрыть»)
+        compose.onNode(hasText("Очистить журнал") and isFocused()).assertExists()
         key(Key.DirectionCenter)
         assertEquals(1, cleared)
+    }
+
+    /** OK на разделе слева — как →: фокус на первом пункте справа (вопрос с приставки). */
+    @Test fun okOnSectionEntersPane() {
+        show {
+            SettingsContent(
+                UpdateState.UpToDate(0), UpdateSettings(), true, UpdateActions(), {}, {}, {},
+                initial = SettingsSection.About, diag = DiagState(false, entries), diagActions = NoDiagActions,
+            )
+        }
+        compose.onNode(hasText("О приложении")).requestFocus()
+        compose.waitForIdle()
+        key(Key.DirectionCenter)
+        compose.onNode(hasText("Проверить сейчас") and isFocused()).assertExists()
+    }
+
+    /** 7 нажатий OK на версии включают счётчик кадров; с 3-го подпись считает оставшиеся. */
+    @Test fun sevenTapsToggleFrameCounter() {
+        var toggles = 0
+        val actions = object : DiagActions {
+            override fun setAutoCrash(on: Boolean) {}
+            override fun toggleFrameCounter() { toggles++ }
+        }
+        show {
+            SettingsContent(
+                UpdateState.UpToDate(0), UpdateSettings(), true, UpdateActions(), {}, {}, {},
+                initial = SettingsSection.About, diag = DiagState(false, entries), diagActions = actions,
+            )
+        }
+        compose.onNode(hasText("Проверить сейчас")).requestFocus()
+        compose.waitForIdle()
+        key(Key.DirectionUp)
+        repeat(3) { key(Key.DirectionCenter) }
+        compose.onNode(hasText("Ещё 4 нажатия", substring = true)).assertExists()
+        repeat(4) { key(Key.DirectionCenter) }
+        assertEquals(1, toggles)
+        compose.onNode(hasText("Счётчик кадров", substring = true)).assertExists()
     }
 
     /** → с раздела ведёт на первый пункт справа, а не на ближайший по высоте (баг с приставки). */

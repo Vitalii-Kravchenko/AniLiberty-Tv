@@ -72,6 +72,48 @@ class PlayerKeysTest {
         compose.onNode(isFocused() and hasContentDescription("Пауза")).assertExists()
     }
 
+    /** Жалоба с приставки: OK после перемотки на одной полосе ставил паузу и открывал управление. */
+    @Test fun okAfterMiniSeekOnlyConfirms() {
+        start()
+        press(Key.DirectionRight)
+        press(Key.DirectionCenter)
+        assertEquals(listOf("seek10"), actions.calls)
+        compose.onNode(hasContentDescription("Пауза"), useUnmergedTree = true).assertDoesNotExist()
+        // дальше OK — как обычно: пауза и управление
+        compose.mainClock.advanceTimeBy(2_000)
+        press(Key.DirectionCenter)
+        assertEquals(listOf("seek10", "pause"), actions.calls)
+    }
+
+    /** Жалоба с приставки: перемотка в эндинг и OK запускали следующую серию (карточка забирала фокус). */
+    @Test fun okAfterMiniSeekIntoEndingDoesNotPlayNext() {
+        start()
+        press(Key.DirectionRight)
+        tick.value = tick.value.copy(positionMs = 1_420_000, nextCard = true)
+        compose.mainClock.advanceTimeBy(300)
+        press(Key.DirectionCenter)
+        assertTrue("next" !in actions.calls)
+    }
+
+    /** Жалоба с приставки: после «Отмена» на карточке следующей серии управление не отвечало на пульт. */
+    @Test fun cancelNextWithControlsKeepsFocus() {
+        start()
+        press(Key.DirectionUp)
+        // на паузе управление само не скрывается: проверяем именно видимое управление
+        tick.value = tick.value.copy(positionMs = 1_420_000, nextCard = true, isPlaying = false)
+        compose.mainClock.advanceTimeBy(300)
+        compose.onNode(isFocused() and hasText("Смотреть сейчас")).assertExists()
+        press(Key.DirectionRight)
+        compose.onNode(isFocused() and hasText("Отмена")).assertExists()
+        press(Key.DirectionCenter)
+        assertTrue("dismissNext" in actions.calls)
+        tick.value = tick.value.copy(nextCard = false)
+        compose.mainClock.advanceTimeBy(300)
+        compose.onNode(isFocused() and hasContentDescription("Смотреть")).assertExists()
+        press(Key.DirectionCenter)
+        assertTrue("toggle" in actions.calls)
+    }
+
     @Test fun arrowsSeekWhileHidden() {
         start()
         press(Key.DirectionLeft)

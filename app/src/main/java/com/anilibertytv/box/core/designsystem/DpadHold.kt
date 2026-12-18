@@ -129,6 +129,22 @@ fun PivotRow(pivot: Dp, content: @Composable () -> Unit) {
 }
 
 /**
+ * Сетка целыми рядами: ряд, вышедший за край (сверху или снизу), встаёт к верху со своим
+ * запасом [topPx]. Сверху не бывает обрезанной карточки: при «по краю» верхний ряд оставался
+ * наполовину виден, а → на нижнем ряду подталкивал сетку ещё выше. Пока ряд стоит у верха,
+ * ←/→ сетку не двигают: допуск больше, чем «дыхание» границ увеличенной карточки.
+ */
+fun rowDistance(offset: Float, size: Float, containerSize: Float, topPx: Float, bottomPx: Float): Float {
+    val tol = size * (FocusScale.Poster - 1f) + 2f
+    val t = offset - topPx
+    return when {
+        t < -tol -> t
+        offset + size + bottomPx - containerSize > tol -> if (t > tol) t else 0f
+        else -> 0f
+    }
+}
+
+/**
  * Прокрутка сетки «по краю»: экран едет, только когда элемент в фокусе выходит за край
  * (с запасом [top] сверху и [bottom] снизу — под название под постером). ←/→ внутри ряда
  * экран не двигают совсем. Без этого на приставке действовало системное правило Android TV
@@ -136,12 +152,12 @@ fun PivotRow(pivot: Dp, content: @Composable () -> Unit) {
  * пока она увеличивается, — и в нижних рядах картинка подёргивалась вверх-вниз.
  */
 @Composable
-fun EdgeScroll(top: Dp, bottom: Dp, content: @Composable () -> Unit) {
+fun EdgeScroll(top: Dp, bottom: Dp, alignRows: Boolean = false, content: @Composable () -> Unit) {
     val hold = LocalDpadHold.current
     val density = LocalDensity.current
     val topPx = with(density) { top.toPx() }
     val bottomPx = with(density) { bottom.toPx() }
-    val spec = remember(hold, topPx, bottomPx) {
+    val spec = remember(hold, topPx, bottomPx, alignRows) {
         object : BringIntoViewSpec {
             private val smooth: AnimationSpec<Float> = tween(Motion.Medium, easing = Motion.Standard)
 
@@ -150,6 +166,7 @@ fun EdgeScroll(top: Dp, bottom: Dp, content: @Composable () -> Unit) {
                 get() = if (hold?.holding == true) snap() else smooth
 
             override fun calculateScrollDistance(offset: Float, size: Float, containerSize: Float): Float {
+                if (alignRows) return rowDistance(offset, size, containerSize, topPx, bottomPx)
                 // границы приходят с увеличением карточки в фокусе (до ×1,06), и пока оно анимируется,
                 // они «дышат» на несколько пикселей. Мелкий выход за край не считаем — иначе ←/→
                 // подталкивали сетку; запас у краёв больше этого допуска, и карточку не обрезает

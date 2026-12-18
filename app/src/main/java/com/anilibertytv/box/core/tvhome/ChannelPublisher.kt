@@ -156,7 +156,11 @@ class ChannelPublisher @Inject constructor(
                 title = c.title,
                 description = if (c.next || c.durationSec <= 0) res.getString(R.string.channel_next, c.episodeNumber)
                 else res.getString(R.string.channel_continue, c.episodeNumber, left),
-                poster = c.poster ?: c.image,
+                // кадр серии 16:9 с полосой прогресса — как «Продолжить» у YouTube; кадра нет — постер
+                poster = c.image ?: c.poster,
+                wide = c.image != null && c.image != c.poster,
+                positionSec = c.positionSec,
+                durationSec = c.durationSec,
                 mine = true,
                 weight = 0,
                 episodeNumber = c.episodeNumber,
@@ -222,7 +226,8 @@ class ChannelPublisher @Inject constructor(
                     val p = PreviewProgram.fromCursor(c)
                     val key = p.internalProviderId.orEmpty()
                     val link = if (key.startsWith("c:")) p.intentUri?.toString() else null
-                    add(ChannelPlan.Existing(p.id, key, p.weight, p.description.orEmpty(), p.title.orEmpty(), link))
+                    val wide = p.posterArtAspectRatio == TvContractCompat.PreviewPrograms.ASPECT_RATIO_16_9
+                    add(ChannelPlan.Existing(p.id, key, p.weight, p.description.orEmpty(), p.title.orEmpty(), link, wide))
                 }
             }
         }.orEmpty()
@@ -233,11 +238,24 @@ class ChannelPublisher @Inject constructor(
     private fun program(channelId: Long, card: ChannelPlan.Card): PreviewProgram =
         PreviewProgram.Builder()
             .setChannelId(channelId)
-            .setType(TvContractCompat.PreviewPrograms.TYPE_TV_SERIES)
+            .setType(if (card.continueEpisodeId != null) TvContractCompat.PreviewPrograms.TYPE_TV_EPISODE else TvContractCompat.PreviewPrograms.TYPE_TV_SERIES)
             .setTitle(card.title)
             .setDescription(card.description)
             .apply { ImageUrlResolver.resolve(card.poster)?.let { setPosterArtUri(it.toUri()) } }
-            .setPosterArtAspectRatio(TvContractCompat.PreviewPrograms.ASPECT_RATIO_2_3)
+            .setPosterArtAspectRatio(if (card.wide) TvContractCompat.PreviewPrograms.ASPECT_RATIO_16_9 else TvContractCompat.PreviewPrograms.ASPECT_RATIO_2_3)
+            .apply {
+                if (card.continueEpisodeId != null) {
+                    card.episodeNumber?.let { n ->
+                        setEpisodeNumber(n, n.toDoubleOrNull()?.toInt() ?: 0)
+                        setEpisodeTitle(context.getString(R.string.episode_n, n))
+                    }
+                    // полоса прогресса на карточке (если оболочка её рисует)
+                    if (card.durationSec > 0) {
+                        setDurationMillis(card.durationSec * 1000)
+                        setLastPlaybackPositionMillis(card.positionSec * 1000)
+                    }
+                }
+            }
             .setIntentUri((card.link ?: "anilibertytv://release/${android.net.Uri.encode(card.alias)}").toUri())
             .setInternalProviderId(card.key)
             .setWeight(card.weight)

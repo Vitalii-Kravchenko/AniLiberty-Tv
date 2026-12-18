@@ -92,6 +92,10 @@ class AdSession(
     private val _trace = mutableListOf<String>()
     /** Почему рекламы не было: по строке на каждую неудачу цепочки (для журнала ошибок). */
     val trace: List<String> get() = _trace.toList()
+    /** Хоть один ролик пошёл (первый кадр). Нет — водопад был пустым или не успел. */
+    var started: Boolean = false
+        private set
+
     /** Код VAST-ошибки, которым закончился показ (null — без ошибки). */
     var finalCode: Int? = null
         private set
@@ -351,6 +355,7 @@ class AdSession(
         private fun onPlaying() {
             if (!started) {
                 started = true
+                this@AdSession.started = true
                 clearBudget()
                 watch(skippable)
                 _state.update { it.copy(loading = false) }

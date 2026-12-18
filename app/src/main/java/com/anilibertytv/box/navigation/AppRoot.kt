@@ -29,7 +29,6 @@ import com.anilibertytv.box.feature.update.HintToast
 import com.anilibertytv.box.feature.my.MyScreen
 import com.anilibertytv.box.core.designsystem.AppDialog
 import androidx.compose.animation.core.tween
-import androidx.compose.animation.scaleIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.ExitTransition
@@ -68,6 +67,7 @@ import androidx.compose.ui.unit.DpSize
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.layout
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.input.key.Key
@@ -144,6 +144,17 @@ fun AppRoot(
             launchSingleTop = true
             restoreState = true
         }
+    }
+    // ссылка сразу в плеер (карточка на главном экране телевизора): пока переход не закончился,
+    // экран чёрный. Иначе на мгновение были видны главная и боковое меню, а потом плеер
+    var linkCover by remember { mutableStateOf(link is LinkTarget.Player) }
+    LaunchedEffect(link) {
+        if (link !is LinkTarget.Player) return@LaunchedEffect
+        linkCover = true
+        withTimeoutOrNull(3_000) {
+            nav.visibleEntries.first { list -> list.size == 1 && list.last().destination.hasRoute(PlayerRoute::class) }
+        }
+        linkCover = false
     }
     // ссылка на релиз или эпизод (§6.5): поверх главной, Назад возвращает на неё
     LaunchedEffect(link) {
@@ -455,6 +466,7 @@ fun AppRoot(
             SplashOverlay(ready = homeReady, target = railLogo, onFinished = { splashing = false }, onIntroDone = { splashIntro = false })
             BackHandler { activity?.finish() }
         }
+        if (linkCover || link is LinkTarget.Player) Box(Modifier.fillMaxSize().background(Color.Black))
     }
 
     // отчёт о проблеме (§6.8); после падения спрашиваем, когда заставка ушла и плеер не открыт
@@ -622,7 +634,8 @@ private fun Modifier.underRail(): Modifier = layout { m, c ->
 }
 
 private val ScreenEnter: EnterTransition =
-    fadeIn(tween(Motion.Medium, delayMillis = Motion.ScreenOverlap, easing = Motion.Decelerate)) +
-        scaleIn(tween(Motion.Medium, delayMillis = Motion.ScreenOverlap, easing = Motion.Decelerate), initialScale = 0.98f)
+    // только проявление: с увеличением от 0,98 экран рисовался чуть сдвинутым и «доезжал» вверх-влево
+    // (заголовок «Эпизоды», вход, возврат на релиз), а на приставке это выглядело как рывок
+    fadeIn(tween(Motion.Medium, delayMillis = Motion.ScreenOverlap, easing = Motion.Decelerate))
 
 private val ScreenExit: ExitTransition = fadeOut(tween(Motion.Short, easing = Motion.Standard))

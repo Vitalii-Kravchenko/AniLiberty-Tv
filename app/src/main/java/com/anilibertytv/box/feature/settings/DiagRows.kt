@@ -26,6 +26,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusProperties
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextOverflow
@@ -133,6 +134,7 @@ internal fun DiagSection(diag: DiagState, actions: DiagActions) {
 internal fun LogSheet(entries: List<DiagEntry>, onClear: () -> Unit, onClose: () -> Unit) {
     val first = remember { FocusRequester() }
     val close = remember { FocusRequester() }
+    val clear = remember { FocusRequester() }
     AppDialog(onDismissRequest = onClose) {
         Box(Modifier.fillMaxSize().background(AppColors.Bg.copy(alpha = 0.6f)), contentAlignment = Alignment.CenterEnd) {
             Column(
@@ -163,7 +165,10 @@ internal fun LogSheet(entries: List<DiagEntry>, onClear: () -> Unit, onClose: ()
                                 e.message,
                                 "${AppLog.format(e.timeMs)} · ${level(e.level)} · ${e.tag}",
                                 RowTrailing.None, {},
-                                modifier = if (i == 0) Modifier.focusRequester(first) else Modifier,
+                                modifier = (if (i == 0) Modifier.focusRequester(first) else Modifier)
+                                    // ↓ с последней записи — на первую кнопку под списком («Очистить журнал»),
+                                    // а не на ту, что ближе по горизонтали («Закрыть»)
+                                    .then(if (i == entries.lastIndex) Modifier.focusProperties { down = clear } else Modifier),
                             )
                         }
                     }
@@ -180,6 +185,7 @@ internal fun LogSheet(entries: List<DiagEntry>, onClear: () -> Unit, onClose: ()
                                 onClear()
                             },
                             icon = AppIcons.Trash,
+                            modifier = Modifier.focusRequester(clear),
                         )
                     }
                     AppButton(stringResource(R.string.action_close), onClick = onClose, modifier = Modifier.focusRequester(close))

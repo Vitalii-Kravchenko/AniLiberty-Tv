@@ -45,6 +45,9 @@ import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.focusRestorer
+import androidx.compose.runtime.derivedStateOf
+import androidx.compose.ui.focus.focusProperties
+import androidx.compose.ui.focus.FocusDirection
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalResources
@@ -137,6 +140,12 @@ fun CatalogContent(
     val sortFocus = remember { FocusRequester() }
     val panelFocus = remember { FocusRequester() }
     val restore = remember { FocusRequester() }
+    // → из панели фильтров — на первую целиком видимую карточку (левую в верхнем ряду), а не на ту,
+    // что оказалась на одной высоте с пунктом слева
+    val gridEntry = remember { FocusRequester() }
+    val entryIndex by remember {
+        derivedStateOf { gridState.layoutInfo.visibleItemsInfo.firstOrNull { it.offset.y >= 0 }?.index ?: gridState.firstVisibleItemIndex }
+    }
     // фокус возвращается на карточку, с которой открыли релиз (§6.5)
     var lastFocus by rememberFocusMemory<Int>()
     var sheet by remember { mutableStateOf<Sheet?>(null) }
@@ -158,6 +167,13 @@ fun CatalogContent(
                 .width(if (large) 340.dp else 280.dp)
                 .fillMaxHeight()
                 .background(AppColors.Surface)
+                .focusProperties {
+                    // requestFocus внутри onExit перенаправляет фокус; не вышло — обычный переход
+                    onExit = {
+                        if (requestedFocusDirection == FocusDirection.Right && results.items.isNotEmpty()) runCatching { gridEntry.requestFocus() }
+                    }
+                }
+                .focusGroup()
                 .focusRestorer(panelFocus)
                 .focusGroup()
                 .verticalScroll(panelScroll)
@@ -193,11 +209,12 @@ fun CatalogContent(
                     moreError = results.error != null,
                     onRetryMore = actions::retry,
                     onNearEnd = actions::loadMore,
-                ) { r, _, w ->
+                ) { r, i, w ->
                     ReleaseGridCard(
                         r, w, actions::open,
                         Modifier
                             .then(if (r.id == lastFocus) Modifier.focusRequester(restore) else Modifier)
+                            .then(if (i == entryIndex) Modifier.focusRequester(gridEntry) else Modifier)
                             .onFocusChanged { if (it.isFocused) lastFocus = r.id },
                     )
                 }

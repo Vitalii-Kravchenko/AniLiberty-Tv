@@ -106,19 +106,23 @@ fun AppButton(
             pressedContentColor = AppColors.Bg,
         ),
     ) {
-        if (icon != null) {
-            Icon(icon, contentDescription = null, tint = iconTint ?: LocalContentColor.current, modifier = iconModifier.size(20.dp))
-            if (text.isNotEmpty()) Spacer(Modifier.width(10.dp))
-        }
-        if (text.isNotEmpty()) Text(text, style = AppType.Label, maxLines = 1)
-        // приглушённое дополнение: «Продолжить  Э5 · 12:31» (макет 05)
-        if (extra != null) {
-            Spacer(Modifier.width(8.dp))
-            Text(extra, style = AppType.Label.copy(fontWeight = androidx.compose.ui.text.font.FontWeight.Normal), color = LocalContentColor.current.copy(alpha = 0.6f), maxLines = 1)
-        }
-        if (trailingIcon != null) {
-            Spacer(Modifier.width(4.dp))
-            Icon(trailingIcon, contentDescription = null, modifier = Modifier.size(16.dp))
+        // своя строка во всю минимальную высоту (40 − 2×8 dp): Button кладёт содержимое к верху,
+        // если оно ниже кнопки, и текст с значком стояли выше середины
+        Row(Modifier.heightIn(min = 24.dp), verticalAlignment = Alignment.CenterVertically) {
+            if (icon != null) {
+                Icon(icon, contentDescription = null, tint = iconTint ?: LocalContentColor.current, modifier = iconModifier.size(20.dp))
+                if (text.isNotEmpty()) Spacer(Modifier.width(10.dp))
+            }
+            if (text.isNotEmpty()) Text(text, style = AppType.Label, maxLines = 1)
+            // приглушённое дополнение: «Продолжить  Э5 · 12:31» (макет 05)
+            if (extra != null) {
+                Spacer(Modifier.width(8.dp))
+                Text(extra, style = AppType.Label.copy(fontWeight = androidx.compose.ui.text.font.FontWeight.Normal), color = LocalContentColor.current.copy(alpha = 0.6f), maxLines = 1)
+            }
+            if (trailingIcon != null) {
+                Spacer(Modifier.width(4.dp))
+                Icon(trailingIcon, contentDescription = null, modifier = Modifier.size(16.dp))
+            }
         }
     }
 }
