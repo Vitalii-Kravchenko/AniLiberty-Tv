@@ -30,6 +30,7 @@ import com.anilibertytv.box.core.util.AppLocale
 import dagger.hilt.android.HiltAndroidApp
 import okhttp3.OkHttpClient
 import okio.Path.Companion.toOkioPath
+import androidx.profileinstaller.ProfileVerifier
 import javax.inject.Inject
 
 @HiltAndroidApp
@@ -69,7 +70,24 @@ class AniLibertyApp : Application(), SingletonImageLoader.Factory {
         prefetcher.get().cleanupSoon()
         com.anilibertytv.box.core.prefetch.PrefetchCleanupWorker.schedule(this)
         channel.get().start()
+        logCompilation()
     }
+
+    /**
+     * В журнал (§6.8): скомпилирован ли код по профилю запуска. Сразу после обновления код
+     * исполняется без заранее скомпилированного профиля, пока система не скомпилирует его в простое, —
+     * в эти запуски заставка и переходы могут подёргиваться. Запись позволяет сверить рывки с этим.
+     */
+    private fun logCompilation() = Thread {
+        runCatching { ProfileVerifier.getCompilationStatusAsync().get() }.onSuccess { st ->
+            val text = when {
+                st.isCompiledWithProfile -> "код скомпилирован по профилю запуска"
+                st.hasProfileEnqueuedForCompilation() -> "профиль запуска ждёт компиляции системой: до неё возможны подёргивания"
+                else -> "профиль запуска не установлен (код ${st.profileInstallResultCode})"
+            }
+            log.i("startup", text)
+        }
+    }.start()
 
     /** Система просит память (§14 п.3): отдаём свои кеши; картинки Coil чистит сам. */
     override fun onTrimMemory(level: Int) {

@@ -82,6 +82,15 @@ object SplashMotion {
     /** До начала вступления ждём два ровных кадра подряд, но не дольше 0,6 с (холодный старт). */
     const val SETTLE_MAX = 600L
     const val SETTLE_FRAME = 25L
+    /**
+     * Прогрев: в первом кадре все части заставки (буквы обоих шрифтов, свечение, дуга с маской,
+     * логотип, квадрат значка) рисуются почти прозрачными. Шейдеры и глифы готовятся до начала
+     * движения, а не в момент, когда часть впервые появляется, — раньше это давало рывки
+     * в первые полсекунды. Прозрачность — 1 уровень из 255, и части не накладываются друг
+     * на друга: кадр глазом не отличить от пустого фона. Не 0: полностью прозрачное Skia
+     * не рисует вовсе, и прогрева бы не было.
+     */
+    const val WARM_ALPHA = 0.005f
 
     /** Следующее время часов заставки: [dtMs] от прошлого кадра, не больше [MAX_STEP]. */
     fun step(timeMs: Float, dtMs: Float): Float = timeMs + dtMs.coerceIn(0f, MAX_STEP.toFloat())
@@ -133,13 +142,18 @@ fun SplashOverlay(ready: Boolean, target: Rect?, onFinished: () -> Unit, onIntro
     var x by remember { mutableFloatStateOf(0f) }
     var fadeIn by remember { mutableFloatStateOf(if (style == AnimationMode.Reduced) 0f else 1f) }
     var wait by remember { mutableFloatStateOf(0f) }
+    // читается только при рисовании: смена перерисовывает Canvas без перекомпозиции
+    var warm by remember { mutableStateOf(true) }
     val readyNow by rememberUpdatedState(ready)
     val finish by rememberUpdatedState(onFinished)
     val introDone by rememberUpdatedState(onIntroDone)
 
     LaunchedEffect(Unit) {
         // холодный старт: первые кадры приложение ещё разогревается — ждём ровных кадров
+        withFrameNanos { }
+        // первый кадр с прогревом нарисован — дальше обычные кадры; ровные кадры ждём уже после него
         var last = withFrameNanos { it }
+        warm = false
         val settleFrom = last
         var even = 0
         while (even < 2 && (last - settleFrom) / 1_000_000 < SplashMotion.SETTLE_MAX) {
@@ -311,6 +325,28 @@ fun SplashOverlay(ready: Boolean, target: Rect?, onFinished: () -> Unit, onIntro
         }) {
             drawLogo(paths, wedge, boundsA, boundsL, t, AppColors.Brand, (1f - toWhite) * show)
             if (toWhite > 0f) drawLogo(paths, wedge, boundsA, boundsL, t, Color.White, toWhite)
+        }
+
+        if (warm) {
+            // части разнесены по экрану, чтобы не складывать прозрачность
+            val a = SplashMotion.WARM_ALPHA
+            letters.forEachIndexed { i, l -> drawText(l, topLeft = Offset(cx - word.size.width / 2 + letterX[i], cy + 110 * dp), alpha = a) }
+            drawText(tag, topLeft = Offset(cx - tag.size.width / 2, cy + 200 * dp), alpha = a)
+            drawText(status, topLeft = Offset(cx - status.size.width / 2, cy + 235 * dp), alpha = a)
+            translate(cx, cy - 150 * dp) {
+                scale(0.3f, 0.3f, Offset.Zero) { drawCircle(glowBrush, radius = glowRadius, center = Offset.Zero, alpha = a) }
+            }
+            drawRoundRect(AppColors.Brand, Offset(cx - logo * 2.5f, cy - logo / 2), Size(logo, logo), CornerRadius(logo * 0.28f), alpha = a)
+            val u = logo / VIEW
+            // дуга наполовину — через маску, как в начале вступления (по центру); и целиком (правее)
+            withTransform({
+                translate(cx - logo / 2, cy - logo / 2)
+                scale(u, u, Offset.Zero)
+            }) { drawLogo(paths, wedge, boundsA, boundsL, SplashMotion.arc.second / 2f, AppColors.Brand, a) }
+            withTransform({
+                translate(cx + logo * 1.5f, cy - logo / 2)
+                scale(u, u, Offset.Zero)
+            }) { drawLogo(paths, wedge, boundsA, boundsL, SplashMotion.INTRO_END.toFloat(), Color.White, a) }
         }
     }
 }
