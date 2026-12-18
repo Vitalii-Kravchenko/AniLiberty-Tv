@@ -11,7 +11,8 @@ import androidx.compose.runtime.Immutable
  *
  * Xiaomi TV Box S 3-го поколения (2 ГБ, 4 × A55) — не слабая: там всё в полном режиме.
  * Слабые — то, что Android сам помечает как `isLowRamDevice`, приставки с ~1–1,5 ГБ
- * памяти, с маленьким лимитом heap или с 1–2 ядрами.
+ * памяти, с маленьким лимитом heap или с 1–2 ядрами. Если память или heap узнать не удалось
+ * (0), тоже считаем слабой: лучше упрощённые анимации, чем рывки на неизвестном «железе».
  */
 @Immutable
 data class DeviceProfile(
@@ -21,7 +22,7 @@ data class DeviceProfile(
     val cores: Int,
 ) {
     /** Слабая приставка: экономим на всём, что не видно глазом. */
-    val weak: Boolean get() = lowRam || totalMemMb in 1..WEAK_MEM_MB || memoryClassMb in 1..WEAK_HEAP_MB || cores <= 2
+    val weak: Boolean get() = lowRam || totalMemMb <= WEAK_MEM_MB || memoryClassMb <= WEAK_HEAP_MB || cores <= 2
 
     companion object {
         /** До 1,5 ГБ памяти (с учётом зарезервированного системой — ~1,4 ГБ видно приложению). */

@@ -149,6 +149,9 @@ class PerformanceTest {
         assertTrue(DeviceProfile(lowRam = false, totalMemMb = 950, memoryClassMb = 128, cores = 4).weak)
         assertTrue(DeviceProfile(lowRam = false, totalMemMb = 1_900, memoryClassMb = 80, cores = 4).weak)
         assertTrue(DeviceProfile(lowRam = false, totalMemMb = 1_900, memoryClassMb = 192, cores = 2).weak)
+        // память или heap не определились — на всякий случай упрощённый режим
+        assertTrue(DeviceProfile(lowRam = false, totalMemMb = 0, memoryClassMb = 192, cores = 4).weak)
+        assertTrue(DeviceProfile(lowRam = false, totalMemMb = 1_900, memoryClassMb = 0, cores = 4).weak)
     }
 
     /** Главная в «Упрощённых» и «Выключенных»: всё на месте, скелеты стоят без пульса. */
