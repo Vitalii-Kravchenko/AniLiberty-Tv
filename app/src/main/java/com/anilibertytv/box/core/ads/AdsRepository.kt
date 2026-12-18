@@ -9,6 +9,8 @@ import com.anilibertytv.box.core.datastore.appPrefs
 import com.anilibertytv.shared.ads.AdAccount
 import com.anilibertytv.shared.ads.AdCreativePlayer
 import com.anilibertytv.shared.ads.AdRules
+import com.anilibertytv.shared.ads.AdProbe
+import com.anilibertytv.shared.ads.AdProbeResult
 import com.anilibertytv.shared.ads.AdSession
 import com.anilibertytv.shared.ads.MacroContext
 import com.anilibertytv.shared.ads.Vast
@@ -17,7 +19,9 @@ import com.anilibertytv.shared.model.AdMarkingDto
 import dagger.hilt.android.qualifiers.ApplicationContext
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.suspendCancellableCoroutine
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
@@ -50,12 +54,16 @@ class AdsRepository @Inject constructor(
     private val api: AniLibertyApi,
     okHttp: OkHttpClient,
     private val session: SessionRepository,
+    private val log: com.anilibertytv.box.core.diag.AppLog,
 ) {
     // рекламу не кешируем: каждый запрос сети — новый показ. Куки — как `credentials: "include"`
     // у сайта: сети ставят их в первом ответе и ждут обратно в следующих (обёртки, трекеры).
     private val http = okHttp.newBuilder().cache(null).cookieJar(MemoryCookieJar()).build()
     private val lastKey = longPreferencesKey("ad_last_video_at")
     private val noFillKey = longPreferencesKey("ad_no_fill_at")
+    private val probeKey = longPreferencesKey("ad_probe_at")
+    private val probeScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+    private val probing = Mutex()
 
     private val markMutex = Mutex()
     private var marks: Map<String, AdMarkingDto> = emptyMap()
@@ -78,6 +86,71 @@ class AdsRepository @Inject constructor(
 
     suspend fun markWatched(nowMs: Long = System.currentTimeMillis()) {
         context.appPrefs.edit { it[lastKey] = nowMs }
+    }
+
+    /**
+     * Проверить заранее, есть ли сейчас реклама (§7.6), — в фоне, не чаще раза в [PROBE_EVERY_MS].
+     * Вызывается после запуска и при открытии страницы аниме, чтобы к «Смотреть» ответ уже был.
+     * Пустой водопад — та же пауза, что после пустого показа: экран рекламы перед серией не
+     * появляется вовсе, через час пробуем снова. Проверка не нужна, если реклама и так не положена.
+     */
+    fun probeSoon() {
+        probeScope.launch { runCatching { probeIfStale() } }
+    }
+
+    private suspend fun probeIfStale(nowMs: Long = System.currentTimeMillis()) {
+        if (!probing.tryLock()) return
+        try {
+            val prefs = context.appPrefs.data.first()
+            val last = prefs[probeKey]
+            if (last != null && nowMs >= last && nowMs - last < PROBE_EVERY_MS) return
+            if (!shouldWatch(nowMs)) return
+            // время — до проверки: сбой или выход из приложения не превращаются в повторы подряд
+            context.appPrefs.edit { it[probeKey] = nowMs }
+            val ua = userAgent()
+            val manifest = api.adManifestUrl()
+            val base = manifest.substringBefore("/api/")
+            val dm = context.resources.displayMetrics
+            val probe = AdProbe(
+                fetch = { url -> fetchText(url, ua, base) },
+                canPlay = ::canPlay,
+                reachable = { media -> reachable(media.url, ua, base) },
+                preferredWidth = dm.widthPixels,
+                macros = MacroContext(
+                    deviceUa = ua,
+                    domain = runCatching { URI(base).host }.getOrNull(),
+                    pageUrl = "$base/",
+                    playerWidth = dm.widthPixels,
+                    playerHeight = dm.heightPixels,
+                ),
+            )
+            when (probe.run(manifest)) {
+                AdProbeResult.Available -> log.i("ads", "проверка рекламы: ролик есть")
+                AdProbeResult.NoFill -> {
+                    markNoFill(nowMs)
+                    log.w("ads", "проверка рекламы: роликов нет, час без рекламы: ${probe.trace.joinToString("; ").ifEmpty { "без подробностей" }}")
+                }
+                // сети нет совсем — судить нельзя; попробуем при следующем случае
+                AdProbeResult.Unknown -> context.appPrefs.edit { it.remove(probeKey) }
+            }
+        } finally {
+            probing.unlock()
+        }
+    }
+
+    /** Файл ролика отвечает: первые байты, без скачивания целиком. */
+    private suspend fun reachable(url: String, ua: String, site: String): Boolean {
+        val req = runCatching {
+            Request.Builder().url(url).header("User-Agent", ua).header("Referer", "$site/").header("Range", "bytes=0-1023").build()
+        }.getOrNull() ?: return false
+        val call = http.newCall(req)
+        return suspendCancellableCoroutine { cont ->
+            cont.invokeOnCancellation { call.cancel() }
+            call.enqueue(object : Callback {
+                override fun onFailure(call: Call, e: IOException) = cont.resume(false)
+                override fun onResponse(call: Call, response: Response) = response.use { cont.resume(it.isSuccessful) }
+            })
+        }
     }
 
     /** Маркировка по id объявления; список кешируется на 5 минут, как на сайте. */
@@ -174,6 +247,9 @@ class AdsRepository @Inject constructor(
 
     companion object {
         private const val MARKS_TTL_MS = 5 * 60_000L
+
+        /** Проверка рекламы заранее — не чаще раза в 30 мин. */
+        const val PROBE_EVERY_MS = 30 * 60_000L
 
         /** Текст VAST: кодировка из заголовка, иначе из `<?xml encoding=…?>`, иначе UTF-8 — как у сайта. */
         fun decodeXml(bytes: ByteArray, header: Charset?): String {

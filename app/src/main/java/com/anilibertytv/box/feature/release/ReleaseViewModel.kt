@@ -77,6 +77,7 @@ class ReleaseViewModel @Inject constructor(
     private val cache: com.anilibertytv.box.core.data.DiskCache,
     private val warmup: com.anilibertytv.box.core.prefetch.PlaybackWarmup,
     private val covers: com.anilibertytv.box.core.data.CoverStore,
+    private val ads: com.anilibertytv.box.core.ads.AdsRepository,
 ) : ViewModel() {
     private val idOrAlias = savedState.toRoute<ReleaseRoute>().idOrAlias
 
@@ -116,6 +117,8 @@ class ReleaseViewModel @Inject constructor(
 
     init {
         load()
+        // реклама (§7.6): пока читают описание, проверяем, есть ли она (не чаще раза в 30 мин)
+        ads.probeSoon()
         // широкий кадр релиза — и для главной: там списки его не отдают
         viewModelScope.launch {
             _state.filterIsInstance<UiState.Content<ReleaseData>>().collect { covers.remember(it.data.release) }

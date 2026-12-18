@@ -46,6 +46,7 @@ class AniLibertyApp : Application(), SingletonImageLoader.Factory {
     // канал «AniLiberty: новые серии» там же (§6.6); создаётся только при отложенном запуске
     @Inject lateinit var channel: dagger.Lazy<com.anilibertytv.box.core.tvhome.ChannelPublisher>
     @Inject lateinit var log: AppLog
+    @Inject lateinit var ads: dagger.Lazy<com.anilibertytv.box.core.ads.AdsRepository>
     @Inject lateinit var prefetcher: dagger.Lazy<com.anilibertytv.box.core.prefetch.EpisodePrefetcher>
     @Inject lateinit var content: ContentRepository
 
@@ -71,6 +72,8 @@ class AniLibertyApp : Application(), SingletonImageLoader.Factory {
         com.anilibertytv.box.core.prefetch.PrefetchCleanupWorker.schedule(this)
         channel.get().start()
         logCompilation()
+        // реклама (§7.6): есть ли она сейчас — к первой серии ответ уже готов
+        ads.get().probeSoon()
     }
 
     /**
