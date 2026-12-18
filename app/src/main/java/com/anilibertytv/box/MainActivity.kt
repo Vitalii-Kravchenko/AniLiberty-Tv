@@ -4,6 +4,7 @@ import android.app.SearchManager
 import android.content.Context
 import android.content.Intent
 import android.os.Bundle
+import android.os.SystemClock
 import com.anilibertytv.box.core.datastore.InputPrefs
 import com.anilibertytv.box.core.datastore.LocalInputPrefs
 import androidx.activity.ComponentActivity
@@ -57,6 +58,20 @@ class MainActivity : ComponentActivity() {
 
     /** Подсчёт подёргиваний для «Анимации: Авто» (§3.5 п.10). */
     private var jankStats: JankStats? = null
+
+    /** Когда приложение ушло с экрана (мс, монотонно); 0 — ещё не уходило. */
+    private var stoppedAt = 0L
+
+    override fun onStop() {
+        super.onStop()
+        stoppedAt = SystemClock.elapsedRealtime()
+    }
+
+    override fun onStart() {
+        super.onStart()
+        // вернулись после долгого отсутствия — проверить обновления, как при запуске
+        if (stoppedAt > 0) updates.onReturn(SystemClock.elapsedRealtime() - stoppedAt)
+    }
 
     override fun onPause() {
         super.onPause()

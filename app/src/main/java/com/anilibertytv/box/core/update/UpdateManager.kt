@@ -47,7 +47,7 @@ class UpdateManager(
     val justUpdatedTo: StateFlow<String?> = _justUpdatedTo.asStateFlow()
 
     /** Окно «Доступно обновление» показываем один раз за запуск (макет 39). */
-    private var dialogShown = false
+    @Volatile private var dialogShown = false
 
     private val mutex = Mutex()
     private var downloadJob: Job? = null
@@ -70,6 +70,19 @@ class UpdateManager(
         val s = prefs.settingsNow()
         if (!s.autoCheck) return@launch
         if (now() - prefs.lastCheck() >= STARTUP_INTERVAL_MS || prefs.knownVersion() > currentVersionCode) check(manual = false)
+    }
+
+    /**
+     * Приложение снова на экране после [awayMs] в фоне. На Google TV кнопка «Домой» не закрывает
+     * приложение: процесс часами ждёт в фоне, и проверка «при запуске» не повторялась — вернулись
+     * через 10 ч, а окна о новой версии нет. После долгого отсутствия это как новый запуск:
+     * проверка (не чаще раза в [STARTUP_INTERVAL_MS]) и окно снова можно показать один раз.
+     * «Позже» по-прежнему откладывает версию на сутки.
+     */
+    fun onReturn(awayMs: Long) {
+        if (awayMs < RETURN_AFTER_MS) return
+        dialogShown = false
+        checkOnStart()
     }
 
     fun consumeJustUpdated() { _justUpdatedTo.value = null }
@@ -219,7 +232,10 @@ class UpdateManager(
     }
 
     companion object {
-        const val STARTUP_INTERVAL_MS = 6 * 60 * 60 * 1000L
+        /** Проверка при запуске и возвращении — не чаще раза в час: это один маленький файл version.json. */
+        const val STARTUP_INTERVAL_MS = 60 * 60 * 1000L
+        /** Столько в фоне — и возвращение считается новым запуском. */
+        const val RETURN_AFTER_MS = 30 * 60 * 1000L
         const val SNOOZE_MS = 24 * 60 * 60 * 1000L
     }
 }

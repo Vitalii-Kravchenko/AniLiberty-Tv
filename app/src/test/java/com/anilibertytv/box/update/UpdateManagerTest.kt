@@ -174,6 +174,22 @@ class UpdateManagerTest {
         assertTrue(m.shouldShowDialog())
     }
 
+    @Test fun returnAfterLongAbsenceShowsDialogAgain() = runBlocking {
+        // приложение не закрывали: окно уже было показано в этом процессе
+        val m = manager()
+        m.check(manual = false)
+        m.awaitSettled()
+        assertTrue(m.shouldShowDialog())
+        assertFalse(m.shouldShowDialog())
+        // ушли на 5 минут — это не новый запуск
+        m.onReturn(5 * 60_000L)
+        assertFalse(m.shouldShowDialog())
+        // вернулись через 10 часов — как новый запуск: проверка и окно ещё раз
+        m.onReturn(10 * 60 * 60_000L)
+        assertTrue(m.awaitSettled() is UpdateState.Ready)
+        assertTrue("после долгого отсутствия окно должно появиться снова", m.shouldShowDialog())
+    }
+
     @Test fun startupSkipsRecentCheckWhenNothingNew() = runBlocking {
         val first = manager(current = 400)
         first.check(manual = false)
