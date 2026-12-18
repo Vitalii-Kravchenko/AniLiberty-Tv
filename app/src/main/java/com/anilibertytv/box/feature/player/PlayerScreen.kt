@@ -221,6 +221,10 @@ fun PlayerContent(
     val showSkip = segment != null && !blocking && !dialog && panel == null && !showNext
 
     val cardFocus = remember { booleanArrayOf(false) }
+    val skipFocus = remember { booleanArrayOf(false) }
+    // OK при скрытом интерфейсе срабатывает на нажатие, а кнопка Play в фокусе — на отпускание той
+    // же клавиши: без этого флага пауза тут же снималась (значок мигал). Отпускание проглатываем
+    var swallowOkUp by remember { mutableStateOf(false) }
     fun focusIdle() = if (showSkip) f.skip else if (showNext) f.next else f.root
 
     fun showControls(focus: FocusRequester? = f.play) {
@@ -257,10 +261,16 @@ fun PlayerContent(
         if (controls) pendingFocus = back
     }
 
+    // OK зажат (между нажатием и отпусканием). Кнопки tv-material3 срабатывают на отпускание: если
+    // за это время фокус сами перенесли на другую кнопку, отпускание нажимало её. После перемотки
+    // на полосе OK в эндинге так сам нажимался «Смотреть сейчас» на появившейся карточке
+    val okHeld = remember { booleanArrayOf(false) }
+
     // фокус ставим после того, как нужный элемент появился в композиции
     LaunchedEffect(pendingFocus) {
         val target = pendingFocus ?: return@LaunchedEffect
         withFrameNanos { }
+        if (okHeld[0]) swallowOkUp = true
         if (runCatching { target.requestFocus() }.isFailure) runCatching { f.root.requestFocus() }
         // за этот кадр могли попросить другой фокус (карточка «Далее» появилась сразу после ↑):
         // не стираем новый запрос, иначе он терялся
@@ -295,9 +305,22 @@ fun PlayerContent(
     // и не скрывалось. Возвращаем фокус на «Пауза» (управление видно) или туда, где он ждёт кнопок
     val focusInside = remember { booleanArrayOf(false) }
     LaunchedEffect(showNext, showSkip) {
+        // кнопка ушла вместе с фокусом: флаг её onFocusChanged остался «в фокусе»
+        val lost = (!showNext && cardFocus[0]) || (!showSkip && skipFocus[0])
+        if (!showNext) cardFocus[0] = false
+        if (!showSkip) skipFocus[0] = false
         withFrameNanos { }
         withFrameNanos { }
-        if (!focusInside[0] && !blocking && !dialog && panel == null) pendingFocus = if (controls) f.play else focusIdle()
+        if ((lost || !focusInside[0]) && !blocking && !dialog && panel == null) pendingFocus = if (controls) f.play else focusIdle()
+    }
+    // запасной путь: управление видно, а фокуса в плеере нет (кнопка с фокусом исчезла при смене
+    // серии) — пульт не работал, пока управление само не скроется
+    LaunchedEffect(controls, blocking, dialog, panel) {
+        if (!controls || blocking || dialog || panel != null) return@LaunchedEffect
+        while (true) {
+            delay(400)
+            if (!focusInside[0] && pendingFocus == null) pendingFocus = f.play
+        }
     }
     LaunchedEffect(dialog, blocking) {
         if (dialog) {
@@ -354,9 +377,6 @@ fun PlayerContent(
         }
     }
 
-    // OK при скрытом интерфейсе срабатывает на нажатие, а кнопка Play в фокусе — на отпускание той
-    // же клавиши: без этого флага пауза тут же снималась (значок мигал). Отпускание проглатываем
-    var swallowOkUp by remember { mutableStateOf(false) }
 
     /** Кнопки при скрытом интерфейсе (§2.2). */
     fun hiddenKey(e: KeyEvent, allowOk: Boolean): Boolean {
@@ -392,6 +412,7 @@ fun PlayerContent(
             .background(Color.Black)
             .onFocusChanged { focusInside[0] = it.hasFocus }
             .onPreviewKeyEvent { e ->
+                if (e.key in OkKeys) okHeld[0] = e.type == KeyEventType.KeyDown
                 lastInput = System.nanoTime()
                 if (e.key != Key.Back) hiddenByBackAt = 0L
                 if (saver) {
@@ -475,10 +496,11 @@ fun PlayerContent(
                 segment = segment!!,
                 mode = if (segment == PlaybackRules.Segment.Opening) ui.settings.skipOpening else ui.settings.skipEnding,
                 lifted = controls,
+                raised = seekMini,
                 focus = f,
                 onSkip = actions::skip,
                 onHiddenKey = { e -> if (!controls) hiddenKey(e, allowOk = false) else false },
-                modifier = Modifier.align(Alignment.BottomEnd),
+                modifier = Modifier.align(Alignment.BottomEnd).onFocusChanged { skipFocus[0] = it.hasFocus },
             )
         }
 

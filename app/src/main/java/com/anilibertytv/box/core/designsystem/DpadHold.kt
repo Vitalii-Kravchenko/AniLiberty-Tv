@@ -12,6 +12,7 @@ import androidx.compose.runtime.Stable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.staticCompositionLocalOf
@@ -120,9 +121,20 @@ fun PivotRow(pivot: Dp, content: @Composable () -> Unit) {
             override val scrollAnimationSpec: AnimationSpec<Float>
                 get() = if (hold?.holding == true) snap() else smooth
 
-            // offset — положение карточки от начала ряда; сдвигаем ряд так, чтобы она встала на пивот
-            override fun calculateScrollDistance(offset: Float, size: Float, containerSize: Float): Float =
-                offset - pivotPx
+            // размер карточки без увеличения: самый маленький из виденных (карточки ряда одного размера)
+            private var base = Float.MAX_VALUE
+
+            // offset — положение карточки от начала ряда; сдвигаем ряд так, чтобы она встала на пивот.
+            // Границы приходят с увеличением карточки в фокусе, и пока оно анимируется, левый край
+            // «дышит» на несколько пикселей: ряд подёргивался влево-вправо при входе в него (↑/↓ на
+            // прежнюю карточку). Центр при увеличении не двигается — по нему и считаем левый край
+            // без увеличения. Заметно больший элемент (кнопка в конце ряда) — без увеличения
+            override fun calculateScrollDistance(offset: Float, size: Float, containerSize: Float): Float {
+                if (size < base) base = size
+                val plain = if (size <= base * (FocusScale.Poster + 0.02f)) base else size
+                val d = offset + (size - plain) / 2 - pivotPx
+                return if (kotlin.math.abs(d) < 1f) 0f else d
+            }
         }
     }
     CompositionLocalProvider(LocalBringIntoViewSpec provides spec, content = content)
@@ -134,12 +146,17 @@ fun PivotRow(pivot: Dp, content: @Composable () -> Unit) {
  * наполовину виден, а → на нижнем ряду подталкивал сетку ещё выше. Пока ряд стоит у верха,
  * ←/→ сетку не двигают: допуск больше, чем «дыхание» границ увеличенной карточки.
  */
-fun rowDistance(offset: Float, size: Float, containerSize: Float, topPx: Float, bottomPx: Float): Float {
+fun rowDistance(offset: Float, size: Float, containerSize: Float, topPx: Float, bottomPx: Float, aligned: Boolean = true): Float {
     val tol = size * (FocusScale.Poster - 1f) + 2f
     val t = offset - topPx
     return when {
         t < -tol -> t
         offset + size + bottomPx - containerSize > tol -> if (t > tol) t else 0f
+        // ряд уже виден целиком, но сетка стоит не по краю ряда (сверху обрезан ряд). Так бывает
+        // посреди прокрутки: Compose пересчитывает расстояние на каждом кадре анимации, и раньше,
+        // как только ряд «влезал», прокрутка останавливалась на полпути — верхний ряд оставался
+        // обрезанным, каждый раз по-разному. Теперь доводим до края ряда
+        !aligned && t > tol -> t
         else -> 0f
     }
 }
@@ -152,11 +169,12 @@ fun rowDistance(offset: Float, size: Float, containerSize: Float, topPx: Float, 
  * пока она увеличивается, — и в нижних рядах картинка подёргивалась вверх-вниз.
  */
 @Composable
-fun EdgeScroll(top: Dp, bottom: Dp, alignRows: Boolean = false, content: @Composable () -> Unit) {
+fun EdgeScroll(top: Dp, bottom: Dp, alignRows: Boolean = false, aligned: () -> Boolean = { true }, content: @Composable () -> Unit) {
     val hold = LocalDpadHold.current
     val density = LocalDensity.current
     val topPx = with(density) { top.toPx() }
     val bottomPx = with(density) { bottom.toPx() }
+    val isAligned by rememberUpdatedState(aligned)
     val spec = remember(hold, topPx, bottomPx, alignRows) {
         object : BringIntoViewSpec {
             private val smooth: AnimationSpec<Float> = tween(Motion.Medium, easing = Motion.Standard)
@@ -166,7 +184,7 @@ fun EdgeScroll(top: Dp, bottom: Dp, alignRows: Boolean = false, content: @Compos
                 get() = if (hold?.holding == true) snap() else smooth
 
             override fun calculateScrollDistance(offset: Float, size: Float, containerSize: Float): Float {
-                if (alignRows) return rowDistance(offset, size, containerSize, topPx, bottomPx)
+                if (alignRows) return rowDistance(offset, size, containerSize, topPx, bottomPx, isAligned())
                 // границы приходят с увеличением карточки в фокусе (до ×1,06), и пока оно анимируется,
                 // они «дышат» на несколько пикселей. Мелкий выход за край не считаем — иначе ←/→
                 // подталкивали сетку; запас у краёв больше этого допуска, и карточку не обрезает

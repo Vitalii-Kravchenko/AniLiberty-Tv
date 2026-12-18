@@ -331,6 +331,7 @@
     <string name="update_skip_version">Пропустить версию</string>
     <string name="update_progress_kept">Просмотр и прогресс сохранятся.</string>
     <string name="update_notes_overline">ЧТО НОВОГО</string>
+    <string name="update_notes_scroll">↑ ↓ ЛИСТАТЬ</string>
     <string name="update_notes_default">Исправления и улучшения</string>
     <string name="update_permission_title">Разрешите установку обновлений</string>
     <string name="update_permission_text">Версия %1$s уже загружена. Чтобы AniLiberty мог её установить, Android просит один раз разрешить ему установку приложений.</string>

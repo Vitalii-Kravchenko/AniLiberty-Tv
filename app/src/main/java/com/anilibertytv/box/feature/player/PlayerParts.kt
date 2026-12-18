@@ -403,18 +403,7 @@ private fun SeekBar(
                 val y = size.height / 2
                 fun x(ms: Long) = (ms / dur).coerceIn(0f, 1f) * size.width
                 drawTrack(y, h, ::x, played = t.positionMs, target = t.targetMs, buffered = t.bufferedMs, cached = t.cachedMs)
-                if (t.durationMs > 0 && ep != null) {
-                    val notch = 2.dp.toPx()
-                    // засечка только между частями: в самом начале и в конце эпизода (эндинг до финала) её нет.
-                    // Полоса перерисовывается на каждом тике позиции — без временных списков
-                    fun mark(sec: Int?) {
-                        if (sec != null && sec * 1000L in 1_000L..(t.durationMs - 1_000L)) {
-                            drawRect(Color.Black.copy(alpha = 0.35f), Offset(x(sec * 1000L) - notch / 2, y - h / 2), Size(notch, h))
-                        }
-                    }
-                    ep.opening?.takeIf { it.isValid }?.let { mark(it.start); mark(it.stop) }
-                    ep.ending?.takeIf { it.isValid }?.let { mark(it.start); mark(it.stop) }
-                }
+                drawSegmentMarks(ep, t.durationMs, y, h, ::x)
                 if (grow > 0f || t.targetMs != null) {
                     val rad = 8.dp.toPx() * maxOf(grow, if (t.targetMs != null) 1f else 0f)
                     drawCircle(Color.White, rad, Offset(x(t.shownMs), y))
@@ -475,6 +464,7 @@ fun SeekOnlyOverlay(ui: PlayerUi, tick: State<Tick>, modifier: Modifier = Modifi
                     val y = size.height / 2
                     fun x(ms: Long) = (ms / dur).coerceIn(0f, 1f) * size.width
                     drawTrack(y, h, ::x, played = t.shownMs, target = null, buffered = t.bufferedMs, cached = t.cachedMs)
+                    drawSegmentMarks(ui.episode, t.durationMs, y, h, ::x)
                     drawCircle(Color.White, 8.dp.toPx(), Offset(x(t.shownMs), y))
                 },
             )
@@ -542,6 +532,23 @@ fun BufferingRing(modifier: Modifier = Modifier) {
 
 // ---------- «Пропустить опенинг» ----------
 
+/**
+ * Засечки опенинга и эндинга на полосе — и на полной, и на одиночной (при перемотке без меню).
+ * Засечка только между частями: в самом начале и в конце эпизода (эндинг до финала) её нет.
+ * Полоса перерисовывается на каждом тике позиции — без временных списков.
+ */
+private fun DrawScope.drawSegmentMarks(ep: EpisodeDto?, durationMs: Long, y: Float, h: Float, x: (Long) -> Float) {
+    if (durationMs <= 0 || ep == null) return
+    val notch = 2.dp.toPx()
+    fun mark(sec: Int?) {
+        if (sec != null && sec * 1000L in 1_000L..(durationMs - 1_000L)) {
+            drawRect(Color.Black.copy(alpha = 0.35f), Offset(x(sec * 1000L) - notch / 2, y - h / 2), Size(notch, h))
+        }
+    }
+    ep.opening?.takeIf { it.isValid }?.let { mark(it.start); mark(it.stop) }
+    ep.ending?.takeIf { it.isValid }?.let { mark(it.start); mark(it.stop) }
+}
+
 @Composable
 fun SkipButton(
     segment: Segment,
@@ -551,6 +558,8 @@ fun SkipButton(
     onSkip: () -> Unit,
     onHiddenKey: (KeyEvent) -> Boolean,
     modifier: Modifier = Modifier,
+    /** Поднять над одиночной полосой перемотки (без меню): кнопка ложилась поверх неё. */
+    raised: Boolean = lifted,
 ) {
     var left by remember(segment) { mutableIntStateOf(5) }
     if (mode == SkipMode.Countdown) {
@@ -559,7 +568,7 @@ fun SkipButton(
             onSkip()
         }
     }
-    val lift by animateFloatAsState(if (lifted) 1f else 0f, tween(200), label = "lift")
+    val lift by animateFloatAsState(if (lifted || raised) 1f else 0f, tween(200), label = "lift")
     val density = LocalDensity.current
     val name = stringResource(if (segment == Segment.Opening) R.string.player_opening else R.string.player_ending)
     Box(

@@ -91,4 +91,30 @@ class GridScrollTest {
         val h = compose.onRoot().fetchSemanticsNode().size.height
         assertTrue(n.positionInRoot.y >= 0f && n.positionInRoot.y + n.size.height <= h)
     }
+
+    /** Жалоба с приставки (#9): после ↓ на 2–3 ряд и → в нижнем ряду верхний видимый ряд обрезан. */
+    @Test fun topRowNeverCut() {
+        val items = (0 until 40).map { i ->
+            Samples.others[i % Samples.others.size].copy(id = 1000 + i, alias = "g$i", name = NameDto(if (i % 3 == 0) "Очень длинное название аниме номер $i для двух строк" else "Аниме $i"))
+        }
+        val state = LazyGridState()
+        compose.setContent {
+            AniLibertyTheme { ReleaseGrid(items, state = state) { r, _, w -> ReleaseGridCard(r, w, {}) } }
+        }
+        compose.waitForIdle()
+        compose.onAllNodes(hasClickAction()).onFirst().requestFocus()
+        compose.waitForIdle()
+        fun check(step: String) {
+            compose.mainClock.advanceTimeBy(1_000)
+            compose.waitForIdle()
+            // карточка целиком, с названием под постером
+            val info = state.layoutInfo
+            val cut = info.visibleItemsInfo
+                .filter { it.offset.y < info.viewportStartOffset - 4 && it.offset.y + it.size.height > info.viewportStartOffset + 4 }
+                .map { "#${it.index} y=${it.offset.y} h=${it.size.height}" }
+            assertTrue("$step: верхний ряд обрезан $cut", cut.isEmpty())
+        }
+        listOf("d1" to Key.DirectionDown, "d2" to Key.DirectionDown, "r1" to Key.DirectionRight, "r2" to Key.DirectionRight, "d3" to Key.DirectionDown, "r3" to Key.DirectionRight, "u1" to Key.DirectionUp, "u2" to Key.DirectionUp)
+            .forEach { (n, k) -> press(k); check(n) }
+    }
 }

@@ -78,6 +78,16 @@ import com.anilibertytv.box.core.update.UpdateState
 import com.anilibertytv.box.core.util.Format
 import com.anilibertytv.shared.update.UpdateChannel
 import com.anilibertytv.shared.update.VersionInfo
+import kotlinx.coroutines.launch
+import androidx.compose.ui.input.key.type
+import androidx.compose.ui.input.key.onPreviewKeyEvent
+import androidx.compose.ui.input.key.key
+import androidx.compose.ui.input.key.KeyEventType
+import androidx.compose.ui.input.key.Key
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.foundation.gestures.animateScrollBy
+import androidx.compose.foundation.ScrollState
 
 private val Warn = Color(0xFFFFB74D)
 
@@ -366,6 +376,7 @@ fun UpdateDialog(
     onExit: () -> Unit,
 ) {
     val focus = remember { FocusRequester() }
+    val notesScroll = rememberScrollState()
     LaunchedEffect(Unit) { focus.requestFocus() }
     // окно не выходит за безопасную зону; при крупном тексте прокручивается только список изменений
     Box(
@@ -378,6 +389,7 @@ fun UpdateDialog(
                 .clip(RoundedCornerShape(AppDimens.RadiusPanel))
                 .background(AppColors.Surface)
                 .border(1.dp, Color.White.copy(alpha = 0.06f), RoundedCornerShape(AppDimens.RadiusPanel))
+                .notesKeys(notesScroll)
                 .padding(horizontal = 26.dp, vertical = 22.dp),
         ) {
             Row(verticalAlignment = Alignment.CenterVertically) {
@@ -391,7 +403,7 @@ fun UpdateDialog(
             if (mandatory) {
                 Text(stringResource(R.string.update_required_text), style = AppType.Body, modifier = Modifier.padding(top = 14.dp))
             }
-            NotesList(info.notes, Modifier.padding(top = 14.dp).weight(1f, fill = false))
+            NotesList(info.notes, Modifier.padding(top = 14.dp).weight(1f, fill = false), notesScroll)
             Buttons {
                 AppButton(stringResource(R.string.action_install), onInstall, Modifier.focusRequester(focus), icon = AppIcons.Download)
                 if (mandatory) {
@@ -408,11 +420,14 @@ fun UpdateDialog(
 
 /** Список изменений («Что нового»), прокручивается, если длинный. */
 @Composable
-fun NotesList(notes: List<String>, modifier: Modifier = Modifier) {
+fun NotesList(notes: List<String>, modifier: Modifier = Modifier, scroll: ScrollState = rememberScrollState()) {
     Column(modifier) {
-        Text(stringResource(R.string.update_notes_overline), style = AppType.Overline, color = AppColors.Faint)
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Text(stringResource(R.string.update_notes_overline), style = AppType.Overline, color = AppColors.Faint, modifier = Modifier.weight(1f))
+            // список не влез: подсказка, что ↑/↓ его листают (фокус при этом на кнопках)
+            if (scroll.maxValue > 0) Text(stringResource(R.string.update_notes_scroll), style = AppType.Overline, color = AppColors.Faint)
+        }
         Spacer(Modifier.height(6.dp))
-        val scroll = rememberScrollState()
         Column(
             Modifier
                 .weight(1f, fill = false)
@@ -434,6 +449,25 @@ fun NotesList(notes: List<String>, modifier: Modifier = Modifier) {
                     Text(it, style = AppType.Body, color = Color(0xFFE0E0E0))
                 }
             }
+        }
+    }
+}
+
+/**
+ * ↑/↓ листают список изменений, где бы ни стоял фокус в окне: кнопки окна стоят в ряд, и ↑/↓
+ * им не нужны. Раньше длинный список («Что нового» с десятком пунктов) нельзя было дочитать:
+ * он прокручивался, только если фокус внутри, а фокусироваться в нём нечему.
+ */
+@Composable
+fun Modifier.notesKeys(scroll: ScrollState): Modifier {
+    val scope = rememberCoroutineScope()
+    val step = with(LocalDensity.current) { 72.dp.toPx() }
+    return onPreviewKeyEvent { e ->
+        if (e.type != KeyEventType.KeyDown) return@onPreviewKeyEvent false
+        when {
+            e.key == Key.DirectionDown && scroll.canScrollForward -> { scope.launch { scroll.animateScrollBy(step) }; true }
+            e.key == Key.DirectionUp && scroll.canScrollBackward -> { scope.launch { scroll.animateScrollBy(-step) }; true }
+            else -> false
         }
     }
 }

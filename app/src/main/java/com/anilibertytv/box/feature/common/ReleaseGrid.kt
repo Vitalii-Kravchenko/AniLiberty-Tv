@@ -100,7 +100,14 @@ fun ReleaseGrid(
                 .collect { last -> if (items.isNotEmpty() && last >= items.size - cols * 3) near() }
         }
         // запас снизу — под название и «2027 • ТВ» под постером
-        EdgeScroll(top = GridDimens.FocusRoom, bottom = GridDimens.FocusRoom + 64.dp, alignRows = true) {
+        // сетка стоит «по краю ряда»: сверху нет наполовину видного ряда
+        val aligned = remember(state) {
+            {
+                val info = state.layoutInfo
+                info.visibleItemsInfo.none { it.offset.y < info.viewportStartOffset - 4 && it.offset.y + it.size.height > info.viewportStartOffset + 4 }
+            }
+        }
+        EdgeScroll(top = GridDimens.FocusRoom, bottom = GridDimens.FocusRoom + 64.dp, alignRows = true, aligned = aligned) {
             LazyVerticalGrid(
                 columns = GridCells.Fixed(cols),
                 state = state,

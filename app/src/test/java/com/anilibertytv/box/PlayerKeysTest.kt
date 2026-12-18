@@ -42,6 +42,7 @@ class PlayerKeysTest {
         override fun skip() { calls += "skip" }
         override fun dismissNext() { calls += "dismissNext" }
         override fun playNext() { calls += "next" }
+        override fun commitSeek() { calls += "commit" }
     }
 
     private val tick = mutableStateOf(Tick(positionMs = 300_000, durationMs = 1_542_000, isPlaying = true, buffering = false))
@@ -112,6 +113,38 @@ class PlayerKeysTest {
         compose.onNode(isFocused() and hasContentDescription("Смотреть")).assertExists()
         press(Key.DirectionCenter)
         assertTrue("toggle" in actions.calls)
+    }
+
+    /**
+     * Жалоба с приставки: перемотка на полосе меню в эндинг и OK — карточка мелькала, и сам
+     * включался следующий эпизод: отпускание того же OK нажимало «Смотреть сейчас».
+     */
+    @Test fun okUpAfterScrubDoesNotPressNext() {
+        start()
+        press(Key.DirectionUp)
+        press(Key.DirectionUp)
+        tick.value = tick.value.copy(targetMs = 1_420_000)
+        compose.mainClock.advanceTimeBy(100)
+        compose.onRoot().performKeyInput { keyDown(Key.DirectionCenter) }
+        assertEquals(listOf("commit"), actions.calls)
+        tick.value = tick.value.copy(targetMs = null, positionMs = 1_420_000, nextCard = true)
+        compose.mainClock.advanceTimeBy(300)
+        compose.onRoot().performKeyInput { keyUp(Key.DirectionCenter) }
+        compose.mainClock.advanceTimeBy(300)
+        assertTrue(actions.calls.toString(), "next" !in actions.calls)
+        compose.onNode(isFocused() and hasText("Смотреть сейчас")).assertExists()
+    }
+
+    /** Кнопка с фокусом пропала (смена серии): фокус возвращается на «Пауза», пульт работает. */
+    @Test fun focusReturnsWhenCardGoesAway() {
+        start()
+        press(Key.DirectionUp)
+        tick.value = tick.value.copy(positionMs = 1_420_000, nextCard = true, isPlaying = false)
+        compose.mainClock.advanceTimeBy(300)
+        compose.onNode(isFocused() and hasText("Смотреть сейчас")).assertExists()
+        tick.value = tick.value.copy(positionMs = 0, nextCard = false)
+        compose.mainClock.advanceTimeBy(600)
+        compose.onNode(isFocused() and hasContentDescription("Смотреть")).assertExists()
     }
 
     @Test fun arrowsSeekWhileHidden() {

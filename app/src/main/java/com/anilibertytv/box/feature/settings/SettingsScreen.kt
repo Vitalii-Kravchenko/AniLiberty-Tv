@@ -93,6 +93,7 @@ import com.anilibertytv.box.core.update.UpdateSettings
 import com.anilibertytv.box.core.update.UpdateState
 import com.anilibertytv.box.core.update.hasNewVersion
 import com.anilibertytv.box.feature.update.NotesList
+import com.anilibertytv.box.feature.update.notesKeys
 import com.anilibertytv.box.feature.update.UpdateActions
 import com.anilibertytv.box.feature.update.UpdateCard
 import com.anilibertytv.box.feature.update.UpdateViewModel
@@ -575,15 +576,18 @@ private const val VERSION_TAPS = 7
 /** «Что нового» из настроек. Назад или OK закрывает. */
 @Composable
 private fun NotesOverlay(version: String, notes: List<String>, onClose: () -> Unit) {
-    Box(Modifier.fillMaxSize().background(Color.Black.copy(alpha = 0.6f)), contentAlignment = Alignment.Center) {
+    val scroll = androidx.compose.foundation.rememberScrollState()
+    // окно не выше безопасной зоны: длинный список изменений прокручивается ↑/↓, а не обрезается снизу
+    Box(Modifier.fillMaxSize().background(Color.Black.copy(alpha = 0.6f)).padding(vertical = AppDimens.SafeV), contentAlignment = Alignment.Center) {
         Column(
             Modifier
                 .width(480.dp)
                 .background(AppColors.Surface, RoundedCornerShape(AppDimens.RadiusPanel))
+                .notesKeys(scroll)
                 .padding(24.dp),
         ) {
             Text(stringResource(R.string.about_notes_title, version), style = AppType.H2)
-            NotesList(notes, Modifier.padding(top = 12.dp))
+            NotesList(notes, Modifier.padding(top = 12.dp).weight(1f, fill = false), scroll)
             Spacer(Modifier.height(16.dp))
             com.anilibertytv.box.core.designsystem.AppButton(stringResource(R.string.action_close), onClose, Modifier.focusOnStart())
         }

@@ -64,6 +64,10 @@ import androidx.navigation.toRoute
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.unit.DpSize
+import androidx.compose.runtime.Immutable
+import androidx.compose.runtime.staticCompositionLocalOf
+import androidx.compose.ui.unit.Constraints
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -293,8 +297,10 @@ fun AppRoot(
             showRail = !fullScreen && !loginScreen,
             // место под меню у входа остаётся: экран входа сам заходит под него. Иначе в момент
             // перехода «В коллекцию» → вход уходящий релиз прыгал влево на ширину меню
-            railSpace = !fullScreen,
-            edgeToEdge = fullScreen,
+            // место под меню и поля экрана остаются и у плеера: он сам растягивается до краёв
+            // (fullBleed). Иначе в момент перехода релиз → плеер уходящий релиз «улетал» влево
+            railSpace = true,
+            edgeToEdge = false,
             account = RailAccount(
                 signedIn = user != null,
                 name = user?.profile?.displayName.orEmpty(),
@@ -317,8 +323,8 @@ fun AppRoot(
                 // со scale 0.98 → 1. Стандартный crossfade 700 мс держал оба экрана на кадре — дёргалось
                 enterTransition = { ScreenEnter },
                 exitTransition = { ScreenExit },
-                popEnterTransition = { ScreenEnter },
-                popExitTransition = { ScreenExit },
+                popEnterTransition = { ScreenPopEnter },
+                popExitTransition = { ScreenPopExit },
             ) {
                 composable<HomeRoute> {
                     HomeScreen(
@@ -369,6 +375,7 @@ fun AppRoot(
                 composable<FranchiseRoute> { FranchiseScreen(onOpenRelease = { nav.navigate(ReleaseRoute(it)) }) }
                 composable<PlayerRoute> { entry ->
                     val exitOnBack = remember(entry) { entry.toRoute<PlayerRoute>().exitOnBack }
+                    FullBleed {
                     PlayerScreen(
                         onBack = {
                             if (exitOnBack) {
@@ -385,6 +392,7 @@ fun AppRoot(
                             nav.navigate(PlayerRoute(alias, exitOnBack = exitOnBack)) { popUpTo<PlayerRoute> { inclusive = true } }
                         },
                     )
+                    }
                 }
                 composable<SearchRoute> {
                     SearchScreen(
@@ -466,7 +474,7 @@ fun AppRoot(
             SplashOverlay(ready = homeReady, target = railLogo, onFinished = { splashing = false }, onIntroDone = { splashIntro = false })
             BackHandler { activity?.finish() }
         }
-        if (linkCover || link is LinkTarget.Player) Box(Modifier.fillMaxSize().background(Color.Black))
+        if (linkCover) Box(Modifier.fillMaxSize().background(Color.Black))
     }
 
     // отчёт о проблеме (§6.8); после падения спрашиваем, когда заставка ушла и плеер не открыт
@@ -593,7 +601,8 @@ fun AppScaffold(
         // полноэкранные (плеер) рисуют кадр до краёв и сдвигают только свой оверлей
         val os = DpSize(maxWidth * overscan, maxHeight * overscan)
         val pad = if (!edgeToEdge) os else DpSize(0.dp, 0.dp)
-        CompositionLocalProvider(LocalDpadHold provides hold, LocalOverscanPadding provides (if (!edgeToEdge) DpSize(0.dp, 0.dp) else os)) {
+        val bleed = ScreenBleed(start = pad.width + if (railSpace) AppDimens.RailCollapsed else 0.dp, end = pad.width, vertical = pad.height, overscan = os)
+        CompositionLocalProvider(LocalDpadHold provides hold, LocalOverscanPadding provides (if (!edgeToEdge) DpSize(0.dp, 0.dp) else os), LocalScreenBleed provides bleed) {
             Box(
                 Modifier
                     .fillMaxSize()
@@ -626,6 +635,33 @@ fun AppScaffold(
     }
 }
 
+/** Сколько места вокруг экрана занимают меню и «Поля экрана» (§3.7 п.7). */
+@Immutable
+private data class ScreenBleed(val start: Dp = 0.dp, val end: Dp = 0.dp, val vertical: Dp = 0.dp, val overscan: DpSize = DpSize(0.dp, 0.dp))
+
+private val LocalScreenBleed = staticCompositionLocalOf { ScreenBleed() }
+
+/**
+ * Полноэкранный экран (плеер): кадр до краёв, под меню и поля экрана; поля получает только его
+ * оверлей ([LocalOverscanPadding]). Отступы у области экранов при этом не меняются, поэтому
+ * уходящий экран не сдвигается в момент перехода.
+ */
+@Composable
+private fun FullBleed(content: @Composable () -> Unit) {
+    val b = LocalScreenBleed.current
+    CompositionLocalProvider(LocalOverscanPadding provides b.overscan) {
+        Box(
+            Modifier.fillMaxSize().layout { m, c ->
+                val l = b.start.roundToPx()
+                val r = b.end.roundToPx()
+                val v = b.vertical.roundToPx()
+                val p = m.measure(Constraints.fixed(c.maxWidth + l + r, c.maxHeight + 2 * v))
+                layout(c.maxWidth, c.maxHeight) { p.place(-l, -v) }
+            },
+        ) { content() }
+    }
+}
+
 /** Экран без меню на месте, где меню оставлено: растягивается влево под него. */
 private fun Modifier.underRail(): Modifier = layout { m, c ->
     val extra = AppDimens.RailCollapsed.roundToPx()
@@ -639,3 +675,10 @@ private val ScreenEnter: EnterTransition =
     fadeIn(tween(Motion.Medium, delayMillis = Motion.ScreenOverlap, easing = Motion.Decelerate))
 
 private val ScreenExit: ExitTransition = fadeOut(tween(Motion.Short, easing = Motion.Standard))
+
+// Назад: прежний экран проявляется сразу, без паузы «fade-through» (уходящий гаснет быстрее).
+// Вход на релиз ощущался мгновенным, а возврат — с задержкой около полсекунды: к паузе 100 мс
+// добавлялась сборка прежнего экрана (каталог, главная)
+private val ScreenPopEnter: EnterTransition = fadeIn(tween(Motion.Medium, easing = Motion.Decelerate))
+
+private val ScreenPopExit: ExitTransition = fadeOut(tween(Motion.Short - 50, easing = Motion.Standard))

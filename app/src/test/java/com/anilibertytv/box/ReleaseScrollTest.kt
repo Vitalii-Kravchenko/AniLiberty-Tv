@@ -18,6 +18,8 @@ import com.anilibertytv.shared.model.FranchiseReleaseDto
 import com.anilibertytv.shared.model.MemberDto
 import com.anilibertytv.shared.model.ValueDto
 import org.junit.Assert.assertTrue
+import androidx.compose.ui.test.hasText
+import org.junit.Assert.assertEquals
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -88,5 +90,45 @@ class ReleaseScrollTest {
             press(Key.DirectionUp)
             assertFocusedVisible("вверх #${it + 1}")
         }
+    }
+
+    /** Название карточки в фокусе (первый текст внутри). */
+    private fun focusedText(): String =
+        compose.onNode(isFocused()).fetchSemanticsNode().let { n ->
+            n.config.getOrElseNullable(androidx.compose.ui.semantics.SemanticsProperties.Text) { null }?.joinToString()
+                ?: n.children.flatMap { c -> c.config.getOrElseNullable(androidx.compose.ui.semantics.SemanticsProperties.Text) { null }.orEmpty() }.joinToString()
+        }
+
+    /**
+     * Жалоба с приставки (#11): в «Сезонах и частях» → на вторую карточку, ↓ в «Похожие», ↑ обратно —
+     * ряды дёргались (если справа ещё есть карточки). Покадрово: при входе в ряд карточки ряда
+     * не прыгают туда-обратно.
+     */
+    @Test fun returnToRowDoesNotJerk() {
+        val fr = franchise.copy(totalReleases = 6, releases = (listOf(Samples.release) + Samples.others.take(5)).mapIndexed { i, r -> FranchiseReleaseDto(sortOrder = i, releaseId = r.id, release = r) })
+        val data = Samples.releaseData.copy(release = Samples.release.copy(members = members), franchise = fr, similar = Samples.others.drop(5) + Samples.others.take(3).map { it.copy(id = it.id + 500, alias = it.alias + "x") })
+        compose.setContent {
+            AniLibertyTheme { AppScaffold(RailItem.Home, {}) { ReleaseContent(UiState.Content(data), Samples.timecodes, {}) } }
+        }
+        compose.waitForIdle()
+        var guard = 0
+        while (!focusedText().contains("Вы здесь") && guard++ < 15) press(Key.DirectionDown)
+        assertTrue("не дошли до «Сезонов и частей»", focusedText().contains("Вы здесь"))
+        press(Key.DirectionRight)
+        val second = focusedText()
+        press(Key.DirectionDown)
+        assertTrue("не ушли в «Похожие»", focusedText() != second)
+        // ↑ — обратно на вторую карточку; первая карточка ряда («Вы здесь») не должна ехать по X
+        compose.mainClock.autoAdvance = false
+        compose.onRoot().performKeyInput { pressKey(Key.DirectionUp) }
+        val xs = mutableListOf<Float>()
+        repeat(30) {
+            compose.mainClock.advanceTimeByFrame()
+            compose.onAllNodes(hasText("Вы здесь", substring = true)).fetchSemanticsNodes().firstOrNull()?.let { xs += it.positionInRoot.x }
+        }
+        compose.mainClock.autoAdvance = true
+        compose.waitForIdle()
+        assertEquals("вернулись не на прежнюю карточку", second, focusedText())
+        assertTrue("ряд дёргался по X: $xs", xs.isNotEmpty() && xs.max() - xs.min() <= 1f)
     }
 }
