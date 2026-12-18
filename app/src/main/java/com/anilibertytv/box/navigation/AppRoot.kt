@@ -51,11 +51,13 @@ import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.State
 import androidx.compose.runtime.CompositionLocalProvider
 import com.anilibertytv.box.core.designsystem.LibraryMarks
 import com.anilibertytv.box.core.designsystem.LocalLibraryMarks
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.ui.platform.LocalWindowInfo
@@ -151,14 +153,8 @@ fun AppRoot(
     }
     // ссылка сразу в плеер (карточка на главном экране телевизора): пока переход не закончился,
     // экран чёрный. Иначе на мгновение были видны главная и боковое меню, а потом плеер
-    var linkCover by remember { mutableStateOf(link is LinkTarget.Player) }
-    LaunchedEffect(link) {
-        if (link !is LinkTarget.Player) return@LaunchedEffect
-        linkCover = true
-        withTimeoutOrNull(3_000) {
-            nav.visibleEntries.first { list -> list.size == 1 && list.last().destination.hasRoute(PlayerRoute::class) }
-        }
-        linkCover = false
+    val linkCover by rememberLinkCover(link) {
+        nav.visibleEntries.first { list -> list.size == 1 && list.last().destination.hasRoute(PlayerRoute::class) }
     }
     // ссылка на релиз или эпизод (§6.5): поверх главной, Назад возвращает на неё
     LaunchedEffect(link) {
@@ -295,6 +291,9 @@ fun AppRoot(
             navKey = entry?.id,
             dotOn = if (update.hasNewVersion) RailItem.Settings else null,
             showRail = !fullScreen && !loginScreen,
+            // в плеер меню уходит сразу: плеер в первые кадры чёрный, а меню гасло поверх него
+            // серой полосой слева (#25) — на приставке, пока создаётся плеер, дольше 150 мс
+            railFadesOut = !fullScreen,
             // место под меню у входа остаётся: экран входа сам заходит под него. Иначе в момент
             // перехода «В коллекцию» → вход уходящий релиз прыгал влево на ширину меню
             // место под меню и поля экрана остаются и у плеера: он сам растягивается до краёв
@@ -542,6 +541,7 @@ fun AppScaffold(
     edgeToEdge: Boolean = !showRail,
     navKey: Any? = null,
     overlayShown: Boolean = false,
+    railFadesOut: Boolean = true,
     content: @Composable () -> Unit,
 ) {
     val hold = rememberDpadHoldState()
@@ -630,7 +630,7 @@ fun AppScaffold(
                     EdgeScroll(top = 12.dp, bottom = 12.dp) { content() }
                 }
                 // меню гаснет вместе с уходящим экраном, а не пропадает рывком
-                AnimatedVisibility(showRail, enter = fadeIn(tween(Motion.Medium)), exit = fadeOut(tween(Motion.Short))) {
+                AnimatedVisibility(showRail, enter = fadeIn(tween(Motion.Medium)), exit = if (railFadesOut) fadeOut(tween(Motion.Short)) else ExitTransition.None) {
                     NavRail(selected = selected, onSelect = select, modifier = Modifier.onFocusChanged { railFocused = it.hasFocus; if (!it.hasFocus) leftRail = true }, forceExpanded = forceExpanded, dotOn = dotOn, onLogoPlaced = onLogoPlaced, logoHidden = logoHidden, account = account, focusable = showRail && !railLocked && !overlayLock)
                 }
             }
@@ -685,3 +685,29 @@ private val ScreenExit: ExitTransition = fadeOut(tween(Motion.Short, easing = Mo
 private val ScreenPopEnter: EnterTransition = fadeIn(tween(Motion.Medium, easing = Motion.Decelerate))
 
 private val ScreenPopExit: ExitTransition = fadeOut(tween(Motion.Short - 50, easing = Motion.Standard))
+
+/**
+ * Чёрная заставка для ссылки сразу в плеер (карточка на главном экране телевизора): пока переход
+ * не закончился ([playerShown] вернулся), но не дольше 3 с.
+ *
+ * Ожидание — по своему счётчику, а не по `link`: ссылку сразу отмечают обработанной (null), и
+ * ожидание, привязанное к ней, отменялось раньше, чем снимало заставку. Звук серии шёл, а экран
+ * оставался чёрным навсегда (#24, обычно со второго запуска с главного экрана ТВ).
+ */
+@Composable
+internal fun rememberLinkCover(link: LinkTarget?, playerShown: suspend () -> Unit): State<Boolean> {
+    val cover = remember { mutableStateOf(link is LinkTarget.Player) }
+    var seq by remember { mutableIntStateOf(0) }
+    LaunchedEffect(link) { if (link is LinkTarget.Player) { cover.value = true; seq++ } }
+    LaunchedEffect(seq) {
+        if (seq == 0) return@LaunchedEffect
+        // новая ссылка, пока ждали прежнюю: прежнее ожидание сняло заставку в finally — ставим снова
+        cover.value = true
+        try {
+            withTimeoutOrNull(3_000) { playerShown() }
+        } finally {
+            cover.value = false
+        }
+    }
+    return cover
+}

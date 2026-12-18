@@ -141,22 +141,48 @@ fun PivotRow(pivot: Dp, content: @Composable () -> Unit) {
 }
 
 /**
+ * Размер элемента без увеличения в фокусе (×[FocusScale.Poster]). Границы для прокрутки приходят
+ * уже увеличенными и, пока увеличение анимируется, «дышат». Запоминаем самый маленький размер
+ * каждого вида элементов (карточки, кнопки): размер не больше него ×1,08 — это он же, увеличенный.
+ */
+class PlainSize {
+    private val bases = ArrayList<Float>(4)
+
+    fun of(size: Float): Float {
+        val limit = FocusScale.Poster + 0.02f
+        for (i in bases.indices) {
+            val b = bases[i]
+            if (size >= b && size <= b * limit) return b
+            if (size < b && b <= size * limit) { bases[i] = size; return size }
+        }
+        if (bases.size >= 8) bases.removeAt(0)
+        bases += size
+        return size
+    }
+}
+
+/**
  * Сетка целыми рядами: ряд, вышедший за край (сверху или снизу), встаёт к верху со своим
  * запасом [topPx]. Сверху не бывает обрезанной карточки: при «по краю» верхний ряд оставался
- * наполовину виден, а → на нижнем ряду подталкивал сетку ещё выше. Пока ряд стоит у верха,
- * ←/→ сетку не двигают: допуск больше, чем «дыхание» границ увеличенной карточки.
+ * наполовину виден, а → на нижнем ряду подталкивал сетку ещё выше.
+ *
+ * Положение считаем по карточке без увеличения ([plain] — её размер, центр при увеличении не
+ * двигается), поэтому точно, до пикселя. Раньше вместо этого был допуск в размер увеличения
+ * (до 25 px), и ряд мог остановиться на десяток пикселей ниже края: сверху были видны хвосты
+ * подписей прежнего ряда, снизу обрезан текст нижнего (#9). ←/→ внутри ряда сетку не двигают:
+ * у карточек одного ряда верх один и тот же.
  */
-fun rowDistance(offset: Float, size: Float, containerSize: Float, topPx: Float, bottomPx: Float, aligned: Boolean = true): Float {
-    val tol = size * (FocusScale.Poster - 1f) + 2f
-    val t = offset - topPx
+fun rowDistance(offset: Float, size: Float, containerSize: Float, topPx: Float, bottomPx: Float, aligned: Boolean = true, plain: Float = size): Float {
+    val top = offset + (size - plain) / 2
+    val t = top - topPx
     return when {
-        t < -tol -> t
-        offset + size + bottomPx - containerSize > tol -> if (t > tol) t else 0f
+        t < -1f -> t
+        top + plain + bottomPx - containerSize > 1f -> if (t > 1f) t else 0f
         // ряд уже виден целиком, но сетка стоит не по краю ряда (сверху обрезан ряд). Так бывает
         // посреди прокрутки: Compose пересчитывает расстояние на каждом кадре анимации, и раньше,
         // как только ряд «влезал», прокрутка останавливалась на полпути — верхний ряд оставался
         // обрезанным, каждый раз по-разному. Теперь доводим до края ряда
-        !aligned && t > tol -> t
+        !aligned && t > 1f -> t
         else -> 0f
     }
 }
@@ -178,13 +204,14 @@ fun EdgeScroll(top: Dp, bottom: Dp, alignRows: Boolean = false, aligned: () -> B
     val spec = remember(hold, topPx, bottomPx, alignRows) {
         object : BringIntoViewSpec {
             private val smooth: AnimationSpec<Float> = tween(Motion.Medium, easing = Motion.Standard)
+            private val plain = PlainSize()
 
             @Suppress("OVERRIDE_DEPRECATION")
             override val scrollAnimationSpec: AnimationSpec<Float>
                 get() = if (hold?.holding == true) snap() else smooth
 
             override fun calculateScrollDistance(offset: Float, size: Float, containerSize: Float): Float {
-                if (alignRows) return rowDistance(offset, size, containerSize, topPx, bottomPx, isAligned())
+                if (alignRows) return rowDistance(offset, size, containerSize, topPx, bottomPx, isAligned(), plain.of(size))
                 // границы приходят с увеличением карточки в фокусе (до ×1,06), и пока оно анимируется,
                 // они «дышат» на несколько пикселей. Мелкий выход за край не считаем — иначе ←/→
                 // подталкивали сетку; запас у краёв больше этого допуска, и карточку не обрезает

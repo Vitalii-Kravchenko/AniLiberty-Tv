@@ -23,6 +23,8 @@ import com.anilibertytv.shared.model.NameDto
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Rule
+import com.anilibertytv.box.core.designsystem.PlainSize
+import com.anilibertytv.box.core.designsystem.rowDistance
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.annotation.Config
@@ -116,6 +118,32 @@ class GridScrollTest {
         }
         listOf("d1" to Key.DirectionDown, "d2" to Key.DirectionDown, "r1" to Key.DirectionRight, "r2" to Key.DirectionRight, "d3" to Key.DirectionDown, "r3" to Key.DirectionRight, "u1" to Key.DirectionUp, "u2" to Key.DirectionUp)
             .forEach { (n, k) -> press(k); check(n) }
+    }
+
+    /**
+     * #9: границы карточки в фокусе приходят увеличенными, и пока увеличение идёт, — с разным
+     * масштабом. Раньше ряд считался «у края» с допуском до 25 px и вставал на десяток пикселей
+     * ниже: сверху виднелись хвосты подписей прежнего ряда. Теперь положение — по карточке без
+     * увеличения, до пикселя, на любом кадре анимации.
+     */
+    @Test fun rowDistanceIsExactWhileCardScales() {
+        val plain = 400f
+        val top = 24f
+        val sizer = PlainSize()
+        sizer.of(plain) // первый раз — ещё без увеличения
+        for (scale in listOf(1f, 1.02f, 1.04f, 1.06f)) {
+            val size = plain * scale
+            // карточка без увеличения стоит на 10 px ниже края: верх увеличенной — выше на (size - plain) / 2
+            val offset = top + 10f - (size - plain) / 2
+            val d = rowDistance(offset, size, 1080f, top, 152f, aligned = false, plain = sizer.of(size))
+            assertEquals("масштаб $scale", 10f, d, 0.01f)
+            // ровно у края — сетка стоит
+            val still = rowDistance(top - (size - plain) / 2, size, 1080f, top, 152f, aligned = true, plain = sizer.of(size))
+            assertEquals("масштаб $scale: у края не двигаем", 0f, still, 0.01f)
+        }
+        // другой вид элементов (кнопка 60 px) не путается с карточками
+        assertEquals(60f, sizer.of(60f), 0f)
+        assertEquals(plain, sizer.of(plain * 1.05f), 0f)
     }
 
     /** Внизу списка ряд нельзя поставить к верху: ←/→ и ↑/↓ не зацикливают прокрутку. */

@@ -58,6 +58,13 @@ object SplashMotion {
     val tag = 980 to 1260
     /** Конец вступления (мс макета): дальше логотип с надписью стоят. */
     const val INTRO_END = 1260
+    /**
+     * Сколько настоящих мс после конца вступления заставка стоит неподвижно, прежде чем под ней
+     * начнёт собираться главная. Сборка занимает главный поток на несколько кадров; раньше она
+     * начиналась ровно в конце вступления, когда надпись и слоган ещё «доезжали» последние пиксели,
+     * и на приставке в этот момент был заметный рывок.
+     */
+    const val STILL_BEFORE_HOME = 150
     /** Вступление на экране медленнее макета: 1260 × 1,25 ≈ 1,6 с. */
     const val SPEED = 1.25f
     /**
@@ -163,6 +170,7 @@ fun SplashOverlay(ready: Boolean, target: Rect?, onFinished: () -> Unit, onIntro
         }
         var clock = 0f
         var intro = true
+        var stillFrom = -1f
         suspend fun frame(): Float {
             val now = withFrameNanos { it }
             val dt = (now - last) / 1_000_000f
@@ -182,8 +190,11 @@ fun SplashOverlay(ready: Boolean, target: Rect?, onFinished: () -> Unit, onIntro
                 AnimationMode.Off -> Unit
             }
             if (intro && t >= SplashMotion.INTRO_END && fadeIn >= 1f) {
-                intro = false
-                introDone()
+                if (stillFrom < 0f) stillFrom = c
+                if (c - stillFrom >= SplashMotion.STILL_BEFORE_HOME) {
+                    intro = false
+                    introDone()
+                }
             }
             // индикатор медленной сети — только когда он виден, иначе кадры не перерисовываем
             if (c >= SplashMotion.BAR_AFTER) wait = c
