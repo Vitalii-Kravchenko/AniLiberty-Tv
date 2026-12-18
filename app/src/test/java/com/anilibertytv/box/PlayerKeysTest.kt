@@ -9,10 +9,13 @@ import androidx.compose.ui.test.isFocused
 import androidx.activity.ComponentActivity
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.onRoot
+import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.test.requestFocus
 import androidx.compose.ui.test.performKeyInput
 import androidx.compose.ui.test.pressKey
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.anilibertytv.box.core.designsystem.AniLibertyTheme
+import com.anilibertytv.box.feature.player.PLAYER_ROOT_TAG
 import com.anilibertytv.box.feature.player.PlayerActions
 import com.anilibertytv.box.feature.player.PlayerContent
 import com.anilibertytv.box.feature.player.PlayerUi
@@ -157,19 +160,17 @@ class PlayerKeysTest {
         compose.onNode(hasContentDescription("Пауза"), useUnmergedTree = true).assertDoesNotExist()
     }
 
-    /** ↓ показывает интерфейс с фокусом на «Эпизоды», список открывает следующий OK. */
-    @Test fun downFocusesEpisodes() {
+    /** ↓ показывает интерфейс с фокусом на «Пауза» (просили на приставке), как ↑. */
+    @Test fun downFocusesPause() {
         start()
         press(Key.DirectionDown)
         compose.mainClock.advanceTimeBy(400)
         compose.onNode(hasText("О релизе")).assertDoesNotExist()
-        compose.onNode(isFocused() and hasText("Эпизоды")).assertExists()
+        compose.onNode(isFocused() and hasContentDescription("Пауза")).assertExists()
         press(Key.DirectionCenter)
-        compose.mainClock.advanceTimeBy(400)
-        compose.onNode(isFocused() and hasText("Ункария", substring = true)).assertExists()
+        assertEquals(listOf("toggle"), actions.calls)
     }
 
-    /** Жалоба с приставки: OK ставил паузу, а отпускание той же кнопки на «Плей» в фокусе снимало её. */
     @Test fun okReleaseDoesNotResume() {
         start()
         compose.onRoot().performKeyInput { keyDown(Key.DirectionCenter) }
@@ -261,5 +262,116 @@ class PlayerKeysTest {
         compose.onNode(hasText("Пропустить эндинг")).assertDoesNotExist()
         press(Key.DirectionRight)
         compose.onNode(isFocused() and hasText("Отмена")).assertExists()
+    }
+
+    /**
+     * #17, путь с приставки: интерфейс скрыт → ↓ (всё управление) → ↑ на полосу → перемотка в
+     * эндинг → OK → «Отмена» или «Смотреть сейчас»: управление оставалось на экране и не отвечало.
+     */
+    private fun scrubIntoEndingFromFullControls() {
+        start()
+        press(Key.DirectionDown)
+        compose.onNode(isFocused() and hasContentDescription("Пауза")).assertExists()
+        press(Key.DirectionUp)
+        tick.value = tick.value.copy(targetMs = 1_420_000)
+        compose.mainClock.advanceTimeBy(100)
+        press(Key.DirectionCenter)
+        assertTrue(actions.calls.toString(), "commit" in actions.calls)
+        tick.value = tick.value.copy(targetMs = null, positionMs = 1_420_000, nextCard = true, segment = PlaybackRules.Segment.Ending)
+        compose.mainClock.advanceTimeBy(300)
+        compose.onNode(isFocused() and hasText("Смотреть сейчас")).assertExists()
+    }
+
+    private fun assertRemoteWorks() {
+        // управление либо видно с фокусом на кнопке, либо скрыто и OK снова его показывает
+        compose.mainClock.advanceTimeBy(600)
+        val before = actions.calls.size
+        press(Key.DirectionCenter)
+        compose.mainClock.advanceTimeBy(300)
+        assertTrue(actions.calls.toString(), actions.calls.size > before)
+        compose.mainClock.advanceTimeBy(6_000)
+        press(Key.DirectionLeft)
+        press(Key.DirectionRight)
+        assertTrue(actions.calls.toString(), actions.calls.size > before + 1)
+    }
+
+    @Test fun cancelAfterScrubFromFullControls() {
+        scrubIntoEndingFromFullControls()
+        press(Key.DirectionRight)
+        compose.onNode(isFocused() and hasText("Отмена")).assertExists()
+        press(Key.DirectionCenter)
+        assertTrue("dismissNext" in actions.calls)
+        tick.value = tick.value.copy(nextCard = false)
+        assertRemoteWorks()
+    }
+
+    @Test fun watchAfterScrubFromFullControls() {
+        scrubIntoEndingFromFullControls()
+        press(Key.DirectionCenter)
+        assertTrue(actions.calls.toString(), "next" in actions.calls)
+        tick.value = tick.value.copy(nextCard = false, positionMs = 0, segment = null)
+        assertRemoteWorks()
+    }
+
+    /** То же, но пользователь читает карточку дольше 4 с: управление успевает скрыться. */
+    @Test fun cancelAfterScrubFromFullControlsSlowly() {
+        scrubIntoEndingFromFullControls()
+        compose.mainClock.advanceTimeBy(5_000)
+        press(Key.DirectionRight)
+        compose.onNode(isFocused() and hasText("Отмена")).assertExists()
+        press(Key.DirectionCenter)
+        assertTrue("dismissNext" in actions.calls)
+        tick.value = tick.value.copy(nextCard = false)
+        assertRemoteWorks()
+    }
+
+    /** После OK плеер буферизует место перемотки: isPlaying ненадолго false. */
+    @Test fun cancelAfterScrubWithBuffering() {
+        start()
+        press(Key.DirectionDown)
+        press(Key.DirectionUp)
+        tick.value = tick.value.copy(targetMs = 1_420_000)
+        compose.mainClock.advanceTimeBy(100)
+        press(Key.DirectionCenter)
+        tick.value = tick.value.copy(targetMs = null, positionMs = 1_420_000, isPlaying = false, buffering = true)
+        compose.mainClock.advanceTimeBy(250)
+        tick.value = tick.value.copy(nextCard = true, segment = PlaybackRules.Segment.Ending)
+        compose.mainClock.advanceTimeBy(250)
+        tick.value = tick.value.copy(isPlaying = true, buffering = false)
+        compose.mainClock.advanceTimeBy(1_000)
+        press(Key.DirectionRight)
+        press(Key.DirectionCenter)
+        assertTrue("dismissNext" in actions.calls)
+        tick.value = tick.value.copy(nextCard = false)
+        assertRemoteWorks()
+    }
+
+    /**
+     * #17 на приставке: кнопка с фокусом исчезла, и система отдала фокус невидимому приёмнику
+     * кнопок, хотя управление видно. Меню должно само вернуть фокус и ответить на пульт.
+     */
+    @Test fun strayFocusOnRootWithControlsRecovers() {
+        start()
+        press(Key.DirectionUp)
+        tick.value = tick.value.copy(isPlaying = false)
+        compose.mainClock.advanceTimeBy(300)
+        compose.onNodeWithTag(PLAYER_ROOT_TAG).requestFocus()
+        compose.mainClock.advanceTimeBy(100)
+        // первое же нажатие возвращает фокус на кнопку, следующее работает как обычно
+        press(Key.DirectionCenter)
+        compose.onNode(isFocused() and hasContentDescription("Смотреть")).assertExists()
+        press(Key.DirectionCenter)
+        assertTrue(actions.calls.toString(), "toggle" in actions.calls)
+    }
+
+    /** Тот же случай без нажатий: запасная проверка сама возвращает фокус. */
+    @Test fun strayFocusOnRootWatchdog() {
+        start()
+        press(Key.DirectionUp)
+        tick.value = tick.value.copy(isPlaying = false)
+        compose.mainClock.advanceTimeBy(300)
+        compose.onNodeWithTag(PLAYER_ROOT_TAG).requestFocus()
+        compose.mainClock.advanceTimeBy(900)
+        compose.onNode(isFocused() and hasContentDescription("Смотреть")).assertExists()
     }
 }

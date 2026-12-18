@@ -164,10 +164,15 @@ class StageOneScreenshotTest {
             shot("s1-player-seek-preview-end$sfx", fs, before = focusByDescription("Пауза")) {
                 Player(controls = true, tick = playing.copy(segment = null, targetMs = 1_530_000), preview = fakeFrame)
             }
+            // перемотка в эндинге: кадр у конца полосы, «Пропустить эндинг» под ним спрятан
+            shot("s1-player-seek-preview-ending$sfx", fs, before = focusByDescription("Пауза")) {
+                Player(controls = true, tick = playing.copy(segment = com.anilibertytv.shared.player.PlaybackRules.Segment.Ending, targetMs = 1_480_000), preview = fakeFrame)
+            }
             shot("s1-player-cached$sfx", fs, before = focusByDescription("Пауза")) {
                 Player(controls = true, tick = playing.copy(cachedMs = 1_100_000))
             }
-            shot("s1-player-saver$sfx", fs, settle = 1_200) { Player(tick = paused, saver = true) }
+            // заставка поверх меню: название, время и полоса не повторяются под ней
+            shot("s1-player-saver$sfx", fs, settle = 1_200) { Player(tick = paused, controls = true, saver = true) }
             shot("s1-player-external$sfx", fs) { Player(ui = Samples.player.copy(problem = Problem.ExternalOnly)) }
             shot("s1-player-error$sfx", fs) { Player(ui = Samples.player.copy(problem = Problem.Playback("ERROR_CODE_IO_NETWORK_CONNECTION_FAILED"))) }
             shot("s1-player-finished$sfx", fs) {

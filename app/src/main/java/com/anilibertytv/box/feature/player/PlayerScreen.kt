@@ -38,6 +38,7 @@ import androidx.compose.ui.input.key.onPreviewKeyEvent
 import androidx.compose.ui.input.key.type
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalView
+import androidx.compose.ui.platform.testTag
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
@@ -271,7 +272,14 @@ fun PlayerContent(
         val target = pendingFocus ?: return@LaunchedEffect
         withFrameNanos { }
         if (okHeld[0]) swallowOkUp = true
-        if (runCatching { target.requestFocus() }.isFailure) runCatching { f.root.requestFocus() }
+        // requestFocus сообщает о неудаче и false, а не только исключением: тогда ждём ещё кадр
+        // (кнопка могла ещё не принять фокус) и лишь потом уходим на корневой приёмник
+        var ok = runCatching { target.requestFocus() }.getOrDefault(false)
+        if (!ok) {
+            withFrameNanos { }
+            ok = runCatching { target.requestFocus() }.getOrDefault(false)
+        }
+        if (!ok) runCatching { f.root.requestFocus() }
         // за этот кадр могли попросить другой фокус (карточка «Далее» появилась сразу после ↑):
         // не стираем новый запрос, иначе он терялся
         if (pendingFocus === target) pendingFocus = null
@@ -304,6 +312,9 @@ fun PlayerContent(
     // отрезка), а фокус был на её кнопке: он терялся, и видимое управление не отвечало на пульт
     // и не скрывалось. Возвращаем фокус на «Пауза» (управление видно) или туда, где он ждёт кнопок
     val focusInside = remember { booleanArrayOf(false) }
+    // фокус на невидимом приёмнике кнопок, хотя управление видно: на приставке так бывало, когда
+    // кнопка с фокусом исчезала и система сама отдавала фокус первому элементу экрана (#17)
+    val rootFocused = remember { booleanArrayOf(false) }
     LaunchedEffect(showNext, showSkip) {
         // кнопка ушла вместе с фокусом: флаг её onFocusChanged остался «в фокусе»
         val lost = (!showNext && cardFocus[0]) || (!showSkip && skipFocus[0])
@@ -311,7 +322,8 @@ fun PlayerContent(
         if (!showSkip) skipFocus[0] = false
         withFrameNanos { }
         withFrameNanos { }
-        if ((lost || !focusInside[0]) && !blocking && !dialog && panel == null) pendingFocus = if (controls) f.play else focusIdle()
+        val stray = !focusInside[0] || (controls && rootFocused[0])
+        if ((lost || stray) && !blocking && !dialog && panel == null) pendingFocus = if (controls) f.play else focusIdle()
     }
     // запасной путь: управление видно, а фокуса в плеере нет (кнопка с фокусом исчезла при смене
     // серии) — пульт не работал, пока управление само не скроется
@@ -319,7 +331,7 @@ fun PlayerContent(
         if (!controls || blocking || dialog || panel != null) return@LaunchedEffect
         while (true) {
             delay(400)
-            if (!focusInside[0] && pendingFocus == null) pendingFocus = f.play
+            if ((!focusInside[0] || rootFocused[0]) && pendingFocus == null) pendingFocus = f.play
         }
     }
     LaunchedEffect(dialog, blocking) {
@@ -400,8 +412,9 @@ fun PlayerContent(
                 true
             }
             Key.DirectionUp -> { showControls(); true }
-            // ↓ — интерфейс с фокусом на «Эпизоды»: список открывается следующим OK, а не сразу
-            Key.DirectionDown -> { showControls(f.episodes); true }
+            // ↓ — интерфейс с фокусом на «Пауза», как ↑: так просили на приставке (раньше был на
+            // «Эпизоды»). До «Эпизоды» — ← от кнопок по центру
+            Key.DirectionDown -> { showControls(); true }
             else -> false
         }
     }
@@ -468,7 +481,21 @@ fun PlayerContent(
             Modifier
                 .fillMaxSize()
                 .focusRequester(f.root)
-                .onKeyEvent { e -> if (!controls && !blocking && !dialog) hiddenKey(e, allowOk = true) else false }
+                .onFocusChanged { rootFocused[0] = it.isFocused }
+                .onKeyEvent { e ->
+                    when {
+                        !controls && !blocking && !dialog -> hiddenKey(e, allowOk = true)
+                        // управление видно, а кнопка пришла сюда: фокус потерялся — ставим его на
+                        // «Пауза», нажатие не пропадает впустую и меню снова отвечает (#17)
+                        controls && panel == null && !blocking && !dialog && e.type == KeyEventType.KeyDown -> {
+                            if (e.key in OkKeys) swallowOkUp = true
+                            pendingFocus = f.play
+                            true
+                        }
+                        else -> false
+                    }
+                }
+                .testTag(PLAYER_ROOT_TAG)
                 .focusable(),
         )
 
@@ -477,7 +504,15 @@ fun PlayerContent(
         // под боковой панелью интерфейс прячем (макет 11), но не убираем: фокус вернётся на его кнопку
         // значения анимаций читаем только в graphicsLayer и лямбдах: в композиции они
         // пересобирали бы весь экран плеера каждый кадр появления и скрытия
-        val controlsAlpha = animateFloatAsState(if (controls && !blocking && !dialog && panel == null) 1f else 0f, tween(200), label = "controls")
+        // заставка паузы лежит поверх приглушённого кадра: меню, «Пропустить» и карточку под ней
+        // гасим — иначе название, время и полоса были видны дважды
+        val saverAlpha = animateFloatAsState(if (saver) 1f else 0f, tween(1_000), label = "saver")
+        val saverLeft by remember { derivedStateOf { saverAlpha.value > 0f } }
+        val controlsAlpha = animateFloatAsState(if (controls && !blocking && !dialog && panel == null && !saver) 1f else 0f, tween(200), label = "controls")
+        // кадр перемотки над полосой закрывал «Пропустить эндинг» (кнопка справа, кадр у конца
+        // полосы): пока кадр виден, кнопку прячем, фокус остаётся на ней же
+        val thumbShown by remember { derivedStateOf { preview.value != null && tick.value.targetMs != null } }
+        val skipAlpha = animateFloatAsState(if (thumbShown) 0f else 1f, tween(150), label = "skipThumb")
         val controlsLeft by remember { derivedStateOf { controlsAlpha.value > 0f } }
         if (controls || controlsLeft) {
             ControlsOverlay(
@@ -505,7 +540,9 @@ fun PlayerContent(
                 focus = f,
                 onSkip = actions::skip,
                 onHiddenKey = { e -> if (!controls) hiddenKey(e, allowOk = false) else false },
-                modifier = Modifier.align(Alignment.BottomEnd).onFocusChanged { skipFocus[0] = it.hasFocus },
+                modifier = Modifier.align(Alignment.BottomEnd)
+                    .graphicsLayer { alpha = skipAlpha.value * (1f - saverAlpha.value) }
+                    .onFocusChanged { skipFocus[0] = it.hasFocus },
             )
         }
 
@@ -520,7 +557,9 @@ fun PlayerContent(
                 focus = f,
                 onPlay = actions::playNext,
                 onCancel = actions::dismissNext,
-                modifier = Modifier.align(Alignment.BottomEnd).onFocusChanged { cardFocus[0] = it.hasFocus },
+                modifier = Modifier.align(Alignment.BottomEnd)
+                    .graphicsLayer { alpha = 1f - saverAlpha.value }
+                    .onFocusChanged { cardFocus[0] = it.hasFocus },
                 total = ui.settings.nextCountdownSec,
                 ready = nextReady,
             )
@@ -577,8 +616,6 @@ fun PlayerContent(
             }
         }
 
-        val saverAlpha = animateFloatAsState(if (saver) 1f else 0f, tween(1_000), label = "saver")
-        val saverLeft by remember { derivedStateOf { saverAlpha.value > 0f } }
         if (saverLeft) {
             PauseScreensaver(ui, tick, Modifier.fillMaxSize().graphicsLayer { alpha = saverAlpha.value })
         }
@@ -611,3 +648,6 @@ private val OkKeys = setOf(Key.DirectionCenter, Key.Enter, Key.NumPadEnter)
 
 /** Сколько после «Назад, меню скрыто» следующее Назад выходит из плеера сразу. */
 private const val BACK_EXIT_WINDOW_NS = 5_000_000_000L
+
+/** Невидимый приёмник кнопок плеера (для тестов). */
+const val PLAYER_ROOT_TAG = "player-root"

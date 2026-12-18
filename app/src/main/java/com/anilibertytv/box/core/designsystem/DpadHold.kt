@@ -121,17 +121,18 @@ fun PivotRow(pivot: Dp, content: @Composable () -> Unit) {
             override val scrollAnimationSpec: AnimationSpec<Float>
                 get() = if (hold?.holding == true) snap() else smooth
 
-            // размер карточки без увеличения: самый маленький из виденных (карточки ряда одного размера)
-            private var base = Float.MAX_VALUE
+            // размер элемента без увеличения — свой для каждого вида: в ряду «Сезоны и части» в конце
+            // плитка «Вся франшиза» другого размера. С одним общим «самым маленьким» после неё
+            // постеры считались по увеличенным границам и ряд снова подёргивался (#27)
+            private val plainSize = PlainSize()
 
             // offset — положение карточки от начала ряда; сдвигаем ряд так, чтобы она встала на пивот.
             // Границы приходят с увеличением карточки в фокусе, и пока оно анимируется, левый край
             // «дышит» на несколько пикселей: ряд подёргивался влево-вправо при входе в него (↑/↓ на
             // прежнюю карточку). Центр при увеличении не двигается — по нему и считаем левый край
-            // без увеличения. Заметно больший элемент (кнопка в конце ряда) — без увеличения
+            // без увеличения ([PlainSize])
             override fun calculateScrollDistance(offset: Float, size: Float, containerSize: Float): Float {
-                if (size < base) base = size
-                val plain = if (size <= base * (FocusScale.Poster + 0.02f)) base else size
+                val plain = plainSize.of(size)
                 val d = offset + (size - plain) / 2 - pivotPx
                 return if (kotlin.math.abs(d) < 1f) 0f else d
             }
