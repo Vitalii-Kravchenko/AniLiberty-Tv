@@ -30,6 +30,8 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.runInterruptible
 import okhttp3.OkHttpClient
 import okhttp3.Request
+import kotlinx.coroutines.isActive
+import com.anilibertytv.box.core.diag.DiagQuiet
 import java.io.IOException
 import javax.inject.Inject
 import javax.inject.Singleton
@@ -96,7 +98,7 @@ class PlaybackWarmup @Inject constructor(
             val url = q.url(ep) ?: return
             // плейлист: заодно открывается соединение (TLS, HTTP/2), его потом возьмёт плеер
             val text = runInterruptible {
-                http.newCall(Request.Builder().url(url).header("User-Agent", ApiConfig.userAgent(BuildConfig.VERSION_NAME)).build()).execute().use { r ->
+                http.newCall(Request.Builder().url(url).header("User-Agent", ApiConfig.userAgent(BuildConfig.VERSION_NAME)).tag(DiagQuiet::class.java, DiagQuiet).build()).execute().use { r ->
                     if (!r.isSuccessful) throw IOException("HTTP ${r.code}")
                     r.body.string()
                 }
@@ -119,8 +121,10 @@ class PlaybackWarmup @Inject constructor(
         } catch (e: CancellationException) {
             throw e
         } catch (e: Exception) {
-            // не вышло — плеер просто начнёт из сети, как раньше
-            log.w("warmup", "быстрый старт: ${e.javaClass.simpleName}")
+            // ушли со страницы релиза: поток прерван (InterruptedIOException) — это не сбой
+            if (!coroutineContext.isActive) return
+            // не вышло (сервер видео не ответил вовремя) — плеер просто начнёт из сети, как раньше
+            log.i("warmup", "быстрый старт не успел: ${e.javaClass.simpleName}")
         }
     }
 

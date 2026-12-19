@@ -631,7 +631,7 @@ private fun Episodes(
         }
         Spacer(Modifier.height(4.dp))
         val entry = rememberRowEntry()
-        PivotRow(pivot = AppDimens.SafeH) {
+        PivotRow(pivot = AppDimens.SafeH, state = entry.state) {
             LazyRow(
                 state = entry.state,
                 contentPadding = PaddingValues(horizontal = AppDimens.SafeH, vertical = 12.dp),
@@ -746,7 +746,7 @@ private fun PosterRow(
         RowHeader(title, subtitle)
         Spacer(Modifier.height(4.dp))
         val entry = rememberRowEntry()
-        PivotRow(pivot = AppDimens.SafeH) {
+        PivotRow(pivot = AppDimens.SafeH, state = entry.state) {
             LazyRow(
                 state = entry.state,
                 contentPadding = PaddingValues(horizontal = AppDimens.SafeH, vertical = 12.dp),

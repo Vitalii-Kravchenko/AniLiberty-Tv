@@ -6,6 +6,7 @@ import androidx.datastore.preferences.core.edit
 import androidx.datastore.preferences.core.longPreferencesKey
 import com.anilibertytv.box.core.account.SessionRepository
 import com.anilibertytv.box.core.datastore.appPrefs
+import com.anilibertytv.box.core.diag.DiagQuiet
 import com.anilibertytv.shared.ads.AdAccount
 import com.anilibertytv.shared.ads.AdCreativePlayer
 import com.anilibertytv.shared.ads.AdRules
@@ -141,7 +142,7 @@ class AdsRepository @Inject constructor(
     /** Файл ролика отвечает: первые байты, без скачивания целиком. */
     private suspend fun reachable(url: String, ua: String, site: String): Boolean {
         val req = runCatching {
-            Request.Builder().url(url).header("User-Agent", ua).header("Referer", "$site/").header("Range", "bytes=0-1023").build()
+            Request.Builder().url(url).header("User-Agent", ua).header("Referer", "$site/").header("Range", "bytes=0-1023").tag(DiagQuiet::class.java, DiagQuiet).build()
         }.getOrNull() ?: return false
         val call = http.newCall(req)
         return suspendCancellableCoroutine { cont ->
@@ -215,6 +216,7 @@ class AdsRepository @Inject constructor(
             .header("Accept", "*/*")
             .header("Origin", site)
             .header("Referer", "$site/")
+            .tag(DiagQuiet::class.java, DiagQuiet)
             .build()
         val call = http.newCall(req)
         return suspendCancellableCoroutine { cont ->

@@ -25,6 +25,8 @@ import org.junit.Assert.assertTrue
 import org.junit.Rule
 import com.anilibertytv.box.core.designsystem.PlainSize
 import com.anilibertytv.box.core.designsystem.rowDistance
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.focus.onFocusChanged
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.annotation.Config
@@ -96,12 +98,13 @@ class GridScrollTest {
 
     /** Жалоба с приставки (#9): после ↓ на 2–3 ряд и → в нижнем ряду верхний видимый ряд обрезан. */
     @Test fun topRowNeverCut() {
+        var focused = -1
         val items = (0 until 40).map { i ->
             Samples.others[i % Samples.others.size].copy(id = 1000 + i, alias = "g$i", name = NameDto(if (i % 3 == 0) "Очень длинное название аниме номер $i для двух строк" else "Аниме $i"))
         }
         val state = LazyGridState()
         compose.setContent {
-            AniLibertyTheme { ReleaseGrid(items, state = state) { r, _, w -> ReleaseGridCard(r, w, {}) } }
+            AniLibertyTheme { ReleaseGrid(items, state = state) { r, i, w -> ReleaseGridCard(r, w, {}, Modifier.onFocusChanged { if (it.hasFocus) focused = i }) } }
         }
         compose.waitForIdle()
         compose.onAllNodes(hasClickAction()).onFirst().requestFocus()
@@ -115,6 +118,11 @@ class GridScrollTest {
                 .filter { it.offset.y < info.viewportStartOffset - 4 && it.offset.y + it.size.height > info.viewportStartOffset + 4 }
                 .map { "#${it.index} y=${it.offset.y} h=${it.size.height}" }
             assertTrue("$step: верхний ряд обрезан $cut", cut.isEmpty())
+            // ряд с фокусом виден целиком, с названием в две строки (#9: снизу обрезало подписи)
+            val row = info.visibleItemsInfo.firstOrNull { it.index == focused }
+            assertTrue("$step: карточка с фокусом не видна", row != null)
+            val bottom = info.visibleItemsInfo.filter { it.offset.y == row!!.offset.y }.maxOf { it.offset.y + it.size.height }
+            assertTrue("$step: низ ряда с фокусом обрезан (низ $bottom, край ${info.viewportEndOffset})", bottom <= info.viewportEndOffset)
         }
         listOf("d1" to Key.DirectionDown, "d2" to Key.DirectionDown, "r1" to Key.DirectionRight, "r2" to Key.DirectionRight, "d3" to Key.DirectionDown, "r3" to Key.DirectionRight, "u1" to Key.DirectionUp, "u2" to Key.DirectionUp)
             .forEach { (n, k) -> press(k); check(n) }

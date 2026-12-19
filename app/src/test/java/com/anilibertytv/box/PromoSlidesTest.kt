@@ -113,4 +113,35 @@ class PromoSlidesTest {
 
     @Config(qualifiers = "ru-w960dp-h540dp-land-television-tvdpi")
     @Test fun adSlide720p() = shots("home-promo-ad-720p", 1f)
+
+    /**
+     * Жалоба с приставки: главная без нажатий — через какое-то время само раскрывалось боковое меню.
+     * Слайды меняются каждые 8 с; у рекламного слайда другие кнопки, кнопка с фокусом исчезала,
+     * и фокус уходил в меню. Фокус должен оставаться на кнопке слайда.
+     */
+    @Test fun autoSlidesKeepFocusInHero() {
+        val data = Samples.home.copy(slides = HomeViewModel.slides(listOf(withRelease, ad, tg, notice), Samples.others))
+        compose.setContent {
+            AniLibertyTheme {
+                AppScaffold(RailItem.Home, {}) {
+                    HomeContent(UiState.Content(data), Samples.continueItems, false, {})
+                }
+            }
+        }
+        compose.waitForIdle()
+        compose.mainClock.advanceTimeBy(600)
+        assertEquals("Смотреть", focused())
+        // и с «Подробнее»: у рекламного слайда её нет
+        compose.onRoot().performKeyInput { pressKey(Key.DirectionRight) }
+        compose.mainClock.advanceTimeBy(300)
+        assertEquals("Подробнее", focused())
+        val seen = mutableListOf<String>()
+        repeat(6) {
+            compose.mainClock.advanceTimeBy(8_100)
+            seen += focused()
+        }
+        assertEquals(seen.toString(), listOf("Забрать кристаллы!", "Подписаться на канал", "Подробнее", "Смотреть", "Смотреть", "Смотреть"), seen)
+        // меню не раскрылось: подписей пунктов нет
+        compose.onNode(hasText("Каталог")).assertDoesNotExist()
+    }
 }

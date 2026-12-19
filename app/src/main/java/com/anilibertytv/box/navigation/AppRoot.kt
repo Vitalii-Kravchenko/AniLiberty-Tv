@@ -585,6 +585,23 @@ fun AppScaffold(
         withTimeoutOrNull(1_500) { snapshotFlow { contentFocused }.first { it } }
         overlayLock = false
     }
+    // Возвращение в приложение (аниме выбрали на главном экране телевизора): окно снова получает
+    // фокус, и пока ссылка не открыла релиз, Android мог отдать фокус меню — оно мелькало,
+    // раскрываясь на мгновение. Пока окно без фокуса и сразу после возвращения меню фокус не
+    // принимает, пока экран не возьмёт фокус (не дольше 1,5 с). Если уходили из меню — не трогаем
+    val windowFocused = windowInfo.isWindowFocused
+    var windowLock by remember { mutableStateOf(false) }
+    LaunchedEffect(windowFocused) {
+        if (!windowFocused) {
+            windowLock = !railFocused
+            return@LaunchedEffect
+        }
+        if (!windowLock) return@LaunchedEffect
+        withFrameNanos { }
+        if (!contentFocused && !railFocused) runCatching { contentFocus.requestFocus() }
+        withTimeoutOrNull(1_500) { snapshotFlow { contentFocused }.first { it } }
+        windowLock = false
+    }
     // фокус хоть раз уходил из меню после последнего выбора вкладки
     var leftRail by remember { mutableStateOf(true) }
     val scope = rememberCoroutineScope()
@@ -631,7 +648,7 @@ fun AppScaffold(
                 }
                 // меню гаснет вместе с уходящим экраном, а не пропадает рывком
                 AnimatedVisibility(showRail, enter = fadeIn(tween(Motion.Medium)), exit = if (railFadesOut) fadeOut(tween(Motion.Short)) else ExitTransition.None) {
-                    NavRail(selected = selected, onSelect = select, modifier = Modifier.onFocusChanged { railFocused = it.hasFocus; if (!it.hasFocus) leftRail = true }, forceExpanded = forceExpanded, dotOn = dotOn, onLogoPlaced = onLogoPlaced, logoHidden = logoHidden, account = account, focusable = showRail && !railLocked && !overlayLock)
+                    NavRail(selected = selected, onSelect = select, modifier = Modifier.onFocusChanged { railFocused = it.hasFocus; if (!it.hasFocus) leftRail = true }, forceExpanded = forceExpanded, dotOn = dotOn, onLogoPlaced = onLogoPlaced, logoHidden = logoHidden, account = account, focusable = showRail && !railLocked && !overlayLock && !windowLock)
                 }
             }
         }

@@ -316,11 +316,19 @@ private fun HomeLoaded(
         slides.forEach { s -> if (!s.banner) s.release?.let { onWantCover(it.id) } }
     }
     // автосмена слайдов каждые 8 с, только пока фокус в hero
+    // «Подробнее» есть только у слайда с релизом: если фокус на ней, а следующий слайд —
+    // объявление, сначала переносим фокус на главную кнопку, иначе он терялся и уходил в меню
+    val detailsFocused = remember { booleanArrayOf(false) }
     LaunchedEffect(heroFocused, slides.size) {
         if (heroFocused && slides.size > 1) {
             while (true) {
                 delay(8000)
-                slide = (slide + 1) % slides.size
+                val next = (slide + 1) % slides.size
+                if (detailsFocused[0] && slides[next].promo != null) {
+                    runCatching { watch.requestFocus() }
+                    withFrameNanos { }
+                }
+                slide = next
             }
         }
     }
@@ -411,6 +419,7 @@ private fun HomeLoaded(
                                 promoDialog = p
                             }
                         },
+                        onDetailsFocus = { detailsFocused[0] = it },
                     )
                 }
                 if (loginHint) {
@@ -591,7 +600,7 @@ private fun LazyListScope.row(
         Column(Modifier.onFocusChanged { if (it.hasFocus) bring(key) }) {
             RowHeader(title, subtitle, icon)
             Spacer(Modifier.height(4.dp))
-            PivotRow(pivot = AppDimens.SafeH) {
+            PivotRow(pivot = AppDimens.SafeH, state = entry.state) {
                 LazyRow(
                     state = entry.state,
                     // запас сверху/снизу, чтобы увеличенная карточка и рамка не обрезались
@@ -679,27 +688,34 @@ private fun HeroActions(
     onWatch: () -> Unit,
     onDetails: () -> Unit,
     onPromo: () -> Unit,
+    onDetailsFocus: (Boolean) -> Unit = {},
 ) {
     Column(modifier.padding(horizontal = AppDimens.SafeH)) {
         Row(horizontalArrangement = Arrangement.spacedBy(12.dp), modifier = Modifier.focusRestorer(watchRequester)) {
-            if (promo != null) {
-                // промо без релиза: ссылка (на ТВ — QR в окне) или текст объявления
+            // главная кнопка — один и тот же элемент на всех слайдах, меняются только подпись и
+            // действие. Раньше у рекламного слайда была своя кнопка: при автосмене слайда кнопка
+            // с фокусом исчезала, фокус уходил в боковое меню, и оно само раскрывалось
+            AppButton(
+                when {
+                    promo == null -> stringResource(R.string.action_watch)
+                    promo.url != null -> promo.urlLabel?.takeIf { it.isNotBlank() } ?: stringResource(R.string.promo_open)
+                    // промо без релиза: ссылка (на ТВ — QR в окне) или текст объявления
+                    else -> stringResource(R.string.action_details)
+                },
+                onClick = if (promo == null) onWatch else onPromo,
+                icon = when {
+                    promo == null -> AppIcons.Play
+                    promo.url != null -> AppIcons.ChevronRight
+                    else -> AppIcons.Info
+                },
+                primary = true,
+                modifier = Modifier.focusRequester(watchRequester).then(focusMod("hero:watch") {}),
+            )
+            if (promo == null) {
                 AppButton(
-                    if (promo.url != null) promo.urlLabel?.takeIf { it.isNotBlank() } ?: stringResource(R.string.promo_open) else stringResource(R.string.action_details),
-                    onClick = onPromo,
-                    icon = if (promo.url != null) AppIcons.ChevronRight else AppIcons.Info,
-                    primary = true,
-                    modifier = Modifier.focusRequester(watchRequester).then(focusMod("hero:watch") {}),
+                    stringResource(R.string.action_details), onClick = onDetails, icon = AppIcons.Info,
+                    modifier = Modifier.onFocusChanged { onDetailsFocus(it.isFocused) }.then(focusMod("hero:details") {}),
                 )
-            } else {
-                AppButton(
-                    stringResource(R.string.action_watch),
-                    onClick = onWatch,
-                    icon = AppIcons.Play,
-                    primary = true,
-                    modifier = Modifier.focusRequester(watchRequester).then(focusMod("hero:watch") {}),
-                )
-                AppButton(stringResource(R.string.action_details), onClick = onDetails, icon = AppIcons.Info, modifier = focusMod("hero:details") {})
             }
         }
         if (slides > 1) {

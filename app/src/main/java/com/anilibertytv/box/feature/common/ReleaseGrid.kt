@@ -107,7 +107,7 @@ fun ReleaseGrid(
                 info.visibleItemsInfo.none { it.offset.y < info.viewportStartOffset - 4 && it.offset.y + it.size.height > info.viewportStartOffset + 4 }
             }
         }
-        EdgeScroll(top = GridDimens.FocusRoom, bottom = GridDimens.FocusRoom + 64.dp, alignRows = true, aligned = aligned) {
+        EdgeScroll(top = GridDimens.FocusRoom, bottom = GridDimens.FocusRoom + 64.dp, alignRows = true, aligned = aligned, grid = state) {
             LazyVerticalGrid(
                 columns = GridCells.Fixed(cols),
                 state = state,

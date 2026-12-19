@@ -6,6 +6,8 @@ import androidx.compose.animation.core.snap
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.gestures.BringIntoViewSpec
 import androidx.compose.foundation.gestures.LocalBringIntoViewSpec
+import androidx.compose.foundation.lazy.LazyListState
+import androidx.compose.foundation.lazy.grid.LazyGridState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.Stable
@@ -110,10 +112,10 @@ fun Modifier.dpadHold(state: DpadHoldState): Modifier = onPreviewKeyEvent { e ->
  * сам не даёт прокрутить дальше края. При удержании кнопки — без анимации.
  */
 @Composable
-fun PivotRow(pivot: Dp, content: @Composable () -> Unit) {
+fun PivotRow(pivot: Dp, state: LazyListState? = null, content: @Composable () -> Unit) {
     val hold = LocalDpadHold.current
     val pivotPx = with(LocalDensity.current) { pivot.toPx() }
-    val spec = remember(hold, pivotPx) {
+    val spec = remember(hold, pivotPx, state) {
         object : BringIntoViewSpec {
             private val smooth: AnimationSpec<Float> = tween(Motion.Medium, easing = Motion.Standard)
 
@@ -133,12 +135,41 @@ fun PivotRow(pivot: Dp, content: @Composable () -> Unit) {
             // без увеличения ([PlainSize])
             override fun calculateScrollDistance(offset: Float, size: Float, containerSize: Float): Float {
                 val plain = plainSize.of(size)
-                val d = offset + (size - plain) / 2 - pivotPx
+                // положение по раскладке ряда — без увеличения и рамки фокуса (они рисуются поверх
+                // и соседей не двигают, а границы для прокрутки приходят уже увеличенными). Элемент
+                // узнаём по центру: при увеличении он не смещается. Без состояния ряда — по [plain]
+                val left = state?.let { exactStart(it, offset + size / 2) } ?: (offset + (size - plain) / 2)
+                val d = left - pivotPx
                 return if (kotlin.math.abs(d) < 1f) 0f else d
             }
         }
     }
     CompositionLocalProvider(LocalBringIntoViewSpec provides spec, content = content)
+}
+
+/** Верх и высота элемента сетки, в который попадает [center] (от края сетки с отступом). */
+internal fun exactCell(state: LazyGridState, center: Float): Pair<Float, Float>? {
+    val info = state.layoutInfo
+    val before = info.beforeContentPadding
+    val hit = info.visibleItemsInfo.firstOrNull {
+        val top = it.offset.y + before
+        center >= top && center <= top + it.size.height
+    } ?: return null
+    // высота ряда — по самой высокой карточке в нём (название в две строки): иначе ←/→ на
+    // соседнюю карточку с длинным названием подталкивали бы сетку
+    val row = info.visibleItemsInfo.filter { it.offset.y == hit.offset.y }.maxOf { it.size.height }
+    return (hit.offset.y + before).toFloat() to row.toFloat()
+}
+
+/** Левый край элемента ряда, в который попадает [center], по раскладке (от края ряда с отступом). */
+internal fun exactStart(state: LazyListState, center: Float): Float? {
+    val info = state.layoutInfo
+    val before = info.beforeContentPadding
+    for (item in info.visibleItemsInfo) {
+        val start = (item.offset + before).toFloat()
+        if (center >= start && center <= start + item.size) return start
+    }
+    return null
 }
 
 /**
@@ -196,13 +227,20 @@ fun rowDistance(offset: Float, size: Float, containerSize: Float, topPx: Float, 
  * пока она увеличивается, — и в нижних рядах картинка подёргивалась вверх-вниз.
  */
 @Composable
-fun EdgeScroll(top: Dp, bottom: Dp, alignRows: Boolean = false, aligned: () -> Boolean = { true }, content: @Composable () -> Unit) {
+fun EdgeScroll(
+    top: Dp,
+    bottom: Dp,
+    alignRows: Boolean = false,
+    aligned: () -> Boolean = { true },
+    grid: LazyGridState? = null,
+    content: @Composable () -> Unit,
+) {
     val hold = LocalDpadHold.current
     val density = LocalDensity.current
     val topPx = with(density) { top.toPx() }
     val bottomPx = with(density) { bottom.toPx() }
     val isAligned by rememberUpdatedState(aligned)
-    val spec = remember(hold, topPx, bottomPx, alignRows) {
+    val spec = remember(hold, topPx, bottomPx, alignRows, grid) {
         object : BringIntoViewSpec {
             private val smooth: AnimationSpec<Float> = tween(Motion.Medium, easing = Motion.Standard)
             private val plain = PlainSize()
@@ -212,7 +250,14 @@ fun EdgeScroll(top: Dp, bottom: Dp, alignRows: Boolean = false, aligned: () -> B
                 get() = if (hold?.holding == true) snap() else smooth
 
             override fun calculateScrollDistance(offset: Float, size: Float, containerSize: Float): Float {
-                if (alignRows) return rowDistance(offset, size, containerSize, topPx, bottomPx, isAligned(), plain.of(size))
+                if (alignRows) {
+                    // по раскладке сетки: весь элемент целиком (постер, год и название), без
+                    // увеличения и рамки фокуса. Снизу — тот же запас, что сверху: название
+                    // больше не обрезается, сколько бы строк оно ни заняло (#9)
+                    val cell = grid?.let { exactCell(it, offset + size / 2) }
+                    if (cell != null) return rowDistance(cell.first, cell.second, containerSize, topPx, topPx, isAligned())
+                    return rowDistance(offset, size, containerSize, topPx, bottomPx, isAligned(), plain.of(size))
+                }
                 // границы приходят с увеличением карточки в фокусе (до ×1,06), и пока оно анимируется,
                 // они «дышат» на несколько пикселей. Мелкий выход за край не считаем — иначе ←/→
                 // подталкивали сетку; запас у краёв больше этого допуска, и карточку не обрезает
