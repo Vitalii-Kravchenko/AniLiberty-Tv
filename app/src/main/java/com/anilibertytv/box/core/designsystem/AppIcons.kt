@@ -93,6 +93,7 @@ object AppIcons {
     val Sort: ImageVector by lazy { icon("Sort", "m21 16-4 4-4-4", "M17 20V4", "m3 8 4-4 4 4", "M7 4v16") }
     val Phone: ImageVector by lazy { icon("Phone", "M7,2h10a2,2 0 0 1 2,2v16a2,2 0 0 1 -2,2h-10a2,2 0 0 1 -2,-2v-16a2,2 0 0 1 2,-2z", "M12 18h.01") }
     val Eye: ImageVector by lazy { icon("Eye", "M2.062 12.348a1 1 0 0 1 0-.696 10.75 10.75 0 0 1 19.876 0 1 1 0 0 1 0 .696 10.75 10.75 0 0 1-19.876 0", circle(12f, 12f, 3f)) }
+    val EyeOff: ImageVector by lazy { icon("EyeOff", "M10.733 5.076a10.744 10.744 0 0 1 11.205 6.575 1 1 0 0 1 0 .696 10.747 10.747 0 0 1-1.444 2.49", "M14.084 14.158a3 3 0 0 1-4.242-4.242", "M17.479 17.499a10.75 10.75 0 0 1-15.417-5.151 1 1 0 0 1 0-.696 10.75 10.75 0 0 1 4.446-5.143", "m2 2 20 20") }
     val Shift: ImageVector by lazy { icon("Shift", "M9 18v-6H5l7-7 7 7h-4v6H9z") }
     val ShiftLocked: ImageVector by lazy { filled("ShiftLocked", "M8 18v-5H3.6L12 4.2l8.4 8.8H16v5zM8 20h8v2H8z") }
     val Video: ImageVector by lazy { icon("Video", "M2.5 17a24.12 24.12 0 0 1 0-10 2 2 0 0 1 1.4-1.4 49.56 49.56 0 0 1 16.2 0A2 2 0 0 1 21.5 7a24.12 24.12 0 0 1 0 10 2 2 0 0 1-1.4 1.4 49.55 49.55 0 0 1-16.2 0A2 2 0 0 1 2.5 17", "m10 15 5-3-5-3z") }

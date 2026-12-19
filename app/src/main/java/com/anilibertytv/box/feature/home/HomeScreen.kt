@@ -1,5 +1,6 @@
 package com.anilibertytv.box.feature.home
 
+import com.anilibertytv.box.feature.common.keepErrorWhileLoading
 import com.anilibertytv.box.feature.common.OfflineBadge
 import com.anilibertytv.box.feature.genres.FranchiseCard
 import com.anilibertytv.box.feature.genres.GenreTile
@@ -244,7 +245,7 @@ fun HomeContent(
     covers: State<Map<Int, CoverEntry>> = NoCovers,
     onWantCover: (Int) -> Unit = {},
 ) {
-    when (state) {
+    when (val state = state.keepErrorWhileLoading()) {
         UiState.Loading -> HomeSkeleton()
         UiState.Empty -> ErrorState(stringResource(R.string.home_empty_title), stringResource(R.string.home_empty_text), onRetry)
         is UiState.Error -> ErrorState(

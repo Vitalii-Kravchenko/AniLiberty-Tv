@@ -71,7 +71,15 @@ data class PasswordForm(
 class LoginViewModel @Inject constructor(
     private val session: SessionRepository,
     private val api: AccountApi,
+    @dagger.hilt.android.qualifiers.ApplicationContext private val context: android.content.Context,
 ) : ViewModel() {
+
+    /** Есть ли сеть с интернетом: без неё «Войти» сразу говорит «Нет соединения», без «Входим…». */
+    private fun online(): Boolean {
+        val cm = context.getSystemService(android.net.ConnectivityManager::class.java) ?: return true
+        val caps = cm.getNetworkCapabilities(cm.activeNetwork) ?: return false
+        return caps.hasCapability(android.net.NetworkCapabilities.NET_CAPABILITY_INTERNET)
+    }
 
     private val _otp = MutableStateFlow<OtpState>(OtpState.Loading)
     val otp: StateFlow<OtpState> = _otp.asStateFlow()
@@ -123,7 +131,13 @@ class LoginViewModel @Inject constructor(
             _form.update { it.copy(error = R.string.password_empty, current = if (login.isEmpty()) LoginField.Login else LoginField.Password) }
             return
         }
-        _form.update { it.copy(busy = true, error = null) }
+        if (!online()) {
+            _form.update { it.copy(error = R.string.password_network) }
+            return
+        }
+        // прежняя ошибка остаётся до ответа: иначе строка под кнопками пропадала и появлялась
+        // снова, а подсказка «Удобнее с телефона?» прыгала вверх-вниз
+        _form.update { it.copy(busy = true) }
         viewModelScope.launch {
             val error = try {
                 when (val r = api.passwordLogin(login, password)) {

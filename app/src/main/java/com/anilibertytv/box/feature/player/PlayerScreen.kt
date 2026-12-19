@@ -334,7 +334,9 @@ fun PlayerContent(
             if ((!focusInside[0] || rootFocused[0]) && pendingFocus == null) pendingFocus = f.play
         }
     }
-    LaunchedEffect(dialog, blocking) {
+    // и при каждой новой ошибке: экран загрузки между ними тоже «блокирующий», и без этого ключа
+    // вернувшаяся ошибка оставалась без фокуса
+    LaunchedEffect(dialog, blocking, ui.problem) {
         if (dialog) {
             controls = false
             pendingFocus = f.resume

@@ -1,5 +1,6 @@
 package com.anilibertytv.box.feature.genres
 
+import com.anilibertytv.box.feature.common.keepErrorWhileLoading
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -118,7 +119,7 @@ fun FranchiseContent(state: UiState<FranchiseDto>, onOpen: (String) -> Unit, onR
 
     val pad = PaddingValues(start = 28.dp, end = AppDimens.SafeH, top = AppDimens.SafeV + 8.dp, bottom = AppDimens.SafeV + 24.dp)
     val minCols = gridMinColumns(6)
-    when (state) {
+    when (val state = state.keepErrorWhileLoading()) {
         is UiState.Content -> ReleaseGrid(
             items = parts,
             state = grid,

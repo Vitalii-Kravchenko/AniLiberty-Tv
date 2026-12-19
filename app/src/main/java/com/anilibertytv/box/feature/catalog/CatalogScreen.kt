@@ -1,5 +1,6 @@
 package com.anilibertytv.box.feature.catalog
 
+import com.anilibertytv.box.feature.common.keepErrorWhileLoading
 import androidx.compose.foundation.background
 import androidx.compose.foundation.focusGroup
 import androidx.compose.foundation.layout.Arrangement
@@ -180,7 +181,7 @@ fun CatalogContent(
                 .padding(start = 28.dp, end = 20.dp, top = AppDimens.SafeV + 8.dp, bottom = AppDimens.SafeV + 16.dp),
         ) {
             PanelTitle(luckyLoading, actions::lucky)
-            when (refs) {
+            when (val refs = refs.keepErrorWhileLoading()) {
                 is UiState.Content -> FilterPanel(refs.data, filter, actions, sortFocus, panelFocus, onSheet = { sheet = it })
                 is UiState.Error -> {
                     Spacer(Modifier.height(20.dp))
@@ -195,11 +196,12 @@ fun CatalogContent(
             ResultsHeader(refs, filter, results, actions, onEmptied = { runCatching { sortFocus.requestFocus() } })
             Spacer(Modifier.height(6.dp))
             val pad = PaddingValues(start = 20.dp, end = 32.dp, top = GridDimens.FocusRoom, bottom = AppDimens.SafeV + 24.dp)
+            val failed = keepErrorWhileLoading(results.error, results.loading)
             when {
-                results.firstLoad -> GridSkeleton(contentPadding = pad)
-                results.items.isEmpty() && results.error != null -> Box(Modifier.padding(start = 8.dp)) {
-                    ErrorState(stringResource(R.string.catalog_offline_title), stringResource(R.string.catalog_offline_text), actions::retry, details = results.error)
+                results.items.isEmpty() && failed != null -> Box(Modifier.padding(start = 8.dp)) {
+                    ErrorState(stringResource(R.string.catalog_offline_title), stringResource(R.string.catalog_offline_text), actions::retry, details = failed)
                 }
+                results.firstLoad -> GridSkeleton(contentPadding = pad)
                 results.items.isEmpty() -> EmptyResults(filter, actions)
                 else -> ReleaseGrid(
                     items = results.items,

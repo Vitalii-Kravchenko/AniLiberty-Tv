@@ -1,5 +1,6 @@
 package com.anilibertytv.box.feature.genres
 
+import com.anilibertytv.box.feature.common.keepErrorWhileLoading
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Spacer
@@ -99,6 +100,7 @@ fun GenreContent(name: String, results: PagedState<ReleaseDto>, onOpen: (String)
         Spacer(Modifier.height(6.dp))
         val pad = PaddingValues(start = 28.dp, end = AppDimens.SafeH, top = GridDimens.FocusRoom, bottom = AppDimens.SafeV + 24.dp)
         val minCols = gridMinColumns(6)
+        val failed = keepErrorWhileLoading(results.error, results.loading)
         when {
             ready -> ReleaseGrid(
                 items = results.items,
@@ -118,7 +120,7 @@ fun GenreContent(name: String, results: PagedState<ReleaseDto>, onOpen: (String)
                         .onFocusChanged { if (it.hasFocus) lastFocus = r.id },
                 )
             }
-            results.error != null -> ErrorState(stringResource(R.string.genres_error_title), stringResource(R.string.catalog_offline_text), onRetry, details = results.error)
+            failed != null -> ErrorState(stringResource(R.string.genres_error_title), stringResource(R.string.catalog_offline_text), onRetry, details = failed)
             results.loading -> GridSkeleton(minColumns = minCols, contentPadding = pad)
             else -> Text(stringResource(R.string.genres_empty), style = AppType.BodyL, color = AppColors.Muted, modifier = Modifier.padding(start = 40.dp, top = 32.dp))
         }

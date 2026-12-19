@@ -1,5 +1,6 @@
 package com.anilibertytv.box.feature.common
 
+import com.anilibertytv.box.core.util.UiState
 import com.anilibertytv.box.core.designsystem.AppDialog
 import com.anilibertytv.box.core.designsystem.requestFocusAfterFrame
 import androidx.compose.ui.text.style.TextAlign
@@ -40,6 +41,26 @@ import com.anilibertytv.box.core.designsystem.AppColors
 import com.anilibertytv.box.core.designsystem.AppDimens
 import com.anilibertytv.box.core.designsystem.AppIcons
 import com.anilibertytv.box.core.designsystem.AppType
+
+/**
+ * «Повторить» после ошибки: пока идёт новая попытка, на экране остаётся ошибка с фокусом на
+ * кнопке. Раньше на её месте на мгновение появлялся скелет без фокусируемых элементов — фокус
+ * уходил в боковое меню, оно мигало, а потом ошибка возвращалась (жалоба с приставки без сети).
+ */
+@Composable
+fun <T> UiState<T>.keepErrorWhileLoading(): UiState<T> {
+    val last = remember { arrayOfNulls<UiState.Error>(1) }
+    if (this is UiState.Error) last[0] = this else if (this !is UiState.Loading) last[0] = null
+    return if (this is UiState.Loading) last[0] ?: this else this
+}
+
+/** То же для списков со страницами: ошибка [error] держится, пока идёт повтор ([loading]). */
+@Composable
+fun keepErrorWhileLoading(error: String?, loading: Boolean): String? {
+    val last = remember { arrayOfNulls<String>(1) }
+    if (error != null) last[0] = error else if (!loading) last[0] = null
+    return error ?: if (loading) last[0] else null
+}
 
 /** Экран ошибки (§4.15): иконка, заголовок, пояснение и «Повторить» с фокусом. */
 @Composable

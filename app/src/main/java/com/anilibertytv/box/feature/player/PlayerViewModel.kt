@@ -255,8 +255,10 @@ class PlayerViewModel @Inject constructor(
         load()
     }
 
-    fun load() {
-        _ui.update { it.copy(problem = null) }
+    fun load(retry: Boolean = false) {
+        // повтор: экран ошибки остаётся, пока идёт попытка (раньше он пропадал на мгновение,
+        // и вернувшаяся ошибка оставалась без фокуса — пульт не работал, только Назад)
+        if (!retry) _ui.update { it.copy(problem = null) }
         viewModelScope.launch {
             try {
                 val settings = prefs.playerNow()
@@ -265,7 +267,7 @@ class PlayerViewModel @Inject constructor(
                 val tcs = progress.release(r.id).first()
                 _ui.update {
                     it.copy(
-                        release = r, episodes = episodes, timecodes = tcs, settings = settings, speed = settings.speed, quality = settings.quality,
+                        release = r, episodes = episodes, timecodes = tcs, settings = settings, speed = settings.speed, quality = settings.quality, problem = null,
                         frame = if (settings.fillScreen) FrameMode.Fill else FrameMode.Fit,
                     )
                 }
@@ -763,7 +765,7 @@ class PlayerViewModel @Inject constructor(
     fun retry() {
         val ui = _ui.value
         val ep = ui.episode
-        if (ep == null || ui.problem is Problem.Load) { load(); return }
+        if (ep == null || ui.problem is Problem.Load) { load(retry = true); return }
         retries = 0
         _ui.update { it.copy(problem = null) }
         val pos = _player.value?.currentPosition ?: resumeAfterStartMs

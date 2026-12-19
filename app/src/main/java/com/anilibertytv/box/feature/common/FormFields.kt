@@ -186,12 +186,12 @@ internal fun InputField(
     }
 }
 
+/** «Показать / скрыть пароль»: квадратная кнопка со значком глаза (перечёркнутый — пароль виден). */
 @Composable
 internal fun ShowToggle(shown: Boolean, onClick: () -> Unit) {
-    var focused by remember { mutableStateOf(false) }
     Surface(
         onClick = onClick,
-        modifier = Modifier.heightIn(min = 56.dp).onFocusChanged { focused = it.isFocused },
+        modifier = Modifier.size(56.dp),
         shape = ClickableSurfaceDefaults.shape(RoundedCornerShape(12.dp)),
         scale = ClickableSurfaceDefaults.scale(focusedScale = 1f),
         colors = ClickableSurfaceDefaults.colors(
@@ -201,10 +201,12 @@ internal fun ShowToggle(shown: Boolean, onClick: () -> Unit) {
             focusedContentColor = AppColors.Bg,
         ),
     ) {
-        Row(Modifier.heightIn(min = 56.dp).padding(horizontal = 14.dp), verticalAlignment = Alignment.CenterVertically) {
-            Icon(AppIcons.Eye, contentDescription = null, modifier = Modifier.size(20.dp))
-            Spacer(Modifier.width(8.dp))
-            Text(stringResource(if (shown) R.string.password_hide else R.string.password_show), style = AppType.Label, maxLines = 1)
+        Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+            Icon(
+                if (shown) AppIcons.EyeOff else AppIcons.Eye,
+                contentDescription = stringResource(if (shown) R.string.password_hide else R.string.password_show),
+                modifier = Modifier.size(24.dp),
+            )
         }
     }
 }

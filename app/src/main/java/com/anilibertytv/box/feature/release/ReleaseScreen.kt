@@ -1,5 +1,10 @@
 package com.anilibertytv.box.feature.release
 
+import com.anilibertytv.box.feature.common.keepErrorWhileLoading
+import androidx.compose.runtime.withFrameNanos
+import androidx.compose.ui.input.key.type
+import androidx.compose.ui.input.key.KeyEventType
+import androidx.compose.ui.input.key.onPreviewKeyEvent
 import com.anilibertytv.box.core.designsystem.rememberImageRequest
 import com.anilibertytv.box.core.designsystem.rememberFocusMemory
 import com.anilibertytv.box.core.designsystem.AppDialog
@@ -164,7 +169,7 @@ fun ReleaseContent(
     actions: AccountActions = AccountActions(),
     menu: EpisodeMenuActions = EpisodeMenuActions(),
 ) {
-    when (state) {
+    when (val state = state.keepErrorWhileLoading()) {
         UiState.Loading, UiState.Empty -> ReleaseSkeleton()
         is UiState.Error -> ErrorState(
             stringResource(R.string.release_error_title),
@@ -228,10 +233,29 @@ private fun ReleaseLoaded(
     fun revealArea(k: String, extraTop: Float = 0f): Modifier =
         Modifier.onGloballyPositioned { spans[k] = it }.onFocusChanged { if (it.hasFocus) revealNow(k, extraTop) }
 
+    // зритель уже жмёт кнопки — первый фокус больше не трогаем
+    var pressed by remember { mutableStateOf(false) }
     LaunchedEffect(Unit) {
         // фокус — туда, где был до плеера; иначе на главную кнопку
         val ok = lastFocus != null && restore.requestFocusAfterFrame()
+        val target = if (ok) restore else main
         if (!ok) main.requestFocusAfterFrame()
+        // страховка (жалоба с приставки, 0.8.11): аниме с главного экрана ТВ — окно в эти же кадры
+        // снова получает фокус, и общий запасной путь каркаса мог отдать его первому, что найдёт, —
+        // эпизоду. Около секунды, пока зритель ничего не нажал, возвращаем фокус на свою кнопку
+        // свой запрос не встал (кнопки ещё нет) — просим снова, пока не встанет
+        var want = lastFocus
+        var stable = 0
+        repeat(60) {
+            withFrameNanos { }
+            if (pressed) return@LaunchedEffect
+            if (want == null) {
+                if (runCatching { target.requestFocus() }.getOrDefault(false)) want = lastFocus
+            } else if (lastFocus != want) {
+                stable = 0
+                runCatching { target.requestFocus() }
+            } else if (++stable >= 20) return@LaunchedEffect
+        }
     }
 
     val playable = r.episodes.filter { it.hasHls }
@@ -239,7 +263,7 @@ private fun ReleaseLoaded(
     val cover = r.backgroundCovers.firstOrNull { !it.preview.isNullOrBlank() }
     val backdrop = cover?.preview ?: r.episodes.lastOrNull()?.preview?.best() ?: r.poster?.small()
 
-    Box(Modifier.fillMaxSize()) {
+    Box(Modifier.fillMaxSize().onPreviewKeyEvent { if (it.type == KeyEventType.KeyDown) pressed = true; false }) {
         HeroBackdrop(backdrop, placeholder = cover?.thumbnail)
         CompositionLocalProvider(LocalBringIntoViewSpec provides NoAutoScroll) {
             LazyColumn(

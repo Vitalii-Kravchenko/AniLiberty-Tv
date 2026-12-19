@@ -110,7 +110,15 @@ class HomeViewModel @Inject constructor(
     private val account: AccountApi,
     private val cache: DiskCache,
     private val coverStore: com.anilibertytv.box.core.data.CoverStore,
+    @dagger.hilt.android.qualifiers.ApplicationContext private val context: android.content.Context,
 ) : ViewModel() {
+
+    /** Есть ли сейчас сеть с интернетом (Wi-Fi выключен — нет). */
+    private fun online(): Boolean {
+        val cm = context.getSystemService(android.net.ConnectivityManager::class.java) ?: return true
+        val caps = cm.getNetworkCapabilities(cm.activeNetwork) ?: return false
+        return caps.hasCapability(android.net.NetworkCapabilities.NET_CAPABILITY_INTERNET)
+    }
 
     /** Широкие фоновые кадры релизов: hero показывает их вместо кадра эпизода. */
     val covers: StateFlow<Map<Int, com.anilibertytv.box.core.data.CoverEntry>> = coverStore.covers
@@ -217,8 +225,11 @@ class HomeViewModel @Inject constructor(
         viewModelScope.launch {
             val saved = if (_state.value is UiState.Content) null else cache.read(HOME_KEY, HomeSnapshot.serializer())
             if (saved != null && saved.value.latest.isNotEmpty()) {
-                _state.value = UiState.Content(build(saved.value))
-                if (!force && saved.fresh(DiskCache.HOME_TTL_MS)) return@launch
+                // свежий кеш в сеть не ходит, но без сети плашка «Нет соединения» нужна и ему
+                // (жалоба с приставки: Wi-Fi выключен, а на главной ни слова)
+                val offline = !online()
+                _state.value = UiState.Content(build(saved.value).copy(offline = offline))
+                if (!force && saved.fresh(DiskCache.HOME_TTL_MS) && !offline) return@launch
             }
             try {
                 // статус API выбирает зеркало; дальше ряды грузятся параллельно

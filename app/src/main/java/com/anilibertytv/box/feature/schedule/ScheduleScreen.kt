@@ -1,5 +1,6 @@
 package com.anilibertytv.box.feature.schedule
 
+import com.anilibertytv.box.feature.common.keepErrorWhileLoading
 import androidx.compose.foundation.focusGroup
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -250,7 +251,7 @@ fun ScheduleContent(
         Spacer(Modifier.height(4.dp))
         val pad = PaddingValues(start = 28.dp, end = AppDimens.SafeH, top = GridDimens.FocusRoom, bottom = AppDimens.SafeV + 24.dp)
         val minCols = gridMinColumns(6)
-        when (week) {
+        when (val week = week.keepErrorWhileLoading()) {
             is UiState.Content -> {
                 val items = data?.get(day).orEmpty()
                 if (items.isEmpty()) {

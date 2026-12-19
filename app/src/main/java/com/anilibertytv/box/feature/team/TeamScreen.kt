@@ -1,5 +1,7 @@
 package com.anilibertytv.box.feature.team
 
+import androidx.compose.ui.draw.alpha
+import com.anilibertytv.box.feature.common.keepErrorWhileLoading
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.focusGroup
@@ -151,7 +153,7 @@ fun TeamContent(state: UiState<TeamDirectory>, onRetry: () -> Unit) {
             }
         }
         Spacer(Modifier.height(14.dp))
-        when (state) {
+        when (val state = state.keepErrorWhileLoading()) {
             is UiState.Content -> {
                 val d = state.data
                 LazyRow(
@@ -273,12 +275,17 @@ fun TeamTile(u: TeamUserDto, onClick: () -> Unit, modifier: Modifier = Modifier)
             InitialAvatar(u.nickname, 44.dp)
             Spacer(Modifier.height(8.dp))
             Text(u.nickname, style = AppType.BodyStrong, maxLines = 1, overflow = TextOverflow.Ellipsis, textAlign = TextAlign.Center)
-            if (roleLine != null) {
-                Text(roleLine, style = AppType.Caption, color = AppColors.Muted, maxLines = 1, overflow = TextOverflow.Ellipsis, textAlign = TextAlign.Center)
-            }
-            badges.forEach { b ->
-                Spacer(Modifier.height(4.dp))
-                Badge(b, intern = b == stringResource(R.string.team_intern))
+            // все плитки одной высоты (жалоба с приставки: с «Стажёр» / «В отпуске» плитка была выше
+            // соседних): строка роли и строка плашек есть всегда, пустые — невидимые; две плашки — в ряд
+            Text(roleLine ?: " ", style = AppType.Caption, color = AppColors.Muted, maxLines = 1, overflow = TextOverflow.Ellipsis, textAlign = TextAlign.Center)
+            Spacer(Modifier.height(4.dp))
+            Row(horizontalArrangement = Arrangement.spacedBy(4.dp, Alignment.CenterHorizontally), modifier = Modifier.fillMaxWidth()) {
+                if (badges.isEmpty()) {
+                    Badge(stringResource(R.string.team_vacation), intern = false, modifier = Modifier.alpha(0f))
+                } else {
+                    val intern = stringResource(R.string.team_intern)
+                    badges.forEach { b -> Badge(b, intern = b == intern, modifier = Modifier.weight(1f, fill = false)) }
+                }
             }
         }
     }
@@ -286,14 +293,15 @@ fun TeamTile(u: TeamUserDto, onClick: () -> Unit, modifier: Modifier = Modifier)
 
 /** «Стажёр» (золотой) и «В отпуске» (голубой). */
 @Composable
-private fun Badge(text: String, intern: Boolean) {
+private fun Badge(text: String, intern: Boolean, modifier: Modifier = Modifier) {
     val c = if (intern) AppColors.Gold else AppColors.Info
     Text(
         text,
         style = AppType.Caption.copy(fontWeight = FontWeight.SemiBold),
         color = c,
         maxLines = 1,
-        modifier = Modifier.clip(RoundedCornerShape(6.dp)).background(c.copy(alpha = 0.16f)).padding(horizontal = 8.dp, vertical = 1.dp),
+        overflow = TextOverflow.Ellipsis,
+        modifier = modifier.clip(RoundedCornerShape(6.dp)).background(c.copy(alpha = 0.16f)).padding(horizontal = 8.dp, vertical = 1.dp),
     )
 }
 

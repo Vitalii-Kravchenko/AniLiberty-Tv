@@ -1,5 +1,6 @@
 package com.anilibertytv.box.feature.search
 
+import com.anilibertytv.box.feature.common.keepErrorWhileLoading
 import kotlinx.coroutines.delay
 import android.view.KeyEvent as NativeKeyEvent
 import androidx.activity.compose.BackHandler
@@ -303,12 +304,12 @@ fun SearchContent(
             val pad = PaddingValues(start = 24.dp, end = 32.dp, top = GridDimens.FocusRoom, bottom = AppDimens.SafeV + 24.dp)
             val minCols = gridMinColumns(4)
             val loading = if (searching) results.loading && results.items.isEmpty() else popular is UiState.Loading
-            val error = if (searching) results.error else (popular as? UiState.Error)?.message
+            val error = keepErrorWhileLoading(if (searching) results.error else (popular as? UiState.Error)?.message, loading)
             when {
-                loading -> GridSkeleton(minColumns = minCols, contentPadding = pad)
                 error != null && shown.isEmpty() -> Box(Modifier.padding(start = 0.dp)) {
                     ErrorState(stringResource(R.string.search_error_title), stringResource(R.string.catalog_offline_text), actions::retry, details = error)
                 }
+                loading -> GridSkeleton(minColumns = minCols, contentPadding = pad)
                 searching && shown.isEmpty() -> EmptyResults(query)
                 else -> ReleaseGrid(
                     items = shown,

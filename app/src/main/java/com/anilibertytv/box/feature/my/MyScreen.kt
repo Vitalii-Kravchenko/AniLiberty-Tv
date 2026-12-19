@@ -1,5 +1,6 @@
 package com.anilibertytv.box.feature.my
 
+import com.anilibertytv.box.feature.common.keepErrorWhileLoading
 import androidx.compose.foundation.focusGroup
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -225,9 +226,10 @@ fun MyContent(
         val pad = PaddingValues(start = 28.dp, end = AppDimens.SafeH, top = GridDimens.FocusRoom, bottom = AppDimens.SafeV + 24.dp)
         val minCols = gridMinColumns(6)
         val st = if (tab == MyTab.History) page.history else page.releases
+        val failed = keepErrorWhileLoading(st.error, st.loading)
         when {
+            st.items.isEmpty() && failed != null -> ErrorState(stringResource(R.string.my_error_title), stringResource(R.string.catalog_offline_text), actions.retry, details = failed)
             signedIn == null || st.firstLoad -> GridSkeleton(minColumns = minCols, contentPadding = pad)
-            st.items.isEmpty() && st.error != null -> ErrorState(stringResource(R.string.my_error_title), stringResource(R.string.catalog_offline_text), actions.retry, details = st.error)
             st.items.isEmpty() && tab != MyTab.History && !filter.isEmpty -> FilteredEmpty { actions.setFilter(FavoriteFilter()) }
             st.items.isEmpty() && tab == MyTab.History && (period != null || status != null) ->
                 FilteredEmpty { actions.setPeriod(null); actions.setStatus(null) }

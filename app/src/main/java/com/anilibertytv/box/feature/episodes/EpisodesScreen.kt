@@ -1,5 +1,6 @@
 package com.anilibertytv.box.feature.episodes
 
+import com.anilibertytv.box.feature.common.keepErrorWhileLoading
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -205,8 +206,9 @@ fun EpisodesContent(
     signedIn: Boolean = false,
 ) {
     val r = (state as? UiState.Content)?.data
-    if (state is UiState.Error) {
-        ErrorState(stringResource(R.string.release_error_title), stringResource(R.string.release_error_text), onRetry, details = state.message)
+    val failed = state.keepErrorWhileLoading()
+    if (failed is UiState.Error) {
+        ErrorState(stringResource(R.string.release_error_title), stringResource(R.string.release_error_text), onRetry, details = failed.message)
         return
     }
     val res = LocalResources.current

@@ -1,5 +1,6 @@
 package com.anilibertytv.box.feature.genres
 
+import com.anilibertytv.box.feature.common.keepErrorWhileLoading
 import androidx.compose.foundation.background
 import androidx.compose.foundation.focusGroup
 import androidx.compose.foundation.interaction.MutableInteractionSource
@@ -217,7 +218,7 @@ fun GenresContent(
 
 @Composable
 private fun <T> TabBody(state: UiState<List<T>>, onRetry: () -> Unit, content: @Composable (List<T>) -> Unit) {
-    when (state) {
+    when (val state = state.keepErrorWhileLoading()) {
         is UiState.Content -> content(state.data)
         is UiState.Error -> ErrorState(stringResource(R.string.genres_error_title), stringResource(R.string.catalog_offline_text), onRetry, details = state.message)
         UiState.Empty -> Text(stringResource(R.string.genres_empty), style = AppType.BodyL, color = AppColors.Muted, modifier = Modifier.padding(start = 40.dp, top = 32.dp))
