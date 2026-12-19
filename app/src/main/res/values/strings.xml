@@ -736,7 +736,7 @@
     <string name="pref_home_hint">Подсказка о входе</string>
     <string name="pref_home_hint_text">Для гостя: зачем входить в аккаунт</string>
     <string name="pref_home_promos">Объявления AniLiberty в баннере</string>
-    <string name="pref_home_promos_text">Новости проекта. Реклама в баннере — по разделу «Реклама»</string>
+    <string name="pref_home_promos_text">Новости проекта (YouTube, Telegram, объявления). Баннер с пометкой «Реклама» этим не скрывается: его показ — в разделе «Реклама», у гостя он есть всегда, как на сайте</string>
     <string name="pref_home_rows">Ряды главной</string>
     <string name="pref_home_order">Изменить порядок</string>
     <string name="pref_home_order_text">OK — взять ряд, ↑ ↓ — переместить, OK — поставить</string>

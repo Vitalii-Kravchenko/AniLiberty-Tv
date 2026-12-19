@@ -644,6 +644,8 @@ private fun Episodes(
                     val watched = tc != null && (tc.watched || PlaybackRules.isWatched(tc.positionSec, dur))
                     EpisodeCard(
                         preview = ImageUrlResolver.resolve(ep.preview?.best()),
+                        fallback = ImageUrlResolver.resolve(r.poster?.small()),
+                        number = ep.number,
                         title = stringResource(R.string.episode_n, ep.number),
                         subtitle = ep.name?.takeIf { it.isNotBlank() },
                         chip = Format.episodeChip(LocalResources.current, dur, ep.publishedAt),

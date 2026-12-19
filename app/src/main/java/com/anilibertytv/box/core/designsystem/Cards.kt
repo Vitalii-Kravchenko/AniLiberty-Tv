@@ -227,6 +227,8 @@ fun EpisodeCard(
     onFocused: () -> Unit = {},
     onLongClick: (() -> Unit)? = null,
     width: Dp = EpisodeCardW,
+    fallback: String? = null,
+    number: String? = null,
 ) {
     val shape = RoundedCornerShape(AppDimens.RadiusCard)
     val interaction = remember { MutableInteractionSource() }
@@ -250,7 +252,16 @@ fun EpisodeCard(
             ),
         ) {
             Box(Modifier.fillMaxSize()) {
-                DeferredImage(preview, Modifier.fillMaxSize())
+                if (preview != null || number == null) {
+                    DeferredImage(preview, Modifier.fillMaxSize())
+                } else {
+                    // у серии нет кадра (бывает у старых релизов, API отдаёт пустое превью):
+                    // затемнённый постер и крупный номер серии, а не пустая плитка
+                    DeferredImage(fallback, Modifier.fillMaxSize())
+                    Box(Modifier.fillMaxSize().background(Color.Black.copy(alpha = 0.6f)), contentAlignment = Alignment.Center) {
+                        Text(number, style = AppType.Display.copy(fontSize = (width.value * 0.18f).coerceIn(28f, 56f).sp), color = Color.White, maxLines = 1)
+                    }
+                }
                 if (watched) {
                     Box(
                         Modifier.align(Alignment.TopStart).padding(8.dp).size(22.dp).clip(CircleShape).background(AppColors.Success),

@@ -38,13 +38,19 @@ import com.anilibertytv.shared.model.VideoDto
 fun VideoDto.watchUrl(): String? = url?.takeIf { it.isNotBlank() } ?: videoId?.let { "https://www.youtube.com/watch?v=$it" }
 
 /**
- * Открыть ролик (§4.3): в приложении YouTube (`vnd.youtube:<id>`), иначе по ссылке в любом
- * приложении, которое её примет. false — открыть нечем, тогда показываем QR.
+ * Открыть ролик (§4.3). Сначала обычная ссылка `https://www.youtube.com/watch?v=…` прямо в
+ * приложение YouTube для ТВ (потом — в обычное YouTube): на Google TV ссылку `vnd.youtube:<id>`
+ * YouTube принимал, но открывал только свою главную, а не ролик (жалоба с приставки, 0.8.10).
+ * Дальше — `vnd.youtube:<id>` и ссылка в любом приложении, которое её примет.
+ * false — открыть нечем, тогда показываем QR.
  */
 fun openVideo(context: Context, v: VideoDto): Boolean {
+    val web = v.watchUrl()?.toUri()
     val intents = listOfNotNull(
+        web?.let { Intent(Intent.ACTION_VIEW, it).setPackage(YOUTUBE_TV) },
+        web?.let { Intent(Intent.ACTION_VIEW, it).setPackage(YOUTUBE) },
         v.videoId?.let { Intent(Intent.ACTION_VIEW, "vnd.youtube:$it".toUri()) },
-        v.watchUrl()?.let { Intent(Intent.ACTION_VIEW, it.toUri()) },
+        web?.let { Intent(Intent.ACTION_VIEW, it) },
     )
     for (i in intents) {
         try {
@@ -56,6 +62,9 @@ fun openVideo(context: Context, v: VideoDto): Boolean {
     }
     return false
 }
+
+private const val YOUTUBE_TV = "com.google.android.youtube.tv"
+private const val YOUTUBE = "com.google.android.youtube"
 
 /** Нет ни YouTube, ни браузера: QR со ссылкой на ролик, чтобы открыть на телефоне. */
 @Composable

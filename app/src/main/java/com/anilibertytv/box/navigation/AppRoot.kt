@@ -301,6 +301,10 @@ fun AppRoot(
                     launchSingleTop = true
                     restoreState = true
                 }
+                // вкладка из меню — всегда её главный экран: restoreState возвращал весь стек раздела,
+                // и «Поиск» открывался на аниме, открытом из поиска раньше. Сам главный экран
+                // восстановлен как был (запрос и результаты поиска, фильтры каталога)
+                runCatching { nav.popBackStack(item.route, inclusive = false) }
             },
             navKey = entry?.id,
             dotOn = if (update.hasNewVersion) RailItem.Settings else null,

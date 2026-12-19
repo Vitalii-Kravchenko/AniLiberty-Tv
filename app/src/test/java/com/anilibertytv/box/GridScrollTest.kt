@@ -19,6 +19,11 @@ import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.anilibertytv.box.core.designsystem.AniLibertyTheme
 import com.anilibertytv.box.feature.common.ReleaseGrid
 import com.anilibertytv.box.feature.common.ReleaseGridCard
+import com.anilibertytv.box.feature.genres.GenreContent
+import com.anilibertytv.box.navigation.AppScaffold
+import com.anilibertytv.box.navigation.RailItem
+import com.anilibertytv.box.core.util.PagedState
+import androidx.compose.ui.test.hasText
 import com.anilibertytv.shared.model.NameDto
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
@@ -29,6 +34,11 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.foundation.gestures.animateScrollBy
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.delay
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.setValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.rememberCoroutineScope
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.annotation.Config
@@ -96,6 +106,66 @@ class GridScrollTest {
         val n = compose.onNode(isFocused()).fetchSemanticsNode()
         val h = compose.onRoot().fetchSemanticsNode().size.height
         assertTrue(n.positionInRoot.y >= 0f && n.positionInRoot.y + n.size.height <= h)
+    }
+
+    /**
+     * Жалоба с приставки (0.8.10): в «Жанрах» ↓ на 3–4 ряд, затем → — вся сетка чуть
+     * подскакивает вверх. Экран жанра как есть (заголовок, свои отступы), покадрово.
+     */
+    @Test fun genreSidewaysDoesNotShift() {
+        fun name(i: Int) = if (i % 3 == 0) "Очень длинное название аниме номер $i для двух строк" else "Аниме $i"
+        val all = (0 until 150).map { i -> Samples.others[i % Samples.others.size].copy(id = 1000 + i, alias = "g$i", name = NameDto(name(i))) }
+        // как в приложении: страницы по 30, следующая приходит не сразу (плашки загрузки внизу)
+        var state by mutableStateOf(PagedState(all.take(30), total = 512, loading = false))
+        compose.setContent {
+            val scope = rememberCoroutineScope()
+            AniLibertyTheme {
+              AppScaffold(RailItem.Genres, {}) {
+                GenreContent("Драма", state, {}, {
+                    if (!state.loading) {
+                        state = state.copy(loading = true)
+                        scope.launch { delay(700); state = PagedState(all.take(state.items.size + 30), total = 512, loading = false) }
+                    }
+                }, {})
+              }
+            }
+        }
+        compose.waitForIdle()
+        compose.mainClock.advanceTimeBy(2_000)
+        compose.waitForIdle()
+        val tops = compose.onAllNodes(hasClickAction()).fetchSemanticsNodes().map { it.positionInRoot.y }
+        // первая карточка в фокусе увеличена — ряд считаем по второй
+        val cols = tops.count { it == tops[1] } + 1
+        var probe = 0
+        // последняя карточка ряда в фокусе: фокус на неё не попадает, по ней видно, едет ли сетка
+        fun probeY(): Float = compose.onNode(hasText(name(probe))).fetchSemanticsNode().positionInRoot.y
+        // как на приставке: быстро ↓↓↓ сверху, потом →
+        compose.mainClock.autoAdvance = false
+        repeat(2) {
+            compose.onRoot().performKeyInput { pressKey(Key.DirectionDown) }
+            repeat(6) { compose.mainClock.advanceTimeByFrame() }
+        }
+        compose.mainClock.autoAdvance = true
+        compose.waitForIdle()
+        for (down in 3..5) {
+            probe = (down + 1) * cols - 1
+            press(Key.DirectionDown)
+            compose.mainClock.advanceTimeBy(1_000)
+            compose.waitForIdle()
+            val before = probeY()
+            compose.mainClock.autoAdvance = false
+            val seen = mutableSetOf(before)
+            listOf(Key.DirectionRight, Key.DirectionRight, Key.DirectionLeft, Key.DirectionLeft).forEach { k ->
+                compose.onRoot().performKeyInput { pressKey(k) }
+                repeat(40) {
+                    compose.mainClock.advanceTimeByFrame()
+                    seen += probeY()
+                }
+            }
+            compose.mainClock.autoAdvance = true
+            compose.waitForIdle()
+            assertEquals("ряд ${down + 1}: ←/→ сдвигали сетку: $seen", setOf(before), seen)
+        }
     }
 
     /** Жалоба с приставки (#9): после ↓ на 2–3 ряд и → в нижнем ряду верхний видимый ряд обрезан. */
