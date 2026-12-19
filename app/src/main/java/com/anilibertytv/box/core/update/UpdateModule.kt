@@ -1,6 +1,7 @@
 package com.anilibertytv.box.core.update
 
 import android.content.Context
+import com.anilibertytv.box.core.diag.AppLog
 import com.anilibertytv.shared.update.UpdateChecker
 import dagger.Module
 import dagger.Provides
@@ -20,7 +21,7 @@ import javax.inject.Singleton
 object UpdateModule {
     @Provides
     @Singleton
-    fun updateManager(@ApplicationContext context: Context, http: HttpClient, ok: OkHttpClient): UpdateManager =
+    fun updateManager(@ApplicationContext context: Context, http: HttpClient, ok: OkHttpClient, appLog: AppLog): UpdateManager =
         UpdateManager(
             checker = UpdateChecker(http),
             // APK большой: без кэша OkHttp, чтобы не дублировать файл на диске
@@ -29,5 +30,6 @@ object UpdateModule {
             installer = ApkInstaller(context),
             prefs = UpdatePrefs(context),
             scope = CoroutineScope(SupervisorJob() + Dispatchers.Default),
+            log = { warn, msg -> if (warn) appLog.w("update", msg) else appLog.i("update", msg) },
         )
 }

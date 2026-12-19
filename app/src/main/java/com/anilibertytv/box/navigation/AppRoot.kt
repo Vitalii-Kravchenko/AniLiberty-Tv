@@ -100,6 +100,8 @@ import com.anilibertytv.box.core.designsystem.dpadHold
 import com.anilibertytv.box.core.designsystem.rememberDpadHoldState
 import com.anilibertytv.box.core.update.UpdateState
 import com.anilibertytv.box.core.update.hasNewVersion
+import com.anilibertytv.box.core.update.UpdateOffer
+import com.anilibertytv.box.core.update.offer
 import com.anilibertytv.box.feature.home.HomeScreen
 import com.anilibertytv.box.feature.catalog.CatalogScreen
 import com.anilibertytv.box.feature.search.SearchRequest
@@ -321,8 +323,11 @@ fun AppRoot(
                 modifier = Modifier.fillMaxSize(),
                 // fade-through (§3.5): старый экран гаснет за 150 мс, новый проявляется за 250 мс
                 // со scale 0.98 → 1. Стандартный crossfade 700 мс держал оба экрана на кадре — дёргалось
-                enterTransition = { ScreenEnter },
-                exitTransition = { ScreenExit },
+                // в плеер — без перехода, сразу чёрный кадр (#25): пока старый экран гас, а плеер
+                // проявлялся, у левого края оставалась полоса — фон под меню рядом с плеером, а с
+                // чёрным фоном — край гаснущей страницы (её область начинается правее меню)
+                enterTransition = { if (targetState.destination.hasRoute(PlayerRoute::class)) EnterTransition.None else ScreenEnter },
+                exitTransition = { if (targetState.destination.hasRoute(PlayerRoute::class)) ExitTransition.None else ScreenExit },
                 popEnterTransition = { ScreenPopEnter },
                 popExitTransition = { ScreenPopExit },
             ) {
@@ -485,13 +490,15 @@ fun AppRoot(
     }
     reportStep?.let { ReportDialog(it, onSend = reportVm::send, onDismiss = reportVm::dismiss, describe = reportVm) }
 
-    // окно «Доступно обновление»: один раз за запуск, только на главной, никогда в плеере
-    var dialog by remember { mutableStateOf<UpdateState.Ready?>(null) }
+    // окно «Доступно обновление»: один раз за запуск, на любом экране, кроме плеера и заставки.
+    // Раньше — только на главной: открыв аниме с главного экрана ТВ, на «Главную» часто не заходят,
+    // и окно не появлялось вовсе
+    var dialog by remember { mutableStateOf<UpdateOffer?>(null) }
     // плеер открывается и с вкладки «Главная» (карточка на главном экране ТВ): без !fullScreen окно
     // всплывало поверх серии, как только проверка обновления заканчивалась
     LaunchedEffect(update, selected, splashing, reportStep, fullScreen) {
-        val ready = update as? UpdateState.Ready
-        if (ready != null && !splashing && !fullScreen && reportStep == null && topLevel == RailItem.Home && dialog == null && m.shouldShowDialog()) dialog = ready
+        val ready = update.offer
+        if (ready != null && !splashing && !fullScreen && reportStep == null && dialog == null && m.shouldShowDialog()) dialog = ready
     }
     dialog?.let { d ->
         val later = { dialog = null; m.snooze(); Unit }
@@ -500,7 +507,7 @@ fun AppRoot(
                 info = d.info,
                 currentVersion = BuildConfig.VERSION_NAME,
                 mandatory = d.mandatory,
-                onInstall = { dialog = null; m.install() },
+                onInstall = { dialog = null; m.installOrDownload() },
                 onLater = later,
                 onSkip = { dialog = null; m.skipCurrent() },
                 onExit = { activity?.finish() },
@@ -605,6 +612,16 @@ fun AppScaffold(
         withTimeoutOrNull(1_500) { snapshotFlow { contentFocused }.first { it } }
         windowLock = false
     }
+    // Новое окно (#38): после «Выйти» процесс живёт, и аниме с главного экрана ТВ открывает новое
+    // окно — сначала «Главная», затем по ссылке релиз. Пока экран ещё ни разу не взял фокус, Android
+    // отдавал его меню — оно раскрывалось на мгновение. Пока экран не возьмёт фокус впервые (не
+    // дольше 3 с), меню фокус не принимает; ← снимает замок сразу
+    var startLock by remember { mutableStateOf(true) }
+    LaunchedEffect(Unit) {
+        withTimeoutOrNull(3_000) { snapshotFlow { contentFocused || !startLock }.first { it } }
+        startLock = false
+        if (!contentFocused && !railFocused) runCatching { contentFocus.requestFocus() }
+    }
     // фокус хоть раз уходил из меню после последнего выбора вкладки
     var leftRail by remember { mutableStateOf(true) }
     val scope = rememberCoroutineScope()
@@ -635,7 +652,7 @@ fun AppScaffold(
                     .dpadHold(hold)
                     .onPreviewKeyEvent {
                         // экран ещё без фокуса, а зритель жмёт ←: пускаем в меню
-                        if (railLocked && !contentFocused && it.type == KeyEventType.KeyDown && it.key == Key.DirectionLeft) railLocked = false
+                        if (!contentFocused && it.type == KeyEventType.KeyDown && it.key == Key.DirectionLeft) { railLocked = false; startLock = false }
                         false
                     },
             ) {
@@ -653,7 +670,7 @@ fun AppScaffold(
                 }
                 // меню гаснет вместе с уходящим экраном, а не пропадает рывком
                 AnimatedVisibility(showRail, enter = fadeIn(tween(Motion.Medium)), exit = if (railFadesOut) fadeOut(tween(Motion.Short)) else ExitTransition.None) {
-                    NavRail(selected = selected, onSelect = select, modifier = Modifier.onFocusChanged { railFocused = it.hasFocus; if (!it.hasFocus) leftRail = true }, forceExpanded = forceExpanded, dotOn = dotOn, onLogoPlaced = onLogoPlaced, logoHidden = logoHidden, account = account, focusable = showRail && !railLocked && !overlayLock && !windowLock)
+                    NavRail(selected = selected, onSelect = select, modifier = Modifier.onFocusChanged { railFocused = it.hasFocus; if (!it.hasFocus) leftRail = true }, forceExpanded = forceExpanded, dotOn = dotOn, onLogoPlaced = onLogoPlaced, logoHidden = logoHidden, account = account, focusable = showRail && !railLocked && !overlayLock && !windowLock && !startLock)
                 }
             }
         }

@@ -44,3 +44,21 @@ sealed interface UpdateState {
 /** Есть что предложить пользователю — для красной точки в меню. */
 val UpdateState.hasNewVersion: Boolean
     get() = this is UpdateState.Available || this is UpdateState.Downloading || this is UpdateState.Ready
+
+/** Новая версия для окна «Доступно обновление». */
+data class UpdateOffer(val info: VersionInfo, val mandatory: Boolean)
+
+/**
+ * Что предложить в окне — новую версию, как только она найдена: файл готов, ещё загружается в
+ * фоне, загрузка не удалась или выключена. Решает зритель: «Установить» докачает файл (если нужно)
+ * и поставит, «Позже» — спросим завтра. Раньше окно ждало, пока файл загрузится и пройдёт проверку,
+ * и если загрузка не успевала или срывалась — окна не было вовсе.
+ */
+val UpdateState.offer: UpdateOffer?
+    get() = when (this) {
+        is UpdateState.Ready -> UpdateOffer(info, mandatory)
+        is UpdateState.Available -> UpdateOffer(info, mandatory)
+        is UpdateState.Downloading -> UpdateOffer(info, mandatory)
+        is UpdateState.Failed -> info?.takeIf { reason != UpdateState.Reason.InstallFailed }?.let { UpdateOffer(it, false) }
+        else -> null
+    }

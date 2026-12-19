@@ -27,6 +27,7 @@ import kotlinx.coroutines.suspendCancellableCoroutine
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
+import kotlinx.coroutines.withTimeoutOrNull
 import okhttp3.Call
 import okhttp3.Callback
 import okhttp3.Cookie
@@ -99,6 +100,16 @@ class AdsRepository @Inject constructor(
         probeScope.launch { runCatching { probeIfStale() } }
     }
 
+    /**
+     * Проверка заранее ещё идёт (открыли аниме и сразу «Смотреть»): дождаться её итога, не дольше
+     * [waitMs]. Раньше плеер в ту же секунду запускал свой водопад параллельно — две одинаковые
+     * цепочки запросов, два «роликов нет» в журнале, и пауза «час без рекламы» не успевала сработать.
+     */
+    suspend fun awaitProbe(waitMs: Long = PROBE_WAIT_MS) {
+        if (!probing.isLocked) return
+        withTimeoutOrNull(waitMs) { probing.withLock { } }
+    }
+
     private suspend fun probeIfStale(nowMs: Long = System.currentTimeMillis()) {
         if (!probing.tryLock()) return
         try {
@@ -129,7 +140,8 @@ class AdsRepository @Inject constructor(
                 AdProbeResult.Available -> log.i("ads", "проверка рекламы: ролик есть")
                 AdProbeResult.NoFill -> {
                     markNoFill(nowMs)
-                    log.w("ads", "проверка рекламы: роликов нет, час без рекламы: ${probe.trace.joinToString("; ").ifEmpty { "без подробностей" }}")
+                    // «объявлений нет» — обычный ответ сетей, не ошибка: запись «инфо»
+                    log.i("ads", "проверка рекламы: роликов нет, час без рекламы: ${probe.trace.joinToString("; ").ifEmpty { "без подробностей" }}")
                 }
                 // сети нет совсем — судить нельзя; попробуем при следующем случае
                 AdProbeResult.Unknown -> context.appPrefs.edit { it.remove(probeKey) }
@@ -252,6 +264,8 @@ class AdsRepository @Inject constructor(
 
         /** Проверка рекламы заранее — не чаще раза в 30 мин. */
         const val PROBE_EVERY_MS = 30 * 60_000L
+        /** Сколько плеер ждёт идущую проверку заранее, прежде чем запросить рекламу сам. */
+        const val PROBE_WAIT_MS = 6_000L
 
         /** Текст VAST: кодировка из заголовка, иначе из `<?xml encoding=…?>`, иначе UTF-8 — как у сайта. */
         fun decodeXml(bytes: ByteArray, header: Charset?): String {

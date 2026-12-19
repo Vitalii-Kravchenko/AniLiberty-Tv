@@ -357,6 +357,8 @@ class PlayerViewModel @Inject constructor(
     }
 
     private suspend fun showAdIfNeeded(ep: EpisodeDto): AdOutcome {
+        // проверка заранее ещё идёт — её итог («роликов нет» → час без рекламы) решит, нужен ли показ
+        ads.awaitProbe()
         if (!ads.shouldWatch()) return AdOutcome.None
         // одновременно работает один декодер: основной плеер освобождаем на время рекламы
         releasePlayer()
@@ -407,6 +409,11 @@ class PlayerViewModel @Inject constructor(
         if (outcome == AdOutcome.Completed || outcome == AdOutcome.Skipped || outcome == AdOutcome.Aborted) return
         if (outcome == AdOutcome.Failed && code == null && trace.isEmpty()) return
         val why = trace.joinToString("; ").ifEmpty { "без подробностей" }
+        // 303 — «объявлений нет» после цепочки сетей: обычный ответ, не ошибка приложения
+        if (outcome == AdOutcome.Failed && code == VAST_NO_ADS) {
+            log.i("ads", "рекламы нет (код $code), серия без рекламы: $why")
+            return
+        }
         log.w("ads", "реклама не показана (${outcome.name}${code?.let { ", код $it" } ?: ""}): $why")
     }
 
@@ -917,6 +924,8 @@ class PlayerViewModel @Inject constructor(
     }
 
     companion object {
+        /** VAST 303: после цепочки обёрток объявлений нет — сети просто нечего показать. */
+        const val VAST_NO_ADS = 303
         /** Пауза в нажатиях перед поиском кадра: пока кнопку держат, декодер не дёргаем. */
         const val PREVIEW_DELAY_MS = 250L
 

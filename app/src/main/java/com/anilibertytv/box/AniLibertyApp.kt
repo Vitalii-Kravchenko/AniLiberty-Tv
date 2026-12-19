@@ -64,8 +64,7 @@ class AniLibertyApp : Application(), SingletonImageLoader.Factory {
 
     /** Отложенная работа при запуске; MainActivity сообщает о первом кадре. */
     val startup = StartupGate({ ms, block -> Handler(Looper.getMainLooper()).postDelayed(block, ms) }) {
-        // обновления (§6.9): проверка при запуске и фоном раз в 12 ч
-        updates.checkOnStart()
+        // обновления (§6.9): фоном раз в 12 ч; проверка при запуске — у каждого окна (MainActivity)
         UpdateWorker.schedule(this)
         // «Серии заранее» (§5.5): давно не смотренное и обрывки — при запуске и раз в сутки
         prefetcher.get().cleanupSoon()

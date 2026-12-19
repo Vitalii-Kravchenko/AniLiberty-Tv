@@ -199,4 +199,27 @@ class RailSelectTest {
         assert(!railExpanded())
         assertEquals("Смотреть", focused())
     }
+
+    /** #38: новое окно (после «Выйти»), экран ещё без фокуса — меню не берёт фокус и не раскрывается. */
+    @Test fun freshWindowDoesNotGiveFocusToRail() {
+        var ready by mutableStateOf(false)
+        compose.setContent {
+            AniLibertyTheme {
+                AppScaffold(RailItem.Home, onSelect = {}) {
+                    if (ready) HomeContent(UiState.Content(Samples.home), Samples.continueItems, false, {})
+                }
+            }
+        }
+        compose.waitForIdle()
+        // Android отдаёт фокус первому, что найдёт, — меню
+        compose.onAllNodes(hasContentDescription("Главная", substring = true) and isFocusable()).onFirst().requestFocus()
+        compose.waitForIdle()
+        assert(!railExpanded()) { "меню раскрылось в новом окне" }
+        compose.runOnUiThread { ready = true }
+        compose.waitForIdle()
+        compose.mainClock.advanceTimeBy(3_500)
+        compose.waitForIdle()
+        assert(!railExpanded())
+        assertEquals("Смотреть", focused())
+    }
 }

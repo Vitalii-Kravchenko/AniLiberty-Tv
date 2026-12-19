@@ -32,6 +32,7 @@ import com.anilibertytv.box.core.util.AppLocale
 import com.anilibertytv.shared.link.DeepLinks
 import com.anilibertytv.shared.link.LinkTarget
 import dagger.hilt.android.AndroidEntryPoint
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import javax.inject.Inject
 
@@ -111,6 +112,12 @@ class MainActivity : ComponentActivity() {
                 LaunchedEffect(Unit) {
                     withFrameNanos { }
                     (application as? AniLibertyApp)?.startup?.onFirstFrame()
+                    // проверка обновления (§6.9) — при каждом запуске окна, не только процесса:
+                    // после «Выйти» процесс живёт, и новое окно иначе не проверяло (0.8.7 → 0.8.8)
+                    if (coldStart) {
+                        delay(UPDATE_CHECK_DELAY_MS)
+                        updates.onLaunch()
+                    }
                 }
                 AniLibertyTheme(textScale = ui.textSize.factor) {
                     AppRoot(link = target, onLinkHandled = { link.value = null }, splash = coldStart, root = root)
@@ -142,5 +149,7 @@ class MainActivity : ComponentActivity() {
     private companion object {
         /** Действие Google Assistant «найди … в приложении». */
         const val SEARCH_ACTION = "com.google.android.gms.actions.SEARCH_ACTION"
+        /** Проверка обновления — через 3 с после первого кадра: заставке и первому экрану сеть не мешает. */
+        const val UPDATE_CHECK_DELAY_MS = 3_000L
     }
 }

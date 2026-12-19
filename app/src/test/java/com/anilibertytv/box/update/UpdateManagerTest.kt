@@ -8,6 +8,8 @@ import com.anilibertytv.box.core.update.UpdateInstaller
 import com.anilibertytv.box.core.update.UpdateManager
 import com.anilibertytv.box.core.update.UpdatePrefs
 import com.anilibertytv.box.core.update.UpdateState
+import com.anilibertytv.box.core.update.UpdateOffer
+import com.anilibertytv.box.core.update.offer
 import com.anilibertytv.shared.api.createHttpClient
 import com.anilibertytv.shared.update.UpdateChecker
 import io.ktor.client.engine.mock.MockEngine
@@ -130,6 +132,8 @@ class UpdateManagerTest {
         val s = m.awaitSettled()
         assertTrue("ожидали BadFile, а было $s", s is UpdateState.Failed && s.reason == UpdateState.Reason.BadFile)
         assertTrue(dir.listFiles().orEmpty().none { it.name.endsWith(".apk") })
+        // файла нет, но версия есть: окно всё равно предлагает её («Установить» загрузит заново)
+        assertTrue("сбой загрузки не должен прятать окно", runBlocking { m.shouldShowDialog() })
     }
 
     @Test fun noReleasesIsUpToDateAndServerErrorIsNetworkFailure() {
@@ -188,6 +192,27 @@ class UpdateManagerTest {
         m.onReturn(10 * 60 * 60_000L)?.join()
         assertTrue(m.awaitSettled() is UpdateState.Ready)
         assertTrue("после долгого отсутствия окно должно появиться снова", m.shouldShowDialog())
+    }
+
+    @Test fun launchAfterExitChecksAndShowsDialogAgain() = runBlocking {
+        // «Выйти» закрывает окно, но процесс на Google TV живёт: тот же UpdateManager
+        val m = manager()
+        m.check(manual = false)
+        m.awaitSettled()
+        assertTrue(m.shouldShowDialog())
+        assertFalse(m.shouldShowDialog())
+        // новое окно (запуск с иконки или карточки главного экрана) — проверка и окно ещё раз
+        m.onLaunch().join()
+        assertTrue(m.awaitSettled() is UpdateState.Ready)
+        assertTrue("при новом запуске окна окно обновления должно появиться снова", m.shouldShowDialog())
+    }
+
+    @Test fun dialogOffersVersionWhileFileIsStillDownloading() {
+        val info = com.anilibertytv.shared.update.VersionInfo(versionCode = 400, versionName = "0.4.0", apkUrl = "https://example.test/a.apk", size = 10, sha256 = "ab")
+        // окно — сразу, как нашли версию, а не после загрузки файла
+        assertEquals(UpdateOffer(info, false), UpdateState.Downloading(info, false, 0, 10).offer)
+        assertEquals(UpdateOffer(info, false), UpdateState.Failed(UpdateState.Reason.Network, info).offer)
+        assertEquals(null, UpdateState.Failed(UpdateState.Reason.Network).offer)
     }
 
     @Test fun startupSkipsRecentCheckWhenNothingNew() = runBlocking {

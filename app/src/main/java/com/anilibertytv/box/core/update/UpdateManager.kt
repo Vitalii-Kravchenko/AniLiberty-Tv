@@ -34,6 +34,8 @@ class UpdateManager(
     private val now: () -> Long = System::currentTimeMillis,
     /** Можно ли ставить из этой сборки (отладочную релизом не обновить). */
     val installable: Boolean = BuildConfig.UPDATES_INSTALLABLE,
+    /** Запись в журнал (§6.8): по ней видно, где остановилось автообновление. */
+    private val log: (warn: Boolean, message: String) -> Unit = { _, _ -> },
 ) {
     private val _state = MutableStateFlow<UpdateState>(UpdateState.Idle)
     val state: StateFlow<UpdateState> = _state.asStateFlow()
@@ -52,6 +54,9 @@ class UpdateManager(
     private val mutex = Mutex()
     private var downloadJob: Job? = null
 
+    /** «Установить» в окне, пока файла нет: после загрузки сразу ставим. */
+    @Volatile private var installWhenReady = false
+
     /** При запуске: подсказка после обновления. Автопроверка — [checkOnStart]. */
     fun onAppStart() = scope.launch {
         val previous = prefs.swapLastRunVersion(currentVersionCode)
@@ -62,7 +67,7 @@ class UpdateManager(
     }
 
     /**
-     * Проверка при запуске (отложенная, после первого кадра, §14.1 п.7): не чаще раза в 6 часов —
+     * Проверка при запуске (отложенная, после первого кадра, §14.1 п.7): не чаще раза в [STARTUP_INTERVAL_MS] —
      * но всегда, если прошлая проверка (например, фоновая) уже нашла версию новее. Иначе фоновая
      * проверка сдвигала время, при запуске проверки не было, и окно «Доступно обновление» не появлялось.
      */
@@ -85,6 +90,17 @@ class UpdateManager(
         return checkOnStart()
     }
 
+    /**
+     * Новое окно приложения: запуск с иконки или карточки главного экрана ТВ. После «Выйти» процесс
+     * на Google TV остаётся жить, и проверка «при запуске процесса» не повторялась: окно о 0.8.8
+     * так и не появилось на 0.8.7. Теперь проверка — при каждом запуске окна, и окно о новой
+     * версии снова можно показать.
+     */
+    fun onLaunch(): Job {
+        dialogShown = false
+        return checkOnStart()
+    }
+
     fun consumeJustUpdated() { _justUpdatedTo.value = null }
 
     /** Проверка. Ручная («Проверить сейчас») работает и при выключенной автопроверке. */
@@ -101,6 +117,7 @@ class UpdateManager(
             throw e
         } catch (e: Exception) {
             _state.value = UpdateState.Failed(UpdateState.Reason.Network)
+            if (!manual) log(true, "не удалось проверить обновление: ${e.message ?: e::class.simpleName}")
             return@withLock
         }
         prefs.setLastCheck(now())
@@ -110,15 +127,15 @@ class UpdateManager(
                 _state.value = UpdateState.UpToDate(now())
             }
             is CheckResult.Available -> {
+                if (!manual) log(false, "доступна версия ${result.info.versionName}")
                 prefs.setKnownVersion(result.info.versionCode)
                 val ready = downloader.target(result.info.versionCode)
-                _state.value = if (ready.length() == result.info.size && verifier.verify(ready, result.info.size, result.info.sha256)) {
-                    UpdateState.Ready(result.info, result.mandatory, ready)
-                } else {
-                    UpdateState.Available(result.info, result.mandatory)
-                }
-                if (_state.value is UpdateState.Available && settings.autoDownload && installable) {
-                    startDownload(result.info, result.mandatory)
+                when {
+                    ready.length() == result.info.size && verifier.verify(ready, result.info.size, result.info.sha256) ->
+                        _state.value = UpdateState.Ready(result.info, result.mandatory, ready)
+                    // файл заранее качается в фоне, окно о версии показывается сразу — к «Установить» он уже готов
+                    settings.autoDownload && installable -> startDownload(result.info, result.mandatory)
+                    else -> _state.value = UpdateState.Available(result.info, result.mandatory)
                 }
             }
         }
@@ -145,15 +162,22 @@ class UpdateManager(
                     UpdateState.Ready(info, mandatory, file)
                 } else {
                     file.delete()
+                    log(true, "обновление ${info.versionName}: файл не прошёл проверку (размер, SHA-256 или подпись)")
                     UpdateState.Failed(UpdateState.Reason.BadFile, info)
                 }
             } catch (e: CancellationException) {
                 downloader.clear()
                 UpdateState.Available(info, mandatory)
             } catch (e: ApkDownloader.NoSpaceException) {
+                log(true, "обновление ${info.versionName}: мало места для загрузки")
                 UpdateState.Failed(UpdateState.Reason.NoSpace, info)
             } catch (e: Exception) {
+                log(true, "обновление ${info.versionName}: загрузка не удалась: ${e.message ?: e::class.simpleName}")
                 UpdateState.Failed(UpdateState.Reason.Network, info)
+            }
+            if (_state.value is UpdateState.Ready && installWhenReady) {
+                installWhenReady = false
+                install()
             }
         }
     }
@@ -177,6 +201,13 @@ class UpdateManager(
         }
     }
 
+    /** «Установить» в окне: файл готов — ставим, иначе загружаем и ставим сразу после загрузки. */
+    fun installOrDownload() {
+        if (_state.value is UpdateState.Ready) { install(); return }
+        installWhenReady = true
+        download()
+    }
+
     /** Вернулись из системных настроек: если разрешили — сразу продолжаем. */
     fun onPermissionScreenResumed() {
         if (_needsPermission.value && installer.canInstall()) install()
@@ -198,11 +229,7 @@ class UpdateManager(
     }
 
     fun skipCurrent() = scope.launch {
-        val info = when (val s = _state.value) {
-            is UpdateState.Available -> s.info
-            is UpdateState.Ready -> s.info
-            else -> null
-        } ?: return@launch
+        val info = _state.value.offer?.info ?: return@launch
         prefs.setSkipped(info.versionCode)
         cancelDownload()
         downloader.clear()
@@ -211,18 +238,25 @@ class UpdateManager(
 
     /** «Позже»: эту версию не предлагаем сутки; вышла новее — предложим сразу. */
     fun snooze() = scope.launch {
-        val code = (_state.value as? UpdateState.Ready)?.info?.versionCode ?: (_state.value as? UpdateState.Available)?.info?.versionCode ?: 0
-        prefs.snooze(now() + SNOOZE_MS, code)
+        val info = _state.value.offer?.info
+        prefs.snooze(now() + SNOOZE_MS, info?.versionCode ?: 0)
+        log(false, "окно обновления: «Позже»${info?.let { " — ${it.versionName} снова через сутки" }.orEmpty()}")
     }
 
-    /** Показать окно на главной? Один раз за запуск, если файл готов и не отложено. */
+    /** Показать окно? Один раз за запуск, если есть что предложить ([offer]) и не отложено. */
     suspend fun shouldShowDialog(): Boolean {
-        val s = _state.value as? UpdateState.Ready ?: return false
+        val s = _state.value.offer ?: return false
         if (dialogShown || !installable) return false
-        if (!s.mandatory && now() < prefs.snoozeUntil() && s.info.versionCode <= prefs.snoozedVersion()) return false
+        if (!s.mandatory && now() < prefs.snoozeUntil() && s.info.versionCode <= prefs.snoozedVersion()) {
+            if (!snoozeLogged) { snoozeLogged = true; log(false, "окно обновления ${s.info.versionName} отложено («Позже») до ${java.text.DateFormat.getDateTimeInstance().format(java.util.Date(prefs.snoozeUntil()))}") }
+            return false
+        }
         dialogShown = true
+        log(false, "окно обновления: ${s.info.versionName}")
         return true
     }
+
+    @Volatile private var snoozeLogged = false
 
     fun setAutoCheck(v: Boolean) = scope.launch { prefs.setAutoCheck(v) }
     fun setAutoDownload(v: Boolean) = scope.launch { prefs.setAutoDownload(v) }
@@ -233,11 +267,11 @@ class UpdateManager(
 
     companion object {
         /**
-         * Проверка при запуске и возвращении — не чаще раза в 10 мин: это один маленький файл
-         * version.json. Раньше было 6 ч (до 0.8.7) и 1 ч: версия вышла через 40 мин после запуска —
-         * и даже после перезагрузки приставки окна не было до конца интервала.
+         * Проверка при каждом запуске и возвращении: это один маленький файл version.json. Минута —
+         * только чтобы запуск и возвращение подряд не проверяли дважды. Раньше было 6 ч (до 0.8.7),
+         * 1 ч и 10 мин: версия вышла вскоре после запуска — и окна не было до конца интервала.
          */
-        const val STARTUP_INTERVAL_MS = 10 * 60 * 1000L
+        const val STARTUP_INTERVAL_MS = 60 * 1000L
         /** Столько в фоне — и возвращение считается новым запуском. */
         const val RETURN_AFTER_MS = 30 * 60 * 1000L
         const val SNOOZE_MS = 24 * 60 * 60 * 1000L
