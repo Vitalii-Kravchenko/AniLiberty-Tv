@@ -1,6 +1,8 @@
 package com.anilibertytv.box.core.ads
 
 import android.content.Context
+import android.net.ConnectivityManager
+import android.net.Network
 import android.webkit.WebSettings
 import androidx.datastore.preferences.core.edit
 import androidx.datastore.preferences.core.longPreferencesKey
@@ -72,6 +74,36 @@ class AdsRepository @Inject constructor(
     private var marksAtMs = 0L
 
     @Volatile private var deviceUa: String? = null
+
+    init {
+        watchNetwork()
+    }
+
+    /**
+     * Сеть сменилась (включили VPN, другой Wi-Fi): пауза «роликов нет» и время проверки заранее
+     * относились к прежней сети — сбрасываем их и проверяем заново. Раньше после «роликов нет» без
+     * VPN реклама час не запрашивалась даже с VPN в страну, где её показывают.
+     */
+    private fun watchNetwork() {
+        val cm = context.getSystemService(ConnectivityManager::class.java) ?: return
+        runCatching {
+            cm.registerDefaultNetworkCallback(object : ConnectivityManager.NetworkCallback() {
+                private var current: Network? = null
+                override fun onAvailable(network: Network) {
+                    val previous = current
+                    current = network
+                    // первый вызов — сеть, которая уже была при запуске
+                    if (previous == null || previous == network) return
+                    probeScope.launch {
+                        val hadPause = context.appPrefs.data.first()[noFillKey] != null
+                        context.appPrefs.edit { it.remove(noFillKey); it.remove(probeKey) }
+                        if (hadPause) log.i("ads", "сеть сменилась — пауза «роликов нет» снята, проверка рекламы заново")
+                        runCatching { probeIfStale() }
+                    }
+                }
+            })
+        }
+    }
 
     /** Флаги рекламы аккаунта (§7.6, меняются в «Настройки → Реклама»); гостю реклама всегда, как на сайте. */
     fun account(): AdAccount = session.session.value.adAccount()
