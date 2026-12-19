@@ -155,6 +155,9 @@ fun AppRoot(
     }
     // ссылка сразу в плеер (карточка на главном экране телевизора): пока переход не закончился,
     // экран чёрный. Иначе на мгновение были видны главная и боковое меню, а потом плеер
+    // выход из плеера, открытого с карточки главного экрана ТВ, — без перехода (см. PlayerRoute)
+    var instantPop by remember { mutableStateOf(false) }
+    val rootScope = rememberCoroutineScope()
     val linkCover by rememberLinkCover(link) {
         nav.visibleEntries.first { list -> list.size == 1 && list.last().destination.hasRoute(PlayerRoute::class) }
     }
@@ -328,8 +331,8 @@ fun AppRoot(
                 // чёрным фоном — край гаснущей страницы (её область начинается правее меню)
                 enterTransition = { if (targetState.destination.hasRoute(PlayerRoute::class)) EnterTransition.None else ScreenEnter },
                 exitTransition = { if (targetState.destination.hasRoute(PlayerRoute::class)) ExitTransition.None else ScreenExit },
-                popEnterTransition = { ScreenPopEnter },
-                popExitTransition = { ScreenPopExit },
+                popEnterTransition = { if (instantPop) EnterTransition.None else ScreenPopEnter },
+                popExitTransition = { if (instantPop) ExitTransition.None else ScreenPopExit },
             ) {
                 composable<HomeRoute> {
                     HomeScreen(
@@ -384,9 +387,18 @@ fun AppRoot(
                     PlayerScreen(
                         onBack = {
                             if (exitOnBack) {
-                                // пришли с карточки Google TV — туда и возвращаемся; главная останется под плеером
+                                // пришли с карточки Google TV — туда и возвращаемся; главная останется под плеером.
+                                // Плеер убираем без перехода и уходим в фон, когда главная уже нарисована:
+                                // иначе в снимке окна оставался кадр плеера или середина перехода, и при
+                                // следующем аниме с главного экрана ТВ он мелькал перед страницей релиза
+                                instantPop = true
                                 nav.popBackStack()
-                                activity?.moveTaskToBack(true)
+                                rootScope.launch {
+                                    withFrameNanos { }
+                                    withFrameNanos { }
+                                    activity?.moveTaskToBack(true)
+                                    instantPop = false
+                                }
                             } else if (!nav.popBackStack()) activity?.finish()
                         },
                         onOpenRelease = { alias ->
