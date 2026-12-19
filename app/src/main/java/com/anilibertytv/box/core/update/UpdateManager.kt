@@ -159,6 +159,9 @@ class UpdateManager(
                     _state.value = UpdateState.Downloading(info, mandatory, bytes, info.size)
                 }
                 if (verifier.verify(file, info.size, info.sha256)) {
+                    val dmUrl = info.dmUrl
+                    val dmSha = info.dmSha256
+                    if (dmUrl != null && dmSha != null) downloader.downloadProfile(dmUrl, info.dmSize, dmSha, file)
                     UpdateState.Ready(info, mandatory, file)
                 } else {
                     file.delete()
@@ -220,6 +223,8 @@ class UpdateManager(
     fun onInstallFailed(@Suppress("UNUSED_PARAMETER") message: String?) {
         val info = (_state.value as? UpdateState.Installing)?.info
         val apk = info?.let { downloader.target(it.versionCode) }
+        // повтор — без профиля: если система отвергла именно его, обновление всё равно встанет
+        apk?.let { downloader.profile(it).delete() }
         _state.value = if (info != null && apk != null && apk.exists()) {
             // файл цел — можно попробовать ещё раз
             UpdateState.Ready(info, false, apk)

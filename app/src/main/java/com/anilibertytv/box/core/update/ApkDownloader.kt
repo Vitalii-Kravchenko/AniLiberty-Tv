@@ -59,6 +59,28 @@ open class ApkDownloader(private val http: OkHttpClient, private val dir: File) 
             done
         }
 
+    /** Профиль .dm рядом с APK — установщик передаёт его системе как base.dm. */
+    fun profile(apk: File): File = File(apk.path.removeSuffix(".apk") + ".dm")
+
+    /**
+     * Профиль для установки — маленький файл, без докачки. Не скачался или не сошёлся SHA-256 —
+     * null: обновление ставится и без него (просто компилируется позже, в простое).
+     */
+    suspend fun downloadProfile(url: String, size: Long, sha256: String, apk: File): File? = withContext(Dispatchers.IO) {
+        val out = profile(apk)
+        runCatching {
+            if (size <= 0 || size > 4L shl 20) return@runCatching null
+            val bytes = http.newCall(Request.Builder().url(url).build()).execute().use { resp ->
+                if (!resp.isSuccessful) return@runCatching null
+                resp.body.bytes()
+            }
+            val hex = java.security.MessageDigest.getInstance("SHA-256").digest(bytes).joinToString("") { "%02x".format(it) }
+            if (bytes.size.toLong() != size || !hex.equals(sha256, ignoreCase = true)) return@runCatching null
+            out.writeBytes(bytes)
+            out
+        }.getOrNull() ?: run { out.delete(); null }
+    }
+
     fun clear() {
         dir.listFiles()?.forEach { it.delete() }
     }

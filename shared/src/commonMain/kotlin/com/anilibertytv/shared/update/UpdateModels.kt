@@ -16,6 +16,10 @@ data class VersionInfo(
     val notes: List<String> = emptyList(),
     /** Версии ниже этой уже не работают с API: обновление обязательно. */
     val minSupportedVersionCode: Int = 0,
+    /** Профиль для установки (.dm, Android 12+): система компилирует приложение сразу при установке. */
+    val dmUrl: String? = null,
+    val dmSize: Long = 0,
+    val dmSha256: String? = null,
 )
 
 /** Канал обновлений. */

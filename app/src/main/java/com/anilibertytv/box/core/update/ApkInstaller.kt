@@ -47,6 +47,15 @@ class ApkInstaller(private val context: Context) : UpdateInstaller {
                 apk.inputStream().use { it.copyTo(out) }
                 session.fsync(out)
             }
+            // профиль (.dm, формат Android 12+) рядом с APK: система сразу компилирует приложение по нему,
+            // иначе — только в простое (обычно ночью), и первый день листание дёргается
+            val dm = File(apk.path.removeSuffix(".apk") + ".dm")
+            if (Build.VERSION.SDK_INT >= 31 && dm.length() > 0) {
+                session.openWrite("base.dm", 0, dm.length()).use { out ->
+                    dm.inputStream().use { it.copyTo(out) }
+                    session.fsync(out)
+                }
+            }
             val flags = PendingIntent.FLAG_UPDATE_CURRENT or
                 (if (Build.VERSION.SDK_INT >= 31) PendingIntent.FLAG_MUTABLE else 0)
             val pi = PendingIntent.getBroadcast(

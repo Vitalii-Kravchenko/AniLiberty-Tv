@@ -130,10 +130,20 @@ jobs:
             git fetch --force origin "refs/tags/$TAG:refs/tags/$TAG"
             git tag -l --format='%(contents)' "$TAG" > notes.txt
           fi
+          # профиль для установки (Android 12+, формат 015): с ним система компилирует приложение сразу,
+          # а не ночью — иначе первый день после обновления листание дёргается (замер на приставке)
+          DM="AniLiberty-$VERSION.dm"
+          DM_SRC=""
+          for f in app/build/outputs/apk/release/baselineProfiles/*/app-release.dm; do
+            [ -f "$f" ] && unzip -p "$f" primary.prof | head -c 8 | grep -q "015" && DM_SRC="$f"
+          done
+          if [ -n "$DM_SRC" ]; then cp "$DM_SRC" "$DM"; else DM=""; fi
           python3 .github/scripts/version_json.py "$VERSION" "$APK" notes.txt \
-            "https://github.com/$GITHUB_REPOSITORY/releases/download/$TAG/$APK" > version.json
+            "https://github.com/$GITHUB_REPOSITORY/releases/download/$TAG/$APK" \
+            ${DM:+"$DM" "https://github.com/$GITHUB_REPOSITORY/releases/download/$TAG/$DM"} > version.json
           cat version.json
           echo "APK=$APK" >> "$GITHUB_ENV"
+          echo "DM=$DM" >> "$GITHUB_ENV"
           echo "TAG=$TAG" >> "$GITHUB_ENV"
 
       # тег с дефисом (v0.5.0-beta) — тестовая версия, её видит только канал «Тестовые»
@@ -143,4 +153,4 @@ jobs:
         run: |
           PRE=""; case "$TAG" in *-*) PRE="--prerelease";; esac
           # при запуске кнопкой тега ещё нет: gh создаёт его на собранном коммите
-          gh release create "$TAG" "$APK" version.json --target "$GITHUB_SHA" --title "$TAG" --notes-file notes.txt $PRE
+          gh release create "$TAG" "$APK" ${DM:+"$DM"} version.json --target "$GITHUB_SHA" --title "$TAG" --notes-file notes.txt $PRE
