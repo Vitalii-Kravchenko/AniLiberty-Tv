@@ -161,13 +161,22 @@ fun AppRoot(
     val linkCover by rememberLinkCover(link) {
         nav.visibleEntries.first { list -> list.size == 1 && list.last().destination.hasRoute(PlayerRoute::class) }
     }
+    // переход по ссылке с главного экрана ТВ: прежний экран (обычно главная с меню) уходит сразу,
+    // без угасания — раньше он был виден на мгновение перед страницей аниме (#39)
+    var linkNav by remember { mutableStateOf(false) }
     // ссылка на релиз или эпизод (§6.5): поверх главной, Назад возвращает на неё
     LaunchedEffect(link) {
+        if (link != null) linkNav = true
         when (link) {
             is LinkTarget.Release -> nav.navigate(ReleaseRoute(link.alias))
             is LinkTarget.Player -> nav.navigate(PlayerRoute(link.alias, link.episodeId, startSec = link.startSec, exitOnBack = link.fromTvHome))
             is LinkTarget.Search -> openSearch(SearchRequest(link.query, link.voice))
-            null -> return@LaunchedEffect
+            null -> {
+                // ссылку отметили обработанной (link = null — этот же эффект с новым ключом): переход
+                // начинается в следующих кадрах, правило «без угасания» держим, пока он не начался
+                if (linkNav) { delay(500); linkNav = false }
+                return@LaunchedEffect
+            }
         }
         onLinkHandled()
     }
@@ -330,7 +339,7 @@ fun AppRoot(
                 // проявлялся, у левого края оставалась полоса — фон под меню рядом с плеером, а с
                 // чёрным фоном — край гаснущей страницы (её область начинается правее меню)
                 enterTransition = { if (targetState.destination.hasRoute(PlayerRoute::class)) EnterTransition.None else ScreenEnter },
-                exitTransition = { if (targetState.destination.hasRoute(PlayerRoute::class)) ExitTransition.None else ScreenExit },
+                exitTransition = { if (linkNav || targetState.destination.hasRoute(PlayerRoute::class)) ExitTransition.None else ScreenExit },
                 popEnterTransition = { if (instantPop) EnterTransition.None else ScreenPopEnter },
                 popExitTransition = { if (instantPop) ExitTransition.None else ScreenPopExit },
             ) {
@@ -492,7 +501,11 @@ fun AppRoot(
             SplashOverlay(ready = homeReady, target = railLogo, onFinished = { splashing = false }, onIntroDone = { splashIntro = false })
             BackHandler { activity?.finish() }
         }
-        if (linkCover) Box(Modifier.fillMaxSize().background(Color.Black))
+        // заставка по ссылке — с первого же кадра: приложение возвращается из фона с прежним экраном
+        // (главная, меню), а переход по ссылке начинается только после этого кадра. Раньше заставку
+        // ставили в LaunchedEffect — на кадр позже, и главная с меню мелькали (#39). Плеер — чёрная,
+        // страница аниме — цвета фона: она дальше проявляется так же, как при обычном переходе
+        if (linkCover || link != null) Box(Modifier.fillMaxSize().background(if (linkCover || link is LinkTarget.Player) Color.Black else AppColors.Bg))
     }
 
     // отчёт о проблеме (§6.8); после падения спрашиваем, когда заставка ушла и плеер не открыт
