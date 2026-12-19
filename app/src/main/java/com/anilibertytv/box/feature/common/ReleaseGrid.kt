@@ -22,6 +22,18 @@ import androidx.compose.foundation.lazy.grid.itemsIndexed
 import androidx.compose.foundation.lazy.grid.rememberLazyGridState
 import androidx.compose.foundation.lazy.layout.LazyLayoutCacheWindow
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.withFrameNanos
+import androidx.compose.foundation.gestures.scrollBy
+import androidx.compose.ui.focus.FocusDirection
+import androidx.compose.ui.focus.onFocusChanged
+import androidx.compose.ui.input.key.Key
+import androidx.compose.ui.input.key.KeyEventType
+import androidx.compose.ui.input.key.key
+import androidx.compose.ui.input.key.onPreviewKeyEvent
+import androidx.compose.ui.input.key.type
+import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.foundation.layout.Box
 import androidx.compose.runtime.remember
 import androidx.compose.foundation.focusGroup
@@ -147,6 +159,47 @@ fun ReleaseGrid(
                 outer.launch { state.animateScrollBy(d) }
             }
         }
+        // ↑/↓ в ряд, которого ещё нет на экране: сетка подгружала для поиска фокуса по одной карточке —
+        // для ↑ последнюю карточку ряда выше, для ↓ первую ниже, и фокус перескакивал на крайнюю
+        // (жалоба с приставки: удержание ↑ с третьей карточки уводило вправо). Сами прокручиваем
+        // на ряд и ставим фокус на карточку той же колонки
+        val focused = remember { intArrayOf(-1) }
+        val requesters = remember { HashMap<Int, FocusRequester>() }
+        val busy = remember { booleanArrayOf(false) }
+        val scope = rememberCoroutineScope()
+        val focusManager = LocalFocusManager.current
+        val gapPx = with(LocalDensity.current) { GridDimens.RowGap.toPx() }
+        val currentItems by rememberUpdatedState(items)
+        val rowKeys = Modifier.onPreviewKeyEvent { e ->
+            if (e.type != KeyEventType.KeyDown) return@onPreviewKeyEvent false
+            val dir = when (e.key) {
+                Key.DirectionUp -> -1
+                Key.DirectionDown -> 1
+                else -> return@onPreviewKeyEvent false
+            }
+            if (busy[0]) return@onPreviewKeyEvent true
+            val list = currentItems
+            val i = focused[0]
+            val t = i + dir * cols
+            if (i !in list.indices || t !in list.indices) return@onPreviewKeyEvent false
+            val info = state.layoutInfo
+            val cur = info.visibleItemsInfo.firstOrNull { it.key == list[i].id } ?: return@onPreviewKeyEvent false
+            if (info.visibleItemsInfo.any { it.index == cur.index + dir * cols }) return@onPreviewKeyEvent false
+            busy[0] = true
+            scope.launch {
+                try {
+                    state.scrollBy(dir * (cur.size.height + gapPx))
+                    withFrameNanos { }
+                    val req = requesters[t]
+                    if (req == null || !runCatching { req.requestFocus() }.getOrDefault(false)) {
+                        focusManager.moveFocus(if (dir < 0) FocusDirection.Up else FocusDirection.Down)
+                    }
+                } finally {
+                    busy[0] = false
+                }
+            }
+            true
+        }
         EdgeScroll(top = GridDimens.FocusRoom, bottom = GridDimens.FocusRoom + 64.dp, alignRows = true, aligned = aligned, grid = state) {
             LazyVerticalGrid(
                 columns = GridCells.Fixed(cols),
@@ -154,12 +207,18 @@ fun ReleaseGrid(
                 contentPadding = contentPadding,
                 horizontalArrangement = Arrangement.spacedBy(GridDimens.Gap, Alignment.Start),
                 verticalArrangement = Arrangement.spacedBy(GridDimens.RowGap),
-                modifier = if (enterFirst && items.isNotEmpty()) Modifier.focusRestorer(first).focusGroup() else Modifier,
+                modifier = rowKeys.then(if (enterFirst && items.isNotEmpty()) Modifier.focusRestorer(first).focusGroup() else Modifier),
             ) {
                 header?.invoke(this, cols)
                 // contentType: ленивая сетка переиспользует карточку только для карточки, а скелет — для скелета
                 itemsIndexed(items, key = { _, r -> r.id }, contentType = { _, _ -> "poster" }) { i, r ->
-                    if (enterFirst && i == 0) Box(Modifier.focusRequester(first)) { card(r, i, cardW) } else card(r, i, cardW)
+                    val req = remember { FocusRequester() }
+                    DisposableEffect(i, req) {
+                        requesters[i] = req
+                        onDispose { if (requesters[i] === req) requesters.remove(i) }
+                    }
+                    val mark = Modifier.focusRequester(req).onFocusChanged { if (it.hasFocus) focused[0] = i }
+                    Box(if (enterFirst && i == 0) mark.focusRequester(first) else mark) { card(r, i, cardW) }
                 }
                 if (loadingMore) {
                     items(cols, key = { "more$it" }, contentType = { "skeleton" }) { SkeletonPoster(cardW) }

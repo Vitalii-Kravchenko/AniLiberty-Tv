@@ -259,10 +259,9 @@ class ReportTest {
         compose.onNode(hasText("Очистить журнал")).assertExists()
         shot("settings-error-log")
         key(Key.DirectionDown)
-        key(Key.DirectionDown)
-        key(Key.DirectionDown)
-        // ↓ с последней записи — на первую кнопку под списком, «Очистить журнал» (баг с приставки:
-        // фокус попадал на «Закрыть»)
+        // кнопки — над списком; → с любой записи сразу на «Очистить журнал», не листая журнал
+        // (жалоба с приставки: после вечера без сети до кнопки было сотни записей)
+        key(Key.DirectionRight)
         compose.onNode(hasText("Очистить журнал") and isFocused()).assertExists()
         key(Key.DirectionCenter)
         assertEquals(1, cleared)

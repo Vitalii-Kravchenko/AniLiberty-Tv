@@ -605,8 +605,11 @@ fun PlayerContent(
         }
 
         when {
-            ui.loading -> Unit
-            ui.problem != null -> ProblemScreen(ui, ui.problem, f, actions, onBack)
+            // без сети ошибка приходила за доли секунды и появлялась одним кадром поверх чёрного
+            // экрана — выглядело как мигание (жалоба с приставки). Теперь кольцо — только если
+            // загрузка дольше 0,4 с, а экран ошибки проявляется плавно
+            ui.loading -> DelayedRing(Modifier.align(Alignment.Center))
+            ui.problem != null -> FadeIn { ProblemScreen(ui, ui.problem, f, actions, onBack) }
             ui.finished -> FinishedScreen(ui, f, actions, onBack, onOpenRelease, onPlayRelease)
         }
 
@@ -653,3 +656,22 @@ private const val BACK_EXIT_WINDOW_NS = 5_000_000_000L
 
 /** Невидимый приёмник кнопок плеера (для тестов). */
 const val PLAYER_ROOT_TAG = "player-root"
+
+/** Кольцо загрузки, но только если ждать приходится дольше [delayMs]: быстрый ответ — без мелькания. */
+@Composable
+private fun DelayedRing(modifier: Modifier = Modifier, delayMs: Long = 400) {
+    var show by remember { mutableStateOf(false) }
+    LaunchedEffect(Unit) {
+        delay(delayMs)
+        show = true
+    }
+    if (show) BufferingRing(modifier)
+}
+
+/** Плавное появление экрана поверх плеера. */
+@Composable
+private fun FadeIn(content: @Composable () -> Unit) {
+    val alpha = remember { androidx.compose.animation.core.Animatable(0f) }
+    LaunchedEffect(Unit) { alpha.animateTo(1f, tween(220)) }
+    Box(Modifier.fillMaxSize().graphicsLayer { this.alpha = alpha.value }) { content() }
+}

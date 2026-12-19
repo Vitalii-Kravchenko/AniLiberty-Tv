@@ -14,6 +14,7 @@ import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performKeyInput
 import androidx.compose.ui.test.pressKey
+import androidx.compose.ui.semantics.getOrNull
 import androidx.compose.ui.test.requestFocus
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.anilibertytv.box.core.designsystem.AniLibertyTheme
@@ -263,5 +264,53 @@ class GridScrollTest {
         val after = state.layoutInfo
         val cut = after.visibleItemsInfo.filter { it.offset.y < after.viewportStartOffset - 1 && it.offset.y + it.size.height > after.viewportStartOffset + 1 }
         assertTrue("сверху виден край ряда: ${cut.map { "#${it.index} y=${it.offset.y}" }}", cut.isEmpty())
+    }
+
+    /**
+     * Жалоба с приставки (0.8.12): в каталоге удержание ↓, потом удержание ↑ с третьей карточки
+     * ряда — фокус перескакивал на крайнюю правую. Колонка при удержании должна сохраняться.
+     */
+    @Test fun holdingUpKeepsColumn() {
+        val all = (0 until 150).map { i -> Samples.others[i % Samples.others.size].copy(id = 1000 + i, alias = "h$i", name = NameDto("Аниме $i")) }
+        val state = PagedState(all, total = 150, loading = false)
+        compose.setContent {
+            AniLibertyTheme {
+                AppScaffold(RailItem.Genres, {}) { GenreContent("Драма", state, {}, {}, {}) }
+            }
+        }
+        compose.waitForIdle()
+        compose.mainClock.advanceTimeBy(2_000)
+        compose.waitForIdle()
+        val tops = compose.onAllNodes(hasClickAction()).fetchSemanticsNodes().map { it.positionInRoot.y }
+        val cols = tops.count { it == tops[1] } + 1
+        // название — под постером, вне узла с фокусом: ищем его по левому краю и ближайшее ниже
+        fun focusedIndex(): Int {
+            val f = compose.onAllNodes(isFocused()).fetchSemanticsNodes().first().boundsInRoot
+            val titles = compose.onAllNodes(hasText("Аниме ", substring = true), useUnmergedTree = true).fetchSemanticsNodes()
+                .filter { it.boundsInRoot.left in (f.left - 6f)..f.center.x && it.boundsInRoot.top >= f.top }
+            val t = titles.minByOrNull { it.boundsInRoot.top } ?: error("нет названия под карточкой в фокусе")
+            return t.config[androidx.compose.ui.semantics.SemanticsProperties.Text].joinToString { it.text }.removePrefix("Аниме ").trim().toInt()
+        }
+        press(Key.DirectionRight)
+        press(Key.DirectionRight)
+        compose.mainClock.advanceTimeBy(1_000)
+        assertEquals(2, focusedIndex() % cols)
+        fun hold(k: Key, ms: Long) {
+            compose.onRoot().performKeyInput {
+                keyDown(k)
+                advanceEventTime(ms)
+                keyUp(k)
+            }
+            compose.mainClock.advanceTimeBy(1_000)
+            compose.waitForIdle()
+        }
+        hold(Key.DirectionDown, 1_500)
+        val low = focusedIndex()
+        assertTrue("удержание ↓ не прокрутило сетку: $low", low >= cols * 4)
+        assertEquals("после ↓ сменилась колонка: $low", 2, low % cols)
+        hold(Key.DirectionUp, 1_000)
+        val high = focusedIndex()
+        assertTrue("удержание ↑ не прокрутило сетку: $low → $high", high < low)
+        assertEquals("после ↑ сменилась колонка: $low → $high", 2, high % cols)
     }
 }

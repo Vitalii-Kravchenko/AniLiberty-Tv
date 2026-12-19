@@ -147,33 +147,8 @@ internal fun LogSheet(entries: List<DiagEntry>, onClear: () -> Unit, onClose: ()
             ) {
                 Text(stringResource(R.string.about_log), style = AppType.H2, maxLines = 1, overflow = TextOverflow.Ellipsis)
                 Spacer(Modifier.height(16.dp))
-                if (entries.isEmpty()) {
-                    Text(stringResource(R.string.about_log_empty), style = AppType.BodyL)
-                    Spacer(Modifier.height(6.dp))
-                    Text(stringResource(R.string.about_log_empty_text), style = AppType.Body, color = AppColors.Muted)
-                    Spacer(Modifier.height(20.dp))
-                } else {
-                    LazyColumn(
-                        Modifier.weight(1f, fill = false),
-                        verticalArrangement = Arrangement.spacedBy(2.dp),
-                        contentPadding = PaddingValues(vertical = 6.dp, horizontal = 4.dp),
-                    ) {
-                        // пока окно открыто, журнал не меняется: номер строки — надёжный ключ
-                        items(entries.size, key = { it }, contentType = { 0 }) { i ->
-                            val e = entries[i]
-                            SettingsRow(
-                                e.message,
-                                "${AppLog.format(e.timeMs)} · ${level(e.level)} · ${e.tag}",
-                                RowTrailing.None, {},
-                                modifier = (if (i == 0) Modifier.focusRequester(first) else Modifier)
-                                    // ↓ с последней записи — на первую кнопку под списком («Очистить журнал»),
-                                    // а не на ту, что ближе по горизонтали («Закрыть»)
-                                    .then(if (i == entries.lastIndex) Modifier.focusProperties { down = clear } else Modifier),
-                            )
-                        }
-                    }
-                    Spacer(Modifier.height(16.dp))
-                }
+                // кнопки — сверху, под заголовком: раньше «Очистить журнал» была под списком, и после
+                // вечера без сети до неё приходилось листать сотни записей (жалоба с приставки).
                 // «Закрыть» есть всегда и не пересоздаётся: перед очисткой фокус переходит на неё,
                 // поэтому сфокусированная кнопка не исчезает и OK сразу закрывает окно
                 Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
@@ -190,6 +165,34 @@ internal fun LogSheet(entries: List<DiagEntry>, onClear: () -> Unit, onClose: ()
                     }
                     AppButton(stringResource(R.string.action_close), onClick = onClose, modifier = Modifier.focusRequester(close))
                 }
+                Spacer(Modifier.height(16.dp))
+                if (entries.isEmpty()) {
+                    Text(stringResource(R.string.about_log_empty), style = AppType.BodyL)
+                    Spacer(Modifier.height(6.dp))
+                    Text(stringResource(R.string.about_log_empty_text), style = AppType.Body, color = AppColors.Muted)
+                } else {
+                    // одинаковые записи подряд (сотни «нет сети») — одной строкой с «×N»
+                    val groups = remember(entries) { groupRepeats(entries) }
+                    LazyColumn(
+                        Modifier.weight(1f, fill = false),
+                        verticalArrangement = Arrangement.spacedBy(2.dp),
+                        contentPadding = PaddingValues(vertical = 6.dp, horizontal = 4.dp),
+                    ) {
+                        // пока окно открыто, журнал не меняется: номер строки — надёжный ключ
+                        items(groups.size, key = { it }, contentType = { 0 }) { i ->
+                            val (e, count) = groups[i]
+                            val meta = "${AppLog.format(e.timeMs)} · ${level(e.level)} · ${e.tag}" + if (count > 1) " · ×$count" else ""
+                            SettingsRow(
+                                e.message,
+                                meta,
+                                RowTrailing.None, {},
+                                // → с любой записи — к «Очистить журнал», не листая весь список назад
+                                modifier = (if (i == 0) Modifier.focusRequester(first) else Modifier)
+                                    .focusProperties { right = clear },
+                            )
+                        }
+                    }
+                }
             }
         }
         BackHandler(onBack = onClose)
@@ -201,4 +204,18 @@ private fun level(c: Char) = when (c) {
     'E' -> "ошибка"
     'W' -> "внимание"
     else -> "инфо"
+}
+
+/** Подряд идущие одинаковые записи (уровень, тег, текст) — одной: первая из них и сколько их. */
+internal fun groupRepeats(entries: List<DiagEntry>): List<Pair<DiagEntry, Int>> {
+    val out = ArrayList<Pair<DiagEntry, Int>>()
+    for (e in entries) {
+        val last = out.lastOrNull()
+        if (last != null && last.first.level == e.level && last.first.tag == e.tag && last.first.message == e.message) {
+            out[out.lastIndex] = last.first to last.second + 1
+        } else {
+            out += e to 1
+        }
+    }
+    return out
 }

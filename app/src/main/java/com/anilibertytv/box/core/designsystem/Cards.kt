@@ -33,6 +33,12 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.graphics.TransformOrigin
+import androidx.compose.ui.BiasAlignment
+import androidx.compose.ui.draw.clipToBounds
+import androidx.compose.ui.graphics.Shadow
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.contentDescription
@@ -119,12 +125,12 @@ fun NewBadge(modifier: Modifier = Modifier) {
  * карточки, пролетевшие под удерживаемой стрелкой, не забивают сеть и декодер.
  */
 @Composable
-fun DeferredImage(url: String?, modifier: Modifier = Modifier) {
+fun DeferredImage(url: String?, modifier: Modifier = Modifier, alignment: Alignment = Alignment.Center) {
     val hold = LocalDpadHold.current
     var allowed by remember { mutableStateOf(hold?.holding != true) }
     LaunchedEffect(hold?.holding) { if (hold?.holding != true) allowed = true }
     if (allowed && url != null) {
-        AsyncImage(model = rememberImageRequest(url), contentDescription = null, contentScale = ContentScale.Crop, modifier = modifier)
+        AsyncImage(model = rememberImageRequest(url), contentDescription = null, contentScale = ContentScale.Crop, alignment = alignment, modifier = modifier)
     }
 }
 
@@ -255,11 +261,36 @@ fun EpisodeCard(
                 if (preview != null || number == null) {
                     DeferredImage(preview, Modifier.fillMaxSize())
                 } else {
-                    // у серии нет кадра (бывает у старых релизов, API отдаёт пустое превью):
-                    // затемнённый постер и крупный номер серии, а не пустая плитка
-                    DeferredImage(fallback, Modifier.fillMaxSize())
-                    Box(Modifier.fillMaxSize().background(Color.Black.copy(alpha = 0.6f)), contentAlignment = Alignment.Center) {
-                        Text(number, style = AppType.Display.copy(fontSize = (width.value * 0.18f).coerceIn(28f, 56f).sp), color = Color.White, maxLines = 1)
+                    // у серии нет кадра (бывает у старых релизов, API отдаёт пустое превью): постер
+                    // в полном размере (уменьшенный растянутый был мыльным — жалоба с приставки),
+                    // мягкое затемнение и крупный номер серии
+                    // у каждой серии — свой кусок постера (верх, середина, низ, крупнее слева или справа):
+                    // плитки подряд не одинаковые, а одна и та же серия выглядит всегда одинаково
+                    val look = fallbackLook(number)
+                    DeferredImage(
+                        fallback,
+                        Modifier.fillMaxSize().clipToBounds().graphicsLayer {
+                            scaleX = look.zoom
+                            scaleY = look.zoom
+                            transformOrigin = TransformOrigin(look.originX, 0.5f)
+                        },
+                        alignment = BiasAlignment(0f, look.biasY),
+                    )
+                    Box(
+                        Modifier.fillMaxSize().background(
+                            Brush.verticalGradient(0f to Color.Black.copy(alpha = 0.15f), 0.55f to Color.Black.copy(alpha = 0.45f), 1f to Color.Black.copy(alpha = 0.8f)),
+                        ),
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        Text(
+                            number,
+                            style = AppType.Display.copy(
+                                fontSize = (width.value * 0.18f).coerceIn(28f, 56f).sp,
+                                shadow = Shadow(Color.Black.copy(alpha = 0.6f), blurRadius = 12f),
+                            ),
+                            color = Color.White,
+                            maxLines = 1,
+                        )
                     }
                 }
                 if (watched) {
@@ -404,4 +435,21 @@ fun VideoCard(
         Text(title, style = AppType.BodyStrong, maxLines = 1, overflow = TextOverflow.Ellipsis)
         Text(views, style = AppType.Caption, color = AppColors.Faint, maxLines = 1, overflow = TextOverflow.Ellipsis)
     }
+}
+
+/** Какой кусок постера показать на плитке серии без кадра. */
+internal class FallbackLook(val biasY: Float, val zoom: Float, val originX: Float)
+
+private val FallbackLooks = listOf(
+    FallbackLook(-0.8f, 1f, 0.5f),
+    FallbackLook(0f, 1.35f, 0.15f),
+    FallbackLook(0.45f, 1f, 0.5f),
+    FallbackLook(-0.35f, 1.35f, 0.85f),
+    FallbackLook(0.9f, 1.2f, 0.5f),
+    FallbackLook(-0.1f, 1f, 0.5f),
+)
+
+internal fun fallbackLook(number: String): FallbackLook {
+    val n = number.filter { it.isDigit() }.take(6).toIntOrNull() ?: number.hashCode()
+    return FallbackLooks[Math.floorMod(n - 1, FallbackLooks.size)]
 }
