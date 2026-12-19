@@ -188,7 +188,24 @@ fun ReleaseGrid(
             busy[0] = true
             scope.launch {
                 try {
-                    state.scrollBy(dir * (cur.size.height + gapPx))
+                    if (hold?.holding == true) {
+                        // удержание: ряд-цель сразу встаёт к верху ровно по своему краю. Раньше сетка
+                        // сдвигалась на высоту текущего ряда, а у ряда выше она другая (название в одну
+                        // или две строки) — и после фокуса прокрутка доводила ряд ещё раз: при удержании ↑
+                        // картинка шла двойными рывками, будто карточки пропускались
+                        state.scrollToItem(cur.index + dir * cols)
+                    } else {
+                        // одно нажатие: сдвигаем ровно настолько, чтобы край ряда-цели появился на экране,
+                        // а довести его до места — плавно — остаётся обычной прокрутке к фокусу
+                        val need = if (dir < 0) {
+                            info.viewportStartOffset - (cur.offset.y - gapPx) + 2f
+                        } else {
+                            val rowH = info.visibleItemsInfo.filter { it.offset.y == cur.offset.y }.maxOf { it.size.height }
+                            cur.offset.y + rowH + gapPx - info.viewportEndOffset + 2f
+                        }
+                        if (need > 0f) state.scrollBy(dir * need)
+                    }
+                    withFrameNanos { }
                     withFrameNanos { }
                     val req = requesters[t]
                     if (req == null || !runCatching { req.requestFocus() }.getOrDefault(false)) {

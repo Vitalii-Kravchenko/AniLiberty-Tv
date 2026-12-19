@@ -67,6 +67,13 @@ val EpisodeCardH = 101.dp
 @Composable
 fun FitText(variants: List<String>, style: TextStyle, color: Color, modifier: Modifier = Modifier, maxWidth: Dp? = null) {
     if (variants.isEmpty()) return
+    // один вариант — обычный текст с «…»: без BoxWithConstraints. Он строит содержимое заново при
+    // каждой раскладке (подкомпозиция), а на каждой карточке сетки их один-два — при открытии
+    // каталога это два-три десятка лишних подкомпозиций в одном кадре
+    if (variants.size == 1 && maxWidth == null) {
+        Text(variants[0], style = style, color = color, maxLines = 1, overflow = TextOverflow.Ellipsis, softWrap = false, modifier = modifier)
+        return
+    }
     BoxWithConstraints(modifier) {
         val measurer = rememberTextMeasurer()
         val limit = with(LocalDensity.current) { (maxWidth?.toPx() ?: constraints.maxWidth.toFloat()) }

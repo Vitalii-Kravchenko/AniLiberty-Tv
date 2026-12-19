@@ -312,5 +312,18 @@ class GridScrollTest {
         val high = focusedIndex()
         assertTrue("удержание ↑ не прокрутило сетку: $low → $high", high < low)
         assertEquals("после ↑ сменилась колонка: $low → $high", 2, high % cols)
+        // отдельные нажатия ↑: каждый раз ровно на ряд выше, без пропусков, и карточка видна целиком
+        hold(Key.DirectionDown, 1_500)
+        var prev = focusedIndex()
+        repeat(6) {
+            press(Key.DirectionUp)
+            compose.mainClock.advanceTimeBy(1_000)
+            compose.waitForIdle()
+            val now = focusedIndex()
+            assertEquals("↑ ушёл не на соседний ряд: $prev → $now", prev - cols, now)
+            val f = compose.onAllNodes(isFocused()).fetchSemanticsNodes().first().boundsInRoot
+            assertTrue("карточка в фокусе обрезана сверху: ${f.top}", f.top >= 0f)
+            prev = now
+        }
     }
 }

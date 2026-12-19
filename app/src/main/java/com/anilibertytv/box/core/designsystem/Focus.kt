@@ -192,3 +192,23 @@ suspend fun FocusRequester.requestFocusAfterFrame(): Boolean {
     withFrameNanos { }
     return runCatching { requestFocus() }.getOrDefault(false)
 }
+
+/**
+ * false в первом кадре и true со следующего: тяжёлую часть экрана (сетку постеров) строим кадром
+ * позже остального. Экран в это время ещё прозрачный — появление начинается с задержкой
+ * ([Motion.ScreenOverlap]) — и вместо одного длинного кадра выходят два коротких.
+ * [enabled] = false — сразу true (например, когда фокус возвращается на карточку сетки).
+ */
+@androidx.compose.runtime.Composable
+fun rememberAfterFirstFrame(enabled: Boolean = true): Boolean {
+    // remember, а не rememberSaveable: при возврате на вкладку экран строится заново — и снова в два кадра
+    val ready = androidx.compose.runtime.remember { androidx.compose.runtime.mutableStateOf(!enabled) }
+    if (!ready.value) {
+        androidx.compose.runtime.LaunchedEffect(Unit) {
+            withFrameNanos { }
+            ready.value = true
+        }
+    }
+    return ready.value
+}
+

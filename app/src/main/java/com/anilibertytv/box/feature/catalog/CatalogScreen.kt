@@ -77,6 +77,7 @@ import com.anilibertytv.box.core.designsystem.FocusScale
 import com.anilibertytv.box.core.designsystem.GridDimens
 import com.anilibertytv.box.core.designsystem.Skeleton
 import com.anilibertytv.box.core.designsystem.requestFocusAfterFrame
+import com.anilibertytv.box.core.designsystem.rememberAfterFirstFrame
 import com.anilibertytv.box.core.util.Format
 import com.anilibertytv.box.core.util.PagedState
 import com.anilibertytv.box.core.util.UiState
@@ -152,6 +153,9 @@ fun CatalogContent(
     var sheet by remember { mutableStateOf<Sheet?>(null) }
 
     LaunchedEffect(Unit) { if (lastFocus != null) restore.requestFocusAfterFrame() }
+    // сетку — кадром позже панели (переход с другой вкладки был одним кадром в 120–150 мс).
+    // Когда фокус возвращается на карточку, сетка нужна сразу
+    val gridReady = rememberAfterFirstFrame(enabled = lastFocus == null)
     // «Каталог» выбран в меню (§4.2): наверх и фокус на текущую сортировку
     OnPageStart(RailItem.Catalog) {
         lastFocus = null
@@ -201,6 +205,7 @@ fun CatalogContent(
                 results.items.isEmpty() && failed != null -> Box(Modifier.padding(start = 8.dp)) {
                     ErrorState(stringResource(R.string.catalog_offline_title), stringResource(R.string.catalog_offline_text), actions::retry, details = failed)
                 }
+                !gridReady -> Unit
                 results.firstLoad -> GridSkeleton(contentPadding = pad)
                 results.items.isEmpty() -> EmptyResults(filter, actions)
                 else -> ReleaseGrid(
