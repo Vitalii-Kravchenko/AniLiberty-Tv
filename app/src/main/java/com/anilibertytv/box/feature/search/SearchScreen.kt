@@ -494,6 +494,9 @@ private fun Recent(items: List<String>, actions: SearchActions) {
     Text(stringResource(R.string.search_recent), style = AppType.BodyStrong, color = AppColors.Muted)
     Spacer(Modifier.height(8.dp))
     val state = rememberLazyListState()
+    // выбранный запрос встаёт в начало истории, а ряд держал прежнюю прокрутку — чип с фокусом
+    // уезжал за левый край, и фокус пропадал из виду (замер на приставке): возвращаем ряд в начало
+    LaunchedEffect(items.firstOrNull()) { if (state.firstVisibleItemIndex > 0 || state.firstVisibleItemScrollOffset > 0) state.scrollToItem(0) }
     @OptIn(ExperimentalComposeUiApi::class)
     LazyRow(
         state = state,
