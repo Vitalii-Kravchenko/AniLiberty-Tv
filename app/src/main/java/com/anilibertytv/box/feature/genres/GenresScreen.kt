@@ -1,6 +1,7 @@
 package com.anilibertytv.box.feature.genres
 
 import com.anilibertytv.box.feature.common.keepErrorWhileLoading
+import com.anilibertytv.box.feature.common.rememberTvGridState
 import androidx.compose.foundation.background
 import androidx.compose.foundation.focusGroup
 import androidx.compose.foundation.interaction.MutableInteractionSource
@@ -20,7 +21,6 @@ import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.LazyGridState
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.items
-import androidx.compose.foundation.lazy.grid.rememberLazyGridState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -155,8 +155,8 @@ fun GenresContent(
     var lastFocus by rememberFocusMemory<String>()
     val firstTab = remember { FocusRequester() }
     val restore = remember { FocusRequester() }
-    val genreGrid = rememberLazyGridState()
-    val franchiseGrid = rememberLazyGridState()
+    val genreGrid = rememberTvGridState()
+    val franchiseGrid = rememberTvGridState()
 
     LaunchedEffect(Unit) {
         val ok = lastFocus != null && restore.requestFocusAfterFrame()

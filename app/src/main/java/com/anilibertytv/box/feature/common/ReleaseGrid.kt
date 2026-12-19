@@ -20,6 +20,7 @@ import androidx.compose.foundation.lazy.grid.LazyGridState
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.itemsIndexed
 import androidx.compose.foundation.lazy.grid.rememberLazyGridState
+import androidx.compose.foundation.lazy.layout.LazyLayoutCacheWindow
 import androidx.compose.runtime.Composable
 import androidx.compose.foundation.layout.Box
 import androidx.compose.runtime.remember
@@ -69,6 +70,17 @@ fun gridMinColumns(normal: Int = 5): Int = if (LocalDensity.current.fontScale > 
 @Composable
 fun gridMinCard(): Dp = if (LocalDensity.current.fontScale > 1.15f) 112.dp else GridDimens.MinCard
 
+/**
+ * Состояние сетки постеров с «окном кеша»: ряды сверх видимых собираются заранее, в паузах
+ * между кадрами. Без него каждый ↓ собирал новый ряд (5 карточек по 5–10 мс) прямо в кадре
+ * прокрутки — на приставке кадр шёл до 100 мс, отсюда постоянные рывки в каталоге.
+ * Вперёд — экран, назад — полэкрана: возврат вверх тоже без сборки.
+ */
+@OptIn(androidx.compose.foundation.ExperimentalFoundationApi::class)
+@Composable
+fun rememberTvGridState(): LazyGridState =
+    rememberLazyGridState(cacheWindow = remember { LazyLayoutCacheWindow(aheadFraction = 1f, behindFraction = 0.5f) })
+
 /** Ключ релиза для маршрута: alias, а если его нет — id. */
 val ReleaseDto.routeKey: String get() = alias.ifEmpty { id.toString() }
 
@@ -81,7 +93,7 @@ val ReleaseDto.routeKey: String get() = alias.ifEmpty { id.toString() }
 fun ReleaseGrid(
     items: List<ReleaseDto>,
     modifier: Modifier = Modifier,
-    state: LazyGridState = rememberLazyGridState(),
+    state: LazyGridState = rememberTvGridState(),
     minColumns: Int = gridMinColumns(),
     contentPadding: PaddingValues = PaddingValues(start = GridDimens.FocusRoom, end = AppDimens.SafeH, top = GridDimens.FocusRoom, bottom = AppDimens.SafeV + 24.dp),
     loadingMore: Boolean = false,

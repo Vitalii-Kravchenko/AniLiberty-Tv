@@ -1,6 +1,7 @@
 package com.anilibertytv.box.feature.team
 
 import androidx.compose.ui.draw.alpha
+import com.anilibertytv.box.feature.common.rememberTvGridState
 import com.anilibertytv.box.feature.common.keepErrorWhileLoading
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -25,7 +26,6 @@ import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.items
-import androidx.compose.foundation.lazy.grid.rememberLazyGridState
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.CircleShape
@@ -137,7 +137,7 @@ fun TeamContent(state: UiState<TeamDirectory>, onRetry: () -> Unit) {
     var rolesOpen by remember { mutableStateOf(false) }
     val allTab = remember { FocusRequester() }
     val tabs = rememberLazyListState()
-    val grid = rememberLazyGridState()
+    val grid = rememberTvGridState()
     val dir = (state as? UiState.Content)?.data
 
     LaunchedEffect(dir != null) { if (dir != null) allTab.requestFocusAfterFrame() }

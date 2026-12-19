@@ -1,6 +1,7 @@
 package com.anilibertytv.box.feature.catalog
 
 import com.anilibertytv.box.feature.common.keepErrorWhileLoading
+import com.anilibertytv.box.feature.common.rememberTvGridState
 import androidx.compose.foundation.background
 import androidx.compose.foundation.focusGroup
 import androidx.compose.foundation.layout.Arrangement
@@ -21,7 +22,6 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyRow
-import androidx.compose.foundation.lazy.grid.rememberLazyGridState
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
@@ -137,7 +137,7 @@ fun CatalogContent(
 ) {
     val large = LocalDensity.current.fontScale > 1.15f
     val panelScroll = rememberScrollState()
-    val gridState = rememberLazyGridState()
+    val gridState = rememberTvGridState()
     val sortFocus = remember { FocusRequester() }
     val panelFocus = remember { FocusRequester() }
     val restore = remember { FocusRequester() }

@@ -1,6 +1,7 @@
 package com.anilibertytv.box.feature.search
 
 import com.anilibertytv.box.feature.common.keepErrorWhileLoading
+import com.anilibertytv.box.feature.common.rememberTvGridState
 import kotlinx.coroutines.delay
 import android.view.KeyEvent as NativeKeyEvent
 import androidx.activity.compose.BackHandler
@@ -29,7 +30,6 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyRow
-import androidx.compose.foundation.lazy.grid.rememberLazyGridState
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -185,7 +185,7 @@ fun SearchContent(
     val firstKey = remember { FocusRequester() }
     val fieldFocus = remember { FocusRequester() }
     val restore = remember { FocusRequester() }
-    val gridState = rememberLazyGridState()
+    val gridState = rememberTvGridState()
     var lastFocus by rememberSaveable { mutableStateOf<Int?>(null) }
     var keyboardFocused by remember { mutableStateOf(false) }
     // «Клавиатура → Системная» (§7.5): сразу клавиатура телевизора

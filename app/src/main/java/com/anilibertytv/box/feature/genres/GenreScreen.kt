@@ -1,13 +1,13 @@
 package com.anilibertytv.box.feature.genres
 
 import com.anilibertytv.box.feature.common.keepErrorWhileLoading
+import com.anilibertytv.box.feature.common.rememberTvGridState
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.lazy.grid.rememberLazyGridState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -78,7 +78,7 @@ fun GenreContent(name: String, results: PagedState<ReleaseDto>, onOpen: (String)
     var lastFocus by rememberFocusMemory<Int>()
     val first = remember { FocusRequester() }
     val restore = remember { FocusRequester() }
-    val grid = rememberLazyGridState()
+    val grid = rememberTvGridState()
     val ready = results.items.isNotEmpty()
 
     LaunchedEffect(ready) {

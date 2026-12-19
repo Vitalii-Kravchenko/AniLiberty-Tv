@@ -1,6 +1,7 @@
 package com.anilibertytv.box.feature.schedule
 
 import com.anilibertytv.box.feature.common.keepErrorWhileLoading
+import com.anilibertytv.box.feature.common.rememberTvGridState
 import androidx.compose.foundation.focusGroup
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -15,7 +16,6 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyRow
-import androidx.compose.foundation.lazy.grid.rememberLazyGridState
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -188,7 +188,7 @@ fun ScheduleContent(
     val todayTab = remember { FocusRequester() }
     val restore = remember { FocusRequester() }
     val tabs = rememberLazyListState()
-    val grid = rememberLazyGridState()
+    val grid = rememberTvGridState()
     val names = stringArrayResource(R.array.schedule_days)
 
     LaunchedEffect(Unit) { if (lastFocus != null) restore.requestFocusAfterFrame() }

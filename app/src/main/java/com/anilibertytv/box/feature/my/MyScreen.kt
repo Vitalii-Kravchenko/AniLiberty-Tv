@@ -1,6 +1,7 @@
 package com.anilibertytv.box.feature.my
 
 import com.anilibertytv.box.feature.common.keepErrorWhileLoading
+import com.anilibertytv.box.feature.common.rememberTvGridState
 import androidx.compose.foundation.focusGroup
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -16,7 +17,6 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyRow
-import androidx.compose.foundation.lazy.grid.rememberLazyGridState
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.runtime.Composable
@@ -151,7 +151,7 @@ fun MyContent(
     val firstTab = remember { FocusRequester() }
     val restore = remember { FocusRequester() }
     val tabs = rememberLazyListState()
-    val grid = rememberLazyGridState()
+    val grid = rememberTvGridState()
     var lastFocus by rememberFocusMemory<Int>()
     var focusedTab by remember { mutableStateOf<MyTab?>(null) }
     var sheet by remember { mutableStateOf<MySheet?>(null) }

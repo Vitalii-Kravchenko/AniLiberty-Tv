@@ -1,6 +1,7 @@
 package com.anilibertytv.box.feature.genres
 
 import com.anilibertytv.box.feature.common.keepErrorWhileLoading
+import com.anilibertytv.box.feature.common.rememberTvGridState
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -13,7 +14,6 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.grid.GridItemSpan
-import androidx.compose.foundation.lazy.grid.rememberLazyGridState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -107,7 +107,7 @@ fun FranchiseContent(state: UiState<FranchiseDto>, onOpen: (String) -> Unit, onR
     var lastFocus by rememberFocusMemory<Int>()
     val first = remember { FocusRequester() }
     val restore = remember { FocusRequester() }
-    val grid = rememberLazyGridState()
+    val grid = rememberTvGridState()
     val f = (state as? UiState.Content)?.data
     val parts = f?.releases.orEmpty().sortedBy { it.sortOrder }.mapNotNull { it.release }
 

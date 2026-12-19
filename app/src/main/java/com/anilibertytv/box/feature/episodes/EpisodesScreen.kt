@@ -1,6 +1,7 @@
 package com.anilibertytv.box.feature.episodes
 
 import com.anilibertytv.box.feature.common.keepErrorWhileLoading
+import com.anilibertytv.box.feature.common.rememberTvGridState
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -19,7 +20,6 @@ import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.GridItemSpan
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.items
-import androidx.compose.foundation.lazy.grid.rememberLazyGridState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -218,7 +218,7 @@ fun EpisodesContent(
     var lastFocus by rememberFocusMemory<String>()
     val first = remember { FocusRequester() }
     val restore = remember { FocusRequester() }
-    val grid = rememberLazyGridState()
+    val grid = rememberTvGridState()
     var menuFor by remember { mutableStateOf<EpisodeDto?>(null) }
 
     val released = r?.episodes.orEmpty()
