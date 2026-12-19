@@ -31,6 +31,12 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.snapshotFlow
+import kotlinx.coroutines.flow.collectLatest
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
+import com.anilibertytv.box.core.designsystem.LocalDpadHold
+import androidx.compose.foundation.lazy.grid.LazyGridLayoutInfo
+import androidx.compose.foundation.gestures.animateScrollBy
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalDensity
@@ -105,6 +111,28 @@ fun ReleaseGrid(
             {
                 val info = state.layoutInfo
                 info.visibleItemsInfo.none { it.offset.y < info.viewportStartOffset - 4 && it.offset.y + it.size.height > info.viewportStartOffset + 4 }
+            }
+        }
+        // страховка: прокрутка закончилась, а сверху виден край ряда (хвосты подписей прежнего ряда
+        // или обрезанная карточка, #9) — доводим сетку до края ряда. Почти скрытый ряд прячем,
+        // заметную часть — показываем целиком
+        val hold = LocalDpadHold.current
+        val roomPx = with(LocalDensity.current) { GridDimens.FocusRoom.toPx() }
+        LaunchedEffect(state, roomPx) {
+            // своя докрутка тоже кончается остановкой: после неё не докручиваем ещё раз (у конца
+            // списка сетка дальше не едет — иначе попытки шли бы по кругу)
+            var own = false
+            val outer = this
+            snapshotFlow { state.isScrollInProgress }.distinctUntilChanged().collectLatest { scrolling ->
+                if (scrolling) return@collectLatest
+                if (own) { own = false; return@collectLatest }
+                delay(80)
+                if (hold?.holding == true) return@collectLatest
+                val d = rowAlignCorrection(state.layoutInfo, roomPx)
+                if (d == 0f || (d > 0f && !state.canScrollForward) || (d < 0f && !state.canScrollBackward)) return@collectLatest
+                own = true
+                // отдельно от collectLatest: начало этой же прокрутки отменяло бы её саму
+                outer.launch { state.animateScrollBy(d) }
             }
         }
         EdgeScroll(top = GridDimens.FocusRoom, bottom = GridDimens.FocusRoom + 64.dp, alignRows = true, aligned = aligned, grid = state) {
@@ -185,4 +213,21 @@ fun GridSkeleton(
             }
         }
     }
+}
+
+/**
+ * На сколько докрутить остановившуюся сетку, чтобы сверху не было видно края ряда (#9).
+ * 0 — всё ровно. Координаты — от верхнего края сетки (с отступом), [roomPx] — запас над рядом.
+ */
+internal fun rowAlignCorrection(info: LazyGridLayoutInfo, roomPx: Float): Float {
+    val before = info.beforeContentPadding
+    val rows = info.visibleItemsInfo.groupBy { it.offset.y }
+        .map { (y, list) -> (y + before).toFloat() to (y + before + list.maxOf { it.size.height }).toFloat() }
+        .sortedBy { it.first }
+    val cut = rows.firstOrNull { (top, bottom) -> top < -1f && bottom > 1f } ?: return 0f
+    val (top, bottom) = cut
+    val next = rows.firstOrNull { it.first >= bottom }
+    val visible = bottom / (bottom - top)
+    // почти скрыт (хвосты подписей) — прячем, следующий ряд встаёт к верху; иначе показываем целиком
+    return if (visible < 0.4f && next != null) next.first - roomPx else top - roomPx
 }

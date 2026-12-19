@@ -27,6 +27,8 @@ import com.anilibertytv.box.core.designsystem.PlainSize
 import com.anilibertytv.box.core.designsystem.rowDistance
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.onFocusChanged
+import androidx.compose.foundation.gestures.animateScrollBy
+import kotlinx.coroutines.launch
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.annotation.Config
@@ -170,5 +172,26 @@ class GridScrollTest {
         repeat(3) { press(Key.DirectionLeft) }
         assertEquals("внизу ←/→ двигали сетку", bottom, state.firstVisibleItemIndex to state.firstVisibleItemScrollOffset)
         assertTrue(compose.onNode(isFocused()).fetchSemanticsNode().positionInRoot.y >= -4f)
+    }
+
+    /** Сетка остановилась чуть ниже края ряда — сверху хвосты подписей (#9): докрутка прячет их. */
+    @Test fun stoppedGridSettlesToRowEdge() {
+        val items = (0 until 40).map { i -> Samples.others[i % Samples.others.size].copy(id = 2000 + i, alias = "s$i") }
+        val state = LazyGridState()
+        lateinit var scope: kotlinx.coroutines.CoroutineScope
+        compose.setContent {
+            scope = androidx.compose.runtime.rememberCoroutineScope()
+            AniLibertyTheme { ReleaseGrid(items, state = state) { r, _, w -> ReleaseGridCard(r, w, {}) } }
+        }
+        compose.waitForIdle()
+        val info = state.layoutInfo
+        val row = info.visibleItemsInfo.first().size.height
+        // как после неточной прокрутки: второй ряд почти у верха, от первого видны 10 px
+        compose.runOnIdle { scope.launch { state.animateScrollBy((row - 10).toFloat()) } }
+        compose.mainClock.advanceTimeBy(1_500)
+        compose.waitForIdle()
+        val after = state.layoutInfo
+        val cut = after.visibleItemsInfo.filter { it.offset.y < after.viewportStartOffset - 1 && it.offset.y + it.size.height > after.viewportStartOffset + 1 }
+        assertTrue("сверху виден край ряда: ${cut.map { "#${it.index} y=${it.offset.y}" }}", cut.isEmpty())
     }
 }

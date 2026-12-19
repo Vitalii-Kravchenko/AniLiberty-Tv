@@ -294,6 +294,7 @@ fun AppRoot(
             // в плеер меню уходит сразу: плеер в первые кадры чёрный, а меню гасло поверх него
             // серой полосой слева (#25) — на приставке, пока создаётся плеер, дольше 150 мс
             railFadesOut = !fullScreen,
+            blackBackdrop = fullScreen,
             // место под меню у входа остаётся: экран входа сам заходит под него. Иначе в момент
             // перехода «В коллекцию» → вход уходящий релиз прыгал влево на ширину меню
             // место под меню и поля экрана остаются и у плеера: он сам растягивается до краёв
@@ -542,6 +543,8 @@ fun AppScaffold(
     navKey: Any? = null,
     overlayShown: Boolean = false,
     railFadesOut: Boolean = true,
+    /** Под экранами чёрный, а не фон приложения: открыт плеер (#25). */
+    blackBackdrop: Boolean = false,
     content: @Composable () -> Unit,
 ) {
     val hold = rememberDpadHoldState()
@@ -616,7 +619,9 @@ fun AppScaffold(
             if (!leftRail && railFocused) runCatching { contentFocus.requestFocus() }
         }
     }
-    BoxWithConstraints(Modifier.fillMaxSize().background(AppColors.Bg)) {
+    // под плеером чёрный: пока приставка создаёт плеер, переход стоит на месте, и на месте меню
+    // была видна полоса фона приложения (#0E0E0E) рядом с чёрным плеером — «серая полоса» (#25)
+    BoxWithConstraints(Modifier.fillMaxSize().background(if (blackBackdrop) Color.Black else AppColors.Bg)) {
         // «Поля экрана» (§3.7 п.7): обычные экраны целиком отодвигаются от краёв,
         // полноэкранные (плеер) рисуют кадр до краёв и сдвигают только свой оверлей
         val os = DpSize(maxWidth * overscan, maxHeight * overscan)
