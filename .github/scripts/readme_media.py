@@ -23,8 +23,8 @@ SHOTS = {
     "first-run.jpg": "01-overscan.png",
 }
 TOUR = ["03-home-rows", "05-release", PLAYER, "13-catalog", "14-schedule", "16-search", "17-genres", "19-settings-interface"]
-FADE = 10       # кадров на переход
-HOLD_MS, FADE_MS = 2200, 50
+FADE = 7        # кадров на переход
+HOLD_MS, FADE_MS = 2200, 60
 
 load = lambda n: Image.open(os.path.join(src, n)).convert("RGB")
 for name, shot in SHOTS.items():
@@ -37,6 +37,10 @@ for i, a in enumerate(screens):
     frames.append(a); times.append(HOLD_MS)
     for k in range(1, FADE + 1):
         frames.append(Image.blend(a, b, k / (FADE + 1))); times.append(FADE_MS)
-frames[0].save(os.path.join(out, "tour.webp"), save_all=True, append_images=frames[1:], duration=times, loop=0, quality=72, method=6)
+# каждый экран — опорный кадр: иначе на нём остаётся след прошлого
+frames[0].save(
+    os.path.join(out, "tour.webp"), save_all=True, append_images=frames[1:], duration=times, loop=0,
+    quality=62, method=4, kmin=FADE, kmax=FADE + 1,
+)
 for f in sorted(os.listdir(out)):
     print(f, os.path.getsize(os.path.join(out, f)) // 1024, "КБ")
