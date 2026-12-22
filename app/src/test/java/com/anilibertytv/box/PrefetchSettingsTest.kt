@@ -30,7 +30,6 @@ import com.anilibertytv.shared.prefetch.PrefetchBlock
 import com.anilibertytv.shared.prefetch.PrefetchCapacity
 import com.anilibertytv.shared.prefetch.PrefetchMode
 import com.anilibertytv.shared.storage.StorageMath.GB
-import com.github.takahirom.roborazzi.captureScreenRoboImage
 import org.junit.Assert.assertEquals
 import org.junit.Rule
 import org.junit.Test
@@ -50,7 +49,7 @@ class PrefetchSettingsTest {
         compose.waitForIdle()
     }
 
-    private fun shot(name: String) = captureScreenRoboImage("build/outputs/roborazzi/$name.png")
+    private fun shot(name: String) = captureScreen("build/outputs/roborazzi/$name.png")
 
     private val now = System.currentTimeMillis()
     private val day = 24 * 60 * 60_000L

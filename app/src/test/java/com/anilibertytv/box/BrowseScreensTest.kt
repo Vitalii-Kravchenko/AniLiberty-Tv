@@ -40,7 +40,6 @@ import com.anilibertytv.shared.model.FranchiseReleaseDto
 import com.anilibertytv.shared.model.GenreDto
 import com.anilibertytv.shared.model.ReleaseDto
 import com.anilibertytv.shared.progress.LocalTimecode
-import com.github.takahirom.roborazzi.captureScreenRoboImage
 import org.junit.Assert.assertEquals
 import org.junit.Rule
 import org.junit.Test
@@ -103,7 +102,7 @@ class BrowseScreensTest {
         compose.waitForIdle()
     }
 
-    private fun shot(name: String) = captureScreenRoboImage("build/outputs/roborazzi/$name.png")
+    private fun shot(name: String) = captureScreen("build/outputs/roborazzi/$name.png")
 
     // ——— все эпизоды ———
 

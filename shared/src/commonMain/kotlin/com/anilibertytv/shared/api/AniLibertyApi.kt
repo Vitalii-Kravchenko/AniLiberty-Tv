@@ -93,6 +93,10 @@ class AniLibertyApi(
     suspend fun release(idOrAlias: String): ReleaseDto =
         get("/anime/releases/$idOrAlias") { parameter("exclude", "torrents") }
 
+    /** Только картинки релиза: широкие кадры, постер и кадры серий (9 КБ вместо 40). */
+    suspend fun releaseImages(id: Int): ReleaseDto =
+        get("/anime/releases/$id") { parameter("include", "id,background_covers,poster,episodes.id,episodes.sort_order,episodes.preview") }
+
     /**
      * Несколько релизов одним запросом (§13.1 п.10): «Продолжить просмотр» аккаунта, история,
      * «Вышли новые серии». С эпизодами — нужны номер последнего и следующий после просмотренного.

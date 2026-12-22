@@ -347,7 +347,8 @@ private fun PanelLink(text: String, count: Int, onClick: () -> Unit) {
             focusedContentColor = AppColors.Bg,
         ),
     ) {
-        Row(Modifier.padding(horizontal = 16.dp, vertical = 12.dp), verticalAlignment = Alignment.CenterVertically) {
+        // высота кнопки — и у строки: иначе Surface кладёт её к верху
+        Row(Modifier.heightIn(min = 52.dp).padding(horizontal = 16.dp, vertical = 12.dp), verticalAlignment = Alignment.CenterVertically) {
             // с крупным текстом без значка — иначе подпись не помещается
             if (LocalDensity.current.fontScale <= 1.15f) {
                 Icon(AppIcons.Settings, contentDescription = null, modifier = Modifier.size(22.dp))

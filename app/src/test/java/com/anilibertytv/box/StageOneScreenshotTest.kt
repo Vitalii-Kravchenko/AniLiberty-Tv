@@ -45,7 +45,6 @@ import com.anilibertytv.box.feature.update.UpdateActions
 import com.anilibertytv.box.navigation.AppScaffold
 import com.anilibertytv.box.navigation.RailItem
 import com.anilibertytv.shared.player.PlaybackRules
-import com.github.takahirom.roborazzi.captureRoboImage
 import java.time.Clock
 import java.time.Instant
 import java.time.ZoneOffset
@@ -96,7 +95,7 @@ class StageOneScreenshotTest {
             runCatching { before() }.onFailure { println("DUMP " + name + "\n" + compose.onRoot(useUnmergedTree = false).printToString(maxDepth = 30)); throw it }
         }
         compose.mainClock.advanceTimeBy(settle)
-        compose.onRoot().captureRoboImage("build/outputs/roborazzi/${name.replaceFirst("s1-", "s1-$res-")}.png")
+        compose.onRoot().captureChecked("build/outputs/roborazzi/${name.replaceFirst("s1-", "s1-$res-")}.png")
     }
 
     private fun scales(block: (Float, String) -> Unit) = listOf(1f, 1.3f).forEach { block(it, if (it > 1f) "-font130" else "") }
@@ -269,7 +268,7 @@ class StageOneScreenshotTest {
         for (ms in listOf(400L, 900L, 1_400L, 1_650L, 2_750L, 3_150L)) {
             compose.mainClock.advanceTimeBy(ms - t)
             t = ms
-            compose.onRoot().captureRoboImage("build/outputs/roborazzi/$prefix-${ms.toString().padStart(4, '0')}.png")
+            compose.onRoot().captureChecked("build/outputs/roborazzi/$prefix-${ms.toString().padStart(4, '0')}.png")
         }
         val b = badge
         assertTrue("значок меню не найден", b != null && b.width > 0f)

@@ -58,7 +58,6 @@ import com.anilibertytv.box.navigation.RailAccount
 import com.anilibertytv.box.navigation.RailItem
 import com.anilibertytv.shared.account.OtpState
 import com.anilibertytv.shared.account.ProfileDto
-import com.github.takahirom.roborazzi.captureScreenRoboImage
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Rule
@@ -86,7 +85,7 @@ class AccountScreensTest {
         compose.waitForIdle()
     }
 
-    private fun shot(name: String) = captureScreenRoboImage("build/outputs/roborazzi/$name.png")
+    private fun shot(name: String) = captureScreen("build/outputs/roborazzi/$name.png")
 
     private fun code(state: OtpState = OtpState.Code("482915", 107_000), fontScale: Float = 1f) {
         compose.setContent {

@@ -17,7 +17,6 @@ import com.anilibertytv.box.core.util.UiState
 import com.anilibertytv.box.feature.home.HomeContent
 import com.anilibertytv.box.navigation.AppScaffold
 import com.anilibertytv.box.navigation.RailItem
-import com.github.takahirom.roborazzi.captureRoboImage
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -48,7 +47,7 @@ class ScreenshotTest {
             it()
             compose.mainClock.advanceTimeBy(600) // анимации фокуса успевают закончиться
         }
-        compose.onRoot().captureRoboImage("build/outputs/roborazzi/$name.png")
+        compose.onRoot().captureChecked("build/outputs/roborazzi/$name.png")
     }
 
     @Test fun homeContent() = shot("home") {
@@ -118,7 +117,7 @@ class ScreenshotTest {
         }
         current = fontScale to content
         compose.waitForIdle()
-        compose.onRoot().captureRoboImage("build/outputs/roborazzi/$name.png")
+        compose.onRoot().captureChecked("build/outputs/roborazzi/$name.png")
     }
 
     /** Кликабельный элемент (карточка, пункт меню) по описанию внутри него. */

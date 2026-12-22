@@ -14,7 +14,6 @@ import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.anilibertytv.box.core.designsystem.AniLibertyTheme
 import com.anilibertytv.box.core.util.UiState
 import com.anilibertytv.box.feature.home.HomeContent
-import com.github.takahirom.roborazzi.captureRoboImage
 import org.junit.Assert.assertEquals
 import org.junit.Rule
 import org.junit.Test
@@ -95,7 +94,7 @@ class HomeRowsTest {
         compose.waitForIdle()
         press(Key.DirectionDown)
         compose.mainClock.advanceTimeBy(1000)
-        compose.onRoot().captureRoboImage("build/outputs/roborazzi/home-rows-under-text.png")
+        compose.onRoot().captureChecked("build/outputs/roborazzi/home-rows-under-text.png")
     }
 
     /** Ряды этапа 2 (макет 04): «Видео AniLiberty» с «АНОНС» и «Осень 2026 · онгоинги». */
@@ -114,7 +113,7 @@ class HomeRowsTest {
         press(Key.DirectionDown, 3)
         assert(focused().startsWith("Как АниЛибрия")) { focused() }
         compose.mainClock.advanceTimeBy(1000)
-        compose.onRoot().captureRoboImage("build/outputs/roborazzi/$name.png")
+        compose.onRoot().captureChecked("build/outputs/roborazzi/$name.png")
         press(Key.DirectionDown)
         assert(focused().startsWith(Samples.homeFull.season[0].name.main)) { focused() }
     }
@@ -146,7 +145,7 @@ class HomeRowsTest {
         assert(focused().startsWith(Samples.others[0].name.main)) { focused() }
         compose.onNode(androidx.compose.ui.test.hasText("Вышли новые серии")).assertExists()
         compose.mainClock.advanceTimeBy(1000)
-        compose.onRoot().captureRoboImage("build/outputs/roborazzi/$name.png")
+        compose.onRoot().captureChecked("build/outputs/roborazzi/$name.png")
         press(Key.DirectionDown)
         assert(focused().startsWith("Как АниЛибрия")) { focused() }
     }
@@ -187,12 +186,12 @@ class HomeRowsTest {
         assert(focused().contains("Дом теней")) { focused() }
         press(Key.DirectionRight)
         compose.mainClock.advanceTimeBy(1000)
-        compose.onRoot().captureRoboImage("build/outputs/roborazzi/$name-franchises.png")
+        compose.onRoot().captureChecked("build/outputs/roborazzi/$name-franchises.png")
         press(Key.DirectionCenter)
         press(Key.DirectionDown)
         assert(focused().startsWith("Магия")) { focused() }
         compose.mainClock.advanceTimeBy(1000)
-        compose.onRoot().captureRoboImage("build/outputs/roborazzi/$name-genres.png")
+        compose.onRoot().captureChecked("build/outputs/roborazzi/$name-genres.png")
         press(Key.DirectionCenter)
         assertEquals(listOf("release:r0", "franchise:fr1", "genre:100"), opened)
     }

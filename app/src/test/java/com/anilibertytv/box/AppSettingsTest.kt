@@ -46,7 +46,6 @@ import com.anilibertytv.box.feature.update.UpdateActions
 import com.anilibertytv.box.navigation.AppScaffold
 import com.anilibertytv.box.navigation.RailItem
 import com.anilibertytv.shared.player.Quality
-import com.github.takahirom.roborazzi.captureScreenRoboImage
 import org.junit.Assert.assertEquals
 import org.junit.Rule
 import org.junit.Test
@@ -66,7 +65,7 @@ class AppSettingsTest {
         compose.waitForIdle()
     }
 
-    private fun shot(name: String) = captureScreenRoboImage("build/outputs/roborazzi/$name.png")
+    private fun shot(name: String) = captureScreen("build/outputs/roborazzi/$name.png")
 
     /** Настройки в памяти: действия сразу меняют состояние, как DataStore. */
     private class FakePrefs(initial: PrefsState) : PrefsActions {

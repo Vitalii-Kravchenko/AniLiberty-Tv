@@ -30,6 +30,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
+import androidx.compose.ui.BiasAlignment
 import androidx.compose.ui.ExperimentalComposeUiApi
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
@@ -57,6 +58,7 @@ import androidx.tv.material3.Surface
 import androidx.tv.material3.Text
 import com.anilibertytv.box.R
 import com.anilibertytv.box.core.data.ContentRepository
+import com.anilibertytv.box.core.data.FranchiseCovers
 import com.anilibertytv.box.core.designsystem.AppColors
 import com.anilibertytv.box.core.designsystem.rememberFocusMemory
 import com.anilibertytv.box.core.designsystem.AppDimens
@@ -85,6 +87,7 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.Job
 import javax.inject.Inject
 
 /** Справочник жанров и список франшиз — грузятся одновременно, у каждого своя ошибка. */
@@ -92,6 +95,7 @@ import javax.inject.Inject
 class GenresViewModel @Inject constructor(
     private val content: ContentRepository,
     private val api: AniLibertyApi,
+    private val covers: FranchiseCovers,
 ) : ViewModel() {
     private val _genres = MutableStateFlow<UiState<List<GenreDto>>>(UiState.Loading)
     val genres: StateFlow<UiState<List<GenreDto>>> = _genres.asStateFlow()
@@ -110,6 +114,15 @@ class GenresViewModel @Inject constructor(
             _franchises.value = UiState.Loading
             viewModelScope.launch { _franchises.value = attempt { api.franchises() } }
         }
+    }
+
+    private var covering: Job? = null
+
+    /** Вкладка «Франшизы» открыта: у франшиз без своей картинки показать кадр одной из частей. */
+    fun completeFranchises() {
+        val list = (_franchises.value as? UiState.Content)?.data ?: return
+        if (covering?.isActive == true) return
+        covering = viewModelScope.launch { covers.complete(list).collect { _franchises.value = UiState.Content(it) } }
     }
 }
 
@@ -133,7 +146,7 @@ fun GenresScreen(
 ) {
     val genres by viewModel.genres.collectAsStateWithLifecycle()
     val franchises by viewModel.franchises.collectAsStateWithLifecycle()
-    GenresContent(genres, franchises, onOpenGenre, onOpenFranchise, viewModel::load)
+    GenresContent(genres, franchises, onOpenGenre, onOpenFranchise, viewModel::load, onFranchises = viewModel::completeFranchises)
 }
 
 /**
@@ -149,6 +162,7 @@ fun GenresContent(
     onOpenGenre: (GenreDto) -> Unit,
     onOpenFranchise: (String) -> Unit,
     onRetry: () -> Unit,
+    onFranchises: () -> Unit = {},
 ) {
     val large = LocalDensity.current.fontScale > 1.15f
     var tab by rememberSaveable { mutableStateOf(GenresTab.Genres) }
@@ -169,6 +183,9 @@ fun GenresContent(
         franchiseGrid.requestScrollToItem(0)
         firstTab.requestFocusAfterFrame()
     }
+
+    val franchisesShown = tab == GenresTab.Franchises && franchises is UiState.Content
+    LaunchedEffect(franchisesShown) { if (franchisesShown) onFranchises() }
 
     fun focusMod(key: String): Modifier =
         (if (key == lastFocus) Modifier.focusRequester(restore) else Modifier)
@@ -315,6 +332,10 @@ fun FranchiseDto.years(): String? {
     }
 }
 
+/** Вместо широкой картинки — вертикальный постер части: показываем его верх, где лица, а не середину. */
+fun FranchiseDto.imageAlignment(): Alignment =
+    if (image?.best()?.contains("/posters/") == true) BiasAlignment(0f, -0.6f) else Alignment.Center
+
 /** Карточка франшизы 16:9 (§3.3 WideCard): под картинкой название и «2019–2020 · 2 части». */
 @Composable
 fun FranchiseCard(f: FranchiseDto, width: Dp, onClick: () -> Unit, modifier: Modifier = Modifier) {
@@ -340,7 +361,7 @@ fun FranchiseCard(f: FranchiseDto, width: Dp, onClick: () -> Unit, modifier: Mod
                 pressedContainerColor = AppColors.Card,
             ),
         ) {
-            DeferredImage(ImageUrlResolver.resolve(f.image?.best()), Modifier.fillMaxSize())
+            DeferredImage(ImageUrlResolver.resolve(f.image?.best()), Modifier.fillMaxSize(), f.imageAlignment())
         }
         Spacer(Modifier.height(10.dp))
         if (meta.isNotEmpty()) {

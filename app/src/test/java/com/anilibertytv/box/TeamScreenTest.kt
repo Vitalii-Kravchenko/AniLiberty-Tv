@@ -31,7 +31,6 @@ import com.anilibertytv.shared.model.TeamRoleDto
 import com.anilibertytv.shared.model.TeamUserDto
 import com.anilibertytv.shared.model.ValueDto
 import com.anilibertytv.shared.team.TeamDirectory
-import com.github.takahirom.roborazzi.captureScreenRoboImage
 import org.junit.Assert.assertEquals
 import org.junit.Rule
 import org.junit.Test
@@ -95,7 +94,7 @@ class TeamScreenTest {
         compose.mainClock.advanceTimeBy(400)
     }
 
-    private fun shot(name: String) = captureScreenRoboImage("build/outputs/roborazzi/$name.png")
+    private fun shot(name: String) = captureScreen("build/outputs/roborazzi/$name.png")
 
     private fun teamShots(name: String, fontScale: Float = 1f) {
         showTeam(fontScale)

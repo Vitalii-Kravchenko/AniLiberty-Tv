@@ -33,7 +33,6 @@ import com.anilibertytv.box.feature.release.ReleaseContent
 import com.anilibertytv.box.navigation.AppScaffold
 import com.anilibertytv.box.navigation.RailItem
 import com.anilibertytv.shared.account.CollectionType
-import com.github.takahirom.roborazzi.captureScreenRoboImage
 import org.junit.Assert.assertEquals
 import org.junit.Rule
 import org.junit.Test
@@ -56,7 +55,7 @@ class LibraryScreensTest {
         compose.waitForIdle()
     }
 
-    private fun shot(name: String) = captureScreenRoboImage("build/outputs/roborazzi/$name.png")
+    private fun shot(name: String) = captureScreen("build/outputs/roborazzi/$name.png")
 
     private val release = Samples.release.copy(inPlanned = 494, inWatching = 625, inWatched = 77, inPostponed = 26, inAbandoned = 6)
     private val data = Samples.releaseData.copy(release = release)

@@ -23,7 +23,6 @@ import com.anilibertytv.shared.model.EpisodeDto
 import com.anilibertytv.shared.model.PublishDayDto
 import com.anilibertytv.shared.model.ScheduleItemDto
 import com.anilibertytv.shared.schedule.groupByDay
-import com.github.takahirom.roborazzi.captureScreenRoboImage
 import org.junit.Assert.assertEquals
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.setValue
@@ -86,7 +85,7 @@ class ScheduleScreenTest {
         compose.onNode(hasText("Вторник · сегодня")).requestFocus()
         compose.waitForIdle()
         compose.mainClock.advanceTimeBy(400)
-        captureScreenRoboImage("build/outputs/roborazzi/$name.png")
+        captureScreen("build/outputs/roborazzi/$name.png")
     }
 
     @Test fun schedule() {
@@ -109,7 +108,7 @@ class ScheduleScreenTest {
         compose.onNode(hasText("Вторник · сегодня")).requestFocus()
         compose.waitForIdle()
         compose.onNode(hasText("Нет соединения · сохранённая версия")).assertExists()
-        captureScreenRoboImage("build/outputs/roborazzi/$name.png")
+        captureScreen("build/outputs/roborazzi/$name.png")
     }
 
     @Test fun offline() = offlineShot("schedule-offline")
@@ -141,7 +140,7 @@ class ScheduleScreenTest {
         compose.onNode(hasText("Вторник · сегодня")).requestFocus()
         compose.waitForIdle()
         compose.mainClock.advanceTimeBy(400)
-        captureScreenRoboImage("build/outputs/roborazzi/$name.png")
+        captureScreen("build/outputs/roborazzi/$name.png")
     }
 
     @Test fun mineOnly() {

@@ -47,7 +47,6 @@ import com.anilibertytv.box.navigation.RailItem
 import com.anilibertytv.shared.diag.DeviceInfo
 import com.anilibertytv.shared.diag.DiagEntry
 import com.anilibertytv.shared.diag.Reports
-import com.github.takahirom.roborazzi.captureScreenRoboImage
 import org.junit.Assert.assertEquals
 import org.junit.Rule
 import org.junit.Test
@@ -67,7 +66,7 @@ class ReportTest {
         compose.waitForIdle()
     }
 
-    private fun shot(name: String) = captureScreenRoboImage("build/outputs/roborazzi/$name.png")
+    private fun shot(name: String) = captureScreen("build/outputs/roborazzi/$name.png")
 
     private val device = DeviceInfo(
         app = "0.6.0 (60)", device = "Xiaomi MiTV-AFKR0", android = "11 (API 30)",

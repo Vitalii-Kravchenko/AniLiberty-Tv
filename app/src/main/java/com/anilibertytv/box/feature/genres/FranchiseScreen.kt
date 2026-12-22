@@ -56,6 +56,7 @@ import com.anilibertytv.box.feature.common.GridSkeleton
 import com.anilibertytv.box.feature.common.ReleaseGrid
 import com.anilibertytv.box.feature.common.gridMinColumns
 import com.anilibertytv.box.feature.common.routeKey
+import com.anilibertytv.box.core.data.FranchiseCovers
 import com.anilibertytv.box.navigation.FranchiseRoute
 import com.anilibertytv.shared.api.AniLibertyApi
 import com.anilibertytv.shared.image.ImageUrlResolver
@@ -70,7 +71,11 @@ import javax.inject.Inject
 
 /** Франшиза со всеми частями (`/anime/franchises/{id}`). */
 @HiltViewModel
-class FranchiseViewModel @Inject constructor(savedState: SavedStateHandle, private val api: AniLibertyApi) : ViewModel() {
+class FranchiseViewModel @Inject constructor(
+    savedState: SavedStateHandle,
+    private val api: AniLibertyApi,
+    private val covers: FranchiseCovers,
+) : ViewModel() {
     private val id = savedState.toRoute<FranchiseRoute>().id
     private val _state = MutableStateFlow<UiState<FranchiseDto>>(UiState.Loading)
     val state: StateFlow<UiState<FranchiseDto>> = _state.asStateFlow()
@@ -80,13 +85,17 @@ class FranchiseViewModel @Inject constructor(savedState: SavedStateHandle, priva
     fun load() {
         _state.value = UiState.Loading
         viewModelScope.launch {
-            _state.value = try {
-                UiState.Content(api.franchise(id))
+            val f = try {
+                api.franchise(id)
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
-                UiState.Error(e.message ?: e::class.simpleName.orEmpty())
+                _state.value = UiState.Error(e.message ?: e::class.simpleName.orEmpty())
+                return@launch
             }
+            _state.value = UiState.Content(f)
+            // своей картинки нет — кадр одной из частей
+            covers.complete(listOf(f)).collect { _state.value = UiState.Content(it.single()) }
         }
     }
 }
@@ -176,7 +185,7 @@ private fun FranchiseHeader(f: FranchiseDto) {
     ).joinToString(" · ")
     Row(Modifier.padding(start = 12.dp, bottom = 12.dp), verticalAlignment = Alignment.CenterVertically) {
         Box(Modifier.size(288.dp, 162.dp).clip(RoundedCornerShape(AppDimens.RadiusCard)).background(AppColors.Card)) {
-            DeferredImage(ImageUrlResolver.resolve(f.image?.best()), Modifier.fillMaxSize())
+            DeferredImage(ImageUrlResolver.resolve(f.image?.best()), Modifier.fillMaxSize(), f.imageAlignment())
         }
         Spacer(Modifier.width(24.dp))
         Column(Modifier.weight(1f)) {

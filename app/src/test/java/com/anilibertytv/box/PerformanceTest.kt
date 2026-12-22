@@ -36,7 +36,6 @@ import com.anilibertytv.box.feature.settings.SettingsSection
 import com.anilibertytv.box.feature.update.UpdateActions
 import com.anilibertytv.box.navigation.AppScaffold
 import com.anilibertytv.box.navigation.RailItem
-import com.github.takahirom.roborazzi.captureScreenRoboImage
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
@@ -69,7 +68,7 @@ class PerformanceTest {
         key(Key.DirectionCenter)
     }
 
-    private fun shot(name: String) = captureScreenRoboImage("build/outputs/roborazzi/$name.png")
+    private fun shot(name: String) = captureScreen("build/outputs/roborazzi/$name.png")
 
     @Test fun animationsSettingPicksMode() {
         var settings by mutableStateOf(AnimationSettings(choice = null, auto = AnimationMode.Reduced))

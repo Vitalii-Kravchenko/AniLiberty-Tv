@@ -37,6 +37,7 @@ import java.time.LocalDate
 import com.anilibertytv.shared.progress.ContinueItem
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.async
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -46,6 +47,7 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
+import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.flow.first
 import javax.inject.Inject
@@ -110,6 +112,7 @@ class HomeViewModel @Inject constructor(
     private val account: AccountApi,
     private val cache: DiskCache,
     private val coverStore: com.anilibertytv.box.core.data.CoverStore,
+    private val franchiseCovers: com.anilibertytv.box.core.data.FranchiseCovers,
     @dagger.hilt.android.qualifiers.ApplicationContext private val context: android.content.Context,
 ) : ViewModel() {
 
@@ -229,6 +232,7 @@ class HomeViewModel @Inject constructor(
                 // (жалоба с приставки: Wi-Fi выключен, а на главной ни слова)
                 val offline = !online()
                 _state.value = UiState.Content(build(saved.value).copy(offline = offline))
+                completeFranchises()
                 if (!force && saved.fresh(DiskCache.HOME_TTL_MS) && !offline) return@launch
             }
             try {
@@ -238,12 +242,30 @@ class HomeViewModel @Inject constructor(
                 if (snap.latest.isNotEmpty()) cache.write(HOME_KEY, HomeSnapshot.serializer(), snap)
                 val data = build(snap)
                 _state.value = if (data.latest.isEmpty() && data.slides.isEmpty()) UiState.Empty else UiState.Content(data)
+                completeFranchises()
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
                 val shown = _state.value as? UiState.Content
                 _state.value = if (shown != null) UiState.Content(shown.data.copy(offline = true))
                 else UiState.Error(e.message ?: e::class.simpleName.orEmpty())
+            }
+        }
+    }
+
+    private var covering: Job? = null
+
+    /** Ряд «Франшизы»: у франшиз без своей картинки — кадр одной из частей. */
+    private fun completeFranchises() {
+        val list = (_state.value as? UiState.Content)?.data?.franchises.orEmpty()
+        covering?.cancel()
+        if (list.isEmpty()) return
+        covering = viewModelScope.launch {
+            franchiseCovers.complete(list).collect { full ->
+                _state.update { s ->
+                    // за это время главная могла обновиться, и франшизы в ней уже другие
+                    if (s is UiState.Content && s.data.franchises.map { it.id } == full.map { it.id }) UiState.Content(s.data.copy(franchises = full)) else s
+                }
             }
         }
     }

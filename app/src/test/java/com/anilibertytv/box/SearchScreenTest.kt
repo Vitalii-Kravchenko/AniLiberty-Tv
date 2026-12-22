@@ -36,7 +36,6 @@ import com.anilibertytv.box.navigation.RailItem
 import com.anilibertytv.shared.input.KeyboardLayout
 import com.anilibertytv.shared.input.TextInput
 import com.anilibertytv.shared.model.ReleaseDto
-import com.github.takahirom.roborazzi.captureScreenRoboImage
 import org.junit.Assert.assertEquals
 import org.junit.Rule
 import org.junit.Test
@@ -133,7 +132,7 @@ class SearchScreenTest {
         show(fontScale = fontScale, layout = layout)
         focusKey(if (layout == KeyboardLayout.Russian) "и" else "i")
         compose.mainClock.advanceTimeBy(400)
-        captureScreenRoboImage("build/outputs/roborazzi/$name.png")
+        captureScreen("build/outputs/roborazzi/$name.png")
     }
 
     @Test fun search() = shots("search")
@@ -153,13 +152,13 @@ class SearchScreenTest {
         show(text = "", results = SearchResults())
         compose.onNode(hasText("Популярное")).assertExists()
         compose.onNode(hasText("Название аниме")).assertExists()
-        captureScreenRoboImage("build/outputs/roborazzi/search-empty.png")
+        captureScreen("build/outputs/roborazzi/search-empty.png")
     }
 
     @Test fun nothingFound() {
         show(text = "ывапролд", results = SearchResults("ывапролд"))
         compose.onNode(hasText("Ничего не нашли по запросу «ывапролд»")).assertExists()
-        captureScreenRoboImage("build/outputs/roborazzi/search-nothing.png")
+        captureScreen("build/outputs/roborazzi/search-nothing.png")
     }
 
     @Test fun typingAndBackspace() {
@@ -251,7 +250,7 @@ class SearchScreenTest {
         show(voiceUi = VoiceUi.Listening(partial = "ночь дурака", level = 0.6f))
         compose.mainClock.advanceTimeBy(400)
         compose.onNode(hasText("ночь дурака …")).assertExists()
-        captureScreenRoboImage("build/outputs/roborazzi/search-voice.png")
+        captureScreen("build/outputs/roborazzi/search-voice.png")
     }
 
     @Test fun voiceNoSoundPanel() {
@@ -259,12 +258,12 @@ class SearchScreenTest {
         compose.mainClock.advanceTimeBy(400)
         compose.onNode(hasText("Не слышно микрофон")).assertExists()
         assertEquals("Повторить", focused())
-        captureScreenRoboImage("build/outputs/roborazzi/search-voice-error.png")
+        captureScreen("build/outputs/roborazzi/search-voice-error.png")
     }
 
     @Test fun voiceNoSoundPanelFont130() {
         show(voiceUi = VoiceUi.Panel(VoicePanel.NoSound), fontScale = 1.3f)
         compose.mainClock.advanceTimeBy(400)
-        captureScreenRoboImage("build/outputs/roborazzi/search-voice-error-font130.png")
+        captureScreen("build/outputs/roborazzi/search-voice-error-font130.png")
     }
 }

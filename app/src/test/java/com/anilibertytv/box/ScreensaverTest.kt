@@ -35,7 +35,6 @@ import com.anilibertytv.box.feature.screensaver.saverKey
 import com.anilibertytv.shared.screensaver.SaverFrame
 import com.anilibertytv.shared.screensaver.SaverItem
 import com.anilibertytv.shared.screensaver.SaverSource
-import com.github.takahirom.roborazzi.captureRoboImage
 import org.junit.Assert.assertEquals
 import org.junit.Before
 import org.junit.Rule
@@ -108,7 +107,7 @@ class ScreensaverTest {
         }
         compose.mainClock.autoAdvance = false
         compose.mainClock.advanceTimeBy(1_600)
-        compose.onRoot().captureRoboImage("build/outputs/roborazzi/saver-$res-$name.png")
+        compose.onRoot().captureChecked("build/outputs/roborazzi/saver-$res-$name.png")
     }
 
     private fun saver(style: ScreensaverStyle, list: List<SaverItem>) = @Composable {

@@ -31,7 +31,6 @@ import com.anilibertytv.box.feature.player.ads.AdScreen
 import com.anilibertytv.shared.ads.AdPod
 import com.anilibertytv.shared.ads.AdState
 import com.anilibertytv.shared.model.AdMarkingDto
-import com.github.takahirom.roborazzi.captureScreenRoboImage
 import org.junit.Assert.assertEquals
 import org.junit.Rule
 import org.junit.Test
@@ -117,7 +116,7 @@ class AdScreenTest {
         compose.mainClock.advanceTimeBy(300)
     }
 
-    private fun shot(name: String) = captureScreenRoboImage("build/outputs/roborazzi/$name.png")
+    private fun shot(name: String) = captureScreen("build/outputs/roborazzi/$name.png")
 
     private fun states(prefix: String, fontScale: Float) {
         start(loading, fontScale)

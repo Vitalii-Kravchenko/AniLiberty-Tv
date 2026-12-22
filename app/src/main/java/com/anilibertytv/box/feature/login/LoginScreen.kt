@@ -252,7 +252,8 @@ private fun LoginWideButton(text: String, onClick: () -> Unit, modifier: Modifie
             focusedContentColor = AppColors.Bg,
         ),
     ) {
-        Row(Modifier.fillMaxWidth().padding(vertical = 12.dp), horizontalArrangement = Arrangement.Center, verticalAlignment = Alignment.CenterVertically) {
+        // высота кнопки — и у строки: иначе Surface кладёт её к верху
+        Row(Modifier.fillMaxWidth().heightIn(min = 48.dp).padding(vertical = 12.dp), horizontalArrangement = Arrangement.Center, verticalAlignment = Alignment.CenterVertically) {
             Icon(AppIcons.Key, contentDescription = null, modifier = Modifier.size(20.dp))
             Spacer(Modifier.width(10.dp))
             Text(text, style = AppType.Label.copy(fontWeight = FontWeight.SemiBold), maxLines = 1)

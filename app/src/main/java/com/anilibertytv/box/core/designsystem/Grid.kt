@@ -176,7 +176,8 @@ fun FilterChip(
     ) {
         // текст по центру: растянутый чип (ряд фильтров во всю ширину) не прижимает подпись влево
         Row(
-            (if (fill) Modifier.fillMaxWidth() else Modifier).padding(horizontal = 15.dp, vertical = 7.dp),
+            // высота чипа — и у строки: иначе Surface кладёт её к верху, и текст стоит выше середины
+            (if (fill) Modifier.fillMaxWidth() else Modifier).heightIn(min = 36.dp).padding(horizontal = 15.dp, vertical = 7.dp),
             horizontalArrangement = Arrangement.Center,
             verticalAlignment = Alignment.CenterVertically,
         ) {

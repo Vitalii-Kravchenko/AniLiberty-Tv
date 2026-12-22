@@ -217,7 +217,8 @@ private fun PanelOption(icon: ImageVector, title: String, note: String?, onClick
             pressedContentColor = AppColors.Bg,
         ),
     ) {
-        Row(Modifier.padding(horizontal = 18.dp, vertical = 12.dp), verticalAlignment = Alignment.CenterVertically) {
+        // высота кнопки — и у строки: иначе Surface кладёт её к верху
+        Row(Modifier.heightIn(min = 52.dp).padding(horizontal = 18.dp, vertical = 12.dp), verticalAlignment = Alignment.CenterVertically) {
             Icon(icon, contentDescription = null, modifier = Modifier.size(24.dp))
             Spacer(Modifier.width(16.dp))
             Text(title, style = AppType.BodyL, maxLines = 2, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))

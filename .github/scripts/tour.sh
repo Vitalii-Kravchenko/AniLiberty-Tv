@@ -111,6 +111,11 @@ key DPAD_DOWN 5 0.8   # «Жанры»
 key DPAD_CENTER 1 1
 sleep 5
 shot 17-genres
+# «Франшизы», третий ряд: там «Ангел по соседству…» — у неё на сайте нет картинки, берём кадр части
+key DPAD_RIGHT 1 3
+key DPAD_DOWN 3 1
+sleep 6
+shot 20-franchises
 
 key DPAD_LEFT 5 0.8
 key DPAD_DOWN 1 0.8   # «Настройки»

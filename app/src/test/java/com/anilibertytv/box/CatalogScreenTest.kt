@@ -40,7 +40,6 @@ import com.anilibertytv.shared.model.GenreDto
 import com.anilibertytv.shared.model.ReleaseDto
 import com.anilibertytv.shared.model.SortingDto
 import com.anilibertytv.shared.model.ValueDto
-import com.github.takahirom.roborazzi.captureScreenRoboImage
 import org.junit.Assert.assertEquals
 import org.junit.Rule
 import org.junit.Test
@@ -127,7 +126,7 @@ class CatalogScreenTest {
         compose.onAllNodes(hasContentDescription(items.first().name.main, substring = true)).onFirst().requestFocus()
         compose.waitForIdle()
         compose.mainClock.advanceTimeBy(400)
-        captureScreenRoboImage("build/outputs/roborazzi/$name.png")
+        captureScreen("build/outputs/roborazzi/$name.png")
     }
 
     /**
@@ -171,7 +170,7 @@ class CatalogScreenTest {
         assertEquals("Боевые искусства", focused(dialog = true))
         key(Key.DirectionCenter)
         assertEquals(setOf(106, 100), filter().genres)
-        captureScreenRoboImage("build/outputs/roborazzi/catalog-genres.png")
+        captureScreen("build/outputs/roborazzi/catalog-genres.png")
     }
 
     @Test fun moreFiltersSheet() {
@@ -181,12 +180,12 @@ class CatalogScreenTest {
         assertEquals("Зима", focused(dialog = true))
         key(Key.DirectionCenter)
         assertEquals(setOf("winter"), filter().seasons)
-        captureScreenRoboImage("build/outputs/roborazzi/catalog-more-font130.png")
+        captureScreen("build/outputs/roborazzi/catalog-more-font130.png")
     }
 
     @Test fun emptyAndLoading() {
         show(results = PagedState(emptyList(), total = 0, loading = false))
         compose.onNode(hasText("Ничего не нашлось")).assertExists()
-        captureScreenRoboImage("build/outputs/roborazzi/catalog-empty.png")
+        captureScreen("build/outputs/roborazzi/catalog-empty.png")
     }
 }

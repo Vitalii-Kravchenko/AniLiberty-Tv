@@ -21,7 +21,6 @@ import com.anilibertytv.box.feature.update.UpdatePermissionScreen
 import com.anilibertytv.box.navigation.AppScaffold
 import com.anilibertytv.box.navigation.RailItem
 import com.anilibertytv.shared.update.VersionInfo
-import com.github.takahirom.roborazzi.captureRoboImage
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -107,7 +106,7 @@ class UpdateScreenshotTest {
         compose.onNode(hasText("↑ ↓ ЛИСТАТЬ")).assertExists()
         repeat(25) { compose.onRoot().performKeyInput { pressKey(Key.DirectionDown) }; compose.waitForIdle() }
         compose.mainClock.advanceTimeBy(600)
-        compose.onRoot().captureRoboImage("build/outputs/roborazzi/upd-dialog-long-end.png")
+        compose.onRoot().captureChecked("build/outputs/roborazzi/upd-dialog-long-end.png")
         assertTrue("последний пункт так и не показался: ${bottom()} > $h", bottom() <= h)
         // лишние ↓ после конца списка переводят фокус по кнопкам, но не теряют его
         compose.onNode(isFocused()).assertExists()
@@ -155,6 +154,6 @@ class UpdateScreenshotTest {
         current = fontScale to content
         compose.waitForIdle()
         compose.mainClock.advanceTimeBy(600)
-        compose.onRoot().captureRoboImage("build/outputs/roborazzi/$name.png")
+        compose.onRoot().captureChecked("build/outputs/roborazzi/$name.png")
     }
 }

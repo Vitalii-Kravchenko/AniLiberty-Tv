@@ -53,7 +53,6 @@ import com.anilibertytv.shared.api.ApiJson
 import com.anilibertytv.shared.model.FranchiseDto
 import com.anilibertytv.shared.model.ReleaseDto
 import com.anilibertytv.shared.model.ScheduleItemDto
-import com.github.takahirom.roborazzi.captureScreenRoboImage
 import kotlinx.coroutines.awaitCancellation
 import org.junit.Assume.assumeTrue
 import org.junit.Before
@@ -116,7 +115,7 @@ class LiveShotsTest {
     /** Без широкого фона: фон — кадр серии или постер. */
     private val noCover by lazy { full.firstOrNull { it.backgroundCovers.isEmpty() } }
 
-    private fun shot(name: String) = captureScreenRoboImage("build/outputs/roborazzi/live/$name.png")
+    private fun shot(name: String) = captureScreen("build/outputs/roborazzi/live/$name.png")
 
     private fun show(fontScale: Float, content: @Composable () -> Unit) {
         compose.setContent {

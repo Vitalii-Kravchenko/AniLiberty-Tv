@@ -26,7 +26,6 @@ import com.anilibertytv.box.navigation.RailItem
 import com.anilibertytv.shared.ads.AdAccount
 import com.anilibertytv.shared.model.ImageSetDto
 import com.anilibertytv.shared.model.PromotionDto
-import com.github.takahirom.roborazzi.captureScreenRoboImage
 import org.junit.Assert.assertEquals
 import org.junit.Rule
 import org.junit.Test
@@ -98,14 +97,14 @@ class PromoSlidesTest {
         compose.onNode(hasText("erid: 2SDnjcVm7Nd")).assertExists()
         assertEquals("Забрать кристаллы!", focused())
         assertEquals(listOf("ad1"), shown)
-        captureScreenRoboImage("build/outputs/roborazzi/$name.png")
+        captureScreen("build/outputs/roborazzi/$name.png")
         compose.onRoot().performKeyInput { pressKey(Key.DirectionCenter) }
         compose.waitForIdle()
         compose.mainClock.advanceTimeBy(600)
         assertEquals(listOf("ad1"), opened)
         assertEquals("Закрыть", focused(dialog = true))
         compose.onNode(hasText("Наведите камеру телефона на код")).assertExists()
-        captureScreenRoboImage("build/outputs/roborazzi/$name-dialog.png")
+        captureScreen("build/outputs/roborazzi/$name-dialog.png")
     }
 
     @Test fun adSlide() = shots("home-promo-ad", 1f)

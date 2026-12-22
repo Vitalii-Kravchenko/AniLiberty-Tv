@@ -34,7 +34,6 @@ import com.anilibertytv.shared.model.ValueDto
 import com.anilibertytv.shared.account.HistoryEpisodeDto
 import com.anilibertytv.shared.account.HistoryItemDto
 import com.anilibertytv.shared.model.EpisodeDto
-import com.github.takahirom.roborazzi.captureScreenRoboImage
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
@@ -51,7 +50,7 @@ import org.robolectric.annotation.GraphicsMode
 class MyScreenTest {
     @get:Rule val compose = createAndroidComposeRule<ComponentActivity>()
 
-    private fun shot(name: String) = captureScreenRoboImage("build/outputs/roborazzi/$name.png")
+    private fun shot(name: String) = captureScreen("build/outputs/roborazzi/$name.png")
 
     private val counts = mapOf(MyTab.Favorites to 18, MyTab.Watching to 7, MyTab.Planned to 23, MyTab.Watched to 64, MyTab.Postponed to 3, MyTab.Abandoned to 1)
 

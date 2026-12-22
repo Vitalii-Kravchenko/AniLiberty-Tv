@@ -21,7 +21,6 @@ import com.anilibertytv.box.feature.common.ConfirmDialog
 import com.anilibertytv.box.feature.home.HomeContent
 import com.anilibertytv.box.navigation.AppScaffold
 import com.anilibertytv.box.navigation.RailItem
-import com.github.takahirom.roborazzi.captureScreenRoboImage
 import org.junit.Assert.assertEquals
 import org.junit.Rule
 import org.junit.Test
@@ -60,12 +59,12 @@ class ExitDialogScreenshotTest {
         compose.mainClock.advanceTimeBy(600)
         // фокус сразу на безопасной кнопке
         assertEquals("Остаться", focused())
-        captureScreenRoboImage("build/outputs/roborazzi/$name.png")
+        captureScreen("build/outputs/roborazzi/$name.png")
         compose.onNode(isDialog()).performKeyInput { pressKey(Key.DirectionRight) }
         compose.waitForIdle()
         compose.mainClock.advanceTimeBy(600)
         assertEquals("Выйти", focused())
-        captureScreenRoboImage("build/outputs/roborazzi/$name-exit.png")
+        captureScreen("build/outputs/roborazzi/$name-exit.png")
     }
 
     @Test fun dialog() = shots("exit-dialog", 1f)
