@@ -153,6 +153,42 @@ abstract class ReportsBase {
 
     protected fun home() = scope.startToHome { stop(); start() }
 
+    /** Раздел настроек по номеру (порядок — SettingsSection); фокус — на первом пункте справа. */
+    protected fun settings(n: Int) {
+        scope.open(Section.Settings); SystemClock.sleep(1_000)
+        repeat(n) { tap(down, 300) }
+        tap(ok, 1_500)
+    }
+
+    /** ↓, пока фокус не дойдёт до строки с этим текстом. */
+    protected fun toRow(text: String, max: Int = 20) {
+        repeat(max) { if (text in focusWords()) return; tap(down, 450) }
+        error("не дошли до «$text», фокус: ${focusWords()}; на экране: ${texts().take(15)}")
+    }
+
+    protected fun pick(text: String) {
+        val o = checkNotNull(device.findObject(By.text(text))) { "нет «$text»: ${texts().take(15)}" }
+        check(goTo(o.visibleBounds)) { "не дошли до «$text», фокус: ${focusWords()}" }
+        tap(ok, 1_500)
+    }
+
+    /** Просьба к компьютеру, на котором эмулятор (reports-check.sh): скорость сети, недоступный адрес. */
+    protected fun host(cmd: String) {
+        Log.i("REPORTS_HOST", cmd)
+        val until = SystemClock.elapsedRealtime() + 40_000
+        while (SystemClock.elapsedRealtime() < until) {
+            when (val r = sh("getprop debug.reports.host").trim()) { cmd -> return; "fail $cmd" -> error("компьютер: $r"); else -> SystemClock.sleep(500) }
+        }
+        error("компьютер не ответил на «$cmd»")
+    }
+
+    /** Сколько Мбит/с приходит сейчас: счётчики сетевых карт за [ms]. */
+    protected fun speed(ms: Long): Double {
+        fun bytes() = sh("cat /proc/net/dev").lines().filter { ":" in it && "lo:" !in it && "tun" !in it }.sumOf { it.substringAfter(':').trim().split(Regex("\\s+"))[0].toLongOrNull() ?: 0 }
+        val a = bytes(); SystemClock.sleep(ms)
+        return (bytes() - a) * 8 / 1000.0 / ms
+    }
+
     /** Сеть по умолчанию; null — сети нет. */
     private fun network(): String? = sh("dumpsys connectivity").lineSequence().firstOrNull { "Active default network" in it }
         ?.substringAfter(':')?.trim()?.takeIf { it != "none" }
@@ -308,25 +344,24 @@ class ReportsOffline : ReportsBase() {
     }
 }
 
-/** Плеер, продолжение просмотра и карточки на главном экране телевизора. */
-@RunWith(AndroidJUnit4::class)
-class ReportsPlayer : ReportsBase() {
+/** Помощники для проверок с плеером: открыть серию с места, прочитать место, дождаться, что она идёт. */
+abstract class ReportsVideo : ReportsBase() {
     private val clock = Pattern.compile("(\\d+:)?\\d+:\\d\\d / .+")
-    private val controls = By.desc("Назад на 10 секунд")
+    protected val controls = By.desc("Назад на 10 секунд")
 
     /** Показать панель, не ставя на паузу дольше, чем нужно, и прочитать место в серии. */
-    private fun showControls() {
+    protected fun showControls() {
         repeat(6) { if (!has(controls)) tap(down, 900) }
         check(has(controls)) { "панель плеера не появилась: ${texts().take(8)}" }
     }
 
-    private fun position(): Int {
+    protected fun position(): Int {
         showControls()
         val t = checkNotNull(device.findObject(By.text(clock))?.text) { "нет времени: ${texts().take(12)}" }
         return t.substringBefore(" /").split(":").fold(0) { a, p -> a * 60 + p.toInt() }
     }
 
-    private fun play(alias: String, episode: String, at: Int, what: String) {
+    protected fun play(alias: String, episode: String, at: Int, what: String) {
         stop()
         link("anilibertytv://release/$alias?episode=$episode&t=$at")
         val until = SystemClock.elapsedRealtime() + 60_000
@@ -337,7 +372,7 @@ class ReportsPlayer : ReportsBase() {
         error("$what не запустилась: ${texts().take(10)}")
     }
 
-    private fun awaitProgress(from: Int, ms: Long): Int {
+    protected fun awaitProgress(from: Int, ms: Long): Int {
         val until = SystemClock.elapsedRealtime() + ms
         var p = from
         while (SystemClock.elapsedRealtime() < until) {
@@ -348,6 +383,17 @@ class ReportsPlayer : ReportsBase() {
         error("серия стоит на $p с (было $from): ${texts().take(12)}")
     }
 
+    /** Кнопка управления плеера: от «Паузы» в сторону [side], пока подпись не совпадёт. */
+    protected fun toControl(name: String, side: Int) {
+        showControls()
+        for (n in 0..8) { if (name in focusWords()) return; tap(side, 350) }
+        error("не дошли до «$name», фокус: ${focusWords()}")
+    }
+}
+
+/** Плеер, продолжение просмотра и карточки на главном экране телевизора. */
+@RunWith(AndroidJUnit4::class)
+class ReportsPlayer : ReportsVideo() {
     @Test fun playerEverything() {
         val alias = checkNotNull(args.getString("alias"))
         val ep3 = checkNotNull(args.getString("ep3"))
@@ -374,6 +420,16 @@ class ReportsPlayer : ReportsBase() {
             val after = awaitProgress(before, 40_000)
             check(after - before in 0..60) { "было $before с, стало $after с" }
             "$was → $now, $before с → $after с"
+        }
+        item("42.1c", "Другая серия и обратно — место не потеряно") {
+            val before = position()
+            toControl("Следующий эпизод", right); tap(ok, 5_000)
+            showControls(); check(has(By.textContains("Эпизод 4"))) { "не 4-я серия: ${texts().take(8)}" }
+            toControl("Предыдущий эпизод", left); tap(ok, 5_000)
+            val after = awaitProgress(before - 15, 40_000)
+            check(has(By.textContains("Эпизод 3"))) { "не 3-я серия: ${texts().take(8)}" }
+            check(after - before in -10..45) { "было $before с, стало $after с" }
+            "$before с → 4-я серия → 3-я с $after с"
         }
         item("42.2", "Home посреди серии и обратно — с того же места") {
             val before = position()
@@ -418,6 +474,25 @@ class ReportsPlayer : ReportsBase() {
             val p = awaitProgress(0, 40_000)
             "4-я серия идёт, $p с; карточка «Далее» была: $card"
         }
+        item("46.5b", "Серию досмотрели — карточка на главном экране ТВ про следующую") {
+            device.pressHome(); SystemClock.sleep(25_000)
+            val card = checkNotNull(programs().firstOrNull { it.startsWith("c:") }) { "нет карточки" }
+            check("4 эпизод" in card) { "карточка не про 4-ю серию: $card" }
+            card.substringBefore(" | content").take(200)
+        }
+        item("42.9", "Перемотка в эндинг, OK, и ещё раз OK на карточке — следующая серия") {
+            play(alias, ep3, 1290, "серия")
+            tap(back, 1_500) // управление скрыто: → перематывает сразу
+            repeat(5) { tap(right, 150) }
+            tap(ok, 2_500)
+            shot("42.9-card")
+            val card = texts()
+            check(has(By.textContains("Далее"))) { "нет карточки: ${card.take(12)}" }
+            check("Смотреть сейчас" in focusWords()) { "фокус: ${focusWords()}; ${card.take(12)}" }
+            tap(ok, 4_000)
+            showControls(); check(has(By.textContains("Эпизод 4"))) { "второе OK не сработало: ${texts().take(12)}" }
+            "${card.filter { "Далее" in it || "Эпизод" in it }} → ${awaitProgress(0, 30_000)} с 4-й серии"
+        }
         item("46.5", "«Продолжить» в канале: карточка с плашкой и полосой, OK — с того же места") {
             play(alias, ep3, 700, "серия")
             SystemClock.sleep(15_000)
@@ -461,7 +536,27 @@ class ReportsPlayer : ReportsBase() {
             shot("42.7-end")
             tap(ok, 6_000)
             val p = awaitProgress(0, 60_000)
-            "следующая часть играет, $p с: ${texts().filter { it.length > 4 }.take(3)}"
+            val now = texts().filter { it.length > 4 }.take(3)
+            for (n in 1..3) { tap(back, 2_500); if (has(By.text("В коллекцию")) || has(Section.Home.ready)) break }
+            check(has(By.text("В коллекцию")) || has(Section.Home.ready)) { "«Назад» никуда не привёл: ${texts().take(8)}" }
+            "следующая часть играет, $p с: $now; «Назад» → ${if (has(By.text("В коллекцию"))) "страница аниме" else "главная"}, фокус ${focusOnScreen("после «Назад»")}"
+        }
+        item("43.4b", "Посмотрели аниме из середины «Продолжить просмотр» — фокус на нём же, теперь первом") {
+            home(); tap(down, 1_500)
+            if ("Войти" in focusWords()) tap(down, 1_500)
+            val firstAt = focusRect(); val first = title(firstAt)
+            tap(right, 1_000)
+            val chosen = title(focusRect())
+            check(chosen != first && focusRect() != firstAt) { "в ряду одна карточка: $first" }
+            tap(ok, 6_000)
+            if (has(By.text("В коллекцию"))) tap(ok, 6_000)
+            awaitProgress(0, 40_000); SystemClock.sleep(20_000)
+            for (n in 1..5) { tap(back, 2_500); if (has(Section.Home.ready)) break }
+            need(Section.Home.ready, "главная"); SystemClock.sleep(2_500)
+            shot("43.4b-back")
+            check(title(focusRect()) == chosen) { "фокус на «${title(focusRect())}», смотрели «$chosen»" }
+            check(abs(focusRect().left - firstAt.left) < 12) { "«$chosen» не первое: ${focusRect()}, первое место $firstAt" }
+            "$first, $chosen → «$chosen» первое и в фокусе"
         }
     }
 
@@ -476,6 +571,11 @@ class ReportsPlayer : ReportsBase() {
         log("канал: ${rows.size} карточек; ${if (rows.isEmpty()) lines.takeLast(3) else rows.take(2)}")
         return rows
     }
+
+    /** Подпись под карточкой в этом месте экрана. */
+    private fun title(card: Rect): String? = device.findObjects(By.pkg(PACKAGE).text(Pattern.compile(".+"))).filter {
+        val r = it.visibleBounds; r.top in card.bottom - 10..card.bottom + device.displayHeight / 12 && r.left < card.right && r.right > card.left
+    }.minByOrNull { it.visibleBounds.top }?.text
 
     private fun linkOf(card: String) = card.substringAfterLast(" | ")
 }
@@ -667,18 +767,18 @@ class ReportsNav : ReportsBase() {
     }
 }
 
-/** Память за 20 минут листания: не растёт без конца. */
+/** Память за 30 минут листания: не растёт без конца. */
 @RunWith(AndroidJUnit4::class)
 class ReportsMemory : ReportsBase() {
     private fun pss(): Int = Regex("TOTAL PSS:\\s+(\\d+)").find(sh("dumpsys meminfo $PACKAGE"))?.groupValues?.get(1)?.toInt()?.div(1024) ?: -1
 
     @Test fun memory() {
         home()
-        item("40.5", "Память за 20 минут листания не растёт") {
+        item("40.5", "Память за 30 минут листания не растёт") {
             val points = mutableListOf(0 to pss())
             val begin = SystemClock.elapsedRealtime()
             fun minutes() = ((SystemClock.elapsedRealtime() - begin) / 60_000).toInt()
-            while (minutes() < 20) {
+            while (minutes() < 30) {
                 scope.open(Section.Catalog); tap(right, 1_000)
                 hold(down, 8_000); hold(up, 4_000)
                 tap(ok, 1_000); need(By.text("В коллекцию"), "релиз"); repeat(5) { tap(down) }

@@ -4,6 +4,7 @@ import android.app.ActivityManager
 import android.content.Context
 import android.os.StatFs
 import android.os.storage.StorageManager
+import android.util.Log
 import androidx.annotation.OptIn
 import androidx.datastore.preferences.core.edit
 import androidx.datastore.preferences.core.intPreferencesKey
@@ -17,6 +18,7 @@ import androidx.media3.datasource.cache.CacheKeyFactory
 import androidx.media3.datasource.cache.ContentMetadata
 import androidx.media3.datasource.cache.NoOpCacheEvictor
 import androidx.media3.datasource.cache.SimpleCache
+import com.anilibertytv.box.BuildConfig
 import com.anilibertytv.box.core.datastore.appPrefs
 import com.anilibertytv.shared.prefetch.HlsPlaylist
 import com.anilibertytv.shared.prefetch.PrefetchCapacity
@@ -144,6 +146,15 @@ class EpisodeStore @Inject constructor(@ApplicationContext private val context: 
 
     /** Всё, что занимают серии (без чтения кеша, если он ещё не создан и папки нет). */
     fun totalBytes(): Long = if (!dir.exists()) 0 else cache.cacheSpace
+
+    /** Сборка для эмулятора: что сейчас на диске — в журнал, его читает проверка по отчётам (ReportsCheck). */
+    fun trace(what: String) {
+        if (!BuildConfig.EMULATOR) return
+        val list = load().joinToString("; ") { r ->
+            "${r.alias}: " + r.episodes.joinToString { e -> "${e.number}=${completeSegments(e.folder)}/${e.segments}${if (e.complete) " целиком" else ""} (${e.height}p, ${android.net.Uri.parse(e.folder).host})" }
+        }
+        Log.i("Prefetch", "$what | ${totalBytes() / 1_000_000} МБ | $list")
+    }
 
     fun removeFolder(folder: String) {
         cache.keys.filter { it.startsWith(folder) }.forEach { runCatching { cache.removeResource(it) } }

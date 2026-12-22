@@ -1,0 +1,482 @@
+package com.anilibertytv.box.baselineprofile
+
+import android.graphics.Bitmap
+import android.graphics.Rect
+import android.os.SystemClock
+import androidx.test.ext.junit.runners.AndroidJUnit4
+import androidx.test.platform.app.InstrumentationRegistry
+import androidx.test.uiautomator.By
+import org.junit.Test
+import org.junit.runner.RunWith
+import java.time.LocalDate
+import java.time.LocalTime
+import java.time.ZoneId
+import java.util.regex.Pattern
+import kotlin.math.abs
+
+/** Каталог без результатов, меню, панели, края клавиатуры, поля экрана, фон главной и даты. */
+@RunWith(AndroidJUnit4::class)
+class ReportsScreens : ReportsBase() {
+    @Test fun screensEverything() {
+        home()
+        item("43.5", "Каталог: ничего не нашлось — фокус на месте, «Сбросить фильтры» возвращает всё") {
+            scope.open(Section.Catalog); SystemClock.sleep(2_000)
+            pick("WEB"); pick("Боевые искусства")
+            need(By.text("Ничего не нашлось"), "пустой результат")
+            shot("43.5-empty")
+            val chip = focusOnScreen("пустой каталог")
+            check("Боевые" in chip) { "фокус: $chip" }
+            tap(right, 1_000)
+            check("Сбросить" in focusWords()) { "→ не ведёт к «Сбросить фильтры»: ${focusWords()}" }
+            tap(ok, 1_500)
+            need(Section.Catalog.ready, "каталог после сброса"); SystemClock.sleep(2_000)
+            check(!railIsOpen()) { "раскрылось меню" }
+            "фокус: $chip → после сброса: ${focusOnScreen("после сброса")}"
+        }
+        item("41.9", "Открываем аниме и анонс — боковое меню не мигает") {
+            val seen = mutableListOf<String>()
+            fun watch(where: String, open: () -> Unit) {
+                open()
+                repeat(20) { if (railIsOpen()) seen += where; SystemClock.sleep(60) }
+                need(By.text("В коллекцию"), where); SystemClock.sleep(1_000)
+            }
+            scope.open(Section.Catalog); tap(right, 1_500)
+            repeat(3) { n -> watch("каталог, карточка ${n + 1}") { tap(ok, 0) }; tap(back, 2_500); tap(right, 700) }
+            scope.open(Section.Home); SystemClock.sleep(1_000)
+            repeat(4) { if ("Эп." !in focusWords()) tap(down, 1_200) }
+            watch("главная") { tap(ok, 0) }
+            tap(back, 2_500)
+            watch("анонс") { link("anilibertytv://release/demvamps") }
+            val announce = focusWords()
+            shot("41.9-announce")
+            check(seen.isEmpty()) { "меню мелькнуло: ${seen.distinct()}" }
+            check("В избранное" in announce) { "у анонса фокус на «$announce»" }
+            "5 раз; анонс: фокус «$announce»"
+        }
+        item("41.2", "Из любого места ← приводит в меню, «Назад» — на главную") {
+            val path = StringBuilder()
+            val places = listOf<Pair<String, () -> Unit>>(
+                "каталог" to { scope.open(Section.Catalog); tap(right, 1_000); repeat(3) { tap(down) }; repeat(3) { tap(right) } },
+                "расписание" to { scope.open(Section.Schedule); repeat(3) { tap(right) }; repeat(3) { tap(down) } },
+                "жанры" to { scope.open(Section.Genres); repeat(3) { tap(down) }; repeat(2) { tap(right) } },
+                "настройки" to { settings(6); repeat(4) { tap(down) } },
+                "поиск" to { scope.open(Section.Search); repeat(8) { tap(right) } },
+                "аниме, низ страницы" to { link("anilibertytv://release/${args.getString("season")}"); need(By.text("В коллекцию"), "релиз"); SystemClock.sleep(2_000); repeat(9) { tap(down) }; tap(right) },
+                "серии" to { link("anilibertytv://release/${args.getString("alias")}"); need(By.text("В коллекцию"), "релиз"); SystemClock.sleep(1_500); tap(right); tap(ok, 1_500); repeat(3) { tap(down) }; tap(right) },
+            )
+            for ((name, go) in places) {
+                home(); go()
+                val at = focusOnScreen(name)
+                var steps = 0
+                while (!railIsOpen() && steps < 25) { tap(left, 500); steps++ }
+                check(railIsOpen()) { "$name: ← $steps раз, меню нет, фокус ${focusWords()}" }
+                tap(right, 1_500)
+                focusOnScreen("$name: после меню")
+                var backs = 0
+                while (!has(Section.Home.ready) && backs < 5) { tap(back, 2_500); backs++ }
+                check(has(Section.Home.ready)) { "$name: «Назад» $backs раз, это не главная: ${texts().take(8)}" }
+                path.append("$name («${at.take(20)}»): ← $steps, «Назад» $backs; ")
+            }
+            path.toString()
+        }
+        item("41.5b", "«Назад» посреди открытия панели и окна — ничего не застревает") {
+            val delays = listOf(30L, 100L, 180L, 260L, 400L)
+            fun tryAll(row: String, inside: String) {
+                for (ms in delays) {
+                    tap(ok, ms); tap(back, 2_500)
+                    if (has(By.textStartsWith(inside))) { tap(back, 2_000); error("«$row», $ms мс: осталась панель") }
+                    check(row in focusWords()) { "«$row», $ms мс: фокус ${focusWords()}; ${texts().take(8)}" }
+                }
+            }
+            home()
+            scope.open(Section.Catalog)
+            toRow("Больше фильтров", 30); tryAll("Больше фильтров", "Статус выхода")
+            settings(6)
+            toRow("Поля экрана"); tryAll("Поля экрана", "Подгоните рамку")
+            toRow("Заставка"); tryAll("Заставка", "Стена постеров")
+            "панель фильтров, окно «Поля экрана», список «Заставка» — по ${delays.size} раз, задержки 30–400 мс"
+        }
+        item("45.1b", "Своя клавиатура: стрелки на краях ведут в предсказуемые места") {
+            home(); scope.open(Section.Search); SystemClock.sleep(1_500)
+            val path = StringBuilder(focusOnScreen("поиск"))
+            for ((name, key, n) in listOf(Triple("↑", up, 3), Triple("↓", down, 9), Triple("→", right, 9), Triple("↑", up, 6))) {
+                repeat(n) { tap(key, 450); path.append(" $name ${focusOnScreen("поиск $name").take(14)}") }
+            }
+            repeat(15) { if (!railIsOpen()) tap(left, 500) }
+            check(railIsOpen()) { "← не привела в меню: $path" }
+            tap(right, 1_500)
+            "$path; → из меню: ${focusOnScreen("после меню")}"
+        }
+        item("45.3", "Голос без разрешения и распознавания — понятный выход") {
+            home(); scope.open(Section.Search); SystemClock.sleep(1_500)
+            val mic = checkNotNull(device.findObject(By.desc("Голосовой ввод"))) { "нет кнопки голоса: ${texts().take(8)}" }
+            check(goTo(mic.visibleBounds)) { "не дошли до 🎤, фокус ${focusWords()}" }
+            tap(ok, 4_000)
+            shot("45.3-voice-1")
+            fun any() = device.findObjects(By.text(Pattern.compile(".+"))).mapNotNull { runCatching { it.text }.getOrNull() }.take(12)
+            val first = any()
+            tap(back, 3_000); shot("45.3-voice-2")
+            val second = any()
+            for (n in 1..3) { if (has(By.text("Популярное"))) break; tap(back, 2_500) }
+            if (has(Section.Home.ready)) opened(Section.Home)
+            "$first → «Назад» → $second; в конце фокус ${focusOnScreen("после голоса")}"
+        }
+        item("44.5", "Главная: фон меняется на обложку, чёрного кадра нет") {
+            home(); tap(down, 1_500)
+            if ("Войти" in focusWords()) tap(down, 1_500)
+            SystemClock.sleep(3_000)
+            val area = Rect(device.displayWidth / 2, device.displayHeight / 12, device.displayWidth * 19 / 20, device.displayHeight * 2 / 5)
+            val info = StringBuilder(); var before = colors(area)
+            for (n in 1..5) {
+                tap(right, 0)
+                val light = mutableListOf<Int>()
+                val until = SystemClock.uptimeMillis() + 5_000
+                while (SystemClock.uptimeMillis() < until) light += colors(area).average().toInt()
+                val after = colors(area)
+                val diff = after.zip(before).map { (a, b) -> abs(a - b) }.average()
+                info.append("карточка ${n + 1}: снимков ${light.size}, яркость ${light.min()}–${light.max()}, фон изменился на ${diff.toInt()}; ")
+                if (n <= 3) shot("44.5-card${n + 1}")
+                check(light.min() >= 4) { "чёрный кадр: $info $light" }
+                check(diff >= 1.0) { "фон не сменился: $info" }
+                before = after
+            }
+            info.toString()
+        }
+        item("44.2", "«Поля экрана»: «Большие» убирают всё от краёв") {
+            home(); settings(6)
+            toRow("Поля экрана"); tap(ok, 1_500)
+            need(By.textStartsWith("Подгоните рамку"), "окно", 5_000)
+            repeat(2) { tap(right, 800) }
+            shot("44.2-calibration")
+            check("Большие" in focusWords()) { "фокус: ${focusWords()}" }
+            tap(ok, 1_500)
+            check("5%" in focusWords()) { "не сохранилось: ${focusWords()}" }
+            val w = device.displayWidth; val h = device.displayHeight
+            val out = mutableListOf<String>()
+            for (s in listOf(Section.Home, Section.Catalog, Section.Schedule, Section.Settings, Section.Search)) {
+                scope.open(s); SystemClock.sleep(2_500)
+                shot("44.2-${s.name}")
+                val r = focusRect()
+                if (r.left < w / 20 || r.top < h / 20 || r.right > w * 19 / 20 || r.bottom > h * 19 / 20) out += "${s.label}: фокус $r"
+                // слева и сверху — всё; снизу и справа ряды и сетки уходят за край, их видно на снимке
+                device.findObjects(By.pkg(PACKAGE).text(Pattern.compile(".+"))).forEach {
+                    val b = it.visibleBounds
+                    if (b.width() > 0 && b.height() > 0 && (b.left < w / 20 - 1 || (b.top < h / 20 - 1 && b.bottom > h / 20))) out += "${s.label}: «${it.text.take(20)}» $b"
+                }
+            }
+            settings(6); toRow("Поля экрана"); tap(ok, 1_500); repeat(2) { tap(left, 700) }; tap(ok, 1_500)
+            check(out.isEmpty()) { "за полями: ${out.take(6)}" }
+            check("0%" in focusWords()) { "не вернулось: ${focusWords()}" }
+            "5 экранов, 5% с каждой стороны"
+        }
+        item("44.6", "Даты серий — по часовому поясу телевизора") {
+            sh("settings put global auto_time_zone 0")
+            val was = sh("getprop persist.sys.timezone").trim()
+            val seen = mutableListOf<String>()
+            try {
+                val at = listOf("Etc/UTC", "Asia/Tokyo", "America/New_York").map { id ->
+                    sh("cmd alarm set-timezone $id")
+                    if (sh("getprop persist.sys.timezone").trim() != id) sh("service call alarm 3 s16 $id")
+                    val now = sh("getprop persist.sys.timezone").trim()
+                    check(now == id) { "часовой пояс не меняется: $now" }
+                    home(); link("anilibertytv://release/${args.getString("fresh")}")
+                    need(By.text("В коллекцию"), "релиз"); SystemClock.sleep(1_500)
+                    tap(right); tap(ok, 1_500)
+                    need(By.text(Pattern.compile("Сначала (первые|новые)")), "список серий")
+                    device.findObject(By.text("Сначала новые"))?.let { pick("Сначала новые") } ?: Unit
+                    SystemClock.sleep(1_500)
+                    shot("44.6-${id.substringAfter('/')}")
+                    val label = checkNotNull(texts().firstOrNull { Regex("(сегодня|вчера) в \\d\\d:\\d\\d").containsMatchIn(it) }) { "нет даты у серии: ${texts().take(15)}" }
+                    seen += "$id: $label"
+                    val m = checkNotNull(Regex("(сегодня|вчера) в (\\d\\d:\\d\\d)").find(label))
+                    val zone = ZoneId.of(id)
+                    val day = LocalDate.now(zone).minusDays(if (m.groupValues[1] == "вчера") 1 else 0)
+                    day.atTime(LocalTime.parse(m.groupValues[2])).atZone(zone).toInstant()
+                }
+                check(at.distinct().size == 1) { "разное время: $seen → $at" }
+                "$seen → ${at.first()}"
+            } finally {
+                sh("cmd alarm set-timezone $was"); sh("settings put global auto_time_zone 1")
+            }
+        }
+    }
+
+    /** Яркость фона: сетка точек 12 × 8 в этой части экрана. */
+    private fun colors(area: Rect): List<Int> {
+        val hard = InstrumentationRegistry.getInstrumentation().uiAutomation.takeScreenshot() ?: return emptyList()
+        val b = hard.copy(Bitmap.Config.ARGB_8888, false); hard.recycle()
+        val out = ArrayList<Int>(96)
+        for (y in 0 until 8) for (x in 0 until 12) {
+            val c = b.getPixel(area.left + area.width() * x / 12, area.top + area.height() * y / 8)
+            out += ((c shr 16 and 255) * 3 + (c shr 8 and 255) * 6 + (c and 255)) / 10
+        }
+        b.recycle()
+        return out
+    }
+}
+
+/** Три стиля заставки: появляется через 5 минут, в безопасной зоне, картинки меняются, выход туда же. */
+@RunWith(AndroidJUnit4::class)
+class ReportsSaver : ReportsBase() {
+    @Test fun savers() {
+        home()
+        for ((id, style, hint) in listOf(
+            Triple("44.4a", "Стена постеров", "ыйти"), Triple("44.4b", "Кадры без спойлеров", "OK — открыть"), Triple("44.4c", "Постеры", "OK — открыть"),
+        )) item(id, "Заставка «$style»") {
+            settings(6); toRow("Заставка"); tap(ok, 1_500)
+            pick(style)
+            check(style in focusWords()) { "не выбралась: ${focusWords()}" }
+            home(); tap(down, 1_000)
+            val was = focusWords()
+            SystemClock.sleep(5 * 60_000L + 8_000)
+            need(By.textContains(hint), "заставка", 30_000)
+            shot("$id-1")
+            val w = device.displayWidth; val h = device.displayHeight
+            val out = device.findObjects(By.pkg(PACKAGE).text(Pattern.compile(".+"))).filter {
+                val r = it.visibleBounds; r.left < w / 20 - 2 || r.top < h / 20 - 2 || r.right > w * 19 / 20 + 2 || r.bottom > h * 19 / 20 + 2
+            }.map { "«${it.text}» ${it.visibleBounds}" }
+            check(out.isEmpty()) { "вне безопасной зоны: $out" }
+            val first = texts()
+            SystemClock.sleep(17_000)
+            shot("$id-2")
+            val second = texts()
+            if (id != "44.4a") check(first != second) { "картинка не сменилась: $first" }
+            tap(if (id == "44.4a") ok else back, 2_500)
+            check(!has(By.textContains(hint))) { "не закрылась: ${texts().take(6)}" }
+            check(!railIsOpen() && focusWords() == was) { "после выхода фокус ${focusWords()}, был $was" }
+            "${first.filter { it.length > 4 }.take(4)} → ${second.filter { it.length > 4 }.take(4)}"
+        }
+    }
+}
+
+/** Что на диске и что делает загрузчик: строки [что | МБ | аниме: серия=скачано/всего] из журнала. */
+abstract class ReportsDiskBase : ReportsVideo() {
+    protected fun traces(): List<String> = sh("logcat -d -v raw -s Prefetch:I").lines().map { it.trim() }.filter { " | " in it }
+    protected fun last(): String = traces().lastOrNull() ?: "журнал пуст"
+
+    /** Скачано сегментов серии [number] у аниме [alias]; −1 — серии на диске нет. */
+    protected fun have(line: String, alias: String, number: String): Int =
+        line.substringAfterLast(" | ").split("; ").firstOrNull { it.startsWith("$alias: ") }
+            ?.let { Regex("(?:: |, )$number=(\\d+)/").find(it.replaceFirst(alias, ""))?.groupValues?.get(1)?.toInt() } ?: -1
+
+    protected fun await(ms: Long, what: String, done: (String) -> Boolean): String {
+        val from = traces().size; val until = SystemClock.elapsedRealtime() + ms
+        while (SystemClock.elapsedRealtime() < until) {
+            traces().drop(from).firstOrNull(done)?.let { return it }
+            SystemClock.sleep(2_000)
+        }
+        error("$what: не дождались за ${ms / 1000} с; ${last()}")
+    }
+
+    /** Настройки → Память и кэш. */
+    protected fun storage(shotName: String): List<String> {
+        settings(8); SystemClock.sleep(1_500)
+        val top = texts()
+        repeat(4) { tap(down, 400) }
+        shot(shotName)
+        return (top + texts()).distinct()
+    }
+}
+
+/** «Серии заранее»: порядок загрузки, следующая серия — с диска, чужие серии не трогаем. */
+@RunWith(AndroidJUnit4::class)
+class ReportsPrefetch : ReportsDiskBase() {
+    @Test fun prefetch() {
+        val alias = checkNotNull(args.getString("alias")); val ep3 = checkNotNull(args.getString("ep3"))
+        val season = checkNotNull(args.getString("season")); val last = checkNotNull(args.getString("last"))
+        home()
+        item("47.10a", "«Серии заранее» включены: места хватает на две серии") {
+            val t = storage("47.10a-storage")
+            check(t.any { "Сначала текущую, потом следующую" in it }) { "$t" }
+            t.filter { "Авто" in it || "ГБ" in it }.take(5).joinToString(" | ")
+        }
+        item("47.4a", "Следующая серия качается только после текущей") {
+            play(alias, ep3, 650, "серия")
+            val first = await(8 * 60_000L, "загрузка следующей") { have(it, alias, "4") > 0 }
+            val all = traces().filter { it.startsWith("загрузка") }
+            val until = all.takeWhile { have(it, alias, "4") <= 0 }
+            check(until.size > 5) { "текущая почти не качалась: $first" }
+            val current = have(first, alias, "3"); val end = await(6 * 60_000L, "следующая целиком") { "4=" in it && Regex("4=(\\d+)/\\1 ").containsMatchIn(it) }
+            check(have(end, alias, "3") == current) { "текущую докачивали вместе со следующей: $first → $end" }
+            "до следующей — ${until.size} шагов только текущей; $first → $end"
+        }
+        item("47.10b", "Серия закончилась — следующая сразу, с диска") {
+            val until = SystemClock.elapsedRealtime() + 14 * 60_000L
+            while (!has(By.textContains("Далее"))) { check(SystemClock.elapsedRealtime() < until) { "нет карточки: ${texts().take(8)}" }; SystemClock.sleep(1_000) }
+            shot("47.10b-card")
+            val card = texts()
+            check(card.any { "Загружено" in it }) { "на карточке нет «Загружено»: ${card.take(12)}" }
+            val from = traces().size; val end = SystemClock.elapsedRealtime() + 120_000
+            while (traces().drop(from).none { it.startsWith("серия 4") }) { check(SystemClock.elapsedRealtime() < end) { "4-я серия не началась: ${last()}" }; SystemClock.sleep(300) }
+            val began = SystemClock.elapsedRealtime()
+            val p = awaitProgress(-3, 20_000)
+            "через ${(SystemClock.elapsedRealtime() - began) / 1000} с на ${p} с; ${card.filter { "Далее" in it || "Загружено" in it }}"
+        }
+        item("47.4b", "Перешли на следующую — прошлая серия этого аниме удалена") {
+            val l = last()
+            check(have(l, alias, "3") < 0 && have(l, alias, "4") > 0) { l }
+            l
+        }
+        item("47.10c", "Скачанная серия идёт без интернета") {
+            offline()
+            try {
+                val a = position()
+                for (n in 0..5) { if ("Вперёд" in focusWords()) break; tap(right, 400) }
+                repeat(30) { tap(ok, 250) } // далеко за буфер плеера: дальше — только с диска
+                SystemClock.sleep(3_000)
+                val b = position(); val c = awaitProgress(b + 25, 60_000)
+                check(b - a > 200) { "перемотка не сработала: $a → $b" }
+                check(!has(By.text("Нет интернета"))) { "«Нет интернета»" }
+                "без сети: $a с → $b с → $c с"
+            } finally { online() }
+        }
+        item("47.4c", "Другое аниме: серии первого не тронуты; возврат — удаляются только свои") {
+            play(season, last, 300, "другое аниме")
+            val two = await(8 * 60_000L, "загрузка другого аниме") { it.startsWith("загрузка") && "$season: " in it }
+            check(have(two, alias, "4") > 0) { "серии первого аниме пропали: $two" }
+            SystemClock.sleep(20_000)
+            play(alias, ep3, 100, "серия первого аниме")
+            val back = traces().last { it.startsWith("серия 3") }
+            check("$season: " in back) { "серии другого аниме пропали: $back" }
+            check(have(back, alias, "4") > 0) { "следующая (4-я) удалена зря: $back" }
+            "$two → $back"
+        }
+        item("47.10d", "Настройки → Память и кэш: что загружено") {
+            home()
+            val t = storage("47.10d-storage")
+            check(t.any { it.startsWith("Загружено · ") } && t.any { "эп. " in it }) { "$t" }
+            t.filter { "Загружено" in it || "эп. " in it }.joinToString(" | ")
+        }
+    }
+}
+
+/** «Серии заранее»: лимитная сеть, «попробовал и закрыл», обрыв посреди загрузки, мало места. */
+@RunWith(AndroidJUnit4::class)
+class ReportsDisk : ReportsDiskBase() {
+    private val fill = "/data/local/tmp/reports-fill"
+    private fun freeMb() = sh("df -k /data").trim().lines().last().split(Regex("\\s+"))[3].toLong() / 1024
+
+    @Test fun disk() {
+        val alias = checkNotNull(args.getString("alias")); val ep3 = checkNotNull(args.getString("ep3"))
+        home()
+        var limited = ""
+        item("47.5b", "Лимитная сеть: ничего не качается") {
+            // сеть Wi-Fi объявляем лимитной; если эмулятор на проводе — экономия трафика, для приложения то же самое
+            sh("cmd netpolicy list wifi-networks").lines().map { it.substringBeforeLast(';').trim() }.filter { it.isNotEmpty() }
+                .forEach { sh("cmd netpolicy set metered-network $it true") }
+            val metered = sh("dumpsys connectivity").lines().filter { "NetworkAgentInfo{" in it }.none { "NOT_METERED" in it }
+            if (!metered) sh("cmd netpolicy set restrict-background true")
+            limited = if (metered) "лимитная сеть" else "экономия трафика"
+            play(alias, ep3, 60, "серия")
+            await(6 * 60_000L, "загрузчик должен был проснуться") { it.startsWith("ждём: выключено или лимитная") }
+            SystemClock.sleep(5 * 60_000L + 30_000)
+            val loads = traces().filter { it.startsWith("загрузка") }
+            check(loads.isEmpty()) { "качал: ${loads.take(3)}" }
+            "$limited, больше 5 минут просмотра; ${last()}"
+        }
+        item("47.5a", "«Попробовал и закрыл» — на диске ничего не остаётся") {
+            sh("cmd netpolicy set restrict-background false")
+            sh("cmd netpolicy list wifi-networks").lines().map { it.substringBeforeLast(';').trim() }.filter { it.isNotEmpty() }
+                .forEach { sh("cmd netpolicy set metered-network $it false") }
+            val got = await(60_000, "загрузка после снятия лимита") { it.startsWith("загрузка") && have(it, alias, "3") > 2 }
+            tap(back, 1_500); if (!has(By.text("В коллекцию"))) tap(back, 1_500)
+            if (!has(By.text("В коллекцию")) && !has(Section.Home.ready)) tap(back, 1_500)
+            val left = await(15_000, "уборка") { it.startsWith("ушли из плеера") }
+            check(left.endsWith("| 0 МБ |") || left.contains("| 0 МБ | ") || left.trimEnd().endsWith("0 МБ |")) { "осталось: $left" }
+            check(alias !in left) { "осталось: $left" }
+            "$got → $left"
+        }
+        item("47.7", "Процесс убит посреди загрузки: после запуска кеш цел, серия играет") {
+            host("speed 20")
+            play(alias, ep3, 200, "серия")
+            val cut = await(7 * 60_000L, "загрузка") { it.startsWith("загрузка") && have(it, alias, "3") > 4 }
+            stop()
+            home()
+            val t = storage("47.7-storage")
+            check(t.any { "эп. " in it }) { "скачанное пропало: $t" }
+            play(alias, ep3, 200, "серия после обрыва")
+            val p = position(); val q = awaitProgress(p + 15, 60_000)
+            check(have(last(), alias, "3") >= have(cut, alias, "3")) { "кеш пропал: $cut → ${last()}" }
+            "обрыв на: $cut; после запуска: ${t.filter { "эп. " in it || "Загружено" in it }}; играет $p → $q с"
+        }
+        item("47.6a", "Диск заполнился во время загрузки: она останавливается, видео идёт") {
+            await(7 * 60_000L, "загрузка") { it.startsWith("загрузка") }
+            val was = freeMb()
+            sh("fallocate -l ${(was - 700) * 1024 * 1024} $fill")
+            val now = freeMb()
+            check(now < 1_100) { "диск не заполнился: было $was МБ, стало $now МБ" }
+            val stopped = await(120_000, "остановка загрузки") { it.startsWith("ждём: ") }
+            val a = position(); val t0 = SystemClock.elapsedRealtime()
+            SystemClock.sleep(75_000)
+            val b = position(); val wall = (SystemClock.elapsedRealtime() - t0) / 1000
+            check(b - a >= wall - 6) { "видео вставало: за $wall с прошло ${b - a} с" }
+            val after = traces().takeLastWhile { !it.startsWith("ждём: ") }.filter { it.startsWith("загрузка") }
+            check(after.isEmpty()) { "продолжает качать: ${after.take(2)}" }
+            "свободно $was → $now МБ; $stopped; видео за $wall с прошло ${b - a} с"
+        }
+        item("47.6b", "Мало места: функция выключена с пояснением, место появилось — включается") {
+            host("speed 0")
+            home()
+            settings(8); SystemClock.sleep(2_000)
+            shot("47.6b-low")
+            check(has(By.text("Серии заранее недоступны"))) { "нет пояснения: ${texts().take(15)}" }
+            val why = texts().firstOrNull { "На диске свободно" in it }
+            sh("rm $fill")
+            toRow("Проверить снова"); tap(ok, 2_500)
+            check(!has(By.text("Серии заранее недоступны"))) { "место есть, а пояснение висит: ${texts().take(12)}" }
+            "$why → после освобождения: ${focusOnScreen("после «Проверить снова»")}"
+        }
+        sh("rm -f $fill")
+    }
+}
+
+/** Недоступное зеркало и медленный интернет. */
+@RunWith(AndroidJUnit4::class)
+class ReportsNetwork : ReportsDiskBase() {
+    @Test fun network() {
+        val alias = checkNotNull(args.getString("alias")); val ep3 = checkNotNull(args.getString("ep3"))
+        val dead = "aniliberty.top"
+        item("47.1", "Зеркало не отвечает — приложение само переходит на другое") {
+            host("block $dead")
+            offline(); online() // адреса, которые система уже запомнила
+            val ping = sh("ping -c 1 -W 2 $dead").lines().firstOrNull().orEmpty()
+            check("127.0.0.1" in ping) { "адрес доступен: $ping" }
+            val t = SystemClock.elapsedRealtime()
+            home()
+            val ms = SystemClock.elapsedRealtime() - t
+            check(!has(By.textContains("Нет соединения"))) { "плашка «Нет соединения»" }
+            settings(7); SystemClock.sleep(1_000)
+            val now = texts().firstOrNull { "Сейчас работаем через" in it }
+            check(now != null && dead !in now) { "$now: ${texts().take(12)}" }
+            toRow("Проверить соединение"); tap(ok, 12_000)
+            shot("47.1-check")
+            val rows = texts().dropWhile { it != "Проверка" }.take(12)
+            check("Не отвечает" in rows) { "проверка не заметила: $rows" }
+            host("unblock")
+            "главная за ${ms / 1000} с; $now; $rows"
+        }
+        item("47.3", "Медленный интернет: загрузка не мешает текущей серии") {
+            offline(); online()
+            host("speed 5")
+            home()
+            play(alias, ep3, 100, "серия")
+            fun stall(ms: Long): Triple<Int, Long, Double> {
+                val a = position(); val t = SystemClock.elapsedRealtime()
+                val rate = speed(ms)
+                val b = position(); val wall = (SystemClock.elapsedRealtime() - t) / 1000
+                return Triple((wall - (b - a)).toInt().coerceAtLeast(0), wall, rate)
+            }
+            SystemClock.sleep(20_000)
+            // первые 5 минут загрузчик молчит — это образец; потом он работает рядом с плеером
+            val alone = stall(4 * 60_000L)
+            shot("47.3-player")
+            val began = await(4 * 60_000L, "загрузчик") { true }
+            val both = stall(5 * 60_000L)
+            val text = "без загрузки: паузы ${alone.first} с из ${alone.second}, %.1f Мбит/с; вместе с ней: ${both.first} с из ${both.second}, %.1f Мбит/с; $began → ${last()}".format(alone.third, both.third)
+            check(alone.third < 8 && both.third < 8) { "интернет не замедлился: $text" }
+            check(both.first <= alone.first + 4) { "загрузка мешает: $text" }
+            text
+        }
+        runCatching { host("speed 0") }
+    }
+}

@@ -3,14 +3,14 @@
 # Каждый пункт — строка «OK» или «НЕТ» в журнале задания; снимки экранов уходят в ветку
 # `reports-check` (перезаписывается). Что проверяется: baselineprofile/…/ReportsCheck.kt.
 # Запуск: Actions → «Проверка по отчётам» → Run workflow; эмуляторы работают одновременно, около
-# 40 минут. «only» — запустить только одну проверку, например ReportsPlayer.
+# 40 минут. «only» — запустить только часть, например ReportsPlayer или ReportsLook,ReportsMemory.
 name: Проверка по отчётам
 
 on:
   workflow_dispatch:
     inputs:
       only:
-        description: "Только эта проверка (пусто — все)"
+        description: "Только эти проверки через запятую (пусто — все)"
         default: ""
 
 concurrency:
@@ -23,7 +23,6 @@ permissions:
 jobs:
   emulator:
     name: ${{ matrix.name }}
-    if: ${{ inputs.only == '' || contains(fromJSON('["ReportsOffline","ReportsPlayer","ReportsNav","ReportsMemory","ReportsLook"]'), inputs.only) }}
     runs-on: ubuntu-latest
     timeout-minutes: 90
     strategy:
@@ -33,12 +32,18 @@ jobs:
           - { name: "Без интернета", class: ReportsOffline, profile: tv_1080p, scale: "1.0" }
           - { name: "Плеер и канал", class: ReportsPlayer, profile: tv_1080p, scale: "1.0" }
           - { name: "Фокус, поиск, заставка", class: ReportsNav, profile: tv_1080p, scale: "1.0" }
+          - { name: "Каталог, меню, поля, даты", class: ReportsScreens, profile: tv_1080p, scale: "1.0" }
+          - { name: "Стили заставки", class: ReportsSaver, profile: tv_1080p, scale: "1.0" }
+          # «Серии заранее» включаются, когда на диске есть место на две серии сверх запаса системы
+          - { name: "Серии заранее", class: ReportsPrefetch, profile: tv_1080p, scale: "1.0", disk: "24G" }
+          - { name: "Мало места, лимитная сеть", class: ReportsDisk, profile: tv_1080p, scale: "1.0", disk: "24G" }
+          - { name: "Зеркала, медленный интернет", class: ReportsNetwork, profile: tv_1080p, scale: "1.0", disk: "24G" }
           - { name: "Память", class: ReportsMemory, profile: tv_1080p, scale: "1.0" }
           - { name: "Вид 720p", class: ReportsLook, profile: tv_720p, scale: "1.0" }
           - { name: "Вид 4K", class: ReportsLook, profile: tv_4k, scale: "1.0" }
           - { name: "Вид 1080p, текст 130%", class: ReportsLook, profile: tv_1080p, scale: "1.3" }
     env:
-      RUN: ${{ inputs.only == '' || inputs.only == matrix.class }}
+      RUN: ${{ inputs.only == '' || contains(format(',{0},', inputs.only), format(',{0},', matrix.class)) }}
     steps:
       - uses: actions/checkout@v7
         if: env.RUN == 'true'
@@ -78,6 +83,7 @@ jobs:
           arch: x86
           profile: ${{ matrix.profile }}
           ram-size: 2048M
+          disk-size: ${{ matrix.disk }}
           disable-animations: false
           emulator-options: -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -camera-back none -no-snapshot
           script: bash .github/scripts/reports-check.sh ${{ matrix.class }} ${{ matrix.scale }} ${{ matrix.profile }}

@@ -167,6 +167,7 @@ class EpisodePrefetcher @Inject constructor(
                     touch(s.release.id)
                 }
             }
+            store.trace("ушли из плеера")
         }
     }
 
@@ -182,6 +183,7 @@ class EpisodePrefetcher @Inject constructor(
             ?.filter { it.episodeId !in keep }
             ?.forEach { store.removeEpisode(s.release.id, it.folder) }
         touch(s.release.id)
+        store.trace("серия ${s.episode.number}")
     }
 
     private fun touch(id: Int) = store.update { list -> list.map { if (it.id == id) it.copy(lastWatchedMs = System.currentTimeMillis()) else it } }
@@ -191,11 +193,11 @@ class EpisodePrefetcher @Inject constructor(
         while (coroutineContext.isActive) {
             val s = session ?: return
             val settings = store.settings.first()
-            if (settings.mode == PrefetchMode.Off || restricted()) { delay(10_000); continue }
+            if (settings.mode == PrefetchMode.Off || restricted()) { store.trace("ждём: выключено или лимитная сеть"); delay(10_000); continue }
             // первые 5 мин серию «пробуют»: работает только обычный буфер плеера
             if (!PrefetchRules.canStart(watchedMs)) { delay(2_000); continue }
             val space = store.space(s.quality.height)
-            if (space.capacity is PrefetchCapacity.Off) { delay(60_000); continue }
+            if (space.capacity is PrefetchCapacity.Off) { store.trace("ждём: нет места"); delay(60_000); continue }
             // плеер первый: буфер упал — ждём, пока наберётся снова
             if (playing && bufferedAheadMs < PrefetchRules.PAUSE_BELOW_MS) {
                 while (session === s && playing && bufferedAheadMs < RESUME_AT_MS) delay(500)
@@ -221,10 +223,11 @@ class EpisodePrefetcher @Inject constructor(
             // каждые ~50 МБ — свободное место не ниже запаса системы
             if (written >= 50 * StorageMath.MB) {
                 written = 0
-                if (!safeSpace(s)) { delay(60_000); continue }
+                if (!safeSpace(s)) { store.trace("ждём: мало места"); delay(60_000); continue }
             }
             written += download(target) ?: run { delay(10_000); 0L }
             publish(s)
+            store.trace("загрузка")
         }
     }
 
