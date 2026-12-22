@@ -188,7 +188,7 @@ private fun MacrobenchmarkScope.browseGenres() {
 private fun MacrobenchmarkScope.browseSettings() {
     open(Section.Settings)
     down(9)
-    waitFor(By.text("Команда AniLiberty"), "«О приложении» в настройках", 10_000)
+    waitFor(By.text("Проверить сейчас"), "«О приложении» в настройках", 10_000)
 }
 
 /** «Поиск»: «маг» своей клавиатурой (фокус начинается на «й») и результаты. */
