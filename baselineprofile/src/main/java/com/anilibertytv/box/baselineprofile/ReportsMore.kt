@@ -317,6 +317,9 @@ class ReportsPrefetch : ReportsDiskBase() {
             "через ${(SystemClock.elapsedRealtime() - began) / 1000} с на ${p} с; ${card.filter { "Далее" in it || "Загружено" in it }}"
         }
         item("47.4b", "Перешли на следующую — прошлая серия этого аниме удалена") {
+            // 47.10b мог не дойти до смены серии — ждём её здесь
+            val end = SystemClock.elapsedRealtime() + 120_000
+            while (traces().none { it.startsWith("серия 4") } && SystemClock.elapsedRealtime() < end) SystemClock.sleep(500)
             val l = last()
             check(have(l, alias, "3") < 0 && have(l, alias, "4") > 0) { l }
             l

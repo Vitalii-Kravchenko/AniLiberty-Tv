@@ -226,7 +226,12 @@ class EpisodePrefetcher @Inject constructor(
                 delay(30_000)
                 continue
             }
-            if (target == null) { delay(3_000); continue }
+            if (target == null) {
+                // серия стала «целиком» только что, а не с последним сегментом: плееру — «Загружено»
+                publish(s)
+                delay(3_000)
+                continue
+            }
             // лимит: сначала освобождаем место от давно смотренных аниме, текущее не трогаем
             val segment = segmentEstimate(target)
             if (store.totalBytes() + segment > space.limit) {

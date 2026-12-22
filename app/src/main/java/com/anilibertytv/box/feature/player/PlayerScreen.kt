@@ -568,7 +568,8 @@ fun PlayerContent(
                         alpha = own * skipAlpha.value * (1f - saverAlpha.value)
                     }
                     .onFocusChanged { skipFocus[0] = it.hasFocus },
-                remaining = if (skipMode == SkipMode.Manual) ({ skipLeft.value }) else null,
+                // полоска доходит до края к тому мигу, когда кнопка начинает гаснуть; в меню после отсчёта её нет
+                passed = if (skipMode == SkipMode.Manual && !skipGone) ({ (1f - skipLeft.value) / (1f - SKIP_FADE_PART) }) else null,
                 active = showSkip,
             )
         }

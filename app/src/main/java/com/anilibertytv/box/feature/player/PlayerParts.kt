@@ -58,6 +58,11 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.draw.drawWithCache
+import androidx.compose.ui.layout.LayoutCoordinates
+import androidx.compose.ui.layout.onPlaced
+import androidx.compose.ui.layout.positionInRoot
+import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusProperties
 import androidx.compose.ui.focus.focusRequester
@@ -292,6 +297,39 @@ private fun ThreeSlotRow(left: @Composable () -> Unit, center: @Composable () ->
 
 // ---------- оверлей управления (макет 10) ----------
 
+/** Второстепенный текст поверх видео: серый из темы на светлом кадре сливался с картинкой. */
+private val OverVideo = Color.White.copy(alpha = 0.82f)
+
+/**
+ * Затемнение под текстом управления — по самому тексту, а не по доле экрана: под временем серии его
+ * почти не было, и на белом кадре «Эпизод 3», длительность и остаток пропадали. Место берётся из
+ * раскладки, поэтому с крупным текстом затемнение поднимается вместе с ним.
+ */
+private class Scrim {
+    var origin = 0f
+    /** Низ верхней строки и верх строки времени, px от верха оверлея; меньше нуля — такой строки нет. */
+    var headerBottom by mutableFloatStateOf(-1f)
+    var footerTop by mutableFloatStateOf(-1f)
+
+    fun header(c: LayoutCoordinates) { headerBottom = c.positionInRoot().y - origin + c.size.height }
+    fun footer(c: LayoutCoordinates) { footerTop = c.positionInRoot().y - origin }
+}
+
+private fun Modifier.scrim(s: Scrim) = onPlaced { s.origin = it.positionInRoot().y }.drawWithCache {
+    val fade = 72.dp.toPx()
+    fun black(a: Float) = Color.Black.copy(alpha = a)
+    val headH = s.headerBottom + fade
+    val head = if (s.headerBottom <= 0f) null else Brush.verticalGradient(0f to black(0.8f), s.headerBottom / headH to black(0.6f), 1f to Color.Transparent, endY = headH)
+    val from = (s.footerTop - fade).coerceAtLeast(0f)
+    val foot = if (s.footerTop <= 0f || size.height <= from) null else Brush.verticalGradient(
+        0f to Color.Transparent, (s.footerTop - from) / (size.height - from) to black(0.6f), 1f to black(0.9f), startY = from, endY = size.height,
+    )
+    onDrawBehind {
+        head?.let { drawRect(it, size = Size(size.width, headH)) }
+        foot?.let { drawRect(it, topLeft = Offset(0f, from), size = Size(size.width, size.height - from)) }
+    }
+}
+
 @Composable
 fun ControlsOverlay(
     ui: PlayerUi,
@@ -305,28 +343,21 @@ fun ControlsOverlay(
     modifier: Modifier = Modifier,
     preview: State<ImageBitmap?> = NoPreview,
 ) {
-    Box(modifier) {
-        Box(
-            Modifier.fillMaxWidth().fillMaxHeight(0.22f)
-                .background(Brush.verticalGradient(listOf(Color.Black.copy(alpha = 0.72f), Color.Transparent))),
-        )
-        Box(
-            Modifier.align(Alignment.BottomCenter).fillMaxWidth().fillMaxHeight(0.42f)
-                .background(Brush.verticalGradient(listOf(Color.Transparent, Color.Black.copy(alpha = 0.85f)))),
-        )
+    val scrim = remember { Scrim() }
+    Box(modifier.scrim(scrim)) {
         Column(Modifier.fillMaxSize().padding(overlayPadding())) {
-            Row(verticalAlignment = Alignment.Top) {
+            Row(Modifier.onPlaced(scrim::header), verticalAlignment = Alignment.Top) {
                 Column(Modifier.weight(1f)) {
                     Text(ui.release?.name?.main.orEmpty(), style = AppType.H2, maxLines = 1, overflow = TextOverflow.Ellipsis)
                     Spacer(Modifier.height(4.dp))
-                    Text(episodeLine(ui.episode), style = AppType.Body, color = AppColors.Muted, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    Text(episodeLine(ui.episode), style = AppType.Body, color = OverVideo, maxLines = 1, overflow = TextOverflow.Ellipsis)
                 }
                 Spacer(Modifier.width(24.dp))
                 ClockText()
             }
             Spacer(Modifier.weight(1f))
             SeekThumb(preview, tick)
-            TimeRow(tick, ui.settings.showEndTime, ui.speed)
+            TimeRow(tick, ui.settings.showEndTime, ui.speed, Modifier.onPlaced(scrim::footer))
             Spacer(Modifier.height(10.dp))
             SeekBar(tick, ui.episode, focus, active, actions, onInput, skipVisible = skipVisible, stepSec = ui.settings.seekStepSec)
             Spacer(Modifier.height(18.dp))
@@ -375,13 +406,13 @@ fun speedLabel(v: Float): String =
 
 /** «1:18 / 25:42» слева и «−24:24» справа; с «Показывать время окончания» — «−24:24 · до 23:41». */
 @Composable
-private fun TimeRow(tick: State<Tick>, endTime: Boolean = false, speed: Float = 1f) {
+private fun TimeRow(tick: State<Tick>, endTime: Boolean = false, speed: Float = 1f, modifier: Modifier = Modifier) {
     val t = tick.value
-    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.Bottom) {
+    Row(modifier.fillMaxWidth(), verticalAlignment = Alignment.Bottom) {
         Text(
             buildAnnotatedString {
                 append(clock(t.shownMs))
-                if (t.durationMs > 0) withStyle(SpanStyle(color = AppColors.Faint, fontWeight = FontWeight.Normal)) { append(" / " + clock(t.durationMs)) }
+                if (t.durationMs > 0) withStyle(SpanStyle(color = OverVideo, fontWeight = FontWeight.Normal)) { append(" / " + clock(t.durationMs)) }
             },
             style = AppType.BodyStrong.copy(fontSize = 17.sp),
             maxLines = 1,
@@ -389,13 +420,13 @@ private fun TimeRow(tick: State<Tick>, endTime: Boolean = false, speed: Float = 
         )
         if (t.targetMs != null) {
             Spacer(Modifier.width(14.dp))
-            Text(stringResource(R.string.player_seek_commit), style = AppType.Caption, color = AppColors.Muted, maxLines = 1, softWrap = false)
+            Text(stringResource(R.string.player_seek_commit), style = AppType.Caption, color = OverVideo, maxLines = 1, softWrap = false)
         }
         Spacer(Modifier.weight(1f))
         if (t.durationMs > 0) {
             val left = (t.durationMs - t.shownMs).coerceAtLeast(0)
             val text = "−" + clock(left) + if (endTime) " · " + stringResource(R.string.player_ends_at, endClock(left, speed)) else ""
-            Text(text, style = AppType.BodyStrong.copy(fontSize = 17.sp), color = AppColors.Muted, maxLines = 1, softWrap = false)
+            Text(text, style = AppType.BodyStrong.copy(fontSize = 17.sp), color = OverVideo, maxLines = 1, softWrap = false)
         }
     }
 }
@@ -502,14 +533,11 @@ private fun DrawScope.drawTrack(y: Float, h: Float, x: (Long) -> Float, played: 
 /** Перемотка со скрытым интерфейсом: только время и полоса внизу. */
 @Composable
 fun SeekOnlyOverlay(ui: PlayerUi, tick: State<Tick>, modifier: Modifier = Modifier, preview: State<ImageBitmap?> = NoPreview) {
-    Box(modifier) {
-        Box(
-            Modifier.align(Alignment.BottomCenter).fillMaxWidth().fillMaxHeight(0.3f)
-                .background(Brush.verticalGradient(listOf(Color.Transparent, Color.Black.copy(alpha = 0.8f)))),
-        )
+    val scrim = remember { Scrim() }
+    Box(modifier.scrim(scrim)) {
         Column(Modifier.align(Alignment.BottomCenter).fillMaxWidth().padding(overlayPadding()).padding(bottom = 58.dp)) {
             SeekThumb(preview, tick)
-            TimeRow(tick, ui.settings.showEndTime, ui.speed)
+            TimeRow(tick, ui.settings.showEndTime, ui.speed, Modifier.onPlaced(scrim::footer))
             Spacer(Modifier.height(10.dp))
             Box(
                 Modifier.fillMaxWidth().height(24.dp).drawBehind {
@@ -615,8 +643,8 @@ fun SkipButton(
     modifier: Modifier = Modifier,
     /** Поднять над одиночной полосой перемотки (без меню): кнопка ложилась поверх неё. */
     raised: Boolean = lifted,
-    /** Сколько кнопке ещё быть на экране, 1…0: тающая полоска внизу (§2.2). null — не исчезает. */
-    remaining: (() -> Float)? = null,
+    /** Какая часть отсчёта прошла, 0…1: полоска по низу кнопки (§2.2). null — сама не исчезает. */
+    passed: (() -> Float)? = null,
     /** false — кнопка гаснет вместе с меню и фокус уже не принимает. */
     active: Boolean = true,
 ) {
@@ -646,9 +674,9 @@ fun SkipButton(
                     canFocus = active
                     down = if (lifted) focus.seek else FocusRequester.Default
                 }
-                .onKeyEvent(onHiddenKey)
-                .then(if (remaining == null) Modifier else Modifier.vanishLine(remaining)),
-            contentPadding = PaddingValues(horizontal = 26.dp, vertical = 12.dp),
+                .onKeyEvent(onHiddenKey),
+            // отступы — у содержимого: полоска рисуется на нём и касается краёв самой кнопки
+            contentPadding = PaddingValues(0.dp),
             scale = ButtonDefaults.scale(focusedScale = FocusScale.Button),
             shape = ButtonDefaults.shape(RoundedCornerShape(12.dp)),
             colors = ButtonDefaults.colors(
@@ -660,8 +688,13 @@ fun SkipButton(
                 pressedContentColor = AppColors.Bg,
             ),
         ) {
-            // строка во всю минимальную высоту (52 − 2×12 dp): иначе содержимое стояло выше середины
-            Row(Modifier.heightIn(min = 28.dp), verticalAlignment = Alignment.CenterVertically) {
+            // строка во всю высоту кнопки: иначе содержимое стояло выше середины
+            Row(
+                Modifier.heightIn(min = 52.dp)
+                    .then(if (passed == null) Modifier else Modifier.passedLine(passed))
+                    .padding(horizontal = 26.dp, vertical = 12.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
                 Icon(AppIcons.Skip, contentDescription = null, modifier = Modifier.size(22.dp))
                 Spacer(Modifier.width(14.dp))
                 val text = if (mode == SkipMode.Countdown && left > 0) stringResource(R.string.player_skip_countdown, name, left) else stringResource(R.string.player_skip, name)
@@ -672,12 +705,13 @@ fun SkipButton(
 }
 
 /**
- * Тающая полоска по низу кнопки «Пропустить»: уходит справа налево, и видно, что кнопка скоро
- * исчезнет сама и опенинг пойдёт дальше. Доля читается при рисовании — без пересборки экрана.
+ * Полоска по низу кнопки «Пропустить»: выезжает от левого края и доходит до правого — тогда кнопка
+ * исчезает сама, и опенинг идёт дальше. Рисуется внутри кнопки: снаружи она не росла вместе с ней в
+ * фокусе и не доставала до краёв. Доля читается при рисовании — без пересборки экрана.
  */
-private fun Modifier.vanishLine(remaining: () -> Float) = drawWithContent {
+private fun Modifier.passedLine(passed: () -> Float) = drawWithContent {
     drawContent()
-    val part = remaining().coerceIn(0f, 1f)
+    val part = passed().coerceIn(0f, 1f)
     if (part <= 0f) return@drawWithContent
     val h = 4.dp.toPx()
     val r = 12.dp.toPx()
