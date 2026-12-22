@@ -139,18 +139,22 @@ private fun overlayPadding(): PaddingValues {
 
 private fun clock(ms: Long) = PlaybackRules.clock(ms / 1000)
 
+/** Часы ТВ; в скриншот-тестах — остановленные, иначе снимки отличались бы каждую минуту. */
+internal var tvClock: java.time.Clock? = null
+private fun tvNow(): LocalDateTime = tvClock?.let { LocalDateTime.now(it) } ?: LocalDateTime.now()
+
 /** Время по часам ТВ, когда серия закончится при текущей скорости: «23:41». */
 private fun endClock(leftMs: Long, speed: Float): String =
-    java.time.LocalTime.now().plusSeconds((leftMs / 1000 / speed.coerceAtLeast(0.1f)).toLong())
+    tvNow().plusSeconds((leftMs / 1000 / speed.coerceAtLeast(0.1f)).toLong())
         .format(java.time.format.DateTimeFormatter.ofPattern("H:mm"))
 
 private val ru = Locale.forLanguageTag("ru")
 
 /** Текущее время, обновляется в начале каждой минуты. */
 @Composable
-private fun rememberNow(): State<LocalDateTime> = produceState(LocalDateTime.now()) {
+private fun rememberNow(): State<LocalDateTime> = produceState(tvNow()) {
     while (true) {
-        val now = LocalDateTime.now()
+        val now = tvNow()
         value = now
         delay(((60 - now.second) * 1000L - now.nano / 1_000_000).coerceAtLeast(200))
     }

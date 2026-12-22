@@ -70,33 +70,14 @@ shot 05-release
 key DPAD_DOWN 3 1.2
 sleep 2
 shot 06-release-episodes
-# фокус в ряду эпизодов — OK открывает серию
-
-# эпизод: рекламы в сборке для эмулятора нет (BuildConfig.EMULATOR) — сразу серия
-key DPAD_CENTER 1 1
-sleep 8
-shot 07-player-start
-sleep 35
-shot 08-player
-key DPAD_CENTER 1 2
-shot 09-player-controls
-key DPAD_DOWN 1 2
-shot 10-player-panel
+key BACK 1 2
+wait_text "Новые эпизоды" 20
+shot 11-home-again
 
 stop_rec
 adb shell screenrecord --size 1920x1080 --bit-rate 12000000 --time-limit 170 /sdcard/tour2.mp4 &
 REC=$!
 sleep 1
-
-# назад на главную: по одному Назад, пока не увидим главную; окно выхода — «Остаться»
-for _ in 1 2 3 4 5 6; do
-  ui=$(dump)
-  if echo "$ui" | grep -q "Выйти из AniLiberty"; then key DPAD_CENTER 1 1.5; break; fi
-  if echo "$ui" | grep -q "Подробнее"; then break; fi
-  key BACK 1 2
-done
-sleep 2
-shot 11-home-again
 
 # боковое меню: ← открывает его на текущем разделе (главная)
 key DPAD_LEFT 4 0.8
@@ -141,6 +122,26 @@ key DPAD_CENTER 1 2
 shot 19-settings-interface
 
 stop_rec
+
+# эпизод — последним: пока идёт видео, экран не прочитать (uiautomator ждёт покоя), и «Назад» вслепую
+# раньше уводил весь остальной проход не туда. Рекламы в сборке для эмулятора нет (BuildConfig.EMULATOR)
+adb shell am force-stop "$PKG"
+adb shell am start -n "$PKG/.MainActivity"
+wait_text "Новые эпизоды" 60
+sleep 4
+key DPAD_DOWN 1 1.5
+key DPAD_RIGHT 2 1
+key DPAD_CENTER 1 1
+wait_text "В коллекцию" 30
+sleep 3
+key DPAD_CENTER 1 1   # «Смотреть»
+sleep 9
+adb exec-out screencap -p > "$OUT/07-player-start.png"
+key DPAD_CENTER 1 1.5
+adb exec-out screencap -p > "$OUT/09-player-controls.png"
+key DPAD_DOWN 1 1.5
+adb exec-out screencap -p > "$OUT/10-player-panel.png"
+
 adb pull /sdcard/tour1.mp4 "$OUT/" || true
 adb pull /sdcard/tour2.mp4 "$OUT/" || true
 adb logcat -d -t 2000 > "$OUT/logcat.txt" || true

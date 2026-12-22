@@ -21,6 +21,7 @@ import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.DpSize
 import androidx.compose.ui.unit.dp
 import androidx.test.ext.junit.runners.AndroidJUnit4
+import com.anilibertytv.box.feature.player.tvClock
 import com.anilibertytv.box.core.datastore.Overscan
 import com.anilibertytv.box.core.designsystem.AniLibertyTheme
 import com.anilibertytv.box.core.designsystem.LocalOverscanPadding
@@ -45,7 +46,12 @@ import com.anilibertytv.box.navigation.AppScaffold
 import com.anilibertytv.box.navigation.RailItem
 import com.anilibertytv.shared.player.PlaybackRules
 import com.github.takahirom.roborazzi.captureRoboImage
+import java.time.Clock
+import java.time.Instant
+import java.time.ZoneOffset
+import org.junit.After
 import org.junit.Assert.assertTrue
+import org.junit.Before
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -62,6 +68,10 @@ import org.robolectric.annotation.GraphicsMode
 class StageOneScreenshotTest {
 
     @get:Rule val compose = createComposeRule()
+
+    // часы на экране плеера стоят: снимки сравниваются между сборками (screenshot_diff.py)
+    @Before fun stopClock() { tvClock = Clock.fixed(Instant.parse("2026-12-11T20:41:00Z"), ZoneOffset.UTC) }
+    @After fun startClock() { tvClock = null }
 
     private var current by mutableStateOf<Triple<Int, Float, @Composable () -> Unit>?>(null)
     private var counter = 0

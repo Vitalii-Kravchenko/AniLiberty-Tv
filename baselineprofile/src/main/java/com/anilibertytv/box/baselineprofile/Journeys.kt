@@ -4,8 +4,6 @@ import android.view.KeyEvent
 import androidx.benchmark.macro.MacrobenchmarkScope
 import androidx.test.uiautomator.By
 import androidx.test.uiautomator.BySelector
-import androidx.test.uiautomator.StaleObjectException
-import androidx.test.uiautomator.UiObject2
 import androidx.test.uiautomator.Until
 import java.util.regex.Pattern
 
@@ -52,27 +50,25 @@ internal fun MacrobenchmarkScope.waitFor(ready: BySelector, what: String, timeou
     error("$what не открылся за ${timeoutMs / 1000} с. На экране: $seen")
 }
 
-/** Элемент с фокусом: самый маленький из отмеченных, чтобы не принять за него весь экран. */
-private fun MacrobenchmarkScope.focused(): UiObject2? =
-    device.findObjects(By.focused(true)).minByOrNull { it.visibleBounds.run { width() * height() } }
+/** Раздел, который открыт сейчас: с него начинает фокус, когда заходим в боковое меню. */
+private var current = Section.Home
 
-/** Какой пункт бокового меню в фокусе; null — фокус не в меню. */
-private fun MacrobenchmarkScope.railSection(): Section? = try {
-    focused()?.let { f -> Section.entries.firstOrNull { f.contentDescription == it.label || f.hasObject(By.desc(it.label)) } }
-} catch (_: StaleObjectException) {
-    null // меню как раз перерисовалось — спросим ещё раз
-}
+/** Подписи пунктов видны, только когда фокус в меню и оно раскрыто. */
+private val railOpen = By.text(Section.Schedule.label)
 
-/** Раздел через боковое меню: ← до меню, ↑/↓ до пункта, OK и ждём сам экран. */
+/**
+ * Раздел через боковое меню: ← до меню, ↑/↓ до пункта, OK и ждём сам экран. Шаги считаем от
+ * открытого раздела: фокус по дереву доступности узнавать нельзя — UiAutomator держит его в кеше
+ * и после нажатия ещё отдаёт прежний пункт.
+ */
 internal fun MacrobenchmarkScope.open(section: Section) {
-    repeat(14) { if (railSection() == null) left() }
-    repeat(14) {
-        val at = railSection()
-        if (at != null && at != section) { if (at.ordinal < section.ordinal) down() else up() }
-    }
-    check(railSection() == section) { "не дошли до «${section.label}» в боковом меню: фокус на ${railSection()?.label}" }
+    repeat(12) { if (!device.hasObject(railOpen)) left() }
+    check(device.wait(Until.hasObject(railOpen), 3_000) == true) { "боковое меню не открылось перед «${section.label}»" }
+    val steps = section.ordinal - current.ordinal
+    if (steps > 0) down(steps) else up(-steps)
     ok()
     waitFor(section.ready, "раздел «${section.label}»")
+    current = section
 }
 
 /**
@@ -87,6 +83,7 @@ internal fun MacrobenchmarkScope.startToHome() {
         device.waitForIdle()
     }
     waitFor(By.textContains("Смотреть"), "главная", 40_000)
+    current = Section.Home
 }
 
 /** Главная: вниз по рядам, в каждом — несколько карточек вправо, затем обратно к hero. */
@@ -111,36 +108,35 @@ internal fun MacrobenchmarkScope.browseScreens() {
     back()
 }
 
-/** «Каталог»: сетка вниз и вверх; первая карточка → релиз → эпизоды и плеер. */
+/** Кнопка коллекции есть только на странице релиза: по «Эпизодам» её не отличить от плеера. */
+private val releaseReady = By.text("В коллекцию")
+
+/** «Каталог»: сетка вниз и вверх, карточка → релиз → список эпизодов и плеер. */
 private fun MacrobenchmarkScope.browseCatalog() {
     open(Section.Catalog)
     // фокус на «Сортировке» в панели фильтров; → — сетка результатов
     right()
     down(4)
     right(3)
-    up(5)
-    left(3)
+    up(3)
     ok()
-    val episodes = By.desc("Эпизоды")
-    waitFor(episodes, "релиз")
-    down(4)
-    right(3)
-    up(4)
-    left(4)
-    // «Смотреть» → «Эпизоды»
+    waitFor(releaseReady, "релиз")
+    // фокус на «Смотреть», справа от неё — «Эпизоды»
     right()
     ok()
     waitFor(By.text(Pattern.compile("Сначала (первые|новые)")), "список эпизодов")
     down(2)
     back()
-    waitFor(episodes, "релиз после списка эпизодов")
-    left(2)
+    waitFor(releaseReady, "релиз после списка эпизодов")
+    left()
     ok()
     browsePlayer()
     back()
     // панель управления закрывается первым «Назад», плеер — вторым
-    if (device.wait(Until.hasObject(episodes), 5_000) != true) back()
-    waitFor(episodes, "релиз после плеера")
+    if (device.wait(Until.hasObject(releaseReady), 5_000) != true) back()
+    waitFor(releaseReady, "релиз после плеера")
+    down(4)
+    right(3)
     back()
     waitFor(Section.Catalog.ready, "каталог после релиза")
 }
