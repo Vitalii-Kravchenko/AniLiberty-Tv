@@ -74,6 +74,7 @@ class ChannelPublisher @Inject constructor(
     private val library: LibraryRepository,
     private val progress: ProgressRepository,
     private val prefs: UiPrefs,
+    private val art: ContinueArt,
     watchNext: WatchNextPublisher,
 ) {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
@@ -138,6 +139,7 @@ class ChannelPublisher @Inject constructor(
         ops.delete.forEach { id -> runCatching { helper.deletePreviewProgram(id) } }
         ops.update.forEach { (id, card) -> runCatching { helper.updatePreviewProgram(id, program(channelId, card)) } }
         ops.insert.forEach { card -> runCatching { helper.publishPreviewProgram(program(channelId, card)) } }
+        art.cleanup()
         true
     }
 
@@ -149,16 +151,21 @@ class ChannelPublisher @Inject constructor(
         val items = WatchNextPlan.desired(progress.continueWatching.first(), prefs.watchNextHidden.first(), prefs.watchNext.first())
         val res = context.resources
         return items.take(ChannelPlan.CONTINUE_LIMIT).map { c ->
+            val fresh = c.next || c.durationSec <= 0
+            // кадр серии с плашкой и полосой прогресса, как у YouTube; не нарисовался — кадр как есть, нет и его — постер
+            val drawn = art.card(
+                c.image, res.getString(if (fresh) R.string.channel_badge_next else R.string.channel_badge_continue),
+                progress = if (fresh) null else c.positionSec.toFloat() / c.durationSec,
+            )
             val left = ((c.durationSec - c.positionSec).coerceAtLeast(0) + 59) / 60
             ChannelPlan.Card(
                 releaseId = c.releaseId,
                 alias = c.releaseKey,
                 title = c.title,
-                description = if (c.next || c.durationSec <= 0) res.getString(R.string.channel_next, c.episodeNumber)
+                description = if (fresh) res.getString(R.string.channel_next, c.episodeNumber)
                 else res.getString(R.string.channel_continue, c.episodeNumber, left),
-                // кадр серии 16:9 с полосой прогресса — как «Продолжить» у YouTube; кадра нет — постер
-                poster = c.image ?: c.poster,
-                wide = c.image != null && c.image != c.poster,
+                poster = drawn?.toString() ?: ImageUrlResolver.resolve(c.image ?: c.poster),
+                wide = drawn != null || (c.image != null && c.image != c.poster),
                 positionSec = c.positionSec,
                 durationSec = c.durationSec,
                 mine = true,
@@ -226,8 +233,9 @@ class ChannelPublisher @Inject constructor(
                     val p = PreviewProgram.fromCursor(c)
                     val key = p.internalProviderId.orEmpty()
                     val link = if (key.startsWith("c:")) p.intentUri?.toString() else null
+                    val image = if (key.startsWith("c:")) p.posterArtUri?.toString() else null
                     val wide = p.posterArtAspectRatio == TvContractCompat.PreviewPrograms.ASPECT_RATIO_16_9
-                    add(ChannelPlan.Existing(p.id, key, p.weight, p.description.orEmpty(), p.title.orEmpty(), link, wide))
+                    add(ChannelPlan.Existing(p.id, key, p.weight, p.description.orEmpty(), p.title.orEmpty(), link, wide, image))
                 }
             }
         }.orEmpty()
@@ -241,7 +249,7 @@ class ChannelPublisher @Inject constructor(
             .setType(if (card.continueEpisodeId != null) TvContractCompat.PreviewPrograms.TYPE_TV_EPISODE else TvContractCompat.PreviewPrograms.TYPE_TV_SERIES)
             .setTitle(card.title)
             .setDescription(card.description)
-            .apply { ImageUrlResolver.resolve(card.poster)?.let { setPosterArtUri(it.toUri()) } }
+            .apply { (card.poster?.takeIf { it.startsWith("content:") } ?: ImageUrlResolver.resolve(card.poster))?.let { setPosterArtUri(it.toUri()) } }
             .setPosterArtAspectRatio(if (card.wide) TvContractCompat.PreviewPrograms.ASPECT_RATIO_16_9 else TvContractCompat.PreviewPrograms.ASPECT_RATIO_2_3)
             .apply {
                 if (card.continueEpisodeId != null) {
@@ -249,8 +257,8 @@ class ChannelPublisher @Inject constructor(
                         setEpisodeNumber(n, n.toDoubleOrNull()?.toInt() ?: 0)
                         setEpisodeTitle(context.getString(R.string.episode_n, n))
                     }
-                    // полоса прогресса на карточке (если оболочка её рисует)
-                    if (card.durationSec > 0) {
+                    // полоса прогресса — нарисована на картинке; не нарисовалась — пусть попробует оболочка
+                    if (card.durationSec > 0 && card.poster?.startsWith("content:") != true) {
                         setDurationMillis(card.durationSec * 1000)
                         setLastPlaybackPositionMillis(card.positionSec * 1000)
                     }

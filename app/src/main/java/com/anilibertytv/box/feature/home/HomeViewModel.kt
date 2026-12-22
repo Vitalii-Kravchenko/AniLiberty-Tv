@@ -19,6 +19,7 @@ import com.anilibertytv.box.core.database.ProgressRepository
 import com.anilibertytv.box.core.datastore.UiPrefs
 import com.anilibertytv.box.core.datastore.HomeRow
 import com.anilibertytv.box.core.util.UiState
+import com.anilibertytv.box.core.util.isOnline
 import com.anilibertytv.shared.ads.AdAccount
 import com.anilibertytv.shared.api.AniLibertyApi
 import com.anilibertytv.box.core.data.DiskCache
@@ -115,13 +116,6 @@ class HomeViewModel @Inject constructor(
     private val franchiseCovers: com.anilibertytv.box.core.data.FranchiseCovers,
     @dagger.hilt.android.qualifiers.ApplicationContext private val context: android.content.Context,
 ) : ViewModel() {
-
-    /** Есть ли сейчас сеть с интернетом (Wi-Fi выключен — нет). */
-    private fun online(): Boolean {
-        val cm = context.getSystemService(android.net.ConnectivityManager::class.java) ?: return true
-        val caps = cm.getNetworkCapabilities(cm.activeNetwork) ?: return false
-        return caps.hasCapability(android.net.NetworkCapabilities.NET_CAPABILITY_INTERNET)
-    }
 
     /** Широкие фоновые кадры релизов: hero показывает их вместо кадра эпизода. */
     val covers: StateFlow<Map<Int, com.anilibertytv.box.core.data.CoverEntry>> = coverStore.covers
@@ -230,7 +224,7 @@ class HomeViewModel @Inject constructor(
             if (saved != null && saved.value.latest.isNotEmpty()) {
                 // свежий кеш в сеть не ходит, но без сети плашка «Нет соединения» нужна и ему
                 // (жалоба с приставки: Wi-Fi выключен, а на главной ни слова)
-                val offline = !online()
+                val offline = !isOnline(context)
                 _state.value = UiState.Content(build(saved.value).copy(offline = offline))
                 completeFranchises()
                 if (!force && saved.fresh(DiskCache.HOME_TTL_MS) && !offline) return@launch
@@ -322,7 +316,8 @@ class HomeViewModel @Inject constructor(
     companion object {
         private val reportedViews = mutableSetOf<String>()
         private const val FAVORITES_LIMIT = 20
-        private const val HOME_KEY = "home"
+        /** Главная в [DiskCache]: из неё же берёт аниме заставка без сети. */
+        const val HOME_KEY = "home"
         private const val FAVORITES_EVERY_MS = 2 * 60_000L
 
         /**

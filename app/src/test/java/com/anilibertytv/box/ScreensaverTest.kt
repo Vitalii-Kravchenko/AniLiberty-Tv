@@ -14,6 +14,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshots.Snapshot
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.test.junit4.createComposeRule
+import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.unit.Density
 import androidx.test.core.app.ApplicationProvider
@@ -23,6 +24,7 @@ import coil3.SingletonImageLoader
 import coil3.asImage
 import coil3.decode.DataSource
 import coil3.intercept.Interceptor
+import coil3.request.ErrorResult
 import coil3.request.ImageResult
 import coil3.request.SuccessResult
 import com.anilibertytv.box.core.datastore.ScreensaverStyle
@@ -42,6 +44,7 @@ import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
+import java.io.IOException
 import java.time.LocalDateTime
 
 /**
@@ -55,9 +58,10 @@ class ScreensaverTest {
     @get:Rule val compose = createComposeRule()
 
     /** Картинки без сети: постер или кадр — градиент своего цвета. */
-    private class FakeImages : Interceptor {
+    private class FakeImages(private val broken: Set<String> = emptySet()) : Interceptor {
         override suspend fun intercept(chain: Interceptor.Chain): ImageResult {
             val url = chain.request.data.toString()
+            if (url in broken) return ErrorResult(null, chain.request, IOException("нет сети"))
             val frame = "frame" in url
             val (w, h) = if (frame) 480 to 270 else 140 to 200
             val bmp = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888)
@@ -142,6 +146,46 @@ class ScreensaverTest {
     @Config(qualifiers = "ru-w1024dp-h540dp-land-television-xxxhdpi")
     @Test fun screensDci() = screens("dci", full = false)
 
+    /**
+     * Без сети часть постеров в кеше, а части нет: заставка показывает только те, что есть, и не
+     * останавливается на чёрном экране (жалоба с приставки, 0.8.16).
+     */
+    @Test fun skipsMissingPictures() {
+        val lost = setOf(1, 2, 4).map { "https://x/poster$it.jpg" }.toSet()
+        SingletonImageLoader.setUnsafe(ImageLoader.Builder(ApplicationProvider.getApplicationContext()).components { add(FakeImages(lost)) }.build())
+        val state = SaverState()
+        val list = items.take(5)
+        val seen = mutableListOf<Int?>()
+        compose.mainClock.autoAdvance = false
+        compose.setContent { AniLibertyTheme { Screensaver(ScreensaverStyle.Posters, list, state = state, clock = clock) } }
+        fun settle(until: () -> Boolean) {
+            repeat(200) { if (until()) return; compose.mainClock.advanceTimeBy(100); Thread.sleep(5) }
+        }
+        settle { state.ready }
+        seen += state.current(ScreensaverStyle.Posters, list)?.releaseId
+        repeat(3) {
+            val before = state.index
+            settle { state.index != before }
+            seen += state.current(ScreensaverStyle.Posters, list)?.releaseId
+        }
+        assertEquals(listOf<Int?>(3, 5, 3, 5), seen)
+    }
+
+    /** Ни одной картинки — логотип и часы, а не пустой экран с названием; OK ничего не открывает. */
+    @Test fun clockWhenNoPictures() {
+        val lost = items.map { it.poster!! }.toSet()
+        SingletonImageLoader.setUnsafe(ImageLoader.Builder(ApplicationProvider.getApplicationContext()).components { add(FakeImages(lost)) }.build())
+        val state = SaverState()
+        compose.mainClock.autoAdvance = false
+        compose.setContent { AniLibertyTheme { Screensaver(ScreensaverStyle.Posters, items, state = state, clock = clock) } }
+        repeat(20) { compose.mainClock.advanceTimeBy(200); Thread.sleep(5) }
+        assertEquals(false, state.ready)
+        assertEquals(null, state.current(ScreensaverStyle.Posters, items))
+        compose.onNodeWithText("23:41").assertExists()
+        compose.onNodeWithText("Голубая шкатулка 2").assertDoesNotExist()
+        compose.onRoot().captureChecked("build/outputs/roborazzi/saver-no-pictures.png")
+    }
+
     @Test fun keys() {
         assertEquals(SaverKey.Open, saverKey(isOk = true, ScreensaverStyle.Posters))
         assertEquals(SaverKey.Open, saverKey(isOk = true, ScreensaverStyle.Frames))
@@ -151,11 +195,13 @@ class ScreensaverTest {
     }
 
     @Test fun currentItem() {
-        val state = SaverState(start = 15)
+        val state = SaverState(start = 15, ready = true)
         assertEquals(2, state.current(ScreensaverStyle.Posters, items)?.releaseId)
         assertEquals(null, state.current(ScreensaverStyle.Wall, items))
+        // картинка ещё не загрузилась — открывать нечего
+        assertEquals(null, SaverState(start = 15).current(ScreensaverStyle.Posters, items))
         // «Кадры»: только аниме с безопасными кадрами
         val mixed = listOf(item(1).copy(frames = emptyList()), item(2), item(3))
-        assertEquals(3, SaverState(start = 1).current(ScreensaverStyle.Frames, mixed)?.releaseId)
+        assertEquals(3, SaverState(start = 1, ready = true).current(ScreensaverStyle.Frames, mixed)?.releaseId)
     }
 }

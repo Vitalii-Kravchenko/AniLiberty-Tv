@@ -2,6 +2,7 @@ package com.anilibertytv.box.feature.login
 
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import com.anilibertytv.box.core.util.isOnline
 import com.anilibertytv.box.R
 import com.anilibertytv.box.core.account.SessionRepository
 import com.anilibertytv.box.core.designsystem.KeyboardEvent
@@ -74,12 +75,6 @@ class LoginViewModel @Inject constructor(
     @dagger.hilt.android.qualifiers.ApplicationContext private val context: android.content.Context,
 ) : ViewModel() {
 
-    /** Есть ли сеть с интернетом: без неё «Войти» сразу говорит «Нет соединения», без «Входим…». */
-    private fun online(): Boolean {
-        val cm = context.getSystemService(android.net.ConnectivityManager::class.java) ?: return true
-        val caps = cm.getNetworkCapabilities(cm.activeNetwork) ?: return false
-        return caps.hasCapability(android.net.NetworkCapabilities.NET_CAPABILITY_INTERNET)
-    }
 
     private val _otp = MutableStateFlow<OtpState>(OtpState.Loading)
     val otp: StateFlow<OtpState> = _otp.asStateFlow()
@@ -131,7 +126,8 @@ class LoginViewModel @Inject constructor(
             _form.update { it.copy(error = R.string.password_empty, current = if (login.isEmpty()) LoginField.Login else LoginField.Password) }
             return
         }
-        if (!online()) {
+        // без сети «Войти» сразу говорит «Нет соединения», без «Входим…»
+        if (!isOnline(context)) {
             _form.update { it.copy(error = R.string.password_network) }
             return
         }

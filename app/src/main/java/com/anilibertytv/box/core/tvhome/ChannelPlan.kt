@@ -27,10 +27,10 @@ object ChannelPlan {
         val continueEpisodeId: String? = null,
         /** Ссылка карточки «Продолжить» — сразу в плеер с места остановки. */
         val link: String? = null,
-        /** «Продолжить»: где остановились и длина серии — система рисует полосу прогресса. */
+        /** «Продолжить»: где остановились и длина серии. */
         val positionSec: Int = 0,
         val durationSec: Int = 0,
-        /** Картинка — кадр серии 16:9, а не постер 2:3. */
+        /** Картинка — 16:9 ([ContinueArt] или кадр серии), а не постер 2:3. */
         val wide: Boolean = false,
     ) {
         /** Ключ карточки: релиз и его последний эпизод. Вышла следующая серия — карточка обновится. */
@@ -53,7 +53,7 @@ object ChannelPlan {
     }
 
     /** Карточка, которая уже есть в канале. */
-    data class Existing(val programId: Long, val key: String, val weight: Int, val description: String, val title: String, val link: String? = null, val wide: Boolean = false)
+    data class Existing(val programId: Long, val key: String, val weight: Int, val description: String, val title: String, val link: String? = null, val wide: Boolean = false, val image: String? = null)
 
     data class Ops(val insert: List<Card>, val update: List<Pair<Long, Card>>, val delete: List<Long>) {
         val isEmpty: Boolean get() = insert.isEmpty() && update.isEmpty() && delete.isEmpty()
@@ -106,7 +106,9 @@ object ChannelPlan {
             val e = kept[c.key]
             when {
                 e == null -> insert += c
-                e.weight != c.weight || e.description != c.description || e.title != c.title || e.link != c.link || e.wide != c.wide -> update += e.programId to c
+                e.weight != c.weight || e.description != c.description || e.title != c.title || e.link != c.link || e.wide != c.wide ||
+                    // у «Продолжить» полоса прогресса нарисована на картинке: сдвинулась — картинка новая
+                    (c.continueEpisodeId != null && e.image != c.poster) -> update += e.programId to c
             }
         }
         return Ops(insert, update, delete)

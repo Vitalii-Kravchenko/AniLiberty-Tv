@@ -3,15 +3,18 @@ package com.anilibertytv.shared.screensaver
 import com.anilibertytv.shared.image.ImageUrlResolver
 import com.anilibertytv.shared.model.EpisodeDto
 import com.anilibertytv.shared.model.ReleaseDto
+import kotlinx.serialization.Serializable
 import kotlin.random.Random
 
 /** Откуда аниме попало в заставку — от этого зависит плашка («Смотрю», «Избранное»…). */
 enum class SaverSource { Watching, Favorite, Planned, Season, Fresh, Local }
 
 /** Кадр без спойлера: из 1-й серии или из уже просмотренной. */
+@Serializable
 data class SaverFrame(val url: String, val episode: String)
 
 /** Одно аниме в заставке (макет 34). Описания нет специально: в нём бывают сюжетные повороты. */
+@Serializable
 data class SaverItem(
     val releaseId: Int,
     val alias: String,
@@ -87,6 +90,16 @@ object SaverPlan {
             .mapNotNull { e -> ImageUrlResolver.resolve(e.preview?.best())?.let { SaverFrame(it, e.number) } }
             .distinctBy { it.url }
     }
+
+    /**
+     * Заставка без сети: из [lists] (сохранённая заставка, главная, просмотренное) — только те аниме,
+     * чей постер уже лежит в кеше картинок ([cached]). Иначе вместо картинки был бы чёрный экран.
+     */
+    fun offline(lists: List<List<SaverItem>>, max: Int = MAX_ITEMS, cached: (String) -> Boolean): List<SaverItem> =
+        lists.flatten().distinctBy { it.releaseId }
+            .filter { it.poster?.let(cached) == true }
+            .take(max)
+            .map { it.copy(frames = it.frames.filter { f -> cached(f.url) }) }
 
     /**
      * Сдвиг часов и текста при каждой смене (OLED): 8–24 dp по каждой оси в случайную сторону.

@@ -1,5 +1,6 @@
 package com.anilibertytv.box.feature.screensaver
 
+import android.os.SystemClock
 import androidx.compose.animation.Crossfade
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.LinearEasing
@@ -62,6 +63,7 @@ import coil3.compose.AsyncImage
 import coil3.compose.LocalPlatformContext
 import coil3.imageLoader
 import coil3.request.ImageRequest
+import coil3.request.SuccessResult
 import coil3.request.allowRgb565
 import coil3.request.crossfade
 import coil3.size.Size
@@ -78,6 +80,7 @@ import com.anilibertytv.shared.screensaver.SaverItem
 import com.anilibertytv.shared.screensaver.SaverPlan
 import com.anilibertytv.shared.screensaver.SaverSource
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.withTimeoutOrNull
 import java.time.LocalDateTime
 import java.time.format.DateTimeFormatter
 import java.util.Locale
@@ -90,8 +93,10 @@ fun saverKey(isOk: Boolean, style: ScreensaverStyle): SaverKey =
 
 /** Номер показанного кадра: его читает тот, кто открывает аниме по OK. */
 @Stable
-class SaverState(start: Int = 0) {
+class SaverState(start: Int = 0, ready: Boolean = false) {
     var index by mutableIntStateOf(start)
+    /** Картинка кадра [index] загружена и показана; пока нет — на экране только часы. */
+    var ready by mutableStateOf(ready)
     /** Сдвиг часов и текста (OLED): меняется при каждой смене кадра. */
     var shift by mutableStateOf(0 to 0)
 }
@@ -100,12 +105,12 @@ class SaverState(start: Int = 0) {
 fun frameSlides(items: List<SaverItem>): List<Pair<SaverItem, SaverFrame>> =
     items.filter { it.frames.isNotEmpty() }.map { it to it.frames.first() }
 
-/** Аниме, которое сейчас на экране (для OK); у «Стены» его нет. */
-fun SaverState.current(style: ScreensaverStyle, items: List<SaverItem>): SaverItem? = when (style) {
-    ScreensaverStyle.Wall, ScreensaverStyle.Off -> null
-    ScreensaverStyle.Frames -> frameSlides(items).takeIf { it.isNotEmpty() }?.let { it[index % it.size].first }
+/** Аниме, которое сейчас на экране (для OK); у «Стены» его нет, у часов без картинки — тоже. */
+fun SaverState.current(style: ScreensaverStyle, items: List<SaverItem>): SaverItem? = when {
+    !ready || style == ScreensaverStyle.Wall || style == ScreensaverStyle.Off -> null
+    style == ScreensaverStyle.Frames -> frameSlides(items).takeIf { it.isNotEmpty() }?.let { it[index % it.size].first }
         ?: items.getOrNull(index % items.size.coerceAtLeast(1))
-    ScreensaverStyle.Posters -> items.getOrNull(index % items.size.coerceAtLeast(1))
+    else -> items.getOrNull(index % items.size.coerceAtLeast(1))
 }
 
 /**
@@ -133,33 +138,56 @@ fun Screensaver(
     val count = if (shown == ScreensaverStyle.Frames) slides.size else items.size
     val context = LocalPlatformContext.current
     if (ticking && count > 0 && shown != ScreensaverStyle.Wall) {
-        LaunchedEffect(count, shown, mode) {
+        LaunchedEffect(items, shown, mode) {
             val step = if (mode == AnimationMode.Off) SaverPlan.SWITCH_STILL_MS else SaverPlan.SWITCH_MS
+            // показываем только то, чья картинка уже загружена и декодирована: без сети кадр пропускаем,
+            // а не оставляем вместо него чёрный экран. В памяти не больше двух: текущая и следующая
+            suspend fun nextLoaded(from: Int): Int? = (from until from + count).firstOrNull { i ->
+                val url = if (shown == ScreensaverStyle.Frames) slides[i % count].second.url else items[i % count].poster
+                url != null && withTimeoutOrNull(LoadTimeoutMs) {
+                    context.imageLoader.execute(ImageRequest.Builder(context).data(url).build()) is SuccessResult
+                } == true
+            }
+            while (!state.ready) {
+                val first = nextLoaded(state.index)
+                if (first != null) {
+                    state.index = first
+                    state.ready = true
+                } else {
+                    // ни одной картинки: часы; сеть вернётся — картинки появятся сами
+                    delay(step)
+                    state.shift = SaverPlan.oledShift()
+                }
+            }
             while (true) {
-                // следующая картинка декодируется заранее: в памяти не больше двух (текущая и следующая)
-                val next = state.index + 1
-                val url = if (shown == ScreensaverStyle.Frames) slides[next % count].second.url else items[next % count].poster
-                url?.let { context.imageLoader.enqueue(ImageRequest.Builder(context).data(it).build()) }
-                delay(step)
-                state.index = next
+                val shownAt = SystemClock.elapsedRealtime()
+                val next = nextLoaded(state.index + 1)
+                delay(step - (SystemClock.elapsedRealtime() - shownAt))
+                if (next != null) state.index = next
                 state.shift = SaverPlan.oledShift()
             }
         }
     }
+    val waiting = ticking && !state.ready && shown != ScreensaverStyle.Wall
     val now = rememberClock(clock, ticking)
     Box(modifier.fillMaxSize().background(AppColors.Bg)) {
-        when {
-            items.isEmpty() -> ClockOnly(now, state)
-            shown == ScreensaverStyle.Wall -> PosterWall(items, now, state, ticking)
-            shown == ScreensaverStyle.Frames -> {
-                val (item, frame) = slides[state.index % slides.size]
-                Slides(item to frame, mode) { (i, f) -> FrameSlide(i, f, mode) }
-                Chrome(now, state, hint = R.string.saver_hint_open, dots = slides.size)
-            }
-            else -> {
-                val item = items[state.index % items.size]
-                Slides(item, mode) { PosterSlide(it, mode, state) }
-                Chrome(now, state, hint = R.string.saver_hint_open, dots = items.size)
+        // часы → первая картинка плавно, как и смена картинок
+        Slides(items.isEmpty() || waiting, mode) { clockOnly ->
+            Box(Modifier.fillMaxSize()) {
+                when {
+                    clockOnly || items.isEmpty() -> ClockOnly(now, state)
+                    shown == ScreensaverStyle.Wall -> PosterWall(items, now, state, ticking)
+                    shown == ScreensaverStyle.Frames -> {
+                        val (item, frame) = slides[state.index % slides.size]
+                        Slides(item to frame, mode) { (i, f) -> FrameSlide(i, f, mode) }
+                        Chrome(now, state, hint = R.string.saver_hint_open, dots = slides.size)
+                    }
+                    else -> {
+                        val item = items[state.index % items.size]
+                        Slides(item, mode) { PosterSlide(it, mode, state) }
+                        Chrome(now, state, hint = R.string.saver_hint_open, dots = items.size)
+                    }
+                }
             }
         }
     }
@@ -199,6 +227,9 @@ private val DateFmt = DateTimeFormatter.ofPattern("EEEE, d MMMM", Ru)
 private fun dpText(size: Dp): TextStyle = with(LocalDensity.current) {
     TextStyle(fontFamily = AppType.Body.fontFamily, fontWeight = FontWeight.SemiBold, fontSize = size.toSp(), lineHeight = (size * 1.15f).toSp())
 }
+
+/** Дольше картинку не ждём: берём следующее аниме. */
+private const val LoadTimeoutMs = 10_000L
 
 /** Отступ от края: безопасная зона 48 dp + запас под сдвиг OLED (до 24 dp). */
 private val EdgeH = 72.dp
@@ -274,9 +305,11 @@ private fun breathing(key: Any, mode: AnimationMode, to: Float): State<Float> {
 private fun PosterSlide(item: SaverItem, mode: AnimationMode, state: SaverState) {
     val context = LocalPlatformContext.current
     Box(Modifier.fillMaxSize()) {
-        // размытый фон без RenderEffect: постер 18×25, растянутый на весь экран (§10.1)
-        val blur = remember(item.posterSmall) {
-            ImageRequest.Builder(context).data(item.posterSmall ?: item.poster).size(Size(18, 25)).crossfade(false).build()
+        // размытый фон без RenderEffect: постер 18×25, растянутый на весь экран (§10.1). Файл — тот же,
+        // что у большого постера: он уже загружен, и без сети фон не остаётся чёрным. Свой ключ в
+        // памяти — иначе взялся бы большой постер, и фон был бы не размытым
+        val blur = remember(item.poster) {
+            ImageRequest.Builder(context).data(item.poster).memoryCacheKey("saver-blur:${item.poster}").size(Size(18, 25)).crossfade(false).build()
         }
         AsyncImage(blur, null, Modifier.fillMaxSize(), contentScale = ContentScale.Crop)
         Box(Modifier.fillMaxSize().background(Brush.horizontalGradient(listOf(Color.Black.copy(alpha = 0.55f), Color.Black.copy(alpha = 0.78f)))))
@@ -453,10 +486,12 @@ private fun PosterWall(items: List<SaverItem>, now: LocalDateTime, state: SaverS
                     ) {
                         repeat(cols) { c ->
                             val item = items[Math.floorMod(row * 5 + c - base * dir, n)]
-                            val req = remember(item.posterSmall) {
-                                ImageRequest.Builder(context).data(item.posterSmall ?: item.poster).allowRgb565(true).crossfade(false).build()
+                            // маленькой картинки нет (без сети) — берём большую: она могла остаться в кеше
+                            var small by remember(item) { mutableStateOf(item.posterSmall != null) }
+                            val req = remember(item, small) {
+                                ImageRequest.Builder(context).data(if (small) item.posterSmall else item.poster).allowRgb565(true).crossfade(false).build()
                             }
-                            AsyncImage(req, null, Modifier.size(posterW, posterH).clip(RoundedCornerShape(8.dp)).background(AppColors.Card), contentScale = ContentScale.Crop)
+                            AsyncImage(req, null, onError = { small = false }, modifier = Modifier.size(posterW, posterH).clip(RoundedCornerShape(8.dp)).background(AppColors.Card), contentScale = ContentScale.Crop)
                         }
                     }
                 }

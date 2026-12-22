@@ -80,5 +80,10 @@ class ChannelPlanTest {
             all.take(1),
         )
         assertEquals(listOf(10L), ops.update.map { it.first })
+        // досмотрели ещё немного: ссылка та же, а картинка с полосой новая — карточка обновляется
+        val drawn = all[0].copy(poster = "content://tvcards/new.jpg")
+        fun existing(image: String) = Existing(10, "c:x3", 7, "Продолжить", "Релиз 3", drawn.link, image = image)
+        assertEquals(1, ChannelPlan.diff(listOf(existing("content://tvcards/old.jpg")), listOf(drawn)).update.size)
+        assertTrue(ChannelPlan.diff(listOf(existing("content://tvcards/new.jpg")), listOf(drawn)).isEmpty)
     }
 }

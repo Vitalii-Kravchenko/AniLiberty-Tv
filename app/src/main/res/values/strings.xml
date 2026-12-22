@@ -275,6 +275,9 @@
     <string name="channel_new_for_you">Новая серия</string>
     <string name="channel_episode">%1$s эпизод</string>
     <string name="channel_continue">Продолжить · %1$s эпизод · осталось %2$d мин</string>
+    <!-- плашка на картинке карточки, как у YouTube -->
+    <string name="channel_badge_continue">ПРОДОЛЖИТЬ</string>
+    <string name="channel_badge_next">СМОТРЕТЬ ДАЛЬШЕ</string>
     <string name="channel_next">Смотреть дальше · %1$s эпизод</string>
     <string name="settings_watch_next_text">Недосмотренные серии на главном экране: первыми в канале AniLiberty и в системном ряду, если Google TV его даёт (он открыт только партнёрам Google)</string>
     <string name="about_title">AniLiberty для Android TV</string>

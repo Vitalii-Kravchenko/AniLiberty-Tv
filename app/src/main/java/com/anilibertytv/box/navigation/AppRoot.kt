@@ -245,6 +245,7 @@ fun AppRoot(
             if (lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED)) {
                 saverVm.load(saverStyle)
                 saverState.index = 0
+                saverState.ready = false
                 saverOn = true
             }
         }

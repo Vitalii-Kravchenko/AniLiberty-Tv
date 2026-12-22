@@ -33,6 +33,20 @@ class SaverPlanTest {
         assertEquals("https://cdn.anilibria.top/storage/1.jpg", items.first().poster)
     }
 
+    /** Без сети: только аниме с постером в кеше, без повторов, первый список главнее. */
+    @Test fun offlineKeepsOnlyCachedPosters() {
+        val saved = SaverPlan.mix(listOf(SaverSource.Season to listOf(r(1), r(2), r(3))))
+            .map { it.copy(frames = listOf(SaverFrame("f${it.releaseId}", "1"))) }
+        val home = SaverPlan.mix(listOf(SaverSource.Fresh to listOf(r(2), r(4), r(5))))
+        val cached = listOf(2, 3, 4).map { "https://cdn.anilibria.top/storage/$it.jpg" } + "f3"
+        val items = SaverPlan.offline(listOf(saved, home)) { it in cached }
+        assertEquals(listOf(2, 3, 4), items.map { it.releaseId })
+        assertEquals(listOf(SaverSource.Season, SaverSource.Season, SaverSource.Fresh), items.map { it.source })
+        // кадр, которого нет в кеше, тоже не показываем
+        assertEquals(listOf(0, 1, 0), items.map { it.frames.size })
+        assertTrue(SaverPlan.offline(listOf(saved, home)) { false }.isEmpty())
+    }
+
     @Test fun mixStopsAtMax() {
         val items = SaverPlan.mix(listOf(SaverSource.Season to (1..40).map { r(it) }))
         assertEquals(SaverPlan.MAX_ITEMS, items.size)

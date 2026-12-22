@@ -402,6 +402,9 @@ private fun HomeLoaded(
                     },
             ) {
                 item(key = "hero") {
+                    // слайд читаем здесь, а не снаружи: иначе при каждой автосмене (раз в 8 с) список
+                    // получал новое содержимое, и перестраивались все карточки на экране
+                    val onSlide = slides.getOrNull(slide)
                     HeroActions(
                         slides = slides.size,
                         current = slide,
@@ -411,11 +414,11 @@ private fun HomeLoaded(
                             if (it.hasFocus) scope.launch { listState.animateScrollToItem(0) }
                         },
                         focusMod = ::focusMod,
-                        promo = current?.promo,
-                        onWatch = { current?.releaseKey?.let { onPlay(PlayerRoute(it)) } },
-                        onDetails = { current?.releaseKey?.let(onOpenRelease) },
+                        promo = onSlide?.promo,
+                        onWatch = { onSlide?.releaseKey?.let { onPlay(PlayerRoute(it)) } },
+                        onDetails = { onSlide?.releaseKey?.let(onOpenRelease) },
                         onPromo = {
-                            current?.promo?.let { p ->
+                            onSlide?.promo?.let { p ->
                                 if (p.url != null) onPromoOpened(p)
                                 promoDialog = p
                             }

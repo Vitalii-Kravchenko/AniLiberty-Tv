@@ -21,8 +21,10 @@ class ScreensaverViewModel @Inject constructor(private val repo: ScreensaverRepo
 
     fun load(style: ScreensaverStyle) {
         job?.cancel()
+        // прошлый список не показываем: он сменился бы новым через мгновение, на первой же картинке
+        _items.value = emptyList()
         job = viewModelScope.launch {
-            _items.value = runCatching { repo.items(frames = style == ScreensaverStyle.Frames) }.getOrDefault(_items.value)
+            _items.value = runCatching { repo.items(frames = style == ScreensaverStyle.Frames) }.getOrDefault(emptyList())
         }
     }
 }
