@@ -90,6 +90,8 @@ internal fun MacrobenchmarkScope.startToHome() {
     while (!device.hasObject(railOpen) && System.currentTimeMillis() < until) left()
     check(device.hasObject(railOpen)) { "главная не отвечает на кнопки: заставка не закончилась за 40 с" }
     right()
+    // меню закрывается не сразу: пока его подписи на экране, open() решил бы, что оно уже открыто
+    check(device.wait(Until.gone(railOpen), 5_000) == true) { "боковое меню не закрылось по →" }
 }
 
 /** Главная: вниз по рядам, в каждом — несколько карточек вправо, затем обратно к hero. */
