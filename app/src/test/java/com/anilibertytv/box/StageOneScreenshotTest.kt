@@ -154,6 +154,8 @@ class StageOneScreenshotTest {
             shot("s1-player-controls$sfx", fs, before = focusByDescription("Пауза")) { Player(controls = true) }
             shot("s1-player-skip$sfx", fs) { Player() }
             // «Показывать время окончания» (§7.5): «−24:24 · до 23:41»
+            // первая серия: «предыдущей» нет, «Пауза» всё равно посередине
+            shot("s1-player-first$sfx", fs, before = focusByDescription("Пауза")) { Player(ui = Samples.player.copy(episode = Samples.episodes.first()), controls = true) }
             shot("s1-player-endtime$sfx", fs, before = focusByDescription("Пауза")) {
                 Player(ui = Samples.player.copy(settings = Samples.player.settings.copy(showEndTime = true)), controls = true)
             }

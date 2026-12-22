@@ -85,6 +85,8 @@ import androidx.compose.ui.layout.Layout
 import androidx.compose.foundation.Image
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalWindowInfo
+import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.font.FontWeight
@@ -98,6 +100,7 @@ import androidx.tv.material3.ButtonDefaults
 import androidx.tv.material3.ClickableSurfaceDefaults
 import androidx.tv.material3.Icon
 import androidx.tv.material3.Surface
+import androidx.tv.material3.MaterialTheme
 import androidx.tv.material3.Text
 import coil3.compose.AsyncImage
 import com.anilibertytv.box.core.datastore.SkipMode
@@ -187,15 +190,16 @@ fun PlayerButton(
     big: Boolean = false,
     active: Boolean = true,
     description: String? = null,
+    padding: Dp = 16.dp,
 ) {
-    val size = if (big) 56.dp else 48.dp
+    val size = if (big) PlayButton else IconButton
     val shape = if (big) CircleShape else RoundedCornerShape(AppDimens.RadiusButton + 2.dp)
     Button(
         onClick = onClick,
         modifier = modifier
             .focusProperties { canFocus = active }
             .then(if (text == null) Modifier.size(size) else Modifier.height(40.dp)),
-        contentPadding = if (text == null) PaddingValues(0.dp) else PaddingValues(horizontal = 16.dp),
+        contentPadding = if (text == null) PaddingValues(0.dp) else PaddingValues(horizontal = padding),
         scale = ButtonDefaults.scale(focusedScale = FocusScale.Button),
         shape = ButtonDefaults.shape(shape),
         colors = ButtonDefaults.colors(
@@ -219,12 +223,48 @@ fun PlayerButton(
     }
 }
 
+private val PlayButton = 56.dp
+private val IconButton = 48.dp
+private val CenterGap = 12.dp
+private val GroupGap = 16.dp
+
+/** Насколько плотно стоит правая группа: обычно, теснее, без значков у подписей. */
+private enum class RightFit(val padding: Dp, val gap: Dp, val icons: Boolean) {
+    Full(16.dp, 12.dp, true), Tight(10.dp, 8.dp, true), NoIcons(10.dp, 8.dp, false)
+}
+
 /**
- * Три группы в ряд: слева, по центру и справа. Центр стоит ровно посередине, пока хватает места,
- * иначе сдвигается так, чтобы группы не наезжали друг на друга (крупный шрифт, §3.7 п.8).
+ * «Пауза» всегда ровно посередине экрана, поэтому уступает место правая группа: крупный шрифт,
+ * «Поля экрана» или длинная подпись («1,25×») делают её плотнее. Ширину считаем заранее, по тексту
+ * подписей [labels], — раскладка собирается за один проход.
  */
 @Composable
-private fun ThreeSlotRow(left: @Composable () -> Unit, center: @Composable () -> Unit, right: @Composable () -> Unit, gap: Dp = 16.dp) {
+private fun rememberRightFit(labels: List<String>): RightFit {
+    val measurer = rememberTextMeasurer()
+    val density = LocalDensity.current
+    // тот же стиль, что внутри кнопки: у неё основа — labelLarge
+    val style = MaterialTheme.typography.labelLarge.merge(AppType.Label)
+    val window = LocalWindowInfo.current.containerSize.width
+    val side = AppDimens.SafeH + LocalOverscanPadding.current.width
+    return remember(labels, density, style, window, side) {
+        with(density) {
+            val center = PlayButton / 2 + (CenterGap + IconButton) * 2
+            val room = window / 2 - (side + center + GroupGap).roundToPx()
+            val text = labels.sumOf { measurer.measure(it, style, softWrap = false, maxLines = 1).size.width + 1 }
+            RightFit.entries.firstOrNull { f ->
+                val button = f.padding * 2 + if (f.icons) 32.dp else 0.dp
+                text + ((button + f.gap) * labels.size + IconButton).roundToPx() <= room
+            } ?: RightFit.NoIcons
+        }
+    }
+}
+
+/**
+ * Три группы в ряд: слева, по центру и справа. Центр стоит ровно посередине; сдвигается, только если
+ * иначе группы наехали бы друг на друга ([rememberRightFit] до этого не доводит).
+ */
+@Composable
+private fun ThreeSlotRow(left: @Composable () -> Unit, center: @Composable () -> Unit, right: @Composable () -> Unit, gap: Dp = GroupGap) {
     Layout(contents = listOf(left, center, right), modifier = Modifier.fillMaxWidth()) { (l, c, r), cons ->
         val loose = cons.copy(minWidth = 0)
         val lp = l.map { it.measure(loose) }
@@ -287,12 +327,18 @@ fun ControlsOverlay(
             SeekBar(tick, ui.episode, focus, active, actions, onInput, skipVisible = skipVisible, stepSec = ui.settings.seekStepSec)
             Spacer(Modifier.height(18.dp))
             val up = Modifier.focusProperties { this.up = focus.seek }
+            val quality = if (ui.qualities.isEmpty()) null else ui.playing?.label ?: stringResource(R.string.player_auto)
+            val speed = speedLabel(ui.speed)
+            val fit = rememberRightFit(remember(quality, speed) { listOfNotNull(quality, speed) })
             ThreeSlotRow(
                 left = {
                     PlayerButton({ onPanel(PlayerPanel.Episodes) }, AppIcons.List, up.focusRequester(focus.episodes), text = stringResource(R.string.player_episodes), active = active)
                 },
                 center = {
-                    Row(horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {
+                    // «Пауза» — середина группы: нет предыдущей или следующей серии — её место остаётся пустым,
+                    // и кнопки не переезжают от серии к серии
+                    Row(horizontalArrangement = Arrangement.spacedBy(CenterGap), verticalAlignment = Alignment.CenterVertically) {
+                        if (ui.previous == null && ui.next != null) Spacer(Modifier.width(IconButton))
                         if (ui.previous != null) PlayerButton(actions::playPrevious, AppIcons.Prev, up, active = active, description = stringResource(R.string.player_prev))
                         PlayerButton({ actions.seekBy(-ui.settings.seekStepSec) }, AppIcons.Rewind, up, active = active, description = stringResource(R.string.player_rewind))
                         val playing by remember { androidx.compose.runtime.derivedStateOf { tick.value.isPlaying } }
@@ -303,14 +349,15 @@ fun ControlsOverlay(
                         )
                         PlayerButton({ actions.seekBy(ui.settings.seekStepSec) }, AppIcons.Forward, up, active = active, description = stringResource(R.string.player_forward))
                         if (ui.next != null) PlayerButton(actions::playNext, AppIcons.Next, up, active = active, description = stringResource(R.string.player_next))
+                        if (ui.next == null && ui.previous != null) Spacer(Modifier.width(IconButton))
                     }
                 },
                 right = {
-                    Row(horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {
-                        if (ui.qualities.isNotEmpty()) {
-                            PlayerButton({ onPanel(PlayerPanel.Quality) }, AppIcons.Quality, up.focusRequester(focus.quality), text = ui.playing?.label ?: stringResource(R.string.player_auto), active = active)
+                    Row(horizontalArrangement = Arrangement.spacedBy(fit.gap), verticalAlignment = Alignment.CenterVertically) {
+                        if (quality != null) {
+                            PlayerButton({ onPanel(PlayerPanel.Quality) }, AppIcons.Quality.takeIf { fit.icons }, up.focusRequester(focus.quality), text = quality, active = active, padding = fit.padding)
                         }
-                        PlayerButton({ onPanel(PlayerPanel.Speed) }, AppIcons.Gauge, up.focusRequester(focus.speed), text = speedLabel(ui.speed), active = active)
+                        PlayerButton({ onPanel(PlayerPanel.Speed) }, AppIcons.Gauge.takeIf { fit.icons }, up.focusRequester(focus.speed), text = speed, active = active, padding = fit.padding)
                         PlayerButton({ onPanel(PlayerPanel.Frame) }, AppIcons.Frame, up.focusRequester(focus.frame), active = active, description = stringResource(R.string.player_frame))
                     }
                 },

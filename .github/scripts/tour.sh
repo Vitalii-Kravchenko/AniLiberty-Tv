@@ -128,25 +128,31 @@ stop_rec
 adb shell am force-stop "$PKG"
 adb shell am start -n "$PKG/.MainActivity"
 wait_text "Новые эпизоды" 60
-sleep 4
+# главная уже собрана, но заставка ещё на экране и кнопки не пропускает; на эмуляторе она идёт долго
+sleep 15
 key DPAD_DOWN 1 1.5
 key DPAD_RIGHT 2 1
 key DPAD_CENTER 1 1
 wait_text "В коллекцию" 30
 sleep 3
-key DPAD_CENTER 1 1   # «Смотреть»
+# третья серия: есть и предыдущая, и следующая — на панели все кнопки
+key DPAD_DOWN 3 1.2
+key DPAD_RIGHT 2 1
+key DPAD_CENTER 1 1
 # видео на эмуляторе начинается не сразу: чёрный экран с колечком сжимается в PNG до десятков КБ,
-# кадр видео — в сотни. Дальше три паузы с панелью управления в разных местах серии — выбрать лучшую
+# кадр видео — в сотни. Дальше четыре паузы с панелью управления в разных местах серии — выбрать лучшую
 for _ in $(seq 30); do
   adb exec-out screencap -p > "$OUT/07-player-start.png"
   [ "$(stat -c %s "$OUT/07-player-start.png")" -gt 400000 ] && break
   sleep 1.5
 done
-for i in 1 2 3; do
+for i in 1 2 3 4; do
   sleep 5
   key DPAD_CENTER 1 1.2   # пауза и панель управления
   adb exec-out screencap -p > "$OUT/09-player-controls-$i.png"
   key DPAD_CENTER 1 1     # дальше
+  sleep 6                 # панель спряталась — → перематывает
+  key DPAD_RIGHT 8 0.3
 done
 
 adb pull /sdcard/tour1.mp4 "$OUT/" || true
