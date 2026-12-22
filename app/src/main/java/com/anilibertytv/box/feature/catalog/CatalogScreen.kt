@@ -91,6 +91,7 @@ import com.anilibertytv.box.feature.common.GridSkeleton
 import com.anilibertytv.box.feature.common.ReleaseGrid
 import com.anilibertytv.box.feature.common.ReleaseGridCard
 import com.anilibertytv.box.feature.common.SideSheet
+import com.anilibertytv.box.navigation.MayVanishWithFocus
 import com.anilibertytv.box.navigation.OnPageStart
 import com.anilibertytv.box.navigation.RailItem
 import com.anilibertytv.shared.catalog.CatalogFilter
@@ -197,6 +198,7 @@ fun CatalogContent(
             when (val refs = refs.keepErrorWhileLoading()) {
                 is UiState.Content -> FilterPanel(refs.data, filter, actions, sortFocus, panelFocus, onSheet = { sheet = it })
                 is UiState.Error -> {
+                    MayVanishWithFocus()
                     Spacer(Modifier.height(20.dp))
                     Text(stringResource(R.string.catalog_refs_error), style = AppType.Body, color = AppColors.Muted)
                     Spacer(Modifier.height(12.dp))

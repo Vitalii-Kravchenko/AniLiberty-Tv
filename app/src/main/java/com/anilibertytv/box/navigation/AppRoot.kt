@@ -660,25 +660,41 @@ fun AppScaffold(
     val touched = remember { booleanArrayOf(false) }
     val fallback = remember { arrayOfNulls<Job>(1) }
     val scope = rememberCoroutineScope()
+    /** Ставит фокус на экран, пока он там не удержится секунду или пока зритель не нажмёт кнопку. */
+    suspend fun settle() {
+        withTimeoutOrNull(FocusFallbackMs) {
+            var held = 0
+            while (!touched[0] && held < 4) {
+                if (contentFocused) held++ else { held = 0; runCatching { contentFocus.requestFocus() } }
+                delay(250)
+            }
+        }
+    }
+    val vanishing = remember { VanishingFocus() }
+    // нажата ← — только так зритель попадает в меню с экрана, где кнопка может исчезнуть сама
+    var leftHeld by remember { mutableStateOf(false) }
     val select: (RailItem) -> Unit = { item ->
         touched[0] = false
         onSelect(item)
         // запасной путь: если экран не забрал фокус сам (§4.2), уводим его из меню на первый элемент
         // справа — после смены экрана, чтобы не попасть в уходящий. Одной попытки мало: сразу после
         // запуска «Каталог» строится дольше, фокусу некуда встать, и меню так и оставалось раскрытым
-        // (проверка по отчётам, 41.1). Повторяем, пока фокус не удержится на экране секунду, и
-        // прекращаем с первой же кнопкой: ← в меню — решение зрителя
+        // (проверка по отчётам, 41.1). Повторяем, пока фокус не удержится на экране, и прекращаем
+        // с первой же кнопкой: ← в меню — решение зрителя
         fallback[0]?.cancel()
         fallback[0] = scope.launch {
             delay(Motion.ScreenFallbackMs)
-            withTimeoutOrNull(FocusFallbackMs) {
-                var held = 0
-                while (!touched[0] && held < 4) {
-                    if (contentFocused) held++ else { held = 0; runCatching { contentFocus.requestFocus() } }
-                    delay(250)
-                }
-            }
+            settle()
         }
+    }
+    // «Повторить» исчезла вместе с фокусом: данные загрузились сами. Экран мог забрать фокус сам;
+    // не забрал — ставим на первый элемент
+    LaunchedEffect(vanishing.recovering) {
+        if (!vanishing.recovering) return@LaunchedEffect
+        touched[0] = false
+        repeat(2) { withFrameNanos { } }
+        if (!railFocused) settle()
+        vanishing.recovering = false
     }
     // под плеером чёрный: пока приставка создаёт плеер, переход стоит на месте, и на месте меню
     // была видна полоса фона приложения (#0E0E0E) рядом с чёрным плеером — «серая полоса» (#25)
@@ -688,7 +704,7 @@ fun AppScaffold(
         val os = DpSize(maxWidth * overscan, maxHeight * overscan)
         val pad = if (!edgeToEdge) os else DpSize(0.dp, 0.dp)
         val bleed = ScreenBleed(start = pad.width + if (railSpace) AppDimens.RailCollapsed else 0.dp, end = pad.width, vertical = pad.height, overscan = os)
-        CompositionLocalProvider(LocalDpadHold provides hold, LocalOverscanPadding provides (if (!edgeToEdge) DpSize(0.dp, 0.dp) else os), LocalScreenBleed provides bleed) {
+        CompositionLocalProvider(LocalDpadHold provides hold, LocalOverscanPadding provides (if (!edgeToEdge) DpSize(0.dp, 0.dp) else os), LocalScreenBleed provides bleed, LocalVanishingFocus provides vanishing) {
             Box(
                 Modifier
                     .fillMaxSize()
@@ -696,6 +712,7 @@ fun AppScaffold(
                     .dpadHold(hold)
                     .onPreviewKeyEvent {
                         if (it.type == KeyEventType.KeyDown) touched[0] = true
+                        leftHeld = it.type == KeyEventType.KeyDown && it.key == Key.DirectionLeft
                         // экран ещё без фокуса, а зритель жмёт ←: пускаем в меню
                         if (!contentFocused && it.type == KeyEventType.KeyDown && it.key == Key.DirectionLeft) { railLocked = false; startLock = false }
                         false
@@ -715,7 +732,7 @@ fun AppScaffold(
                 }
                 // меню гаснет вместе с уходящим экраном, а не пропадает рывком
                 AnimatedVisibility(showRail, enter = fadeIn(tween(Motion.Medium)), exit = if (railFadesOut) fadeOut(tween(Motion.Short)) else ExitTransition.None) {
-                    NavRail(selected = selected, onSelect = select, modifier = Modifier.onFocusChanged { railFocused = it.hasFocus }, forceExpanded = forceExpanded, dotOn = dotOn, onLogoPlaced = onLogoPlaced, logoHidden = logoHidden, account = account, focusable = showRail && !railLocked && !overlayLock && !windowLock && !startLock)
+                    NavRail(selected = selected, onSelect = select, modifier = Modifier.onFocusChanged { railFocused = it.hasFocus }, forceExpanded = forceExpanded, dotOn = dotOn, onLogoPlaced = onLogoPlaced, logoHidden = logoHidden, account = account, focusable = showRail && !railLocked && !overlayLock && !windowLock && !startLock, takesFocus = { !vanishing.active || leftHeld || railFocused })
                 }
             }
         }

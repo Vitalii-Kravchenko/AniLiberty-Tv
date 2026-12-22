@@ -33,6 +33,7 @@ import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.repeatOnLifecycle
 import com.anilibertytv.box.core.util.isOnline
 import com.anilibertytv.box.core.util.networkBack
+import com.anilibertytv.box.navigation.MayVanishWithFocus
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
@@ -94,6 +95,7 @@ fun OnNetworkBack(action: () -> Unit) {
 @Composable
 fun ErrorState(title: String, text: String, onRetry: () -> Unit, details: String? = null) {
     OnNetworkBack(onRetry)
+    MayVanishWithFocus()
     val focus = remember { FocusRequester() }
     LaunchedEffect(Unit) { runCatching { focus.requestFocus() } }
     Column(Modifier.padding(start = AppDimens.SafeH, top = AppDimens.SafeV + 48.dp).widthIn(max = 560.dp)) {

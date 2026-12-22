@@ -132,13 +132,15 @@ abstract class ReportsBase {
         return focusWords()
     }
 
-    /** Пультом к месту на экране: сначала по вертикали, потом по горизонтали. */
+    /** Пультом к месту на экране: по вертикали, потом по горизонтали. */
     protected fun goTo(target: Rect): Boolean {
         repeat(30) {
             val r = focusRect()
             if (r.contains(target.centerX(), target.centerY()) || target.contains(r.centerX(), r.centerY())) return true
             val dy = target.centerY() - r.centerY(); val dx = target.centerX() - r.centerX()
-            tap(if (abs(dy) > target.height() / 2 && r.left < target.right + device.displayWidth / 4) (if (dy > 0) down else up) else if (dx > 0) right else left, 400)
+            // фокус в сетке правее клавиатуры: сначала ←, иначе ↓ и ↑ ходили бы по её рядам
+            val beyond = r.left > target.right + device.displayWidth / 20
+            tap(if (abs(dy) > target.height() / 2 && !beyond) (if (dy > 0) down else up) else if (dx > 0) right else left, 400)
         }
         return false
     }

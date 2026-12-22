@@ -93,9 +93,11 @@ fun NavRail(
     logoHidden: Boolean = false,
     account: RailAccount = RailAccount(signedIn = false),
     focusable: Boolean = true,
+    /** Проверяется в момент, когда фокус идёт в меню, — без пересборки ([VanishingFocus]). */
+    takesFocus: () -> Boolean = { true },
 ) {
     var hasFocus by remember { mutableStateOf(false) }
-    val lock = Modifier.focusProperties { canFocus = focusable }
+    val lock = Modifier.focusProperties { canFocus = focusable && takesFocus() }
     val expanded = hasFocus || forceExpanded
     // проявление читается только при рисовании: в композиции оно пересобирало меню на каждом кадре
     val revealState = animateFloatAsState(if (expanded) 1f else 0f, tween(Motion.Short, easing = Motion.Standard), label = "railReveal")
