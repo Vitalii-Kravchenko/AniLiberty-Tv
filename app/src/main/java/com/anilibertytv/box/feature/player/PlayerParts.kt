@@ -1004,7 +1004,9 @@ fun ChoicePanel(
 fun ProblemScreen(ui: PlayerUi, problem: Problem, focus: PlayerFocus, actions: PlayerActions, onBack: () -> Unit) {
     val (title, text) = when (problem) {
         is Problem.Load -> stringResource(R.string.player_load_title) to stringResource(R.string.player_load_text)
-        is Problem.Playback -> stringResource(R.string.player_playback_title) to stringResource(R.string.player_playback_text)
+        is Problem.Playback ->
+            if (problem.offline) stringResource(R.string.player_offline_title) to stringResource(R.string.player_offline_text)
+            else stringResource(R.string.player_playback_title) to stringResource(R.string.player_playback_text)
         Problem.ExternalOnly -> stringResource(R.string.player_external_title) to stringResource(R.string.player_external_text)
     }
     // сеть вернулась — серия продолжается сама, с того же места
@@ -1037,7 +1039,7 @@ fun ProblemScreen(ui: PlayerUi, problem: Problem, focus: PlayerFocus, actions: P
                         }
                         else -> {
                             AppButton(stringResource(R.string.action_retry), actions::retry, Modifier.focusRequester(focus.blocking), icon = AppIcons.Refresh)
-                            if (problem is Problem.Playback && lower) AppButton(stringResource(R.string.player_other_quality), actions::lowerQuality, icon = AppIcons.Quality)
+                            if (problem is Problem.Playback && !problem.offline && lower) AppButton(stringResource(R.string.player_other_quality), actions::lowerQuality, icon = AppIcons.Quality)
                             if (problem is Problem.Playback && next != null) AppButton(stringResource(R.string.player_next), actions::playNext, icon = AppIcons.Next)
                             AppButton(stringResource(R.string.action_back), onBack)
                         }

@@ -199,6 +199,8 @@
     <string name="player_quality_note">Одна для всех эпизодов</string>
     <string name="player_load_title">Не удалось открыть эпизод</string>
     <string name="player_load_text">Проверьте соединение и попробуйте ещё раз.</string>
+    <string name="player_offline_title">Нет интернета</string>
+    <string name="player_offline_text">Серия продолжится сама с этого же места, когда соединение вернётся.</string>
     <string name="player_playback_title">Эпизод временно недоступен</string>
     <string name="player_playback_text">Не получилось загрузить видео. Можно повторить, выбрать качество ниже или перейти к следующему эпизоду.</string>
     <string name="player_external_title">Этот эпизод доступен только во внешнем плеере</string>

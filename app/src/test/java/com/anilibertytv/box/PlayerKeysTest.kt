@@ -1,5 +1,10 @@
 package com.anilibertytv.box
 
+import android.net.ConnectivityManager
+import androidx.compose.ui.test.onNodeWithText
+import com.anilibertytv.box.feature.player.Problem
+import org.robolectric.Shadows.shadowOf
+import org.robolectric.shadows.ShadowNetwork
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.test.ExperimentalTestApi
@@ -46,6 +51,7 @@ class PlayerKeysTest {
         override fun dismissNext() { calls += "dismissNext" }
         override fun playNext() { calls += "next" }
         override fun commitSeek() { calls += "commit" }
+        override fun retry() { calls += "retry" }
     }
 
     private val tick = mutableStateOf(Tick(positionMs = 300_000, durationMs = 1_542_000, isPlaying = true, buffering = false))
@@ -74,6 +80,20 @@ class PlayerKeysTest {
         press(Key.DirectionCenter)
         assertEquals(listOf("pause"), actions.calls)
         compose.onNode(isFocused() and hasContentDescription("Пауза")).assertExists()
+    }
+
+    /** Сети нет совсем: говорим об этом, качество ниже не предлагаем; сеть вернулась — серия продолжается сама. */
+    @Test fun offlineIsExplainedAndRecovers() {
+        start(Samples.player.copy(problem = Problem.Playback("ERROR_CODE_IO_NETWORK_CONNECTION_FAILED", offline = true)))
+        compose.onNodeWithText("Нет интернета").assertExists()
+        compose.onNodeWithText("Другое качество").assertDoesNotExist()
+        compose.onNode(isFocused() and hasText("Повторить")).assertExists()
+        assertEquals(emptyList<String>(), actions.calls)
+        val cm = compose.activity.getSystemService(ConnectivityManager::class.java)
+        compose.runOnIdle { shadowOf(cm).networkCallbacks.toList().forEach { it.onAvailable(ShadowNetwork.newInstance(77)) } }
+        compose.mainClock.advanceTimeBy(1_500)
+        compose.waitForIdle()
+        assertEquals(listOf("retry"), actions.calls)
     }
 
     /** Жалоба с приставки: OK после перемотки на одной полосе ставил паузу и открывал управление. */

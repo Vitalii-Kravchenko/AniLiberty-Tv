@@ -1,6 +1,7 @@
 package com.anilibertytv.box.feature.player
 
 import com.anilibertytv.box.core.util.DeviceProfile
+import com.anilibertytv.box.core.util.isOnline
 import android.content.res.Resources
 import androidx.annotation.StringRes
 import com.anilibertytv.box.R
@@ -87,7 +88,8 @@ val Speeds = listOf(0.5f, 0.75f, 1f, 1.25f, 1.5f, 2f)
 /** Что мешает смотреть: показывается вместо видео. */
 sealed interface Problem {
     data class Load(val message: String) : Problem
-    data class Playback(val message: String) : Problem
+    /** [offline] — сети нет совсем: говорим об этом, а не о «недоступном эпизоде». */
+    data class Playback(val message: String, val offline: Boolean = false) : Problem
     /** У эпизода нет своего HLS — только внешний плеер на сайте (§10, «Другие источники видео»). */
     data object ExternalOnly : Problem
 }
@@ -521,9 +523,13 @@ class PlayerViewModel @Inject constructor(
             val ep = _ui.value.episode ?: return
             val q = _ui.value.playing ?: return
             val pos = p.currentPosition
-            // сеть: 3 повтора с паузой 1, 2, 4 с с сохранённой позицией (§5.2)
-            log.e("player", "${route.release} · эпизод ${ep.number} · ${q.label}: ${error.errorCodeName}${if (retries < 3) " (повтор ${retries + 1})" else ""}")
-            if (retries < 3) {
+            // Wi-Fi выключен или кабель вынут — повторять нечего: раньше вместо объяснения больше 20 с
+            // крутилось кольцо на чёрном. Сеть вернётся — серия продолжится сама ([ProblemScreen])
+            val offline = error.errorCode / 1000 == PlaybackException.ERROR_CODE_IO_UNSPECIFIED / 1000 && !isOnline(context)
+            // сеть есть, но сбоит: 3 повтора с паузой 1, 2, 4 с с сохранённой позицией (§5.2)
+            val again = retries < 3 && !offline
+            log.e("player", "${route.release} · эпизод ${ep.number} · ${q.label}: ${error.errorCodeName}${if (again) " (повтор ${retries + 1})" else if (offline) " (нет сети)" else ""}")
+            if (again) {
                 val wait = 1000L shl retries
                 retries++
                 viewModelScope.launch {
@@ -532,7 +538,7 @@ class PlayerViewModel @Inject constructor(
                 }
             } else {
                 saveNow()
-                _ui.update { it.copy(problem = Problem.Playback(error.errorCodeName)) }
+                _ui.update { it.copy(problem = Problem.Playback(error.errorCodeName, offline)) }
             }
         }
     }

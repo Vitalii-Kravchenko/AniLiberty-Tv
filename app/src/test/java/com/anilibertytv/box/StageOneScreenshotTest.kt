@@ -186,6 +186,7 @@ class StageOneScreenshotTest {
             shot("s1-player-saver$sfx", fs, settle = 1_200) { Player(tick = paused, controls = true, saver = true) }
             shot("s1-player-external$sfx", fs) { Player(ui = Samples.player.copy(problem = Problem.ExternalOnly)) }
             shot("s1-player-error$sfx", fs) { Player(ui = Samples.player.copy(problem = Problem.Playback("ERROR_CODE_IO_NETWORK_CONNECTION_FAILED"))) }
+            shot("s1-player-offline$sfx", fs) { Player(ui = Samples.player.copy(problem = Problem.Playback("ERROR_CODE_IO_NETWORK_CONNECTION_FAILED", offline = true))) }
             shot("s1-player-finished$sfx", fs) {
                 Player(ui = Samples.player.copy(episode = Samples.episodes.last(), finished = true, similar = Samples.others), tick = paused)
             }

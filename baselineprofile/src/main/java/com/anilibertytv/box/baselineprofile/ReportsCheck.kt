@@ -196,7 +196,7 @@ abstract class ReportsBase {
 /** Без интернета: главная, релиз, расписание, каталог, плеер, заставка и возвращение сети. */
 @RunWith(AndroidJUnit4::class)
 class ReportsOffline : ReportsBase() {
-    private val playerError = By.text(Pattern.compile("Не удалось открыть эпизод|Эпизод временно недоступен"))
+    private val playerError = By.text(Pattern.compile("Не удалось открыть эпизод|Эпизод временно недоступен|Нет интернета"))
 
     @Test fun offlineEverything() {
         home()
@@ -389,13 +389,17 @@ class ReportsPlayer : ReportsBase() {
             // перематываем кнопкой «Вперёд» за буфер: дальше играть нечего
             for (n in 0..5) { if ("Вперёд" in focusWords()) break; tap(right, 400) }
             repeat(18) { tap(ok, 250) }
-            SystemClock.sleep(25_000)
+            // загруженное доиграло — через несколько секунд объяснение, а не кольцо на чёрном
+            val since = SystemClock.elapsedRealtime()
+            need(By.text("Нет интернета"), "экран «Нет интернета»", 25_000)
+            val told = (SystemClock.elapsedRealtime() - since) / 1000
             shot("42.3-offline")
+            SystemClock.sleep(5_000)
             val middle = texts().take(10)
             online()
             val p = runCatching { position() }.getOrDefault(before)
             val after = awaitProgress(p, 60_000)
-            "было $before с, после сети идёт с $after с; без сети: $middle"
+            "было $before с, после сети идёт с $after с; «Нет интернета» через $told с: $middle"
         }
         item("42.1b", "Следующая серия включается сама") {
             stop()
