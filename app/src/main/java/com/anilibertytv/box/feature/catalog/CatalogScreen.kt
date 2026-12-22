@@ -157,7 +157,7 @@ fun CatalogContent(
     val entryIndex by remember {
         derivedStateOf { gridState.layoutInfo.visibleItemsInfo.firstOrNull { it.offset.y >= 0 }?.index ?: gridState.firstVisibleItemIndex }
     }
-    // фокус возвращается на карточку, с которой открыли релиз (§6.5)
+    // фокус возвращается на карточку, с которой открыли релиз (§6.5), или на «Мне повезёт»
     var lastFocus by rememberFocusMemory<Int>()
     var sheet by remember { mutableStateOf<Sheet?>(null) }
 
@@ -192,12 +192,18 @@ fun CatalogContent(
                     }
                 }
                 .focusGroup()
-                .focusRestorer(panelFocus)
+                // вход в панель без памяти о месте — на сортировку; вернулись с «Мне повезёт» — на неё
+                .focusRestorer(if (lastFocus == LUCKY) restore else panelFocus)
                 .focusGroup()
                 .verticalScroll(panelScroll)
                 .padding(start = 28.dp, end = 20.dp, top = AppDimens.SafeV + 8.dp, bottom = AppDimens.SafeV + 16.dp),
         ) {
-            PanelTitle(luckyLoading, actions::lucky)
+            PanelTitle(
+                luckyLoading, actions::lucky,
+                Modifier
+                    .then(if (lastFocus == LUCKY) Modifier.focusRequester(restore) else Modifier)
+                    .onFocusChanged { if (it.isFocused) lastFocus = LUCKY },
+            )
             when (val refs = refs.keepErrorWhileLoading()) {
                 is UiState.Content -> FilterPanel(refs.data, filter, actions, sortFocus, panelFocus, onSheet = { sheet = it })
                 is UiState.Error -> {
@@ -255,7 +261,7 @@ fun CatalogContent(
 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-private fun PanelTitle(luckyLoading: Boolean, onLucky: () -> Unit) {
+private fun PanelTitle(luckyLoading: Boolean, onLucky: () -> Unit, luckyModifier: Modifier) {
     FlowRow(
         horizontalArrangement = Arrangement.spacedBy(16.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp),
@@ -266,9 +272,13 @@ private fun PanelTitle(luckyLoading: Boolean, onLucky: () -> Unit) {
             stringResource(R.string.catalog_lucky),
             onClick = { if (!luckyLoading) onLucky() },
             icon = AppIcons.Shuffle,
+            modifier = luckyModifier,
         )
     }
 }
+
+/** Память фокуса: релиз открыла кнопка «Мне повезёт», а не карточка сетки (id карточек больше нуля). */
+private const val LUCKY = -1
 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable

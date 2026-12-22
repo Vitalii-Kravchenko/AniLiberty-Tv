@@ -73,7 +73,8 @@ class BackRaceTest {
         return (c.getOrNull(SemanticsProperties.ContentDescription).orEmpty() + c.getOrNull(SemanticsProperties.Text).orEmpty().map { it.text }).joinToString(" ")
     }
 
-    @Test fun backRightAfterOpenReturnsToSection() {
+    /** Главная → каталог → релиз; релиз появляется через полсекунды, как с сетью. */
+    private fun show() {
         val refs = CatalogRefs(sorting = listOf(SortingDto("FRESH_AT_DESC", "Обновлены недавно")), genres = emptyList(), types = emptyList(), seasons = emptyList(), ageRatings = emptyList(), publishStatuses = emptyList(), productionStatuses = emptyList(), years = emptyList())
         compose.setContent {
             nav = rememberNavController()
@@ -84,7 +85,7 @@ class BackRaceTest {
                     override fun reset() = Unit
                     override fun loadMore() = Unit
                     override fun retry() = Unit
-                    override fun lucky() = Unit
+                    override fun lucky() = nav.navigate("release")
                     override fun open(key: String) = nav.navigate("release")
                 }
             }
@@ -110,6 +111,10 @@ class BackRaceTest {
                 }
             }
         }
+    }
+
+    @Test fun backRightAfterOpenReturnsToSection() {
+        show()
         compose.runOnUiThread { nav.navigate("catalog") }
         compose.waitForIdle()
         compose.onAllNodes(hasContentDescription(items[2].name.main, substring = true)).onFirst().requestFocus()
@@ -134,5 +139,32 @@ class BackRaceTest {
             }
         }
         assertEquals(emptyList<String>(), bad)
+    }
+
+    private fun press(key: Key) {
+        compose.onRoot().performKeyInput { pressKey(key) }
+        compose.waitForIdle()
+    }
+
+    /** «Мне повезёт» → «Назад»: фокус снова на кнопке, а не на карточке или сортировке (Reports #71). */
+    @Test fun backFromLuckyReturnsToButton() {
+        show()
+        compose.runOnUiThread { nav.navigate("catalog") }
+        compose.waitForIdle()
+        // сначала побывали на карточке: раньше фокус возвращался на неё
+        compose.onAllNodes(hasContentDescription(items[2].name.main, substring = true)).onFirst().requestFocus()
+        compose.waitForIdle()
+        // пультом: ← на сортировку, ↑ на кнопку
+        repeat(4) { if ("Обновлены" !in focused()) press(Key.DirectionLeft) }
+        press(Key.DirectionUp)
+        assertEquals("Мне повезёт", focused())
+        repeat(3) { n ->
+            val before = focused()
+            press(Key.DirectionCenter)
+            assertEquals("раз ${n + 1}: фокус был на «$before»", "release", route())
+            compose.runOnUiThread { compose.activity.onBackPressedDispatcher.onBackPressed() }
+            compose.waitForIdle()
+            assertEquals("раз ${n + 1}: catalog, Мне повезёт", "раз ${n + 1}: ${route()}, ${focused()}")
+        }
     }
 }

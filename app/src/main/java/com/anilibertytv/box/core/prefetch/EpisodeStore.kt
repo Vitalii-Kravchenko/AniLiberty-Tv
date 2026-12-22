@@ -137,6 +137,10 @@ class EpisodeStore @Inject constructor(@ApplicationContext private val context: 
         return length > 0 && cache.isCached(key, 0, length)
     }
 
+    /** Качество (высота), в котором серия уже скачана целиком; по списку, без чтения самого кеша. */
+    fun completeHeight(episodeId: String): Int? =
+        load().firstNotNullOfOrNull { r -> r.episodes.firstOrNull { it.episodeId == episodeId && it.complete }?.height }
+
     /** Сколько сегментов папки серии уже целиком на диске. */
     fun completeSegments(folder: String): Int = cache.keys.count { it.startsWith(folder) && isComplete(it) }
 

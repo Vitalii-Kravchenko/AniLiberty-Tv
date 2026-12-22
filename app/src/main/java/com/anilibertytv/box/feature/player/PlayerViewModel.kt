@@ -167,7 +167,7 @@ class PlayerViewModel @Inject constructor(
     okHttp: OkHttpClient,
     private val log: AppLog,
     private val prefetcher: EpisodePrefetcher,
-    episodeStore: EpisodeStore,
+    private val episodeStore: EpisodeStore,
     private val motion: AppMotion,
     internal val frames: FrameCounter,
 ) : ViewModel() {
@@ -423,12 +423,19 @@ class PlayerViewModel @Inject constructor(
         log.w("ads", "реклама не показана (${outcome.name}${code?.let { ", код $it" } ?: ""}): $why")
     }
 
-    private fun pickQuality(ep: EpisodeDto): Quality? {
-        val wanted = _ui.value.quality ?: autoQuality()
-        return Quality.pick(ep, wanted)
-    }
+    private fun pickQuality(ep: EpisodeDto): Quality? =
+        PlaybackQuality.pick(ep, _ui.value.quality, episodeStore.completeHeight(ep.id), ::autoQuality)
 
-    private fun autoQuality(): Quality = PlaybackQuality.auto(context)
+    /**
+     * «Авто» уже снизило качество из-за остановок ([onRebuffer]): следующие серии идут в нём же, а не
+     * начинают снова с 1080p. До выбора качества вручную или выхода из плеера.
+     */
+    @Volatile private var autoCap: Quality? = null
+
+    private fun autoQuality(): Quality {
+        val q = PlaybackQuality.auto(context)
+        return autoCap?.takeIf { it.height < q.height } ?: q
+    }
 
     /**
      * Буфер (§5.2): 15–40 с вперёд и 10 с назад для «← 10 с». На слабой приставке (§1.6 п.5)
@@ -491,7 +498,7 @@ class PlayerViewModel @Inject constructor(
                 e.ending.takeIf { s.skipEnding != SkipMode.Manual }?.toMs(),
             )
             val next = PlaybackRules.next(_ui.value.episodes, ep.id)?.takeIf { it.hasHls }
-            prefetcher.begin(PlaySession(r, ep, next, q, skips(ep), skips(next)))
+            prefetcher.begin(PlaySession(r, ep, next, q, skips(ep), skips(next), nextQuality = { next?.let(::pickQuality) }))
         }
         val p = ensurePlayer()
         p.setMediaItem(item, positionMs)
@@ -560,6 +567,7 @@ class PlayerViewModel @Inject constructor(
         val ep = ui.episode ?: return
         val lower = ui.qualities.firstOrNull { q -> ui.playing != null && q.height < ui.playing.height }
         if (ui.quality == null && lower != null) {
+            autoCap = lower
             switchTo(ep, lower)
             toast(context.getString(R.string.player_quality_lowered, lower.label))
         } else if (!slowHintShown && lower != null) {
@@ -748,6 +756,7 @@ class PlayerViewModel @Inject constructor(
 
     fun setQuality(q: Quality?) {
         val ep = _ui.value.episode ?: return
+        autoCap = null
         _ui.update { it.copy(quality = q) }
         viewModelScope.launch { prefs.setQuality(q) }
         val actual = Quality.pick(ep, q ?: autoQuality()) ?: return

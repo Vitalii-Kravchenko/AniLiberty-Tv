@@ -1,11 +1,18 @@
 package com.anilibertytv.box.core.designsystem
 
+import android.view.KeyEvent
+import android.view.Window
 import androidx.activity.compose.BackHandler
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
+import androidx.compose.ui.window.DialogWindowProvider
 
 /**
  * Диалог во весь экран. У окна диалога своя плотность из системы: без этой обёртки в нём не
@@ -19,6 +26,32 @@ fun AppDialog(onDismissRequest: () -> Unit, content: @Composable () -> Unit) {
     // оставался открытым (проверка на эмуляторе, пункт 41.5)
     BackHandler(onBack = onDismissRequest)
     Dialog(onDismissRequest = onDismissRequest, properties = DialogProperties(usePlatformDefaultWidth = false, decorFitsSystemWindows = false)) {
+        HalfBack(onDismissRequest)
         CompositionLocalProvider(LocalDensity provides density, content = content)
+    }
+}
+
+/**
+ * «Назад» нажали, когда кнопки ещё получал экран, а отпустили уже в окне диалога. Android считает
+ * «Назад» по отпусканию, но только если то же окно видело и нажатие, — и кнопка пропадала впустую.
+ */
+@Composable
+private fun HalfBack(onBack: () -> Unit) {
+    val window = (LocalView.current.parent as? DialogWindowProvider)?.window ?: return
+    val latest by rememberUpdatedState(onBack)
+    DisposableEffect(window) {
+        val base = window.callback
+        window.callback = object : Window.Callback by base {
+            private var pressed = false
+            override fun dispatchKeyEvent(event: KeyEvent): Boolean {
+                if (event.keyCode == KeyEvent.KEYCODE_BACK) {
+                    if (event.action == KeyEvent.ACTION_DOWN) pressed = true
+                    else if (!pressed && !event.isCanceled) { latest(); return true }
+                    else pressed = false
+                }
+                return base.dispatchKeyEvent(event)
+            }
+        }
+        onDispose { window.callback = base }
     }
 }

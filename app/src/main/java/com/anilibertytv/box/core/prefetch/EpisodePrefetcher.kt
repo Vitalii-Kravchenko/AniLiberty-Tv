@@ -54,6 +54,11 @@ data class PlaySession(
     /** Опенинг и эндинг, если их пропускают автоматически, — мс; их сегменты не качаем. */
     val skip: List<LongRange> = emptyList(),
     val nextSkip: List<LongRange> = emptyList(),
+    /**
+     * В каком качестве плеер включит следующую серию — в нём её и качаем. Не то же, что [quality]:
+     * серию начали до Wi-Fi в 720p, а следующая пойдёт в 1080p, и скачанная в 720p пропадала зря.
+     */
+    val nextQuality: () -> Quality? = { quality },
 )
 
 /** Для плеера: докуда текущая серия уже на диске и готова ли следующая. */
@@ -214,7 +219,7 @@ class EpisodePrefetcher @Inject constructor(
             }
             if (target == null) { delay(3_000); continue }
             // лимит: сначала освобождаем место от давно смотренных аниме, текущее не трогаем
-            val segment = segmentEstimate(s)
+            val segment = segmentEstimate(target)
             if (store.totalBytes() + segment > space.limit) {
                 val items = store.load().map { PrefetchRules.Item(it.id, it.lastWatchedMs, store.bytes(it)) }
                 PrefetchRules.evict(items, s.release.id, store.totalBytes() + segment - space.limit).forEach(store::removeRelease)
@@ -231,44 +236,46 @@ class EpisodePrefetcher @Inject constructor(
         }
     }
 
-    private data class Target(val ep: EpisodeDto, val seg: HlsSegment, val folder: String, val durationMs: Long)
+    private data class Target(val ep: EpisodeDto, val quality: Quality, val seg: HlsSegment, val folder: String, val durationMs: Long)
 
     /** Следующий сегмент: текущая серия от места просмотра, потом следующая с начала. */
     private suspend fun target(s: PlaySession, mode: PrefetchMode, capacity: PrefetchCapacity): Target? {
         val cur = segments(s.episode, s.quality) ?: return null
         PrefetchRules.wanted(cur, positionMs, s.skip).map { cur[it] }.firstOrNull { !store.isComplete(it.key()) }
-            ?.let { return Target(s.episode, it, HlsPlaylist.folder(cur.first().url), it.durationMs).also { t -> register(s, s.episode, t.folder) } }
+            ?.let { return Target(s.episode, s.quality, it, HlsPlaylist.folder(cur.first().url), it.durationMs).also { t -> register(s, t) } }
         val curFolder = HlsPlaylist.folder(cur.first().url)
-        if (PrefetchRules.wanted(cur, 0, s.skip).all { store.isComplete(cur[it].key()) }) completed(s, s.episode, curFolder, s.skip.isEmpty())
+        if (PrefetchRules.wanted(cur, 0, s.skip).all { store.isComplete(cur[it].key()) }) completed(s, s.episode, s.quality, curFolder, s.skip.isEmpty())
         // сюда доходим, только когда текущая серия на диске от места просмотра до конца
         val next = s.next ?: return null
-        if (slow || !PrefetchRules.wantsNext(mode, capacity, currentComplete = true, positionMs, durationMs, hasNext = true)) return null
-        val nxt = segments(next, s.quality) ?: return null
+        val quality = s.nextQuality() ?: return null
+        val room = if (quality == s.quality) capacity else store.space(quality.height).capacity
+        if (slow || !PrefetchRules.wantsNext(mode, room, currentComplete = true, positionMs, durationMs, hasNext = true)) return null
+        val nxt = segments(next, quality) ?: return null
         val folder = HlsPlaylist.folder(nxt.first().url)
         PrefetchRules.wanted(nxt, 0, s.nextSkip).map { nxt[it] }.firstOrNull { !store.isComplete(it.key()) }
-            ?.let { return Target(next, it, folder, it.durationMs).also { register(s, next, folder) } }
-        completed(s, next, folder, s.nextSkip.isEmpty())
+            ?.let { return Target(next, quality, it, folder, it.durationMs).also { t -> register(s, t) } }
+        completed(s, next, quality, folder, s.nextSkip.isEmpty())
         return null
     }
 
     /** Серия целиком на диске: отметка, замер размера и удаление её копии в другом качестве. */
-    private suspend fun completed(s: PlaySession, ep: EpisodeDto, folder: String, measure: Boolean) {
+    private suspend fun completed(s: PlaySession, ep: EpisodeDto, q: Quality, folder: String, measure: Boolean) {
         val entry = store.load().firstOrNull { it.id == s.release.id }?.episodes?.firstOrNull { it.folder == folder }
         if (entry == null || entry.complete) return
         store.update { list ->
             list.map { r -> if (r.id != s.release.id) r else r.copy(episodes = r.episodes.map { if (it.folder == folder) it.copy(complete = true) else it }) }
         }
-        if (measure) store.recordSize(s.quality.height, store.bytes(folder))
+        if (measure) store.recordSize(q.height, store.bytes(folder))
         store.load().firstOrNull { it.id == s.release.id }?.episodes
             ?.filter { it.episodeId == ep.id && it.folder != folder }
             ?.forEach { store.removeEpisode(s.release.id, it.folder) }
     }
 
-    private fun register(s: PlaySession, ep: EpisodeDto, folder: String) {
+    private fun register(s: PlaySession, t: Target) {
         val list = store.load()
         val r = list.firstOrNull { it.id == s.release.id }
-        if (r?.episodes?.any { it.folder == folder } == true) return
-        val entry = CachedEpisode(ep.id, ep.number, s.quality.height, folder, segments = playlists[s.quality.url(ep)]?.size ?: 0)
+        if (r?.episodes?.any { it.folder == t.folder } == true) return
+        val entry = CachedEpisode(t.ep.id, t.ep.number, t.quality.height, t.folder, segments = playlists[t.quality.url(t.ep)]?.size ?: 0)
         store.update { all ->
             val base = all.firstOrNull { it.id == s.release.id }
                 ?: CachedRelease(s.release.id, s.release.alias, s.release.name.main, s.release.poster?.best())
@@ -325,10 +332,10 @@ class EpisodePrefetcher @Inject constructor(
         return false
     }
 
-    private fun segmentEstimate(s: PlaySession): Long {
-        val list = playlists[s.quality.url(s.episode)]
+    private fun segmentEstimate(t: Target): Long {
+        val list = playlists[t.quality.url(t.ep)]
         val n = list?.size?.takeIf { it > 0 } ?: 150
-        return com.anilibertytv.shared.prefetch.PrefetchSpace.upper(s.quality.height) / n
+        return com.anilibertytv.shared.prefetch.PrefetchSpace.upper(t.quality.height) / n
     }
 
     /** Лимитная сеть (раздача с телефона) или экономия трафика — только обычный буфер плеера. */
@@ -345,7 +352,8 @@ class EpisodePrefetcher @Inject constructor(
             if (!store.isComplete(seg.key())) break
             to = seg.startMs + seg.durationMs
         }
-        val next = s.next?.let { n -> store.load().firstOrNull { it.id == s.release.id }?.episodes?.any { it.episodeId == n.id && it.complete } } == true
+        // «Загружено» на карточке — только если плеер включит именно скачанное качество
+        val next = s.next?.let { n -> store.completeHeight(n.id)?.let { it == s.nextQuality()?.height } } == true
         if (session === s) _progress.value = PrefetchProgress(s.episode.id, to, next)
     }
 

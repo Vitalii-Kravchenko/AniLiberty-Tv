@@ -29,6 +29,9 @@ host() {
   esac
 }
 adb logcat -c || true
+# видно ли зеркала с этой машины: бывает, что одно из них не отвечает машинам GitHub
+mirrors() { for h in aniliberty.top anilibria.top; do echo "$h: $(curl -s -m 15 -o /dev/null -w '%{http_code} за %{time_total} с' "https://$h/api/v1/app/status")"; done; }
+echo "=== зеркала с этой машины ==="; mirrors
 { adb logcat -v raw -s REPORTS_HOST:I | while IFS= read -r cmd; do
   case "$cmd" in -*|"") continue ;; esac
   echo "просьба: $cmd"
@@ -54,8 +57,11 @@ mkdir -p "$out"
 adb pull /sdcard/Download/reports/. "$out"/ > /dev/null || true
 adb logcat -d -v raw -s REPORTS:I | tee "$out/result.txt"
 cp host.txt "$out"/ 2> /dev/null; cat host.txt
+echo "=== зеркала с этой машины в конце ==="; mirrors
 echo "=== загрузчик серий ==="
-adb logcat -d -v raw -s Prefetch:I > "$out/prefetch.txt"; awk 'NR % 15 == 1' "$out/prefetch.txt" | tail -40
+adb logcat -d -v time -s Prefetch:I > "$out/prefetch.txt"; awk 'NR % 15 == 1' "$out/prefetch.txt" | tail -40
+echo "=== журнал приложения ==="
+adb logcat -d -v time -s AppLog:I > "$out/applog.txt"; grep -vE " (I|W) (ads|startup)" "$out/applog.txt" | tail -60 | cut -c1-260
 echo "=== падения и зависания приложения ==="
 adb logcat -d -b crash | grep -A25 "com.anilibertytv.box" | grep -v baselineprofile | head -60 | tee "$out/crash.txt"
 adb logcat -d -s ActivityManager:E | grep "ANR in com.anilibertytv.box" | head | tee -a "$out/crash.txt"

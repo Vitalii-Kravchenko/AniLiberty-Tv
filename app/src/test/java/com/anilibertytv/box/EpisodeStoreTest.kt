@@ -12,6 +12,8 @@ import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.anilibertytv.box.core.prefetch.CachedEpisode
 import com.anilibertytv.box.core.prefetch.CachedRelease
 import com.anilibertytv.box.core.prefetch.EpisodeStore
+import com.anilibertytv.box.core.player.PlaybackQuality
+import com.anilibertytv.shared.player.Quality
 import com.anilibertytv.shared.prefetch.HlsPlaylist
 import com.anilibertytv.shared.prefetch.PrefetchRules
 import org.junit.After
@@ -66,6 +68,23 @@ class EpisodeStoreTest {
         assertTrue(store.releases.value.isEmpty())
         assertFalse(store.isComplete(folder(1, 5) + "a_00000.ts"))
         assertEquals(0L, store.totalBytes())
+    }
+
+    /** Скачанная целиком серия играет в своём качестве в «Авто», но не вопреки выбору человека. */
+    @Test fun autoPlaysDownloadedQuality() {
+        val ep = Samples.release.episodes.first().copy(id = "e4", hls480 = "https://x/480.m3u8", hls720 = "https://x/720.m3u8", hls1080 = "https://x/1080.m3u8")
+        fun copies(vararg c: CachedEpisode) = store.update { listOf(CachedRelease(7, "x", "Аниме", episodes = c.toList())) }
+        fun pick(chosen: Quality?, auto: Quality) = PlaybackQuality.pick(ep, chosen, store.completeHeight(ep.id)) { auto }
+
+        copies(CachedEpisode("e4", "4", 1080, folder(7, 4), 142))
+        assertEquals("скачана не вся — качество обычное", Quality.P720, pick(null, Quality.P720))
+        copies(CachedEpisode("e4", "4", 1080, folder(7, 4), 142, complete = true))
+        assertEquals("без сети «Авто» — 720p, а на диске 1080p", Quality.P1080, pick(null, Quality.P720))
+        copies(CachedEpisode("e4", "4", 720, folder(7, 4), 142, complete = true))
+        assertEquals(Quality.P720, pick(null, Quality.P1080))
+        assertEquals("выбор человека важнее", Quality.P1080, pick(Quality.P1080, Quality.P1080))
+        copies(CachedEpisode("e5", "5", 720, folder(7, 5), 142, complete = true))
+        assertEquals("скачана другая серия", Quality.P1080, pick(null, Quality.P1080))
     }
 
     @Test fun indexSurvivesRestart() {

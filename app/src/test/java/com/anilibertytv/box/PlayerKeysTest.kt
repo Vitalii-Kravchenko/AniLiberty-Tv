@@ -223,6 +223,29 @@ class PlayerKeysTest {
         assertEquals(1, backs)
     }
 
+    /** Проверка на эмуляторе (42.1): после выбора качества управление скрылось само — ↓ снова его показывает. */
+    @Test fun controlsComeBackAfterQualityPick() {
+        val ui = mutableStateOf(Samples.player)
+        compose.setContent {
+            AniLibertyTheme { PlayerContent(ui.value, tick, actions, onBack = { backs++ }, onOpenRelease = {}) }
+        }
+        compose.mainClock.advanceTimeBy(500)
+        press(Key.DirectionDown)
+        compose.onNode(hasContentDescription("Пауза")).assertExists()
+        repeat(9) { if (compose.onAllNodes(isFocused() and hasText("1080p", substring = true)).fetchSemanticsNodes().isEmpty()) press(Key.DirectionRight) }
+        press(Key.DirectionCenter)
+        compose.onNodeWithText("Качество").assertExists()
+        press(Key.DirectionDown)
+        press(Key.DirectionCenter)
+        tick.value = tick.value.copy(buffering = true, isPlaying = false)
+        compose.mainClock.advanceTimeBy(1_000)
+        tick.value = tick.value.copy(buffering = false, isPlaying = true)
+        compose.mainClock.advanceTimeBy(6_000)
+        compose.onNode(hasContentDescription("Пауза"), useUnmergedTree = true).assertDoesNotExist()
+        press(Key.DirectionDown)
+        compose.onNode(isFocused() and hasContentDescription("Пауза")).assertExists()
+    }
+
     @Test fun controlsHideAfterFourSeconds() {
         start()
         press(Key.DirectionUp)

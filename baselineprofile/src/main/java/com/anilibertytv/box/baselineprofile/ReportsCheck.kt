@@ -45,6 +45,7 @@ abstract class ReportsBase {
         sh("mkdir -p $shots")
         sh("cmd package compile -m speed-profile -f $PACKAGE")
         online()
+        launcherTips()
     }
 
     @After fun finish() {
@@ -59,7 +60,10 @@ abstract class ReportsBase {
 
     /** Один пункт: [block] возвращает подробность для журнала или бросает исключение. */
     protected fun item(id: String, what: String, block: () -> String) {
+        val wasOnline = !cut
         val r = runCatching(block)
+        // пункт сорвался без сети — следующие не должны падать из-за него
+        if (r.isFailure && wasOnline && cut) runCatching { online() }
         shot(id.replace(Regex("[^0-9a-zA-Z.-]"), "_"))
         r.onSuccess { log("OK  | $id | $what | $it") }
         r.onFailure {
@@ -151,7 +155,19 @@ abstract class ReportsBase {
     protected fun stop() { sh("am force-stop $PACKAGE") }
     protected fun link(url: String) { sh("am start -W -a android.intent.action.VIEW -d $url $PACKAGE") }
 
-    protected fun home() = scope.startToHome { stop(); start() }
+    protected fun home() {
+        fun open() = scope.startToHome { stop(); launcherTips(); start(); launcherTips() }
+        runCatching { open() }.onFailure {
+            // подсказка лаунчера всплыла уже поверх приложения — закрываем и открываем заново
+            if (device.currentPackageName == PACKAGE) throw it
+            log("поверх приложения ${device.currentPackageName}"); launcherTips(); open()
+        }
+    }
+
+    /** Лаунчер эмулятора показывает свои подсказки («Buy and rent movies…») поверх чего угодно — закрываем. */
+    protected fun launcherTips() {
+        repeat(3) { (device.findObject(By.text("Dismiss")) ?: return).click(); SystemClock.sleep(1_500) }
+    }
 
     /** Раздел настроек по номеру (порядок — SettingsSection); фокус — на первом пункте справа. */
     protected fun settings(n: Int) {
@@ -162,9 +178,9 @@ abstract class ReportsBase {
         tap(ok, 1_500)
     }
 
-    /** ↓, пока фокус не дойдёт до строки с таким заголовком («Заставка», а не «Заставка на паузе»). */
+    /** ↓, пока фокус не дойдёт до строки с таким заголовком («Заставка», а не «Заставка на паузе»; «…·» — начало). */
     protected fun toRow(text: String, max: Int = 20) {
-        repeat(max) { if (focusWords().split(" / ").any { it == text }) return; tap(down, 450) }
+        repeat(max) { if (focusWords().split(" / ").any { it == text || (text.endsWith("·") && it.startsWith(text)) }) return; tap(down, 450) }
         error("не дошли до «$text», фокус: ${focusWords()}; на экране: ${texts().take(15)}")
     }
 
@@ -230,8 +246,9 @@ abstract class ReportsBase {
         inst.uiAutomation.dropShellPermissionIdentity()
     }
 
-    protected fun offline() = network(false)
-    protected fun online() = network(true)
+    private var cut = false
+    protected fun offline() { cut = true; network(false) }
+    protected fun online() { cut = false; network(true) }
 }
 
 /** Без интернета: главная, релиз, расписание, каталог, плеер, заставка и возвращение сети. */
@@ -356,8 +373,11 @@ abstract class ReportsVideo : ReportsBase() {
 
     /** Показать панель, не ставя на паузу дольше, чем нужно, и прочитать место в серии. */
     protected fun showControls() {
-        repeat(6) { if (!has(controls)) tap(down, 900) }
-        check(has(controls)) { "панель плеера не появилась: ${texts().take(8)}" }
+        val seen = mutableListOf<String>()
+        repeat(6) { if (!has(controls)) { seen += focusWords(); tap(down, 900) } }
+        check(has(controls)) {
+            "панель плеера не появилась: ${texts().take(8)}; фокус при нажатиях: $seen; ${player()}; ${sh("dumpsys window").lines().filter { "mCurrentFocus" in it }.map { it.trim() }}"
+        }
     }
 
     protected fun position(): Int {
@@ -372,10 +392,15 @@ abstract class ReportsVideo : ReportsBase() {
         val until = SystemClock.elapsedRealtime() + 60_000
         while (SystemClock.elapsedRealtime() < until) {
             SystemClock.sleep(1_500)
+            // поверх приложения бывает своё окно лаунчера эмулятора («Buy and rent movies…»)
+            if (device.currentPackageName != PACKAGE) { launcherTips(); link("anilibertytv://release/$alias?episode=$episode&t=$at"); SystemClock.sleep(3_000); continue }
             if (runCatching { position() }.getOrDefault(-1) >= at) return
         }
-        error("$what не запустилась: ${texts().take(10)}")
+        error("$what не запустилась: ${texts().take(10)}; ${player()}")
     }
+
+    /** Что думает о плеере система: играет, стоит на паузе или ждёт данных. */
+    protected fun player(): String = sh("dumpsys media_session").lines().firstOrNull { "state=PlaybackState" in it }?.trim().orEmpty().take(160)
 
     protected fun awaitProgress(from: Int, ms: Long): Int {
         val until = SystemClock.elapsedRealtime() + ms
@@ -385,7 +410,7 @@ abstract class ReportsVideo : ReportsBase() {
             p = runCatching { position() }.getOrDefault(p)
             if (p > from + 2) return p
         }
-        error("серия стоит на $p с (было $from): ${texts().take(12)}")
+        error("серия стоит на $p с (было $from): ${texts().take(12)}; ${player()}")
     }
 
     /** Кнопка управления плеера: от «Паузы» в сторону [side], пока подпись не совпадёт. */
@@ -451,8 +476,10 @@ class ReportsPlayer : ReportsVideo() {
             val before = position()
             offline()
             // перематываем кнопкой «Вперёд» за буфер: дальше играть нечего
-            for (n in 0..5) { if ("Вперёд" in focusWords()) break; tap(right, 400) }
-            repeat(18) { tap(ok, 250) }
+            // (пока сеть выключалась, запас мог кончиться и сам: тогда OK нажимал бы кнопки на экране «Нет интернета»)
+            val explained = By.text("Нет интернета")
+            for (n in 0..5) { if (has(explained) || "Вперёд" in focusWords()) break; tap(right, 400) }
+            for (n in 1..18) { if (has(explained)) break; tap(ok, 250) }
             // загруженное доиграло — через несколько секунд объяснение, а не кольцо на чёрном
             val since = SystemClock.elapsedRealtime()
             need(By.text("Нет интернета"), "экран «Нет интернета»", 25_000)

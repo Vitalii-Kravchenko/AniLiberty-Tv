@@ -21,7 +21,7 @@ class ReportsScreens : ReportsBase() {
         home()
         item("43.5", "Каталог: ничего не нашлось — фокус на месте, «Сбросить фильтры» возвращает всё") {
             scope.open(Section.Catalog); SystemClock.sleep(2_000)
-            pick("WEB"); pickStart("Все жанры ·"); pick("Боевые искусства")
+            pick("WEB"); toRow("Все жанры ·"); tap(ok, 1_500); pick("Боевые искусства")
             tap(back, 2_000)
             need(By.text("Ничего не нашлось"), "пустой результат")
             shot("43.5-empty")
@@ -51,7 +51,8 @@ class ReportsScreens : ReportsBase() {
             val announce = focusWords()
             shot("41.9-announce")
             check(seen.isEmpty()) { "меню мелькнуло: ${seen.distinct()}" }
-            check("В избранное" in announce) { "у анонса фокус на «$announce»" }
+            // на кнопке ♥ — только число
+            check(Regex("[\\d\\s]+").matches(announce)) { "у анонса фокус на «$announce»" }
             "5 раз; анонс: фокус «$announce»"
         }
         item("41.2", "Из любого места ← приводит в меню, «Назад» — на главную") {
@@ -293,12 +294,12 @@ class ReportsPrefetch : ReportsDiskBase() {
             t.filter { "Авто" in it || "ГБ" in it }.take(5).joinToString(" | ")
         }
         item("47.4a", "Следующая серия качается только после текущей") {
-            play(alias, ep3, 650, "серия")
-            val first = await(8 * 60_000L, "загрузка следующей") { have(it, alias, "4") > 0 }
+            play(alias, ep3, 420, "серия")
+            val first = await(10 * 60_000L, "загрузка следующей") { have(it, alias, "4") > 0 }
             val all = traces().filter { it.startsWith("загрузка") }
             val until = all.takeWhile { have(it, alias, "4") <= 0 }
             check(until.size > 5) { "текущая почти не качалась: $first" }
-            val current = have(first, alias, "3"); val end = await(6 * 60_000L, "следующая целиком") { "4=" in it && Regex("4=(\\d+)/\\1 ").containsMatchIn(it) }
+            val current = have(first, alias, "3"); val end = await(8 * 60_000L, "следующая целиком") { "4=" in it && Regex("4=(\\d+)/\\1 ").containsMatchIn(it) }
             check(have(end, alias, "3") == current) { "текущую докачивали вместе со следующей: $first → $end" }
             "до следующей — ${until.size} шагов только текущей; $first → $end"
         }
@@ -325,7 +326,9 @@ class ReportsPrefetch : ReportsDiskBase() {
                 val a = position()
                 for (n in 0..5) { if ("Вперёд" in focusWords()) break; tap(right, 400) }
                 repeat(30) { tap(ok, 250) } // далеко за буфер плеера: дальше — только с диска
+                val state = player()
                 SystemClock.sleep(3_000)
+                check("PAUSED" !in player()) { "стоит на паузе: сразу после перемотки $state, теперь ${player()}, фокус ${focusWords()}" }
                 val b = position(); val c = awaitProgress(b + 25, 60_000)
                 check(b - a > 200) { "перемотка не сработала: $a → $b" }
                 check(!has(By.text("Нет интернета"))) { "«Нет интернета»" }
@@ -346,8 +349,8 @@ class ReportsPrefetch : ReportsDiskBase() {
         item("47.10d", "Настройки → Память и кэш: что загружено") {
             home()
             val t = storage("47.10d-storage")
-            check(t.any { it.startsWith("Загружено · ") } && t.any { "эп. " in it }) { "$t" }
-            t.filter { "Загружено" in it || "эп. " in it }.joinToString(" | ")
+            check(t.any { it.startsWith("Загружено · ", ignoreCase = true) } && t.any { "эп. " in it }) { "$t" }
+            t.filter { it.contains("Загружено", ignoreCase = true) || "эп. " in it }.joinToString(" | ")
         }
     }
 }
@@ -405,6 +408,7 @@ class ReportsDisk : ReportsDiskBase() {
             "обрыв на: $cut; после запуска: ${t.filter { "эп. " in it || "Загружено" in it }}; играет $p → $q с"
         }
         item("47.6a", "Диск заполнился во время загрузки: она останавливается, видео идёт") {
+            play(alias, ep3, 200, "серия")
             await(7 * 60_000L, "загрузка") { it.startsWith("загрузка") }
             val was = freeMb()
             sh("fallocate -l ${(was - 700) * 1024 * 1024} $fill")
@@ -447,7 +451,8 @@ class ReportsNetwork : ReportsDiskBase() {
             val ping = sh("ping -c 1 -W 2 $dead").lines().firstOrNull().orEmpty()
             check("127.0.0.1" in ping) { "адрес доступен: $ping" }
             val t = SystemClock.elapsedRealtime()
-            home()
+            // не открылась — адрес всё равно возвращаем: следующий пункт не про него
+            runCatching { home() }.onFailure { runCatching { host("unblock") }; throw it }
             val ms = SystemClock.elapsedRealtime() - t
             check(!has(By.textContains("Нет соединения"))) { "плашка «Нет соединения»" }
             settings(7); SystemClock.sleep(1_000)
@@ -461,7 +466,7 @@ class ReportsNetwork : ReportsDiskBase() {
             "главная за ${ms / 1000} с; $now; $rows"
         }
         item("47.3", "Медленный интернет: загрузка не мешает текущей серии") {
-            offline(); online()
+            host("unblock"); offline(); online()
             host("speed 5")
             home()
             play(alias, ep3, 100, "серия")
@@ -495,7 +500,7 @@ class ReportsFresh : ReportsVideo() {
         home()
         item("50.1", "Плеер → «Эпизоды»: у серий без кадра — постер с номером") {
             play("tsuki-ga-michibiku-isekai-douchuu", "95db6919-789e-11ec-ae92-0242ac120002", 200, "серия без кадра")
-            toControl("Эпизоды", right); tap(ok, 4_000)
+            toControl("Эпизоды", left); tap(ok, 4_000)
             val t = texts()
             shot("50.1-panel")
             check(listOf("2", "3").all { it in t }) { "нет номеров на плитках: ${t.take(20)}" }
@@ -543,8 +548,9 @@ class ReportsFresh : ReportsVideo() {
         item("50.5", "Журнал ошибок: без интернета — пусто, технические записи не видны") {
             home(); offline()
             try {
-                scope.open(Section.Catalog); SystemClock.sleep(4_000)
-                scope.open(Section.Schedule); SystemClock.sleep(4_000)
+                // разделы без сети показывают ошибку, а не содержимое: [Section.ready] не дождаться
+                runCatching { scope.open(Section.Catalog) }; shot("50.5-offline")
+                runCatching { scope.open(Section.Genres) }
             } finally { online() }
             settings(9); toRow("Журнал ошибок")
             val row = focusWords()

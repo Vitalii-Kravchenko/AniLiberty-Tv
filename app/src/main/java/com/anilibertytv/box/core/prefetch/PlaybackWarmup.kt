@@ -94,7 +94,7 @@ class PlaybackWarmup @Inject constructor(
 
     private suspend fun run(ep: EpisodeDto, startSec: Int) {
         try {
-            val q = PlaybackQuality.pick(context, ep, prefs.playerNow().quality) ?: return
+            val q = PlaybackQuality.pick(ep, prefs.playerNow().quality, store.completeHeight(ep.id)) { PlaybackQuality.auto(context) } ?: return
             val url = q.url(ep) ?: return
             // плейлист: заодно открывается соединение (TLS, HTTP/2), его потом возьмёт плеер
             val text = runInterruptible {

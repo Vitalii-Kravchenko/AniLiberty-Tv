@@ -2,6 +2,8 @@ package com.anilibertytv.box.core.diag
 
 import kotlinx.coroutines.flow.update
 import android.content.Context
+import android.util.Log
+import com.anilibertytv.box.BuildConfig
 import com.anilibertytv.shared.diag.DiagEntry
 import com.anilibertytv.shared.diag.DiagLog
 import dagger.hilt.android.qualifiers.ApplicationContext
@@ -56,6 +58,8 @@ class AppLog @Inject constructor(@ApplicationContext context: Context) {
 
     private fun add(level: Char, tag: String, message: String) {
         log.add(level, tag, message, System.currentTimeMillis())
+        // сборка для эмулятора: проверка по отчётам видит, почему что-то не загрузилось
+        if (BuildConfig.EMULATOR) Log.i("AppLog", "$level $tag: $message")
         _revision.update { it + 1 }
         if (saving?.isActive == true) return
         saving = scope.launch {
