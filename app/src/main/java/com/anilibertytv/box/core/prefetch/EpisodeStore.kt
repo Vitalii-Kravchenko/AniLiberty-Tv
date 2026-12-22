@@ -47,6 +47,8 @@ data class CachedEpisode(
     val folder: String,
     val segments: Int = 0,
     val complete: Boolean = false,
+    /** Сколько байт было, когда серию докачали: стало меньше — система что-то стёрла. */
+    val size: Long = 0,
 )
 
 /** Аниме, у которого есть скачанные серии (§5.5 п.2: очистка — по аниме). */
@@ -184,11 +186,39 @@ class EpisodeStore @Inject constructor(@ApplicationContext private val context: 
     }
 
     /**
+     * Память кончается — Android сам стирает кеш приложений и никому об этом не говорит. Кеш Media3
+     * узнаёт, только когда читает стёртый кусок, и до тех пор считает его скачанным: в «Памяти и кэше»
+     * оставалась серия «0 %, 0 МБ», а «Авто» держалось качества, которого на диске уже нет. Забываем
+     * стёртые куски; серия, от которой ничего не осталось, уходит из списка, неполная — уже не «целиком».
+     */
+    fun dropLost() {
+        val list = load()
+        if (list.isEmpty()) return
+        cache.keys.toList().forEach { key ->
+            cache.getCachedSpans(key).filter { it.file?.exists() == false }.forEach { runCatching { cache.removeSpan(it) } }
+        }
+        if (list.onDisk() != list) update { it.onDisk() }
+    }
+
+    /** Список, каким он должен быть по тому, что на самом деле лежит на диске. */
+    private fun List<CachedRelease>.onDisk() = map { r ->
+        r.copy(episodes = r.episodes.mapNotNull { e ->
+            val left = bytes(e.folder)
+            when {
+                left == 0L -> null
+                e.complete && left < e.size -> e.copy(complete = false)
+                else -> e
+            }
+        })
+    }.filterNot { it.episodes.isEmpty() }
+
+    /**
      * Уборка при запуске и раз в сутки: аниме, которое не включали 3 дня, и куски, которых нет
      * в списке (обрыв посреди записи, старая версия формата).
      */
     fun cleanup(now: Long = System.currentTimeMillis()) {
         load().filter { PrefetchRules.stale(it.lastWatchedMs, now) }.forEach { removeRelease(it.id) }
+        dropLost()
         if (!dir.exists()) return
         val folders = load().flatMap { r -> r.episodes.map { it.folder } }
         cache.keys.filter { k -> folders.none { k.startsWith(it) } }.forEach { runCatching { cache.removeResource(it) } }

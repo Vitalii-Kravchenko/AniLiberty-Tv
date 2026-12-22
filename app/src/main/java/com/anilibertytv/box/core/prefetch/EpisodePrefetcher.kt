@@ -185,6 +185,7 @@ class EpisodePrefetcher @Inject constructor(
 
     /** Другая серия этого же аниме: всё, кроме новой текущей и следующей за ней, удаляется. */
     private fun keepOnly(s: PlaySession) {
+        store.dropLost()
         val keep = setOfNotNull(s.episode.id, s.next?.id)
         store.load().firstOrNull { it.id == s.release.id }?.episodes
             ?.filter { it.episodeId !in keep }
@@ -204,7 +205,13 @@ class EpisodePrefetcher @Inject constructor(
             // первые 5 мин серию «пробуют»: работает только обычный буфер плеера
             if (!PrefetchRules.canStart(watchedMs)) { delay(2_000); continue }
             val space = store.space(s.quality.height)
-            if (space.capacity is PrefetchCapacity.Off) { store.trace("ждём: нет места"); delay(60_000); continue }
+            if (space.capacity is PrefetchCapacity.Off) {
+                // места нет — и кеш в это время могла стереть сама система
+                store.dropLost()
+                store.trace("ждём: нет места")
+                delay(60_000)
+                continue
+            }
             // плеер первый: буфер упал — ждём, пока наберётся снова
             if (playing && bufferedAheadMs < PrefetchRules.PAUSE_BELOW_MS) {
                 while (session === s && playing && bufferedAheadMs < RESUME_AT_MS) delay(500)
@@ -264,10 +271,11 @@ class EpisodePrefetcher @Inject constructor(
     private suspend fun completed(s: PlaySession, ep: EpisodeDto, q: Quality, folder: String, measure: Boolean) {
         val entry = store.load().firstOrNull { it.id == s.release.id }?.episodes?.firstOrNull { it.folder == folder }
         if (entry == null || entry.complete) return
+        val size = store.bytes(folder)
         store.update { list ->
-            list.map { r -> if (r.id != s.release.id) r else r.copy(episodes = r.episodes.map { if (it.folder == folder) it.copy(complete = true) else it }) }
+            list.map { r -> if (r.id != s.release.id) r else r.copy(episodes = r.episodes.map { if (it.folder == folder) it.copy(complete = true, size = size) else it }) }
         }
-        if (measure) store.recordSize(q.height, store.bytes(folder))
+        if (measure) store.recordSize(q.height, size)
         store.load().firstOrNull { it.id == s.release.id }?.episodes
             ?.filter { it.episodeId == ep.id && it.folder != folder }
             ?.forEach { store.removeEpisode(s.release.id, it.folder) }

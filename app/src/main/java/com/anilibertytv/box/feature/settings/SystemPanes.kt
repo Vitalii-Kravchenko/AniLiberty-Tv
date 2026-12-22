@@ -262,6 +262,7 @@ class StorageViewModel @Inject constructor(
     }
 
     private suspend fun measure(): StorageState = withContext(Dispatchers.IO) {
+        episodes.dropLost()
         val fs = StatFs(context.filesDir.path)
         // «Картинки и данные»: картинки, HTTP-кеш и сохранённые ответы API для работы без сети (§6.4)
         val cache = listOf("images", "http").sumOf { sizeOf(File(context.cacheDir, it)) } + disk.bytes()

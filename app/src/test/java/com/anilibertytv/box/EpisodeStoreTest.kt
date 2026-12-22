@@ -70,6 +70,32 @@ class EpisodeStoreTest {
         assertEquals(0L, store.totalBytes())
     }
 
+    /** Память кончилась, и Android сам стёр кеш приложения: стёртое больше не числится скачанным. */
+    @Test fun systemWipedCacheIsForgotten() {
+        put(folder(1, 5) + "a_00000.ts", 1_000)
+        put(folder(1, 5) + "a_00001.ts", 2_000)
+        put(folder(2, 3) + "b_00000.ts", 500)
+        put(folder(3, 1) + "c_00000.ts", 700)
+        store.update {
+            listOf(
+                CachedRelease(1, "a", "Стёрто частью", episodes = listOf(CachedEpisode("e5", "5", 720, folder(1, 5), 2, complete = true, size = 3_000))),
+                CachedRelease(2, "b", "Стёрто всё", episodes = listOf(CachedEpisode("e3", "3", 720, folder(2, 3), 1, complete = true, size = 500))),
+                CachedRelease(3, "c", "Цело", episodes = listOf(CachedEpisode("e1", "1", 720, folder(3, 1), 1, complete = true, size = 700))),
+            )
+        }
+        val gone = listOf(folder(1, 5) + "a_00001.ts", folder(2, 3) + "b_00000.ts")
+        gone.forEach { key -> store.cache.getCachedSpans(key).forEach { assertTrue(it.file!!.delete()) } }
+        assertTrue("кеш Media3 сам о стёртом не знает", store.isComplete(gone[0]))
+
+        store.dropLost()
+        assertEquals(listOf(1, 3), store.releases.value.map { it.id })
+        assertEquals(null, store.completeHeight("e5"))
+        assertEquals(720, store.completeHeight("e1"))
+        assertFalse(store.isComplete(gone[0]))
+        assertTrue(store.isComplete(folder(1, 5) + "a_00000.ts"))
+        assertEquals(1_700L, store.totalBytes())
+    }
+
     /** Скачанная целиком серия играет в своём качестве в «Авто», но не вопреки выбору человека. */
     @Test fun autoPlaysDownloadedQuality() {
         val ep = Samples.release.episodes.first().copy(id = "e4", hls480 = "https://x/480.m3u8", hls720 = "https://x/720.m3u8", hls1080 = "https://x/1080.m3u8")
