@@ -294,12 +294,13 @@ class ReportsPrefetch : ReportsDiskBase() {
             t.filter { "Авто" in it || "ГБ" in it }.take(5).joinToString(" | ")
         }
         item("47.4a", "Следующая серия качается только после текущей") {
-            play(alias, ep3, 420, "серия")
-            val first = await(10 * 60_000L, "загрузка следующей") { have(it, alias, "4") > 0 }
+            // с 200-й секунды: 5 мин тишины, потом остаток серии и вся следующая — до эндинга успевают
+            play(alias, ep3, 200, "серия")
+            val first = await(14 * 60_000L, "загрузка следующей") { have(it, alias, "4") > 0 }
             val all = traces().filter { it.startsWith("загрузка") }
             val until = all.takeWhile { have(it, alias, "4") <= 0 }
             check(until.size > 5) { "текущая почти не качалась: $first" }
-            val current = have(first, alias, "3"); val end = await(8 * 60_000L, "следующая целиком") { "4=" in it && Regex("4=(\\d+)/\\1 ").containsMatchIn(it) }
+            val current = have(first, alias, "3"); val end = await(9 * 60_000L, "следующая целиком") { "4=" in it && Regex("4=(\\d+)/\\1 ").containsMatchIn(it) }
             check(have(end, alias, "3") == current) { "текущую докачивали вместе со следующей: $first → $end" }
             "до следующей — ${until.size} шагов только текущей; $first → $end"
         }
@@ -324,7 +325,7 @@ class ReportsPrefetch : ReportsDiskBase() {
             offline()
             try {
                 val a = position()
-                for (n in 0..5) { if ("Вперёд" in focusWords()) break; tap(right, 400) }
+                toControl("Вперёд", right)
                 repeat(30) { tap(ok, 250) } // далеко за буфер плеера: дальше — только с диска
                 val state = player()
                 SystemClock.sleep(3_000)

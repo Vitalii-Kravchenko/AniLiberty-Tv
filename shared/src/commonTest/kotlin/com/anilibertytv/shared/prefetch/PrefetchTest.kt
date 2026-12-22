@@ -93,4 +93,26 @@ class PrefetchTest {
         assertEquals(listOf(1, 3), PrefetchRules.wanted(s, 15_000, listOf(20_000L..30_000L)))
         assertEquals("https://h/x.ts", HlsPlaylist.key("https://h/x.ts?expires=1&extra=2"))
     }
+
+    /** Замер на эмуляторе: 16 сегментов по 1–8 с и один за 13 с — интернет успевает, следующую качаем дальше. */
+    @Test fun oneSlowSegmentDoesNotStopNext() {
+        val speed = PrefetchSpeed()
+        listOf(5_500L, 2_800, 2_700, 2_100, 900, 1_000, 3_700, 6_600, 4_200, 2_300, 2_400, 2_500, 3_100, 7_800, 2_000, 13_000).forEachIndexed { i, ms ->
+            assertFalse(speed.add(ms, 10_000, now = i * 1_000L), "сегмент $i")
+        }
+        assertTrue(speed.enough(20_000))
+    }
+
+    /** Медленный интернет: следующую не качаем, а через минуту пробуем снова. */
+    @Test fun slowInternetPausesNextForAMinute() {
+        val speed = PrefetchSpeed()
+        assertFalse(speed.add(9_000, 10_000, 0))
+        assertFalse(speed.add(9_000, 10_000, 9_000))
+        assertTrue(speed.add(9_000, 10_000, 18_000))
+        assertFalse(speed.enough(18_000 + 59_000))
+        assertTrue(speed.enough(18_000 + 60_000))
+        // ожил — качаем дальше
+        repeat(8) { assertFalse(speed.add(2_000, 10_000, 80_000)) }
+        assertTrue(speed.enough(80_000))
+    }
 }

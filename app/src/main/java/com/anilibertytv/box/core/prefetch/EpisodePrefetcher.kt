@@ -21,6 +21,7 @@ import com.anilibertytv.shared.prefetch.HlsSegment
 import com.anilibertytv.shared.prefetch.PrefetchCapacity
 import com.anilibertytv.shared.prefetch.PrefetchMode
 import com.anilibertytv.shared.prefetch.PrefetchRules
+import com.anilibertytv.shared.prefetch.PrefetchSpeed
 import com.anilibertytv.shared.storage.StorageMath
 import dagger.hilt.android.qualifiers.ApplicationContext
 import kotlinx.coroutines.CancellationException
@@ -93,7 +94,8 @@ class EpisodePrefetcher @Inject constructor(
     @Volatile private var playing = false
     @Volatile private var watchedMs = 0L
     @Volatile private var finished = false
-    @Volatile private var slow = false
+    /** Только в потоке загрузчика. */
+    private val speed = PrefetchSpeed()
     private var lastProgressAt = 0L
     private val playlists = HashMap<String, List<HlsSegment>>()
 
@@ -249,7 +251,7 @@ class EpisodePrefetcher @Inject constructor(
         val next = s.next ?: return null
         val quality = s.nextQuality() ?: return null
         val room = if (quality == s.quality) capacity else store.space(quality.height).capacity
-        if (slow || !PrefetchRules.wantsNext(mode, room, currentComplete = true, positionMs, durationMs, hasNext = true)) return null
+        if (!speed.enough(System.currentTimeMillis()) || !PrefetchRules.wantsNext(mode, room, currentComplete = true, positionMs, durationMs, hasNext = true)) return null
         val nxt = segments(next, quality) ?: return null
         val folder = HlsPlaylist.folder(nxt.first().url)
         PrefetchRules.wanted(nxt, 0, s.nextSkip).map { nxt[it] }.firstOrNull { !store.isComplete(it.key()) }
@@ -308,8 +310,8 @@ class EpisodePrefetcher @Inject constructor(
         return try {
             runInterruptible { writer.cache() }
             val bytes = store.cache.getCachedBytes(t.seg.key(), 0, Long.MAX_VALUE)
-            // сегмент качается дольше, чем 1/1,5 его длительности, — интернет не тянет следующую серию
-            slow = System.currentTimeMillis() - started > t.durationMs / 1.5
+            val now = System.currentTimeMillis()
+            if (speed.add(now - started, t.durationMs, now)) store.trace("следующая подождёт: медленный интернет")
             bytes
         } catch (e: CancellationException) {
             throw e

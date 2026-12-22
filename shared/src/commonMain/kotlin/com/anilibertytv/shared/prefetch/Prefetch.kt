@@ -144,6 +144,35 @@ object PrefetchRules {
         }
 }
 
+/**
+ * Успевает ли интернет ещё и за следующей серией: сегменты должны качаться хотя бы в 1,5 раза
+ * быстрее, чем играют. Судим по последним [WINDOW] сегментам, а не по одному: один медленный
+ * (сервер задумался) раньше останавливал следующую серию до конца текущей. Не успевает — пауза
+ * [PAUSE_MS], потом меряем заново: интернет мог ожить.
+ */
+class PrefetchSpeed {
+    private val last = ArrayDeque<Pair<Long, Long>>()
+    private var pausedUntil = Long.MIN_VALUE
+
+    /** Сегмент длиной [durationMs] скачался за [tookMs]; true — с этого момента пауза. */
+    fun add(tookMs: Long, durationMs: Long, now: Long): Boolean {
+        last.addLast(tookMs to durationMs)
+        if (last.size > WINDOW) last.removeFirst()
+        if (last.size < MIN || last.sumOf { it.second } * 2 >= last.sumOf { it.first } * 3) return false
+        last.clear()
+        pausedUntil = now + PAUSE_MS
+        return true
+    }
+
+    fun enough(now: Long) = now >= pausedUntil
+
+    companion object {
+        const val WINDOW = 6
+        const val MIN = 3
+        const val PAUSE_MS = 60_000L
+    }
+}
+
 data class HlsSegment(val url: String, val startMs: Long, val durationMs: Long)
 
 /** Плейлист серии (одно качество, VOD): адреса сегментов и их длительность. */
