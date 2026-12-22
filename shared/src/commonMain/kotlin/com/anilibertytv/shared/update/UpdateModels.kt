@@ -37,6 +37,7 @@ sealed interface CheckResult {
 /** Релиз из GitHub API (только нужные поля). */
 @Serializable
 internal data class GhRelease(
+    @SerialName("tag_name") val tag: String = "",
     val draft: Boolean = false,
     val prerelease: Boolean = false,
     val assets: List<GhAsset> = emptyList(),
@@ -49,12 +50,25 @@ internal data class GhAsset(
 )
 
 object VersionMath {
-    /** «v0.4.0» / «0.4.0» → 400: мажор·10000 + минор·100 + патч. */
-    fun codeOf(name: String): Int {
-        val parts = name.trim().removePrefix("v").substringBefore('-').split('.')
-        require(parts.size == 3) { "Версия должна быть вида X.Y.Z: $name" }
-        val (a, b, c) = parts.map { it.toInt() }
-        require(b in 0..99 && c in 0..99) { "Минор и патч — до 99: $name" }
-        return a * 10000 + b * 100 + c
+    private const val STABLE = 99
+    private val format = Regex("""v?(\d+)\.(\d{1,2})\.(\d{1,2})(?:-beta(\d{0,2}))?""")
+
+    /**
+     * «v0.8.15» → 81599: мажор·1 000 000 + минор·10 000 + патч·100 + этап. Этап: «-beta» — 1,
+     * «-beta2» — 2 … 98, стабильная — 99: каждая следующая сборка одной версии новее предыдущей,
+     * а стабильная новее всех своих тестовых. До 0.8.14 было мажор·10000 + минор·100 + патч (814).
+     */
+    fun codeOf(name: String): Int = codeOrNull(name)
+        ?: throw IllegalArgumentException("Версия должна быть вида X.Y.Z, X.Y.Z-beta или X.Y.Z-betaN: $name")
+
+    fun codeOrNull(name: String): Int? {
+        val m = format.matchEntire(name.trim()) ?: return null
+        val (a, b, c, n) = m.destructured
+        val stage = when {
+            m.groups[4] == null -> STABLE
+            n.isEmpty() -> 1
+            else -> n.toInt().takeIf { it in 1 until STABLE } ?: return null
+        }
+        return a.toInt() * 1_000_000 + b.toInt() * 10_000 + c.toInt() * 100 + stage
     }
 }

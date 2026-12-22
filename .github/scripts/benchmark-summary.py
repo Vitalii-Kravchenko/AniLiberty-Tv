@@ -1,12 +1,23 @@
-"""Числа Macrobenchmark (benchmarkData.json) — таблицей в отчёт запуска workflow (этап 7)."""
+"""Числа Macrobenchmark (benchmarkData.json) — таблицей в отчёт запуска workflow (этап 7).
+
+Если сценарий упал — в отчёт и в аннотацию запуска идёт причина: какой экран не открылся.
+"""
 import glob
 import json
 import sys
+import xml.etree.ElementTree as ET
 
 name = sys.argv[1] if len(sys.argv) > 1 else "эмулятор"
 root = sys.argv[2] if len(sys.argv) > 2 else "baselineprofile/build/outputs/connected_android_test_additional_output"
 files = glob.glob(f"{root}/**/*benchmarkData.json", recursive=True)
 print(f"### {name}\n")
+for xml in glob.glob("baselineprofile/build/outputs/androidTest-results/connected/**/TEST-*.xml", recursive=True):
+    for case in ET.parse(xml).iter("testcase"):
+        for bad in case.findall("failure") + case.findall("error"):
+            reason = (bad.text or bad.get("message") or "").strip().split("\n")[0][:600]
+            print(f"❌ **{case.get('name')}**: {reason}\n")
+            # аннотация — в журнал шага (stderr), а не в отчёт
+            print(f"::error title={name}: {case.get('name')}::{reason}", file=sys.stderr)
 if not files:
     print("Замеров нет — сценарий не дошёл до конца, см. журнал шага.\n")
     sys.exit(0)

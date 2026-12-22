@@ -72,7 +72,7 @@ sleep 2
 shot 06-release-episodes
 # фокус в ряду эпизодов — OK открывает серию
 
-# эпизод: у гостя сначала реклама, как на сайте; потом серия
+# эпизод: рекламы в сборке для эмулятора нет (BuildConfig.EMULATOR) — сразу серия
 key DPAD_CENTER 1 1
 sleep 8
 shot 07-player-start

@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Резервная копия на Android 11 и старше; почему исключено именно это — в data_extraction_rules.xml -->
+<full-backup-content>
+    <exclude domain="file" path="datastore/account.preferences_pb" />
+    <exclude domain="file" path="prefetch/" />
+    <exclude domain="file" path="diag/" />
+</full-backup-content>

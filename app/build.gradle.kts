@@ -31,8 +31,14 @@ android {
         targetSdk = 37
         // версия приходит из тега релиза: ./gradlew -PappVersion=0.4.0 (CI, §6.9); локально — 0.1.0
         val appVersion = providers.gradleProperty("appVersion").getOrElse("0.1.0")
-        val (major, minor, patch) = appVersion.substringBefore('-').split('.').map { it.toInt() }
-        versionCode = major * 10000 + minor * 100 + patch
+        // мажор·1 000 000 + минор·10 000 + патч·100 + этап: тестовые 1–98 («-beta» = 1, «-beta2» = 2), стабильная 99.
+        // Иначе у 1.0.0-beta, 1.0.0-beta2 и 1.0.0 был бы один номер, и обновления между ними не предлагались.
+        // Та же формула — в .github/scripts/version_json.py и VersionMath (shared); CI сверяет номера
+        val (major, minor, patch, beta) = Regex("""(\d+)\.(\d{1,2})\.(\d{1,2})(-beta\d{0,2})?""").matchEntire(appVersion)?.destructured
+            ?: error("Версия должна быть вида X.Y.Z, X.Y.Z-beta или X.Y.Z-betaN: $appVersion")
+        val stage = if (beta.isEmpty()) 99 else beta.removePrefix("-beta").ifEmpty { "1" }.toInt()
+        require(beta.isEmpty() || stage in 1..98) { "Номер тестовой сборки — от 1 до 98: $appVersion" }
+        versionCode = major.toInt() * 1_000_000 + minor.toInt() * 10_000 + patch.toInt() * 100 + stage
         versionName = appVersion
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
         // сервер отчётов о проблемах (§6.8, tools/reports-worker): адрес Worker из переменной REPORTS_URL;
@@ -40,6 +46,9 @@ android {
         val reportsUrl = providers.gradleProperty("reportsUrl").orElse(providers.environmentVariable("REPORTS_URL")).getOrElse("")
         buildConfigField("String", "REPORTS_URL", "\"${reportsUrl.trimEnd('/')}\"")
         buildConfigField("String", "REPORTS_REPO", "\"Vitalii-Kravchenko/AniLiberty-Tv\"")
+        // сборка для эмуляторов CI (-Paniliberty.x86=true): без рекламы, чтобы проверки не накручивали
+        // показы рекламодателям, и без окна обновления, которое перехватило бы пульт. В релиз не попадает
+        buildConfigField("boolean", "EMULATOR", providers.gradleProperty("aniliberty.x86").isPresent.toString())
     }
 
     // интерфейс только на русском (§3.4): переводы библиотек на другие языки в APK не нужны

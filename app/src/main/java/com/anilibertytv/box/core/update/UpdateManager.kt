@@ -72,6 +72,7 @@ class UpdateManager(
      * проверка сдвигала время, при запуске проверки не было, и окно «Доступно обновление» не появлялось.
      */
     fun checkOnStart() = scope.launch {
+        if (BuildConfig.EMULATOR) return@launch // окно обновления перехватило бы пульт у проверок в CI
         val s = prefs.settingsNow()
         if (!s.autoCheck) return@launch
         if (now() - prefs.lastCheck() >= STARTUP_INTERVAL_MS || prefs.knownVersion() > currentVersionCode) check(manual = false)

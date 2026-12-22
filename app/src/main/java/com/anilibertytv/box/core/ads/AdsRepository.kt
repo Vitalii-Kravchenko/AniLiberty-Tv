@@ -6,6 +6,7 @@ import android.net.Network
 import android.webkit.WebSettings
 import androidx.datastore.preferences.core.edit
 import androidx.datastore.preferences.core.longPreferencesKey
+import com.anilibertytv.box.BuildConfig
 import com.anilibertytv.box.core.account.SessionRepository
 import com.anilibertytv.box.core.datastore.appPrefs
 import com.anilibertytv.box.core.diag.DiagQuiet
@@ -109,6 +110,8 @@ class AdsRepository @Inject constructor(
     fun account(): AdAccount = session.session.value.adAccount()
 
     suspend fun shouldWatch(nowMs: Long = System.currentTimeMillis()): Boolean {
+        // проверки на эмуляторах CI: настоящие показы рекламодателям там ни к чему
+        if (BuildConfig.EMULATOR) return false
         val last = context.appPrefs.data.first()[lastKey]
         return AdRules.shouldWatch(account(), last, nowMs, context.appPrefs.data.first()[noFillKey])
     }

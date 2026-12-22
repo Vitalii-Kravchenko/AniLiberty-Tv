@@ -1,0 +1,20 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  Резервная копия (Android 12+): что переносится на новую приставку или возвращается после сброса.
+  Прогресс просмотра и настройки — да. Вход в аккаунт — нет: токен зашифрован ключом этой приставки
+  и на другой не расшифруется, а у приставок со сломанным хранилищем ключей лежит открытым текстом.
+  Список серий на диске и журнал ошибок относятся только к этой приставке.
+  То же для Android 11 и старше — в backup_rules.xml.
+-->
+<data-extraction-rules>
+    <cloud-backup>
+        <exclude domain="file" path="datastore/account.preferences_pb" />
+        <exclude domain="file" path="prefetch/" />
+        <exclude domain="file" path="diag/" />
+    </cloud-backup>
+    <device-transfer>
+        <exclude domain="file" path="datastore/account.preferences_pb" />
+        <exclude domain="file" path="prefetch/" />
+        <exclude domain="file" path="diag/" />
+    </device-transfer>
+</data-extraction-rules>

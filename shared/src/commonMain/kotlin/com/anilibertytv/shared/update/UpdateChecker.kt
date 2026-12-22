@@ -11,7 +11,7 @@ import io.ktor.http.HttpStatusCode
 /**
  * Поиск новой версии в GitHub Releases (PLAN §6.9).
  * Стабильный канал — version.json последнего обычного релиза (без лимитов API),
- * тестовый — самый новый релиз с version.json, включая pre-release.
+ * тестовый — релиз с самым большим номером версии, включая pre-release.
  */
 class UpdateChecker(
     private val client: HttpClient,
@@ -42,10 +42,11 @@ class UpdateChecker(
             if (e.response.status == HttpStatusCode.NotFound) return null else throw e
         }
         val releases = ApiJson.decodeFromString<List<GhRelease>>(text)
-        // GitHub отдаёт релизы от новых к старым; черновики пропускаем
+        // самый большой номер версии, а не первый в списке: порядок у GitHub — по дате, и исправление
+        // стабильной 1.0.1, вышедшее после 1.1.0-beta, закрыло бы от тестового канала бету. Черновики пропускаем
         val url = releases.asSequence().filterNot { it.draft }
-            .mapNotNull { r -> r.assets.firstOrNull { it.name == ASSET }?.url }
-            .firstOrNull() ?: return null
+            .mapNotNull { r -> r.assets.firstOrNull { it.name == ASSET }?.let { (VersionMath.codeOrNull(r.tag) ?: 0) to it.url } }
+            .maxByOrNull { it.first }?.second ?: return null
         return fetchVersionJson(url)
     }
 

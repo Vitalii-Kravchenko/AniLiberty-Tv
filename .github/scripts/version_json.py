@@ -13,12 +13,14 @@ from datetime import datetime, timezone
 
 version, apk, notes_path, url = sys.argv[1:5]
 dm, dm_url = (sys.argv[5:7] + [None, None])[:2]
-nums = version.split("-")[0].split(".")
-if len(nums) != 3 or not all(n.isdigit() for n in nums):
-    sys.exit(f"Версия должна быть вида X.Y.Z: {version}")
-major, minor, patch = map(int, nums)
-if minor > 99 or patch > 99:
-    sys.exit("Минор и патч — до 99")
+m = re.fullmatch(r"(\d+)\.(\d{1,2})\.(\d{1,2})(?:-beta(\d{0,2}))?", version)
+if not m:
+    sys.exit(f"Версия должна быть вида X.Y.Z, X.Y.Z-beta или X.Y.Z-betaN: {version}")
+major, minor, patch = (int(n) for n in m.groups()[:3])
+# этап: тестовые 1–98 («-beta» = 1, «-beta2» = 2), стабильная 99 (та же формула — в app/build.gradle.kts и VersionMath)
+stage = 99 if m[4] is None else int(m[4] or 1)
+if m[4] is not None and not 1 <= stage <= 98:
+    sys.exit("Номер тестовой сборки — от 1 до 98")
 
 def sha256(path):
     h = hashlib.sha256()
@@ -38,7 +40,7 @@ if os.path.exists(notes_path):
             notes.append(line)
 
 info = {
-    "versionCode": major * 10000 + minor * 100 + patch,
+    "versionCode": major * 1_000_000 + minor * 10_000 + patch * 100 + stage,
     "versionName": version,
     "minSdk": 26,
     "apkUrl": url,

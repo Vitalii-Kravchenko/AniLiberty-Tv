@@ -32,10 +32,22 @@ class UpdateCheckerTest {
     }
 
     @Test fun versionCodeFromName() {
-        assertEquals(400, VersionMath.codeOf("v0.4.0"))
-        assertEquals(10203, VersionMath.codeOf("1.2.3"))
-        assertEquals(10000, VersionMath.codeOf("v1.0.0-beta"))
-        assertFailsWith<IllegalArgumentException> { VersionMath.codeOf("1.2") }
+        assertEquals(81599, VersionMath.codeOf("v0.8.15"))
+        assertEquals(1_020_399, VersionMath.codeOf("1.2.3"))
+        assertEquals(1_000_001, VersionMath.codeOf("v1.0.0-beta"))
+        assertEquals(1_000_012, VersionMath.codeOf("1.0.0-beta12"))
+        listOf("1.2", "1.0.0-rc1", "1.0.0-beta0", "1.0.0-beta99", "1.100.0", "").forEach {
+            assertFailsWith<IllegalArgumentException>(it) { VersionMath.codeOf(it) }
+        }
+    }
+
+    /** Порядок выпуска после 1.0 (§6.9): каждая следующая сборка предлагается поверх предыдущей. */
+    @Test fun everyNextBuildIsNewer() {
+        val order = listOf("0.8.15", "0.9.0-beta", "0.9.0-beta2", "0.9.0-beta10", "0.9.0", "0.9.1-beta", "0.9.1", "1.0.0-beta", "1.0.0", "1.0.1", "1.1.0-beta")
+        val codes = order.map(VersionMath::codeOf)
+        assertEquals(codes.sorted().distinct(), codes)
+        // установленные до смены формулы (0.8.14 = 814) видят новые версии
+        assertTrue(codes.first() > 814)
     }
 
     @Test fun stableNewerIsAvailable() = runTest {
@@ -96,6 +108,21 @@ class UpdateCheckerTest {
         val r = c.check(UpdateChannel.Beta, 400, 31)
         assertIs<CheckResult.Available>(r)
         assertEquals(410, r.info.versionCode)
+    }
+
+    /** Исправление стабильной вышло позже беты следующей версии: тестовому каналу — всё равно бета. */
+    @Test fun betaChannelTakesHighestVersionNotTheLatestRelease() = runTest {
+        fun release(tag: String) = """{"tag_name":"$tag","assets":[{"name":"version.json","browser_download_url":"https://x/$tag.json"}]}"""
+        val c = checker { url ->
+            when {
+                url.startsWith("https://api.github.com/") -> HttpStatusCode.OK to "[${release("v1.0.1")},${release("v1.1.0-beta2")},${release("v1.1.0-beta")},${release("v1.0.0")}]"
+                url == "https://x/v1.1.0-beta2.json" -> HttpStatusCode.OK to json(1_010_002, "1.1.0-beta2")
+                else -> error("не ожидали запрос $url")
+            }
+        }
+        val r = c.check(UpdateChannel.Beta, VersionMath.codeOf("1.1.0-beta"), 31)
+        assertIs<CheckResult.Available>(r)
+        assertEquals("1.1.0-beta2", r.info.versionName)
     }
 
     @Suppress("TestFunctionName")
