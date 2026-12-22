@@ -376,15 +376,16 @@ abstract class ReportsVideo : ReportsBase() {
     /** Показать панель, не ставя на паузу дольше, чем нужно, и прочитать место в серии. */
     protected fun showControls() {
         val seen = mutableListOf<String>()
-        repeat(6) { if (!has(controls)) { seen += focusWords(); tap(down, 900) } }
-        check(has(controls)) {
-            "панель плеера не появилась: ${texts().take(8)}; фокус при нажатиях: $seen; ${player()}; ${sh("dumpsys window").lines().filter { "mCurrentFocus" in it }.map { it.trim() }}"
-        }
+        // увидели — сразу выходим: вопрос к экрану идёт до секунды, и лишние вопросы съедали 5 с, на
+        // которые появляется управление, — к следующему шагу его уже не было
+        repeat(7) { if (has(controls)) return; seen += focusWords(); tap(down, 900) }
+        error("панель плеера не появилась: ${texts().take(8)}; фокус при нажатиях: $seen; ${player()}; ${sh("dumpsys window").lines().filter { "mCurrentFocus" in it }.map { it.trim() }}")
     }
 
     protected fun position(): Int {
-        showControls()
-        val t = checkNotNull(device.findObject(By.text(clock))?.text) { "нет времени: ${texts().take(12)}" }
+        // управление могло погаснуть между «есть» и чтением времени — показываем ещё раз
+        val t = (0..2).firstNotNullOfOrNull { showControls(); runCatching { device.findObject(By.text(clock))?.text }.getOrNull() }
+        checkNotNull(t) { "нет времени: ${texts().take(12)}" }
         return t.substringBefore(" /").split(":").fold(0) { a, p -> a * 60 + p.toInt() }
     }
 
