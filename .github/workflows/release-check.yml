@@ -58,6 +58,16 @@ jobs:
       - name: Сборка заранее (пока эмулятор не запущен)
         run: ./gradlew :app:assembleBenchmarkRelease :baselineprofile:assembleBenchmarkRelease -Paniliberty.x86=true
 
+      # сайт отвечает не всем машинам GitHub: по этим строкам видно, чья ошибка «Нет соединения с сервером»
+      - name: Доступны ли сайт и зеркала с этой машины
+        run: |
+          for h in aniliberty.top anilibria.top cdn.anilibria.top cache.libria.fun; do
+            echo "$h: $(curl -s -o /dev/null -m 15 -w '%{http_code} за %{time_total} с, адрес %{remote_ip}' "https://$h/" || true)"
+          done
+          for h in aniliberty.top anilibria.top; do
+            echo "API $h: $(curl -s -o /dev/null -m 15 -w '%{http_code} за %{time_total} с' "https://$h/api/v1/anime/releases/latest?limit=1" || true)"
+          done
+
       - name: Сценарий на эмуляторе ${{ matrix.name }}
         uses: reactivecircus/android-emulator-runner@v2
         with:
