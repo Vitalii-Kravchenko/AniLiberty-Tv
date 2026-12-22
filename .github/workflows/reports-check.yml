@@ -80,7 +80,7 @@ jobs:
           ram-size: 2048M
           disable-animations: false
           emulator-options: -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -camera-back none -no-snapshot
-          script: bash .github/scripts/reports-check.sh ${{ matrix.class }} ${{ matrix.scale }}
+          script: bash .github/scripts/reports-check.sh ${{ matrix.class }} ${{ matrix.scale }} ${{ matrix.profile }}
 
       - uses: actions/upload-artifact@v7
         if: always() && env.RUN == 'true'
@@ -104,6 +104,7 @@ jobs:
       - uses: actions/download-artifact@v8
         with:
           path: reports
+          merge-multiple: true
       - run: |
           sudo apt-get install -y imagemagick > /dev/null
           find reports -name '*.png' -print0 | xargs -0 -r -n 8 -P 4 mogrify -format jpg -quality 85 -resize '2560x>'

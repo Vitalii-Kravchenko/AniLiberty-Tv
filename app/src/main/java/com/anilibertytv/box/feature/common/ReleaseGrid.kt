@@ -131,135 +131,164 @@ fun ReleaseGrid(
                 .distinctUntilChanged()
                 .collect { last -> if (items.isNotEmpty() && last >= items.size - cols * 3) near() }
         }
-        // запас снизу — под название и «2027 • ТВ» под постером
-        // сетка стоит «по краю ряда»: сверху нет наполовину видного ряда
-        val aligned = remember(state) {
-            {
-                val info = state.layoutInfo
-                info.visibleItemsInfo.none { it.offset.y < info.viewportStartOffset - 4 && it.offset.y + it.size.height > info.viewportStartOffset + 4 }
+        EdgeGrid(
+            state = state,
+            cols = cols,
+            keys = remember(items) { items.map { it.id } },
+            contentPadding = contentPadding,
+            modifier = if (enterFirst && items.isNotEmpty()) Modifier.focusRestorer(first).focusGroup() else Modifier,
+        ) { cell ->
+            header?.invoke(this, cols)
+            // contentType: ленивая сетка переиспользует карточку только для карточки, а скелет — для скелета
+            itemsIndexed(items, key = { _, r -> r.id }, contentType = { _, _ -> "poster" }) { i, r ->
+                val mark = cell(i)
+                Box(if (enterFirst && i == 0) mark.focusRequester(first) else mark) { card(r, i, cardW) }
+            }
+            if (loadingMore) {
+                items(cols, key = { "more$it" }, contentType = { "skeleton" }) { SkeletonPoster(cardW) }
+            }
+            if (moreError) {
+                item(key = "moreError", span = { GridItemSpan(maxLineSpan) }, contentType = "error") {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Text(stringResource(R.string.catalog_more_error), style = AppType.Body, color = AppColors.Muted)
+                        Spacer(Modifier.width(16.dp))
+                        AppButton(stringResource(R.string.action_retry), onClick = onRetryMore, icon = AppIcons.Refresh)
+                    }
+                }
             }
         }
-        // страховка: прокрутка закончилась, а сверху виден край ряда (хвосты подписей прежнего ряда
-        // или обрезанная карточка, #9) — доводим сетку до края ряда. Почти скрытый ряд прячем,
-        // заметную часть — показываем целиком
-        val hold = LocalDpadHold.current
-        val roomPx = with(LocalDensity.current) { GridDimens.FocusRoom.toPx() }
-        LaunchedEffect(state, roomPx) {
-            // своя докрутка тоже кончается остановкой: после неё не докручиваем ещё раз (у конца
-            // списка сетка дальше не едет — иначе попытки шли бы по кругу)
-            var own = false
-            val outer = this
-            snapshotFlow { state.isScrollInProgress }.distinctUntilChanged().collectLatest { scrolling ->
-                if (scrolling) return@collectLatest
-                if (own) { own = false; return@collectLatest }
-                delay(80)
-                if (hold?.holding == true) return@collectLatest
-                val d = rowAlignCorrection(state.layoutInfo, roomPx)
-                if (d == 0f || (d > 0f && !state.canScrollForward) || (d < 0f && !state.canScrollBackward)) return@collectLatest
-                own = true
-                // отдельно от collectLatest: начало этой же прокрутки отменяло бы её саму
-                outer.launch { state.animateScrollBy(d) }
-            }
-        }
-        // ↑/↓ в ряд, которого ещё нет на экране: сетка подгружала для поиска фокуса по одной карточке —
-        // для ↑ последнюю карточку ряда выше, для ↓ первую ниже, и фокус перескакивал на крайнюю
-        // (жалоба с приставки: удержание ↑ с третьей карточки уводило вправо). Сами прокручиваем
-        // на ряд и ставим фокус на карточку той же колонки
-        val focused = remember { intArrayOf(-1) }
-        val requesters = remember { HashMap<Int, FocusRequester>() }
-        val busy = remember { booleanArrayOf(false) }
-        val scope = rememberCoroutineScope()
-        val focusManager = LocalFocusManager.current
-        val gapPx = with(LocalDensity.current) { GridDimens.RowGap.toPx() }
-        val currentItems by rememberUpdatedState(items)
-        val rowKeys = Modifier.onPreviewKeyEvent { e ->
-            if (e.type != KeyEventType.KeyDown) return@onPreviewKeyEvent false
-            val dir = when (e.key) {
-                Key.DirectionUp -> -1
-                Key.DirectionDown -> 1
-                else -> return@onPreviewKeyEvent false
-            }
-            if (busy[0]) return@onPreviewKeyEvent true
-            val list = currentItems
-            val i = focused[0]
-            val t = i + dir * cols
-            if (i !in list.indices || t !in list.indices) return@onPreviewKeyEvent false
+    }
+}
+
+/**
+ * Сетка, которая ездит целыми рядами: каталог, жанр, вкладки «Жанры» и «Франшизы». Сверху не бывает
+ * обрезанного ряда, ←/→ сетку не двигают, удержание ↑/↓ сохраняет колонку.
+ *
+ * [keys] — ключи карточек по порядку, те же, что в `items(key = …)`. [content] получает метку ячейки:
+ * карточка с номером i ставит её на свой внешний блок. До карточек может идти шапка.
+ */
+@Composable
+fun EdgeGrid(
+    state: LazyGridState,
+    cols: Int,
+    keys: List<Any>,
+    contentPadding: PaddingValues,
+    modifier: Modifier = Modifier,
+    content: LazyGridScope.(cell: @Composable (Int) -> Modifier) -> Unit,
+) {
+    // сетка стоит «по краю ряда»: сверху нет наполовину видного ряда
+    val aligned = remember(state) {
+        {
             val info = state.layoutInfo
-            val cur = info.visibleItemsInfo.firstOrNull { it.key == list[i].id } ?: return@onPreviewKeyEvent false
-            val holding = hold?.holding == true
-            // одно нажатие в ряд, который уже в раскладке, — обычный переход фокуса и плавная прокрутка
-            if (!holding && info.visibleItemsInfo.any { it.index == cur.index + dir * cols }) return@onPreviewKeyEvent false
-            busy[0] = true
-            // Удержание: прокрутка и фокус — в одном кадре (UNDISPATCHED: прямо здесь, а не позже). Раньше между ними
-            // проходило два кадра: ряд съезжал вниз вместе с рамкой, и только потом рамка переходила
-            // выше, — а через шаг, наоборот, рамка уходила за край и сетка догоняла её («проскальзывает»).
-            // Только scrollBy: scrollToItem сбрасывает заранее построенные ряды ([rememberTvGridState]),
-            // и при удержании ↑ каждый ряд строился с нуля прямо в кадре (0.8.14)
-            scope.launch(start = CoroutineStart.UNDISPATCHED) {
-                try {
-                    fun target() = state.layoutInfo.visibleItemsInfo.firstOrNull { it.index == cur.index + dir * cols }
-                    fun rowHeight(y: Int) = state.layoutInfo.visibleItemsInfo.filter { it.offset.y == y }.maxOf { it.size.height }
-                    // ряда-цели нет в раскладке — показываем его край: теперь известен точный верх
-                    if (target() == null) {
-                        val need = if (dir < 0) info.viewportStartOffset - (cur.offset.y - gapPx) + 2f
-                        else cur.offset.y + rowHeight(cur.offset.y) + gapPx - info.viewportEndOffset + 2f
-                        if (need > 0f) state.scrollBy(dir * need)
-                    }
-                    // удержание: сразу ставим ряд на место — туда же, куда его привела бы прокрутка
-                    // к фокусу ([EdgeScroll]); одно нажатие она довезёт сама, плавно
-                    val row = if (holding) target() else null
-                    if (row != null) {
-                        val now = state.layoutInfo
-                        val top = (row.offset.y + now.beforeContentPadding).toFloat()
-                        val d = rowDistance(top, rowHeight(row.offset.y).toFloat(), now.viewportSize.height.toFloat(), roomPx, roomPx, aligned())
-                        if (d != 0f) state.scrollBy(d)
-                    }
-                    // одно нажатие: плавной прокрутке к фокусу нужна карточка, уже поставленная на место
-                    if (!holding) repeat(2) { withFrameNanos { } }
-                    val req = requesters[t]
-                    if (req == null || !runCatching { req.requestFocus() }.getOrDefault(false)) {
-                        focusManager.moveFocus(if (dir < 0) FocusDirection.Up else FocusDirection.Down)
-                    }
-                } finally {
-                    busy[0] = false
-                }
-            }
-            true
+            info.visibleItemsInfo.none { it.offset.y < info.viewportStartOffset - 4 && it.offset.y + it.size.height > info.viewportStartOffset + 4 }
         }
-        EdgeScroll(top = GridDimens.FocusRoom, bottom = GridDimens.FocusRoom + 64.dp, alignRows = true, aligned = aligned, grid = state) {
-            LazyVerticalGrid(
-                columns = GridCells.Fixed(cols),
-                state = state,
-                contentPadding = contentPadding,
-                horizontalArrangement = Arrangement.spacedBy(GridDimens.Gap, Alignment.Start),
-                verticalArrangement = Arrangement.spacedBy(GridDimens.RowGap),
-                modifier = rowKeys.then(if (enterFirst && items.isNotEmpty()) Modifier.focusRestorer(first).focusGroup() else Modifier),
-            ) {
-                header?.invoke(this, cols)
-                // contentType: ленивая сетка переиспользует карточку только для карточки, а скелет — для скелета
-                itemsIndexed(items, key = { _, r -> r.id }, contentType = { _, _ -> "poster" }) { i, r ->
-                    val req = remember { FocusRequester() }
-                    DisposableEffect(i, req) {
-                        requesters[i] = req
-                        onDispose { if (requesters[i] === req) requesters.remove(i) }
-                    }
-                    val mark = Modifier.focusRequester(req).onFocusChanged { if (it.hasFocus) focused[0] = i }
-                    Box(if (enterFirst && i == 0) mark.focusRequester(first) else mark) { card(r, i, cardW) }
+    }
+    // страховка: прокрутка закончилась, а сверху виден край ряда (хвосты подписей прежнего ряда
+    // или обрезанная карточка, #9) — доводим сетку до края ряда. Почти скрытый ряд прячем,
+    // заметную часть — показываем целиком
+    val hold = LocalDpadHold.current
+    val roomPx = with(LocalDensity.current) { GridDimens.FocusRoom.toPx() }
+    LaunchedEffect(state, roomPx) {
+        // своя докрутка тоже кончается остановкой: после неё не докручиваем ещё раз (у конца
+        // списка сетка дальше не едет — иначе попытки шли бы по кругу)
+        var own = false
+        val outer = this
+        snapshotFlow { state.isScrollInProgress }.distinctUntilChanged().collectLatest { scrolling ->
+            if (scrolling) return@collectLatest
+            if (own) { own = false; return@collectLatest }
+            delay(80)
+            if (hold?.holding == true) return@collectLatest
+            val d = rowAlignCorrection(state.layoutInfo, roomPx)
+            if (d == 0f || (d > 0f && !state.canScrollForward) || (d < 0f && !state.canScrollBackward)) return@collectLatest
+            own = true
+            // отдельно от collectLatest: начало этой же прокрутки отменяло бы её саму
+            outer.launch { state.animateScrollBy(d) }
+        }
+    }
+    // ↑/↓ в ряд, которого ещё нет на экране: сетка подгружала для поиска фокуса по одной карточке —
+    // для ↑ последнюю карточку ряда выше, для ↓ первую ниже, и фокус перескакивал на крайнюю
+    // (жалоба с приставки: удержание ↑ с третьей карточки уводило вправо). Сами прокручиваем
+    // на ряд и ставим фокус на карточку той же колонки
+    val focused = remember { intArrayOf(-1) }
+    val requesters = remember { HashMap<Int, FocusRequester>() }
+    val busy = remember { booleanArrayOf(false) }
+    val scope = rememberCoroutineScope()
+    val focusManager = LocalFocusManager.current
+    val gapPx = with(LocalDensity.current) { GridDimens.RowGap.toPx() }
+    val currentKeys by rememberUpdatedState(keys)
+    val rowKeys = Modifier.onPreviewKeyEvent { e ->
+        if (e.type != KeyEventType.KeyDown) return@onPreviewKeyEvent false
+        val dir = when (e.key) {
+            Key.DirectionUp -> -1
+            Key.DirectionDown -> 1
+            else -> return@onPreviewKeyEvent false
+        }
+        if (busy[0]) return@onPreviewKeyEvent true
+        val list = currentKeys
+        val i = focused[0]
+        val t = i + dir * cols
+        if (i !in list.indices || t !in list.indices) return@onPreviewKeyEvent false
+        val info = state.layoutInfo
+        val cur = info.visibleItemsInfo.firstOrNull { it.key == list[i] } ?: return@onPreviewKeyEvent false
+        val holding = hold?.holding == true
+        // одно нажатие в ряд, который уже в раскладке, — обычный переход фокуса и плавная прокрутка
+        if (!holding && info.visibleItemsInfo.any { it.index == cur.index + dir * cols }) return@onPreviewKeyEvent false
+        busy[0] = true
+        // Удержание: прокрутка и фокус — в одном кадре (UNDISPATCHED: прямо здесь, а не позже). Раньше между ними
+        // проходило два кадра: ряд съезжал вниз вместе с рамкой, и только потом рамка переходила
+        // выше, — а через шаг, наоборот, рамка уходила за край и сетка догоняла её («проскальзывает»).
+        // Только scrollBy: scrollToItem сбрасывает заранее построенные ряды ([rememberTvGridState]),
+        // и при удержании ↑ каждый ряд строился с нуля прямо в кадре (0.8.14)
+        scope.launch(start = CoroutineStart.UNDISPATCHED) {
+            try {
+                fun target() = state.layoutInfo.visibleItemsInfo.firstOrNull { it.index == cur.index + dir * cols }
+                fun rowHeight(y: Int) = state.layoutInfo.visibleItemsInfo.filter { it.offset.y == y }.maxOf { it.size.height }
+                // ряда-цели нет в раскладке — показываем его край: теперь известен точный верх
+                if (target() == null) {
+                    val need = if (dir < 0) info.viewportStartOffset - (cur.offset.y - gapPx) + 2f
+                    else cur.offset.y + rowHeight(cur.offset.y) + gapPx - info.viewportEndOffset + 2f
+                    if (need > 0f) state.scrollBy(dir * need)
                 }
-                if (loadingMore) {
-                    items(cols, key = { "more$it" }, contentType = { "skeleton" }) { SkeletonPoster(cardW) }
+                // удержание: сразу ставим ряд на место — туда же, куда его привела бы прокрутка
+                // к фокусу ([EdgeScroll]); одно нажатие она довезёт сама, плавно
+                val row = if (holding) target() else null
+                if (row != null) {
+                    val now = state.layoutInfo
+                    val top = (row.offset.y + now.beforeContentPadding).toFloat()
+                    val d = rowDistance(top, rowHeight(row.offset.y).toFloat(), now.viewportSize.height.toFloat(), roomPx, roomPx, aligned())
+                    if (d != 0f) state.scrollBy(d)
                 }
-                if (moreError) {
-                    item(key = "moreError", span = { GridItemSpan(maxLineSpan) }, contentType = "error") {
-                        Row(verticalAlignment = Alignment.CenterVertically) {
-                            Text(stringResource(R.string.catalog_more_error), style = AppType.Body, color = AppColors.Muted)
-                            Spacer(Modifier.width(16.dp))
-                            AppButton(stringResource(R.string.action_retry), onClick = onRetryMore, icon = AppIcons.Refresh)
-                        }
-                    }
+                // одно нажатие: плавной прокрутке к фокусу нужна карточка, уже поставленная на место
+                if (!holding) repeat(2) { withFrameNanos { } }
+                val req = requesters[t]
+                if (req == null || !runCatching { req.requestFocus() }.getOrDefault(false)) {
+                    focusManager.moveFocus(if (dir < 0) FocusDirection.Up else FocusDirection.Down)
                 }
+            } finally {
+                busy[0] = false
             }
         }
+        true
+    }
+    // метка ячейки: по ней находим карточку той же колонки в соседнем ряду
+    val cell: @Composable (Int) -> Modifier = { i ->
+        val req = remember { FocusRequester() }
+        DisposableEffect(i, req) {
+            requesters[i] = req
+            onDispose { if (requesters[i] === req) requesters.remove(i) }
+        }
+        Modifier.focusRequester(req).onFocusChanged { if (it.hasFocus) focused[0] = i }
+    }
+    // запас снизу — под название и «2027 • ТВ» под постером
+    EdgeScroll(top = GridDimens.FocusRoom, bottom = GridDimens.FocusRoom + 64.dp, alignRows = true, aligned = aligned, grid = state) {
+        LazyVerticalGrid(
+            columns = GridCells.Fixed(cols),
+            state = state,
+            contentPadding = contentPadding,
+            horizontalArrangement = Arrangement.spacedBy(GridDimens.Gap, Alignment.Start),
+            verticalArrangement = Arrangement.spacedBy(GridDimens.RowGap),
+            modifier = rowKeys.then(modifier),
+        ) { content(cell) }
     }
 }
 

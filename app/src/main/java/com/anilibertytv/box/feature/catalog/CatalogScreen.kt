@@ -1,5 +1,10 @@
 package com.anilibertytv.box.feature.catalog
 
+import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.snapshotFlow
+import com.anilibertytv.box.core.designsystem.Motion
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.withTimeoutOrNull
 import com.anilibertytv.box.feature.common.keepErrorWhileLoading
 import com.anilibertytv.box.feature.common.rememberTvGridState
 import androidx.compose.foundation.background
@@ -156,11 +161,15 @@ fun CatalogContent(
     // сетку — кадром позже панели (переход с другой вкладки был одним кадром в 120–150 мс).
     // Когда фокус возвращается на карточку, сетка нужна сразу
     val gridReady = rememberAfterFirstFrame(enabled = lastFocus == null)
+    val refsReady by rememberUpdatedState(refs !is UiState.Loading)
     // «Каталог» выбран в меню (§4.2): наверх и фокус на текущую сортировку
     OnPageStart(RailItem.Catalog) {
         lastFocus = null
         panelScroll.scrollTo(0)
         gridState.requestScrollToItem(0)
+        // первый вход: сортировки ещё грузятся, а без них фокус достался бы «Мне повезёт».
+        // Ждём чуть меньше, чем запасной путь меню ([Motion.ScreenFallbackMs])
+        withTimeoutOrNull(Motion.ScreenFallbackMs - 50) { snapshotFlow { refsReady }.first { it } }
         sortFocus.requestFocusAfterFrame()
     }
     // новые фильтры — сетка с начала

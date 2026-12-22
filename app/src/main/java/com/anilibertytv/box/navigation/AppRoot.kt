@@ -35,6 +35,7 @@ import androidx.compose.animation.ExitTransition
 import androidx.compose.animation.EnterTransition
 import com.anilibertytv.box.core.designsystem.Motion
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.foundation.focusGroup
@@ -86,7 +87,6 @@ import androidx.navigation.NavDestination.Companion.hasRoute
 import androidx.navigation.NavDestination.Companion.hierarchy
 import androidx.navigation.NavGraph.Companion.findStartDestination
 import androidx.navigation.compose.NavHost
-import androidx.navigation.compose.composable
 import androidx.navigation.compose.currentBackStackEntryAsState
 import androidx.navigation.compose.rememberNavController
 import com.anilibertytv.box.BuildConfig
@@ -348,7 +348,7 @@ fun AppRoot(
                 popEnterTransition = { if (instantPop) EnterTransition.None else ScreenPopEnter },
                 popExitTransition = { if (instantPop) ExitTransition.None else ScreenPopExit },
             ) {
-                composable<HomeRoute> {
+                screen<HomeRoute>(nav) {
                     HomeScreen(
                         onOpenRelease = { nav.navigate(ReleaseRoute(it)) },
                         onPlay = { nav.navigate(it) },
@@ -361,7 +361,7 @@ fun AppRoot(
                         onOpenFranchise = { nav.navigate(FranchiseRoute(it)) },
                     )
                 }
-                composable<LoginRoute> {
+                screen<LoginRoute>(nav) {
                     Box(Modifier.fillMaxSize().underRail()) {
                         LoginScreen(
                             onDone = {
@@ -372,7 +372,7 @@ fun AppRoot(
                         )
                     }
                 }
-                composable<ProfileRoute> {
+                screen<ProfileRoute>(nav) {
                     ProfileScreen(
                         onSignedOut = {
                             nav.navigate(HomeRoute) {
@@ -382,7 +382,7 @@ fun AppRoot(
                         },
                     )
                 }
-                composable<ReleaseRoute> {
+                screen<ReleaseRoute>(nav) {
                     ReleaseScreen(
                         onPlay = { nav.navigate(it) },
                         onOpenRelease = { nav.navigate(ReleaseRoute(it)) },
@@ -392,11 +392,11 @@ fun AppRoot(
                         onTeam = { nav.navigate(TeamRoute) },
                     )
                 }
-                composable<TeamRoute> { TeamScreen() }
-                composable<EpisodesRoute> { EpisodesScreen(onPlay = { nav.navigate(it) }) }
-                composable<GenreRoute> { GenreScreen(onOpenRelease = { nav.navigate(ReleaseRoute(it)) }) }
-                composable<FranchiseRoute> { FranchiseScreen(onOpenRelease = { nav.navigate(ReleaseRoute(it)) }) }
-                composable<PlayerRoute> { entry ->
+                screen<TeamRoute>(nav) { TeamScreen() }
+                screen<EpisodesRoute>(nav) { EpisodesScreen(onPlay = { nav.navigate(it) }) }
+                screen<GenreRoute>(nav) { GenreScreen(onOpenRelease = { nav.navigate(ReleaseRoute(it)) }) }
+                screen<FranchiseRoute>(nav) { FranchiseScreen(onOpenRelease = { nav.navigate(ReleaseRoute(it)) }) }
+                screen<PlayerRoute>(nav) { entry ->
                     val exitOnBack = remember(entry) { entry.toRoute<PlayerRoute>().exitOnBack }
                     FullBleed {
                     PlayerScreen(
@@ -426,29 +426,29 @@ fun AppRoot(
                     )
                     }
                 }
-                composable<SearchRoute> {
+                screen<SearchRoute>(nav) {
                     SearchScreen(
                         onOpenRelease = { nav.navigate(ReleaseRoute(it)) },
                         request = searchRequest,
                         onRequestHandled = { searchRequest = null },
                     )
                 }
-                composable<CatalogRoute> { CatalogScreen(onOpenRelease = { nav.navigate(ReleaseRoute(it)) }) }
-                composable<ScheduleRoute> { ScheduleScreen(onOpenRelease = { nav.navigate(ReleaseRoute(it)) }) }
-                composable<MyRoute> {
+                screen<CatalogRoute>(nav) { CatalogScreen(onOpenRelease = { nav.navigate(ReleaseRoute(it)) }) }
+                screen<ScheduleRoute>(nav) { ScheduleScreen(onOpenRelease = { nav.navigate(ReleaseRoute(it)) }) }
+                screen<MyRoute>(nav) {
                     MyScreen(
                         onOpenRelease = { nav.navigate(ReleaseRoute(it)) },
                         onPlay = { nav.navigate(it) },
                         onLogin = { nav.navigate(LoginRoute) { launchSingleTop = true } },
                     )
                 }
-                composable<GenresRoute> {
+                screen<GenresRoute>(nav) {
                     GenresScreen(
                         onOpenGenre = { g -> nav.navigate(GenreRoute(g.id, g.name)) },
                         onOpenFranchise = { nav.navigate(FranchiseRoute(it)) },
                     )
                 }
-                composable<SettingsRoute> { SettingsScreen(onOverscan = { calibrating = true }, onTeam = { nav.navigate(TeamRoute) }, onLogin = { nav.navigate(LoginRoute) }) }
+                screen<SettingsRoute>(nav) { SettingsScreen(onOverscan = { calibrating = true }, onTeam = { nav.navigate(TeamRoute) }, onLogin = { nav.navigate(LoginRoute) }) }
             }
         }
       }
@@ -564,6 +564,9 @@ fun AppRoot(
     }
 }
 
+/** Сколько ждём, пока новый экран сможет взять фокус после выбора вкладки: дольше — нет сети, решает зритель. */
+private const val FocusFallbackMs = 10_000L
+
 /** Каркас экрана: контент правее свёрнутого меню, меню — поверх контента. */
 @Composable
 fun AppScaffold(
@@ -653,18 +656,28 @@ fun AppScaffold(
         startLock = false
         if (!contentFocused && !railFocused) runCatching { contentFocus.requestFocus() }
     }
-    // фокус хоть раз уходил из меню после последнего выбора вкладки
-    var leftRail by remember { mutableStateOf(true) }
+    // после выбора вкладки зритель нажал что-то ещё: дальше фокус ведёт он сам
+    val touched = remember { booleanArrayOf(false) }
+    val fallback = remember { arrayOfNulls<Job>(1) }
     val scope = rememberCoroutineScope()
     val select: (RailItem) -> Unit = { item ->
-        leftRail = false
+        touched[0] = false
         onSelect(item)
-        // запасной путь: если экран не забрал фокус сам (§4.2), уводим его из меню
-        // на первый элемент справа — после смены экрана, чтобы не попасть в уходящий.
-        // Если фокус уже уходил на экран и пользователь сам вернулся в меню — не трогаем.
-        scope.launch {
+        // запасной путь: если экран не забрал фокус сам (§4.2), уводим его из меню на первый элемент
+        // справа — после смены экрана, чтобы не попасть в уходящий. Одной попытки мало: сразу после
+        // запуска «Каталог» строится дольше, фокусу некуда встать, и меню так и оставалось раскрытым
+        // (проверка по отчётам, 41.1). Повторяем, пока фокус не удержится на экране секунду, и
+        // прекращаем с первой же кнопкой: ← в меню — решение зрителя
+        fallback[0]?.cancel()
+        fallback[0] = scope.launch {
             delay(Motion.ScreenFallbackMs)
-            if (!leftRail && railFocused) runCatching { contentFocus.requestFocus() }
+            withTimeoutOrNull(FocusFallbackMs) {
+                var held = 0
+                while (!touched[0] && held < 4) {
+                    if (contentFocused) held++ else { held = 0; runCatching { contentFocus.requestFocus() } }
+                    delay(250)
+                }
+            }
         }
     }
     // под плеером чёрный: пока приставка создаёт плеер, переход стоит на месте, и на месте меню
@@ -682,6 +695,7 @@ fun AppScaffold(
                     .padding(horizontal = pad.width, vertical = pad.height)
                     .dpadHold(hold)
                     .onPreviewKeyEvent {
+                        if (it.type == KeyEventType.KeyDown) touched[0] = true
                         // экран ещё без фокуса, а зритель жмёт ←: пускаем в меню
                         if (!contentFocused && it.type == KeyEventType.KeyDown && it.key == Key.DirectionLeft) { railLocked = false; startLock = false }
                         false
@@ -701,7 +715,7 @@ fun AppScaffold(
                 }
                 // меню гаснет вместе с уходящим экраном, а не пропадает рывком
                 AnimatedVisibility(showRail, enter = fadeIn(tween(Motion.Medium)), exit = if (railFadesOut) fadeOut(tween(Motion.Short)) else ExitTransition.None) {
-                    NavRail(selected = selected, onSelect = select, modifier = Modifier.onFocusChanged { railFocused = it.hasFocus; if (!it.hasFocus) leftRail = true }, forceExpanded = forceExpanded, dotOn = dotOn, onLogoPlaced = onLogoPlaced, logoHidden = logoHidden, account = account, focusable = showRail && !railLocked && !overlayLock && !windowLock && !startLock)
+                    NavRail(selected = selected, onSelect = select, modifier = Modifier.onFocusChanged { railFocused = it.hasFocus }, forceExpanded = forceExpanded, dotOn = dotOn, onLogoPlaced = onLogoPlaced, logoHidden = logoHidden, account = account, focusable = showRail && !railLocked && !overlayLock && !windowLock && !startLock)
                 }
             }
         }

@@ -1,5 +1,9 @@
 package com.anilibertytv.box
 
+import com.anilibertytv.box.core.util.UiState
+import com.anilibertytv.box.feature.genres.GenresContent
+import com.anilibertytv.shared.model.FranchiseDto
+import androidx.compose.ui.test.hasContentDescription
 import androidx.activity.ComponentActivity
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.gestures.BringIntoViewSpec
@@ -169,6 +173,62 @@ class GridScrollTest {
             compose.waitForIdle()
             assertEquals("ряд ${down + 1}: ←/→ сдвигали сетку: $seen", setOf(before), seen)
         }
+    }
+
+    /**
+     * Проверка на эмуляторе (49.5): во «Франшизах» ↓ на 4–5 ряд, затем → — сетка чуть подскакивала
+     * вверх, а верхний ряд стоял обрезанным. Удержание ↓/↑ сохраняет колонку, как в каталоге.
+     */
+    @Test fun franchisesStandByRowsAndKeepColumn() {
+        val all = (0 until 80).map { i ->
+            FranchiseDto(id = "f$i", name = if (i % 5 == 0) "Очень длинное название франшизы номер $i для двух строк" else "Франшиза $i", firstYear = 2000, lastYear = 2001, totalReleases = 2)
+        }
+        compose.setContent {
+            AniLibertyTheme { AppScaffold(RailItem.Genres, {}) { GenresContent(UiState.Empty, UiState.Content(all), {}, {}, {}) } }
+        }
+        compose.waitForIdle()
+        press(Key.DirectionRight)
+        press(Key.DirectionDown)
+        fun cards() = compose.onAllNodes(hasClickAction() and hasContentDescription("2 части", substring = true)).fetchSemanticsNodes()
+            .filter { it.layoutInfo.isPlaced && it.boundsInRoot.height > 0f }
+        fun focusedIndex(): Int {
+            val c = compose.onNode(isFocused()).fetchSemanticsNode().config[androidx.compose.ui.semantics.SemanticsProperties.ContentDescription].joinToString()
+            return Regex("\\d+").find(c)!!.value.toInt()
+        }
+        fun probeY(i: Int) = cards().first { n -> n.config[androidx.compose.ui.semantics.SemanticsProperties.ContentDescription].any { Regex(" $i( |,)").containsMatchIn(it) } }.positionInRoot.y
+        assertEquals(0, focusedIndex())
+        for (down in 1..5) {
+            press(Key.DirectionDown)
+            compose.mainClock.advanceTimeBy(1_000)
+            compose.waitForIdle()
+            assertEquals(down * 4, focusedIndex())
+            val probe = down * 4 + 3
+            val before = probeY(probe)
+            val seen = mutableSetOf(before)
+            compose.mainClock.autoAdvance = false
+            listOf(Key.DirectionRight, Key.DirectionRight, Key.DirectionLeft, Key.DirectionLeft).forEach { k ->
+                compose.onRoot().performKeyInput { pressKey(k) }
+                repeat(40) { compose.mainClock.advanceTimeByFrame(); seen += probeY(probe) }
+            }
+            compose.mainClock.autoAdvance = true
+            compose.waitForIdle()
+            assertEquals("ряд ${down + 1}: ←/→ сдвигали сетку: $seen", setOf(before), seen)
+        }
+        press(Key.DirectionRight)
+        press(Key.DirectionRight)
+        fun hold(k: Key, ms: Long) {
+            compose.onRoot().performKeyInput { keyDown(k); advanceEventTime(ms); keyUp(k) }
+            compose.mainClock.advanceTimeBy(1_000)
+            compose.waitForIdle()
+        }
+        hold(Key.DirectionDown, 1_200)
+        val low = focusedIndex()
+        assertTrue("удержание ↓ не прокрутило: $low", low >= 40)
+        assertEquals("после ↓ сменилась колонка: $low", 2, low % 4)
+        hold(Key.DirectionUp, 800)
+        val high = focusedIndex()
+        assertTrue("удержание ↑ не прокрутило: $low → $high", high < low)
+        assertEquals("после ↑ сменилась колонка: $low → $high", 2, high % 4)
     }
 
     /** Жалоба с приставки (#9): после ↓ на 2–3 ряд и → в нижнем ряду верхний видимый ряд обрезан. */

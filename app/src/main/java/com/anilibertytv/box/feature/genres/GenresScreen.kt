@@ -17,10 +17,8 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.LazyGridState
-import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
-import androidx.compose.foundation.lazy.grid.items
+import androidx.compose.foundation.lazy.grid.itemsIndexed
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -74,6 +72,7 @@ import com.anilibertytv.box.core.designsystem.requestFocusAfterFrame
 import com.anilibertytv.box.core.designsystem.tvFocus
 import com.anilibertytv.box.core.util.Format
 import com.anilibertytv.box.core.util.UiState
+import com.anilibertytv.box.feature.common.EdgeGrid
 import com.anilibertytv.box.feature.common.ErrorState
 import com.anilibertytv.box.navigation.OnPageStart
 import com.anilibertytv.box.navigation.RailItem
@@ -220,12 +219,12 @@ fun GenresContent(
         val pad = PaddingValues(start = 28.dp, end = AppDimens.SafeH, top = GridDimens.FocusRoom, bottom = AppDimens.SafeV + 24.dp)
         when (tab) {
             GenresTab.Genres -> TabBody(genres, onRetry) { list ->
-                TileGrid(list, genreGrid, pad, minColumns = if (large) 5 else 6, minCard = 120.dp, maxCard = 150.dp) { g, w ->
+                TileGrid(list, genreGrid, pad, minColumns = if (large) 5 else 6, minCard = 120.dp, maxCard = 150.dp, key = { it.id }) { g, w ->
                     GenreTile(g, w, onClick = { onOpenGenre(g) }, modifier = focusMod("g${g.id}"))
                 }
             }
             GenresTab.Franchises -> TabBody(franchises, onRetry) { list ->
-                TileGrid(list, franchiseGrid, pad, minColumns = 4, minCard = 180.dp, maxCard = 288.dp) { f, w ->
+                TileGrid(list, franchiseGrid, pad, minColumns = 4, minCard = 180.dp, maxCard = 288.dp, key = { it.id }) { f, w ->
                     FranchiseCard(f, w, onClick = { onOpenFranchise(f.id) }, modifier = focusMod("f${f.id}"))
                 }
             }
@@ -250,6 +249,7 @@ private fun <T> TabBody(state: UiState<List<T>>, onRetry: () -> Unit, content: @
 
 /**
  * Сетка плиток одной ширины: колонок не меньше [minColumns], плитка от [minCard] до [maxCard].
+ * Едет целыми рядами, как каталог ([EdgeGrid]): раньше → во «Франшизах» подталкивал её вверх.
  */
 @Composable
 private fun <T> TileGrid(
@@ -259,6 +259,7 @@ private fun <T> TileGrid(
     minColumns: Int,
     minCard: Dp,
     maxCard: Dp,
+    key: (T) -> Any,
     tile: @Composable (T, Dp) -> Unit,
 ) {
     BoxWithConstraints(Modifier.fillMaxSize()) {
@@ -266,14 +267,8 @@ private fun <T> TileGrid(
         val fit = ((inner + GridDimens.Gap) / (minCard + GridDimens.Gap)).toInt()
         val cols = maxOf(minColumns, fit, 1)
         val w = ((inner - GridDimens.Gap * (cols - 1)) / cols).coerceAtMost(maxCard)
-        LazyVerticalGrid(
-            columns = GridCells.Fixed(cols),
-            state = state,
-            contentPadding = pad,
-            horizontalArrangement = Arrangement.spacedBy(GridDimens.Gap, Alignment.Start),
-            verticalArrangement = Arrangement.spacedBy(GridDimens.RowGap),
-        ) {
-            items(items) { tile(it, w) }
+        EdgeGrid(state, cols, remember(items) { items.map(key) }, pad) { cell ->
+            itemsIndexed(items, key = { _, t -> key(t) }) { i, t -> Box(cell(i)) { tile(t, w) } }
         }
     }
 }

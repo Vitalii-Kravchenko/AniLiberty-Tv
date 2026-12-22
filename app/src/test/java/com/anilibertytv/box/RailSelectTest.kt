@@ -7,6 +7,10 @@ import androidx.compose.ui.test.isFocusable
 import androidx.compose.ui.test.hasContentDescription
 
 import androidx.compose.runtime.CompositionLocalProvider
+import kotlinx.coroutines.delay
+import com.anilibertytv.box.core.designsystem.AppButton
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
@@ -140,6 +144,53 @@ class RailSelectTest {
         assertEquals(RailItem.Catalog, tab)
         // на заглушке нечего выбрать — фокус остаётся в меню, ничего не ломается
         assert(focused().startsWith("Каталог")) { focused() }
+    }
+
+    /** Вкладка, которой нечем взять фокус, пока грузится (первый «Каталог» сразу после запуска). */
+    private fun startSlow(loadMs: Long) {
+        val pageStart = PageStart()
+        compose.setContent {
+            AniLibertyTheme {
+                CompositionLocalProvider(LocalPageStart provides pageStart) {
+                    AppScaffold(tab, onSelect = { pageStart.request(it); tab = it }) {
+                        if (tab == RailItem.Home) HomeContent(UiState.Content(Samples.home), Samples.continueItems, false, {})
+                        else {
+                            var loaded by remember { mutableStateOf(false) }
+                            LaunchedEffect(Unit) { delay(loadMs); loaded = true }
+                            if (loaded) AppButton("Первая кнопка", {})
+                        }
+                    }
+                }
+            }
+        }
+        compose.waitForIdle()
+        press(Key.DirectionLeft)
+        press(Key.DirectionDown)
+        press(Key.DirectionCenter)
+        assertEquals(RailItem.Catalog, tab)
+        assert(railExpanded())
+    }
+
+    /**
+     * Проверка на эмуляторе (41.1): «Каталог» сразу после запуска строился дольше полусекунды,
+     * единственная попытка увести фокус из меню проходила впустую, и меню оставалось раскрытым.
+     */
+    @Test fun slowTabTakesFocusWhenReady() {
+        startSlow(2_000)
+        compose.mainClock.advanceTimeBy(3_000)
+        compose.waitForIdle()
+        assertEquals("Первая кнопка", focused())
+        assert(!railExpanded())
+    }
+
+    /** Зритель пошёл по меню дальше, пока вкладка грузится: фокус у него не отбираем. */
+    @Test fun slowTabDoesNotStealFocusFromMenu() {
+        startSlow(2_000)
+        press(Key.DirectionDown)
+        compose.mainClock.advanceTimeBy(3_000)
+        compose.waitForIdle()
+        assert(focused().startsWith("Расписание")) { focused() }
+        assert(railExpanded())
     }
 
     /** Жалоба с приставки: → из меню в «Настройках» уводил в «Память и кэш». */

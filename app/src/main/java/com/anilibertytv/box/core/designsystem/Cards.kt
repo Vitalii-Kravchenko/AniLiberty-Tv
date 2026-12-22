@@ -1,5 +1,6 @@
 package com.anilibertytv.box.core.designsystem
 
+import androidx.compose.ui.unit.TextUnit
 import coil3.request.ImageRequest
 import coil3.request.crossfade
 import coil3.compose.LocalPlatformContext
@@ -97,6 +98,20 @@ fun ImageChip(variants: List<String>, modifier: Modifier = Modifier, maxWidth: D
     }
 }
 
+/**
+ * Размер текста в бейдже: постер крупнее не становится, поэтому бейджи растут вместе с текстом только
+ * до [maxScale]. С текстом 130% «НОВОЕ» налезало на оценку в том же ряду (проверка по отчётам, 44).
+ */
+@Composable
+internal fun badgeSp(size: Float, maxScale: Float): TextUnit {
+    val scale = LocalDensity.current.fontScale
+    return (if (scale > maxScale) size * maxScale / scale else size).sp
+}
+
+/** Оценка в бейдже: «8.8»; десятка — без дробной части, иначе бейдж шире и достаёт до «НОВОЕ». */
+internal fun ratingText(value: Double): String =
+    if (value >= 9.95) "10" else String.format(java.util.Locale.US, "%.1f", value)
+
 /** Бейдж рейтинга «★ 9.4»: красный для 9 и выше, иначе тёмный — как в макетах. */
 @Composable
 fun RatingBadge(value: Double, modifier: Modifier = Modifier) {
@@ -110,7 +125,7 @@ fun RatingBadge(value: Double, modifier: Modifier = Modifier) {
     ) {
         Icon(AppIcons.StarFilled, contentDescription = null, tint = if (high) AppColors.Text else AppColors.Star, modifier = Modifier.size(12.dp))
         Spacer(Modifier.width(3.dp))
-        Text(String.format(java.util.Locale.US, "%.1f", value), style = AppType.Caption.copy(fontWeight = FontWeight.Bold), color = AppColors.Text, maxLines = 1, softWrap = false)
+        Text(ratingText(value), style = AppType.Caption.copy(fontWeight = FontWeight.Bold, fontSize = badgeSp(14f, 1.15f), lineHeight = badgeSp(19f, 1.15f)), color = AppColors.Text, maxLines = 1, softWrap = false)
     }
 }
 
@@ -123,7 +138,7 @@ fun NewBadge(modifier: Modifier = Modifier) {
             .background(AppColors.Brand)
             .padding(horizontal = 6.dp, vertical = 2.dp),
     ) {
-        Text(stringResource(R.string.badge_new), style = AppType.Overline.copy(fontSize = 11.sp, lineHeight = 14.sp), color = AppColors.Text, maxLines = 1, softWrap = false)
+        Text(stringResource(R.string.badge_new), style = AppType.Overline.copy(fontSize = badgeSp(11f, 1f), lineHeight = badgeSp(14f, 1f)), color = AppColors.Text, maxLines = 1, softWrap = false)
     }
 }
 

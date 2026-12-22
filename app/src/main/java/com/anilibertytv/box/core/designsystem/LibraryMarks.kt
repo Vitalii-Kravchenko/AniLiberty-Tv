@@ -98,16 +98,16 @@ fun NewEpisodeBadge(modifier: Modifier = Modifier, maxWidth: Dp) {
             .widthIn(max = maxWidth)
             .clip(RoundedCornerShape(6.dp))
             .background(AppColors.Success)
-            .padding(horizontal = 8.dp, vertical = 3.dp),
+            .padding(horizontal = 6.dp, vertical = 3.dp),
     ) {
         FitText(
             listOf(
                 stringResource(R.string.badge_new_episode),
                 stringResource(R.string.badge_new_episode_short),
             ),
-            AppType.Overline.copy(fontSize = 11.sp, lineHeight = 14.sp),
+            AppType.Overline.copy(fontSize = badgeSp(11f, 1f), lineHeight = badgeSp(14f, 1f)),
             Color.White,
-            maxWidth = maxWidth - 16.dp,
+            maxWidth = maxWidth - 12.dp,
         )
     }
 }

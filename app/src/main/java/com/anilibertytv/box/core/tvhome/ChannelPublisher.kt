@@ -21,6 +21,7 @@ import androidx.work.OneTimeWorkRequestBuilder
 import androidx.work.PeriodicWorkRequestBuilder
 import androidx.work.WorkManager
 import androidx.work.WorkerParameters
+import com.anilibertytv.box.BuildConfig
 import com.anilibertytv.box.MainActivity
 import com.anilibertytv.box.R
 import com.anilibertytv.box.core.account.LibraryRepository
@@ -134,6 +135,11 @@ class ChannelPublisher @Inject constructor(
         val mine = mine(latest)
         val cards = ChannelPlan.withContinue(continueCards(), ChannelPlan.cards(latest, mine, ::describe))
         val channelId = existing?.id ?: createChannel(helper) ?: return@withContext false
+        // проверка на эмуляторе читает канал отсюда: чужие карточки система из TvProvider не отдаёт
+        if (BuildConfig.EMULATOR) {
+            Log.i(TAG, "channel ${cards.size}")
+            cards.forEach { Log.i(TAG, "card ${it.key} | ${it.title} | ${it.description} | ${it.poster} | ${it.link ?: "anilibertytv://release/${it.alias}"}") }
+        }
         val ops = ChannelPlan.diff(programs(channelId), cards)
         if (ops.isEmpty) return@withContext true
         ops.delete.forEach { id -> runCatching { helper.deletePreviewProgram(id) } }

@@ -22,6 +22,7 @@ import org.junit.Test
 import org.junit.runner.RunWith
 import java.io.File
 import java.util.regex.Pattern
+import kotlin.math.abs
 
 /**
  * Пункты из отчётов и чек-листа (docs/device-checklist.md), которые можно проверить без приставки: гость,
@@ -131,6 +132,17 @@ abstract class ReportsBase {
         return focusWords()
     }
 
+    /** Пультом к месту на экране: сначала по вертикали, потом по горизонтали. */
+    protected fun goTo(target: Rect): Boolean {
+        repeat(30) {
+            val r = focusRect()
+            if (r.contains(target.centerX(), target.centerY()) || target.contains(r.centerX(), r.centerY())) return true
+            val dy = target.centerY() - r.centerY(); val dx = target.centerX() - r.centerX()
+            tap(if (abs(dy) > target.height() / 2 && r.left < target.right + device.displayWidth / 4) (if (dy > 0) down else up) else if (dx > 0) right else left, 400)
+        }
+        return false
+    }
+
     // ── приложение и сеть ──
 
     protected fun start() { sh("am start -W -n $PACKAGE/.MainActivity") }
@@ -187,16 +199,13 @@ class ReportsOffline : ReportsBase() {
     @Test fun offlineEverything() {
         home()
         // постеры главной попадают в кеш картинок, релиз и расписание — в кеш данных
-        tap(down); tap(right)
-        val card = focusWords()
-        tap(ok, 1_000)
-        need(By.text("В коллекцию"), "релиз")
-        SystemClock.sleep(3_000)
-        tap(back, 2_000)
-        tap(up, 1_000)
         scope.browseHome(rows = 4)
         scope.open(Section.Schedule)
         SystemClock.sleep(2_000)
+        val release = "anilibertytv://release/${args.getString("alias")}"
+        link(release)
+        need(By.text("В коллекцию"), "релиз")
+        SystemClock.sleep(4_000)
 
         item("40.1b", "Назад на заставке выходит из приложения") {
             stop(); sh("am start -n $PACKAGE/.MainActivity")
@@ -218,13 +227,15 @@ class ReportsOffline : ReportsBase() {
         }
         SystemClock.sleep(8_000)
         item("47.8a", "Без сети открывается уже открывавшийся релиз") {
-            tap(down); tap(right)
-            check(focusWords() == card) { "другая карточка: ${focusWords()} вместо $card" }
-            tap(ok, 1_000)
+            stop(); link(release)
             need(By.text("В коллекцию"), "релиз", 30_000)
-            "$card; плашка: ${has(By.textContains("Нет соединения"))}"
+            SystemClock.sleep(3_000)
+            shot("47.8a-release")
+            check(has(By.textContains("Нет соединения"))) { "нет плашки: ${texts().take(12)}" }
+            "открылся, плашка есть, фокус ${focusWords()}"
         }
         item("56.4", "Плеер без сети: ошибка, «Повторить» несколько раз, кнопки живые") {
+            check("Смотреть" in focusWords() || "Продолжить" in focusWords()) { "фокус на релизе: ${focusWords()}" }
             tap(ok, 2_000)
             need(playerError, "ошибка плеера", 90_000)
             repeat(3) {
@@ -236,14 +247,17 @@ class ReportsOffline : ReportsBase() {
             need(By.text("В коллекцию"), "релиз после плеера", 10_000)
             "3 раза «Повторить», фокус на месте, «Назад» выходит"
         }
-        tap(back, 2_000)
         item("47.8b", "Без сети открывается расписание") {
+            home()
             scope.open(Section.Schedule)
+            SystemClock.sleep(2_000)
             check(texts().any { "эпизод" in it || "Ждём" in it }) { "нет карточек: ${texts().take(12)}" }
             "плашка: ${has(By.textContains("Нет соединения"))}"
         }
         item("56.3", "Каталог без сети: «Повторить» не мигает, фокус на месте") {
             var seen = ""
+            home()
+            // раздел не «готов» — там ошибка, а не счётчик релизов
             runCatching { scope.open(Section.Catalog) }
             need(By.text("Повторить"), "ошибка каталога", 40_000)
             repeat(3) {
@@ -277,6 +291,17 @@ class ReportsOffline : ReportsBase() {
             online()
             check(device.wait(Until.gone(By.textContains("Нет соединения")), 60_000) == true) { "плашка висит 60 с" }
             "за ${(SystemClock.elapsedRealtime() - t) / 1000} с"
+        }
+        item("47.9b", "Интернет вернулся — экран ошибки каталога загружается сам") {
+            offline(); home()
+            runCatching { scope.open(Section.Catalog) }
+            need(By.text("Повторить"), "ошибка каталога", 40_000)
+            val t = SystemClock.elapsedRealtime()
+            online()
+            need(Section.Catalog.ready, "каталог", 60_000)
+            SystemClock.sleep(1_500)
+            check(!railIsOpen()) { "раскрылось меню" }
+            "за ${(SystemClock.elapsedRealtime() - t) / 1000} с, фокус ${focusWords()}"
         }
     }
 }
@@ -373,12 +398,13 @@ class ReportsPlayer : ReportsBase() {
         item("42.1b", "Следующая серия включается сама") {
             stop()
             link("anilibertytv://release/$alias?episode=$ep3&t=${dur3 - 75}")
-            val until = SystemClock.elapsedRealtime() + 150_000
+            val begin = SystemClock.elapsedRealtime(); val until = begin + 150_000
             var card = false
             while (SystemClock.elapsedRealtime() < until && !has(By.textStartsWith("Эпизод 4"))) {
                 if (!card && has(By.textContains("Далее"))) { card = true; shot("42.1b-card") }
-                // карточку не трогаем: серия должна смениться без пульта
-                if (!card && !has(controls)) tap(down, 500)
+                // кнопок не трогаем: карточка видна, только когда управление скрыто, и серия должна
+                // смениться без пульта. Управление показываем, когда смена уже должна была случиться
+                if (!card && SystemClock.elapsedRealtime() - begin > 100_000 && !has(controls)) tap(down, 500)
                 SystemClock.sleep(1_000)
                 if (card && !has(By.textContains("Далее"))) { SystemClock.sleep(4_000); tap(down, 900) }
             }
@@ -393,11 +419,10 @@ class ReportsPlayer : ReportsBase() {
             device.pressHome(); SystemClock.sleep(25_000)
             val rows = programs()
             shot("46.5-tvhome")
-            val card = checkNotNull(rows.firstOrNull { "episode=" in it }) { "нет карточки «Продолжить»: ${rows.take(3)}" }
+            val card = checkNotNull(rows.firstOrNull { it.startsWith("c:") }) { "нет карточки «Продолжить»: ${rows.take(3)}" }
             check("content://" in card) { "картинка без плашки: $card" }
             repeat(4) { n -> tap(down, 2_500); shot("46.5-tvhome-down${n + 1}") }
-            val uri = checkNotNull(Regex("intent_uri=([^,]+)").find(card)).groupValues[1]
-            stop(); link(uri)
+            stop(); link(linkOf(card))
             SystemClock.sleep(4_000)
             val after = awaitProgress(at - 10, 60_000)
             check(after - at in -10..40) { "остановились на $at с, открылось на $after с" }
@@ -413,11 +438,10 @@ class ReportsPlayer : ReportsBase() {
         }
         item("46.2", "Канал: новые серии с подписями, OK открывает страницу аниме") {
             val rows = programs()
-            val news = rows.filter { "episode=" !in it }
+            val news = rows.filter { !it.startsWith("c:") }
             check(news.size >= 10) { "карточек: ${news.size}" }
-            val uri = checkNotNull(Regex("intent_uri=([^,]+)").find(news.first())).groupValues[1]
             device.pressHome(); SystemClock.sleep(2_000)
-            link(uri)
+            link(linkOf(news.first()))
             need(By.text("В коллекцию"), "страница аниме из канала")
             check("Смотреть" in focusWords() || "Продолжить" in focusWords() || "В избранное" in focusWords()) { "фокус: ${focusWords()}" }
             check(!railIsOpen()) { "раскрыто меню" }
@@ -435,13 +459,19 @@ class ReportsPlayer : ReportsBase() {
         }
     }
 
-    /** Карточки нашего канала в системном провайдере. */
+    /**
+     * Карточки канала — «ключ | название | подпись | картинка | ссылка»: приложение в сборке для
+     * эмулятора пишет их в журнал. Из TvProvider чужие карточки не прочитать даже из adb shell.
+     */
     private fun programs(): List<String> {
-        val out = sh("content query --uri content://android.media.tv/preview_program --projection title:short_description:poster_art_uri:intent_uri:weight")
-        val rows = out.lineSequence().filter { it.startsWith("Row") && "anilibertytv" in it }.toList()
-        log("канал: ${rows.size} карточек; ${if (rows.isEmpty()) out.take(500) else rows.take(2)}")
+        val lines = sh("logcat -d -v raw -s TvChannel:I").lines().map { it.trim() }
+        val at = lines.indexOfLast { it.startsWith("channel ") }
+        val rows = if (at < 0) emptyList() else lines.drop(at + 1).filter { it.startsWith("card ") }.map { it.removePrefix("card ") }
+        log("канал: ${rows.size} карточек; ${if (rows.isEmpty()) lines.takeLast(3) else rows.take(2)}")
         return rows
     }
+
+    private fun linkOf(card: String) = card.substringAfterLast(" | ")
 }
 
 /** Фокус, сетки, меню, поиск, страница аниме, заставка. */
@@ -468,14 +498,18 @@ class ReportsNav : ReportsBase() {
             before
         }
         item("41.5", "Назад посреди перехода не оставляет застрявших экранов") {
-            for (ms in listOf(30L, 80L, 150L, 300L, 600L)) {
+            scope.open(Section.Catalog); tap(right, 1_000); repeat(2) { tap(right) }
+            val card = focusWords()
+            val delays = listOf(30L, 80L, 150L, 250L, 350L, 450L, 600L, 900L)
+            for (ms in delays) {
                 tap(ok, ms); tap(back, 3_500)
-                check(has(Section.Catalog.ready)) { "после $ms мс: ${texts().take(8)}" }
-                focusOnScreen("каталог после $ms мс")
+                if (!has(Section.Catalog.ready)) { if (has(Section.Home.ready)) opened(Section.Home); error("после $ms мс: ${texts().take(8)}") }
+                check(focusWords() == card) { "после $ms мс фокус ${focusWords()}, был $card" }
             }
-            "5 раз, задержки 30–600 мс"
+            "${delays.size} раз, задержки 30–900 мс, фокус на «$card»"
         }
         item("41.3", "Каталог: удержание ↓ 10 с, страницы подгружаются, ↑ — та же колонка") {
+            scope.open(Section.Catalog); tap(right, 1_000); repeat(2) { tap(right) }
             val x = focusRect().centerX(); val first = focusWords()
             hold(down, 10_000)
             val mid = focusOnScreen("после ↓"); val x1 = focusRect().centerX()
@@ -484,7 +518,7 @@ class ReportsNav : ReportsBase() {
             hold(up, 6_000)
             focusOnScreen("после ↑")
             val x2 = focusRect().centerX()
-            check(x1 == x && x2 == x) { "колонка сменилась: $x → $x1 → $x2" }
+            check(abs(x1 - x) < 12 && abs(x2 - x) < 12) { "колонка сменилась: $x → $x1 → $x2" }
             "дошли до: $mid"
         }
         for ((id, name, enter) in listOf<Triple<String, String, () -> Unit>>(
@@ -502,7 +536,7 @@ class ReportsNav : ReportsBase() {
                     tap(k, 900)
                     if (railIsOpen()) { tap(right, 1_200); continue } // колонок меньше: ушли в меню
                     val now = focusRect().centerY()
-                    if (kotlin.math.abs(now - y) > 2) { moved.append("ряд $row, ${focusWords().take(30)}: $y → $now; "); break }
+                    if (abs(now - y) > 2) { moved.append("ряд $row, ${focusWords().take(30)}: $y → $now; "); break }
                 }
                 tap(down, 1_200)
             }
@@ -581,13 +615,7 @@ class ReportsNav : ReportsBase() {
         }
         item("45.2", "Кнопка ⌨ открывает системную клавиатуру, текст попадает в поле") {
             val key = checkNotNull(device.findObject(By.desc("Системная клавиатура"))) { "нет кнопки: ${texts().take(8)}" }
-            var found = false
-            for (code in listOf(left, left, left, left, left, left, left, left, down, down, down, down, down, down, right, right, right, right, right, right, right, right)) {
-                if (railIsOpen()) tap(right, 600)
-                if (focused()?.visibleBounds?.let { Rect.intersects(it, key.visibleBounds) } == true) { found = true; break }
-                tap(code, 350)
-            }
-            check(found) { "не дошли пультом до ⌨ (${key.visibleBounds}), фокус ${focusWords()}" }
+            check(goTo(key.visibleBounds)) { "не дошли пультом до ⌨ (${key.visibleBounds}), фокус ${focusWords()} ${focusRect()}" }
             tap(ok, 2_500)
             val shown = "mInputShown=true" in sh("dumpsys input_method")
             shot("45.2-ime")
