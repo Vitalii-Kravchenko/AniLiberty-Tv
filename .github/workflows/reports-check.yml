@@ -94,6 +94,9 @@ jobs:
     needs: emulator
     if: always()
     runs-on: ubuntu-latest
+    # по очереди: запуски с «only» дополняют ветку, а не затирают снимки друг друга
+    concurrency:
+      group: reports-check-shots
     permissions:
       contents: write
     steps:
@@ -105,6 +108,10 @@ jobs:
           sudo apt-get install -y imagemagick > /dev/null
           find reports -name '*.png' -print0 | xargs -0 -r -n 8 -P 4 mogrify -format jpg -quality 85 -resize '2560x>'
           find reports -name '*.png' -delete
+          mv reports new
+          mkdir reports
+          git fetch origin reports-check && git archive FETCH_HEAD reports | tar -x || true
+          for d in new/*/; do rm -rf "reports/$(basename "$d")"; mv "$d" reports/; done
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
           git checkout --orphan reports-check

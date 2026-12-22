@@ -147,19 +147,32 @@ abstract class ReportsBase {
         sh("cmd connectivity airplane-mode ${if (on) "disable" else "enable"}")
         sh("svc wifi ${if (on) "enable" else "disable"}")
         sh("svc data ${if (on) "enable" else "disable"}")
-        // у эмулятора телевизора ещё и провод: его выключает только root (adb root в reports-check.sh)
-        sh("ip link set eth0 ${if (on) "up" else "down"}")
+        // у эмулятора телевизора ещё и провод — авиарежим его не трогает
+        ethernet(on)
         val until = SystemClock.elapsedRealtime() + 60_000
         while (SystemClock.elapsedRealtime() < until) {
             val id = network()
             if (!on && id == null) return
             // включили — ждём, пока система проверит, что интернет есть
-            if (on && id != null && sh("dumpsys connectivity").lineSequence().any { "[$id " in it && "VALIDATED" in it && "NOT_VALIDATED" !in it }) return
+            if (on && id != null && agents().any { "network{$id}" in it && "&VALIDATED" in it }) return
             SystemClock.sleep(1_000)
         }
-        if (on && network() != null) return log("сеть без отметки VALIDATED")
-        val seen = sh("dumpsys connectivity").lineSequence().filter { "NetworkAgentInfo{" in it || "Active default" in it }.joinToString { it.trim().take(300) }
-        error("сеть не ${if (on) "включилась" else "выключилась"}: $seen; ${sh("ip -o link").lines().joinToString { it.take(60) }}; ${sh("id")}")
+        val seen = "сеть ${network()}: ${agents().joinToString { it.take(700) }}"
+        if (on && network() != null) return log("нет отметки VALIDATED: $seen")
+        log("сеть не ${if (on) "включилась" else "выключилась"}: $seen; ${sh("ip -o link").lines().joinToString { it.take(60) }}; ${sh("id")}")
+        error("сеть не ${if (on) "включилась" else "выключилась"}")
+    }
+
+    private fun agents() = sh("dumpsys connectivity").lines().filter { "NetworkAgentInfo{" in it }.map { it.trim() }
+
+    /** Проводная сеть: метод скрытый, а право на него есть только у shell. */
+    private fun ethernet(on: Boolean) {
+        runCatching {
+            inst.uiAutomation.adoptShellPermissionIdentity()
+            val manager = checkNotNull(inst.context.getSystemService("ethernet")) { "нет службы ethernet" }
+            manager.javaClass.getMethod("setEthernetEnabled", Boolean::class.javaPrimitiveType).invoke(manager, on)
+        }.onFailure { log("ethernet: ${it.cause ?: it}") }
+        inst.uiAutomation.dropShellPermissionIdentity()
     }
 
     protected fun offline() = network(false)
