@@ -463,7 +463,7 @@ class ReportsPlayer : ReportsVideo() {
             showControls(); check(has(By.textContains("Эпизод 4"))) { "не 4-я серия: ${texts().take(8)}" }
             toControl("Предыдущий эпизод", left); tap(ok, 5_000)
             val after = awaitProgress(before - 15, 40_000)
-            check(has(By.textContains("Эпизод 3"))) { "не 3-я серия: ${texts().take(8)}" }
+            showControls(); check(has(By.textContains("Эпизод 3"))) { "не 3-я серия: ${texts().take(8)}" }
             check(after - before in -10..45) { "было $before с, стало $after с" }
             "$before с → 4-я серия → 3-я с $after с"
         }

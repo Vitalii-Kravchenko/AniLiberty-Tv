@@ -562,14 +562,14 @@ class ReportsFresh : ReportsVideo() {
             repeat(8) { n ->
                 tap(ok, 0)
                 need(By.text("В коллекцию"), "аниме ${n + 1}", 20_000)
-                seen += texts().filter { it.length > 3 }.take(3).joinToString(" / ")
+                seen += texts().filter { it.length > 3 }.take(9).joinToString(" / ") // теги, название и под ним: одних тегов мало, год и сезон совпадают
                 tap(back, 0); need(Section.Catalog.ready, "каталог ${n + 1}")
                 val until = SystemClock.elapsedRealtime() + 5_000
                 while ("Мне повезёт" !in focusWords() && SystemClock.elapsedRealtime() < until) SystemClock.sleep(100)
                 check("Мне повезёт" in focusWords()) { "после «Назад» фокус: ${focusWords()}" }
             }
             check(seen.distinct().size == seen.size) { "повтор: $seen" }
-            seen.joinToString("; ") { it.take(40) }
+            seen.joinToString("; ") { it.take(90) }
         }
         item("50.5", "Журнал ошибок: без интернета — пусто, технические записи не видны") {
             home(); offline()
@@ -640,10 +640,13 @@ class ReportsUpdate : ReportsVideo() {
                 window(false); home(); settings(9)
                 check("Проверить сейчас" in focusWords()) { "фокус: ${focusWords()}" }
                 tap(ok, 500)
-                val found = By.text(Pattern.compile("(Доступна версия|Загружаем версию) .+|Файл обновления повреждён"))
-                need(found, "новая версия", 40_000)
+                // нашлась — сразу окно; файл подписан другим ключом, проверку не пройдёт, и «уже загружено» было бы неправдой
+                need(offer, "окно «Доступно обновление»", 40_000)
+                SystemClock.sleep(8_000)
                 shot("48.1a-found")
-                texts().filter { "верси" in it.lowercase() || "повреждён" in it }.joinToString(" | ")
+                val line = texts().first { "→" in it }
+                check("уже загружено" !in line) { line }
+                line
             }
             item("48.1b", "Новая версия находится сама: окно при запуске") {
                 window(true); stop(); start()

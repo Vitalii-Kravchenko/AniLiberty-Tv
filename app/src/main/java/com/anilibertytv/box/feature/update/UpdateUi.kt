@@ -370,6 +370,8 @@ fun UpdateDialog(
     info: VersionInfo,
     currentVersion: String,
     mandatory: Boolean,
+    /** Файл уже на приставке и проверен: «Установить» поставит сразу, а не после загрузки. */
+    downloaded: Boolean,
     onInstall: () -> Unit,
     onLater: () -> Unit,
     onSkip: () -> Unit,
@@ -397,7 +399,7 @@ fun UpdateDialog(
                 Spacer(Modifier.width(12.dp))
                 Column {
                     Text(stringResource(if (mandatory) R.string.update_required else R.string.update_offer), style = AppType.H2, maxLines = 1)
-                    Text(stringResource(R.string.update_offer_text, currentVersion, info.versionName, Format.megabytes(LocalResources.current, info.size)), style = AppType.Caption, color = AppColors.Muted, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    Text(stringResource(if (downloaded) R.string.update_offer_ready else R.string.update_offer_text, currentVersion, info.versionName, Format.megabytes(LocalResources.current, info.size)), style = AppType.Caption, color = AppColors.Muted, maxLines = 1, overflow = TextOverflow.Ellipsis)
                 }
             }
             if (mandatory) {

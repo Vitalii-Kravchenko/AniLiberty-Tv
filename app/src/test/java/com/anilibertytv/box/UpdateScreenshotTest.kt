@@ -7,6 +7,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.test.junit4.createComposeRule
+import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.unit.Density
 import androidx.test.ext.junit.runners.AndroidJUnit4
@@ -83,13 +84,22 @@ class UpdateScreenshotTest {
             val sfx = if (scale > 1f) "-font130" else ""
             shot("upd-dialog$sfx", scale) {
                 AppScaffold(RailItem.Home, {}) {}
-                UpdateDialog(info, "0.4.0", mandatory = false, {}, {}, {}, {})
+                UpdateDialog(info, "0.4.0", mandatory = false, downloaded = true, {}, {}, {}, {})
             }
             shot("upd-dialog-mandatory$sfx", scale) {
                 AppScaffold(RailItem.Home, {}) {}
-                UpdateDialog(info.copy(minSupportedVersionCode = 500), "0.4.0", mandatory = true, {}, {}, {}, {})
+                UpdateDialog(info.copy(minSupportedVersionCode = 500), "0.4.0", mandatory = true, downloaded = false, {}, {}, {}, {})
             }
         }
+    }
+
+    /** Файл ещё качается, не прошёл проверку или загрузка выключена — окно не обещает «уже загружено». */
+    @Test fun dialogSaysDownloadedOnlyWhenItIs() {
+        var downloaded by mutableStateOf(false)
+        compose.setContent { AniLibertyTheme { UpdateDialog(info, "0.4.0", mandatory = false, downloaded = downloaded, {}, {}, {}, {}) } }
+        compose.onNodeWithText("уже загружено", substring = true).assertDoesNotExist()
+        downloaded = true
+        compose.onNodeWithText("уже загружено", substring = true).assertExists()
     }
 
     /** Жалоба с приставки: в «Что нового» 0.8.2 (11 пунктов) низ обрезался и не листался. */
@@ -97,7 +107,7 @@ class UpdateScreenshotTest {
         val long = info.copy(notes = (1..14).map { "Пункт номер $it: длинное описание исправления, чтобы строка переносилась на две" })
         shot("upd-dialog-long", 1.3f) {
             AppScaffold(RailItem.Home, {}) {}
-            UpdateDialog(long, "0.4.0", mandatory = false, {}, {}, {}, {})
+            UpdateDialog(long, "0.4.0", mandatory = false, downloaded = true, {}, {}, {}, {})
         }
         val last = compose.onNode(hasText("Пункт номер 14", substring = true))
         val h = compose.onRoot().fetchSemanticsNode().size.height
@@ -133,7 +143,7 @@ class UpdateScreenshotTest {
             shot("$name-about$sfx", scale) { About(UpdateState.Ready(info, false, File("x.apk"))) }
             shot("$name-dialog$sfx", scale) {
                 AppScaffold(RailItem.Home, {}) {}
-                UpdateDialog(info, "0.4.0", mandatory = false, {}, {}, {}, {})
+                UpdateDialog(info, "0.4.0", mandatory = false, downloaded = true, {}, {}, {}, {})
             }
             shot("$name-permission$sfx", scale) { UpdatePermissionScreen("0.5.0", {}, {}) }
         }

@@ -538,6 +538,7 @@ fun AppRoot(
                 info = d.info,
                 currentVersion = BuildConfig.VERSION_NAME,
                 mandatory = d.mandatory,
+                downloaded = update is UpdateState.Ready,
                 onInstall = { dialog = null; m.installOrDownload() },
                 onLater = later,
                 onSkip = { dialog = null; m.skipCurrent() },

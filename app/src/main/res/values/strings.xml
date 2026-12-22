@@ -330,7 +330,8 @@
     <string name="update_debug_build">Это отладочная сборка: её нельзя обновить релизом. Установите релизную версию со страницы GitHub.</string>
     <string name="update_required">Нужно обновление</string>
     <string name="update_offer">Доступно обновление</string>
-    <string name="update_offer_text">%1$s → %2$s · %3$s · уже загружено</string>
+    <string name="update_offer_text">%1$s → %2$s · %3$s</string>
+    <string name="update_offer_ready">%1$s → %2$s · %3$s · уже загружено</string>
     <string name="update_required_text">Эта версия больше не работает с сайтом. Установите новую, чтобы продолжить.</string>
     <string name="update_later">Позже</string>
     <string name="update_skip_version">Пропустить версию</string>
