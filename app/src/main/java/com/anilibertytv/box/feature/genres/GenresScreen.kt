@@ -165,8 +165,8 @@ fun GenresContent(
     OnPageStart(RailItem.Genres) {
         lastFocus = null
         tab = GenresTab.Genres
-        genreGrid.scrollToItem(0)
-        franchiseGrid.scrollToItem(0)
+        genreGrid.requestScrollToItem(0)
+        franchiseGrid.requestScrollToItem(0)
         firstTab.requestFocusAfterFrame()
     }
 

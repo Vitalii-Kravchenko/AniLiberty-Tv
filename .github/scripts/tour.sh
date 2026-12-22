@@ -135,12 +135,19 @@ key DPAD_CENTER 1 1
 wait_text "В коллекцию" 30
 sleep 3
 key DPAD_CENTER 1 1   # «Смотреть»
-sleep 9
-adb exec-out screencap -p > "$OUT/07-player-start.png"
-key DPAD_CENTER 1 1.5
-adb exec-out screencap -p > "$OUT/09-player-controls.png"
-key DPAD_DOWN 1 1.5
-adb exec-out screencap -p > "$OUT/10-player-panel.png"
+# видео на эмуляторе начинается не сразу: чёрный экран с колечком сжимается в PNG до десятков КБ,
+# кадр видео — в сотни. Дальше три паузы с панелью управления в разных местах серии — выбрать лучшую
+for _ in $(seq 30); do
+  adb exec-out screencap -p > "$OUT/07-player-start.png"
+  [ "$(stat -c %s "$OUT/07-player-start.png")" -gt 400000 ] && break
+  sleep 1.5
+done
+for i in 1 2 3; do
+  sleep 5
+  key DPAD_CENTER 1 1.2   # пауза и панель управления
+  adb exec-out screencap -p > "$OUT/09-player-controls-$i.png"
+  key DPAD_CENTER 1 1     # дальше
+done
 
 adb pull /sdcard/tour1.mp4 "$OUT/" || true
 adb pull /sdcard/tour2.mp4 "$OUT/" || true

@@ -163,7 +163,7 @@ fun MyContent(
     OnPageStart(RailItem.My) {
         lastFocus = null
         tabs.scrollToItem(0)
-        grid.scrollToItem(0)
+        grid.requestScrollToItem(0)
         firstTab.requestFocusAfterFrame()
     }
     LaunchedEffect(focusedTab) {

@@ -222,7 +222,7 @@ fun SearchContent(
     // «Поиск» выбран в меню (§4.2): фокус на первую букву
     OnPageStart(RailItem.Search) {
         lastFocus = null
-        gridState.scrollToItem(0)
+        gridState.requestScrollToItem(0)
         if (systemFirst) {
             if (!systemMode) openSystem()
         } else {

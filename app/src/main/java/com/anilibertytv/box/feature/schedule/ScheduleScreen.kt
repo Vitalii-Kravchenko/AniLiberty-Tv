@@ -196,7 +196,7 @@ fun ScheduleContent(
         lastFocus = null
         day = today
         tabs.scrollToItem(0)
-        grid.scrollToItem(0)
+        grid.requestScrollToItem(0)
         todayTab.requestFocusAfterFrame()
     }
     LaunchedEffect(day) { grid.scrollToItem(0) }

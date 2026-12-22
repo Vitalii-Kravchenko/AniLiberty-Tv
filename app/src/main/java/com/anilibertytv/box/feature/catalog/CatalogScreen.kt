@@ -160,7 +160,7 @@ fun CatalogContent(
     OnPageStart(RailItem.Catalog) {
         lastFocus = null
         panelScroll.scrollTo(0)
-        gridState.scrollToItem(0)
+        gridState.requestScrollToItem(0)
         sortFocus.requestFocusAfterFrame()
     }
     // новые фильтры — сетка с начала
