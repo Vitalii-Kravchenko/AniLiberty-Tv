@@ -34,6 +34,8 @@ class UpdateManager(
     private val now: () -> Long = System::currentTimeMillis,
     /** Можно ли ставить из этой сборки (отладочную релизом не обновить). */
     val installable: Boolean = BuildConfig.UPDATES_INSTALLABLE,
+    /** Проверять ли при запуске (в сборке для эмуляторов CI — только когда проверяется само окно). */
+    private val checksOnStart: () -> Boolean = { true },
     /** Запись в журнал (§6.8): по ней видно, где остановилось автообновление. [error] — обновление сорвалось. */
     private val log: (error: Boolean, message: String) -> Unit = { _, _ -> },
 ) {
@@ -72,7 +74,7 @@ class UpdateManager(
      * проверка сдвигала время, при запуске проверки не было, и окно «Доступно обновление» не появлялось.
      */
     fun checkOnStart() = scope.launch {
-        if (BuildConfig.EMULATOR) return@launch // окно обновления перехватило бы пульт у проверок в CI
+        if (!checksOnStart()) return@launch
         val s = prefs.settingsNow()
         if (!s.autoCheck) return@launch
         if (now() - prefs.lastCheck() >= STARTUP_INTERVAL_MS || prefs.knownVersion() > currentVersionCode) check(manual = false)

@@ -604,3 +604,86 @@ class ReportsFresh : ReportsVideo() {
         }
     }
 }
+
+/** Окно «Доступно обновление»: сборка проверки старая (0.1.0), и новая версия находится настоящая, с GitHub. */
+@RunWith(AndroidJUnit4::class)
+class ReportsUpdate : ReportsVideo() {
+    private val offer = By.text("Доступно обновление")
+
+    private fun window(on: Boolean) { sh("settings put global aniliberty_updates ${if (on) 1 else 0}") }
+
+    /** Появилось ли окно за [ms]; сколько секунд ждали — в ответе, null — окна нет. */
+    private fun offered(ms: Long): Long? {
+        val from = SystemClock.elapsedRealtime()
+        while (SystemClock.elapsedRealtime() - from < ms) {
+            if (has(offer)) return (SystemClock.elapsedRealtime() - from) / 1000
+            SystemClock.sleep(500)
+        }
+        return null
+    }
+
+    private fun boxTime(): Long = sh("date +%s").trim().toLong()
+    private fun setClock(to: Long) {
+        sh("settings put global auto_time 0")
+        sh("cmd alarm set-time ${to * 1000}")
+        if (abs(boxTime() - to) > 60) sh("su 0 date @$to")
+        check(abs(boxTime() - to) <= 60) { "часы не переводятся: ${boxTime()} вместо $to" }
+    }
+
+    @Test fun updates() {
+        val alias = checkNotNull(args.getString("alias")); val ep3 = checkNotNull(args.getString("ep3"))
+        val real = boxTime(); val began = SystemClock.elapsedRealtime()
+        try {
+            item("48.1a", "«Проверить сейчас» находит новую версию") {
+                window(false); home(); settings(9)
+                check("Проверить сейчас" in focusWords()) { "фокус: ${focusWords()}" }
+                tap(ok, 500)
+                val found = By.text(Pattern.compile("(Доступна версия|Загружаем версию) .+|Файл обновления повреждён"))
+                need(found, "новая версия", 40_000)
+                shot("48.1a-found")
+                texts().filter { "верси" in it.lowercase() || "повреждён" in it }.joinToString(" | ")
+            }
+            item("48.1b", "Новая версия находится сама: окно при запуске") {
+                window(true); stop(); start()
+                val s = checkNotNull(offered(40_000)) { "окна нет: ${texts().take(15)}" }
+                SystemClock.sleep(1_000); shot("48.1b-window")
+                check("Установить" in focusWords()) { "фокус: ${focusWords()}" }
+                "через $s с; " + texts().filter { "→" in it }
+            }
+            item("48.3a", "«Позже» — при следующих запусках окна нет") {
+                check(has(offer)) { "окна нет" }
+                tap(right, 500)
+                check("Позже" in focusWords()) { "фокус: ${focusWords()}" }
+                tap(ok, 1_500)
+                check(!has(offer)) { "окно не закрылось" }
+                repeat(2) {
+                    stop(); start()
+                    check(offered(20_000) == null) { "окно снова при запуске ${it + 1}" }
+                }
+                "два запуска по 20 с без окна"
+            }
+            item("48.3b", "Через сутки после «Позже» окно снова есть") {
+                setClock(boxTime() + 25 * 3600)
+                stop(); start()
+                val s = checkNotNull(offered(40_000)) { "окна нет: ${texts().take(15)}" }
+                "через $s с после запуска"
+            }
+            item("48.4", "Окно не появляется поверх серии, а после выхода из плеера — появляется") {
+                play(alias, ep3, 300, "серия")
+                val from = position()
+                val over = offered(45_000)
+                check(over == null) { "окно поверх серии через $over с" }
+                val to = position()
+                check(to > from) { "серия не играет: $from → $to" }
+                repeat(3) { if (!has(offer)) tap(back, 2_500) }
+                val s = checkNotNull(offered(15_000)) { "после плеера окна нет: ${texts().take(15)}" }
+                shot("48.4-after")
+                "серия $from → $to с без окна; после выхода окно через $s с"
+            }
+        } finally {
+            window(false)
+            runCatching { setClock(real + (SystemClock.elapsedRealtime() - began) / 1000) }
+            sh("settings put global auto_time 1")
+        }
+    }
+}

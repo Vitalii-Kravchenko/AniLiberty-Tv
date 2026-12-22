@@ -39,6 +39,7 @@ jobs:
           - { name: "Серии заранее", class: ReportsPrefetch, profile: tv_1080p, scale: "1.0", disk: "24G" }
           - { name: "Мало места, лимитная сеть", class: ReportsDisk, profile: tv_1080p, scale: "1.0", disk: "24G" }
           - { name: "Зеркала, медленный интернет", class: ReportsNetwork, profile: tv_1080p, scale: "1.0", disk: "24G" }
+          - { name: "Окно обновления", class: ReportsUpdate, profile: tv_1080p, scale: "1.0" }
           - { name: "Память", class: ReportsMemory, profile: tv_1080p, scale: "1.0" }
           - { name: "Вид 720p", class: ReportsLook, profile: tv_720p, scale: "1.0" }
           - { name: "Вид 4K", class: ReportsLook, profile: tv_4k, scale: "1.0" }

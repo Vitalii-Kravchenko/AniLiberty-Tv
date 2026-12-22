@@ -2,6 +2,8 @@ package com.anilibertytv.box.core.update
 
 import com.anilibertytv.box.core.util.hasInternet
 import android.content.Context
+import android.provider.Settings
+import com.anilibertytv.box.BuildConfig
 import com.anilibertytv.box.core.diag.AppLog
 import com.anilibertytv.shared.update.UpdateChecker
 import dagger.Module
@@ -31,6 +33,8 @@ object UpdateModule {
             installer = ApkInstaller(context),
             prefs = UpdatePrefs(context),
             scope = CoroutineScope(SupervisorJob() + Dispatchers.Default),
+            // на эмуляторах CI окно обновления перехватило бы пульт у остальных проверок
+            checksOnStart = { !BuildConfig.EMULATOR || Settings.Global.getInt(context.contentResolver, "aniliberty_updates", 0) == 1 },
             // загрузка сорвалась без интернета — не ошибка приложения: только в отчёт
             log = { error, msg -> if (error && hasInternet(context)) appLog.e("update", msg) else appLog.i("update", msg) },
         )
