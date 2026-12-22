@@ -83,6 +83,7 @@ import com.anilibertytv.box.core.designsystem.GridDimens
 import com.anilibertytv.box.core.designsystem.Skeleton
 import com.anilibertytv.box.core.designsystem.requestFocusAfterFrame
 import com.anilibertytv.box.core.designsystem.rememberAfterFirstFrame
+import com.anilibertytv.box.core.designsystem.rememberInteractions
 import com.anilibertytv.box.core.util.Format
 import com.anilibertytv.box.core.util.PagedState
 import com.anilibertytv.box.core.util.UiState
@@ -347,6 +348,7 @@ private fun Chips(content: @Composable () -> Unit) {
 @Composable
 private fun PanelLink(text: String, count: Int, onClick: () -> Unit) {
     Surface(
+        interactionSource = rememberInteractions(),
         onClick = onClick,
         modifier = Modifier.fillMaxWidth().heightIn(min = 52.dp),
         shape = ClickableSurfaceDefaults.shape(RoundedCornerShape(12.dp)),

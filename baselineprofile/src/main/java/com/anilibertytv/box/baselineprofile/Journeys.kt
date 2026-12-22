@@ -74,6 +74,8 @@ internal fun MacrobenchmarkScope.open(section: Section) {
     ok()
     waitFor(section.ready, "раздел «${section.label}»")
     current = section
+    // меню закрывается не сразу: следующий open() решил бы, что оно уже открыто, и нажал бы OK на экране
+    check(device.wait(Until.gone(railOpen), 12_000) == true) { "«${section.label}»: меню осталось открытым" }
 }
 
 /**

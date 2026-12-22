@@ -76,6 +76,7 @@ fun AppButton(
     if (text.isEmpty() && icon != null) {
         // кнопка-значок («Эпизоды» на релизе): у Button минимальная ширина 58 dp, у IconButton — нет
         IconButton(
+            interactionSource = rememberInteractions(),
             onClick = onClick,
             modifier = modifier.size(44.dp, 40.dp).then(desc),
             scale = IconButtonDefaults.scale(focusedScale = FocusScale.Button),
@@ -92,6 +93,7 @@ fun AppButton(
         return
     }
     Button(
+        interactionSource = rememberInteractions(),
         onClick = onClick,
         modifier = modifier.heightIn(min = 40.dp).then(desc),
         contentPadding = PaddingValues(horizontal = 18.dp, vertical = 8.dp),
@@ -173,6 +175,7 @@ fun SettingsRow(
     enabled: Boolean = true,
 ) {
     Surface(
+        interactionSource = rememberInteractions(),
         onClick = onClick,
         enabled = enabled,
         modifier = modifier.fillMaxWidth().heightIn(min = 48.dp),

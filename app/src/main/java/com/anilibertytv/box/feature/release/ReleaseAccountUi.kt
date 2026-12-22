@@ -44,6 +44,7 @@ import com.anilibertytv.box.core.designsystem.LocalAnimationMode
 import com.anilibertytv.box.core.designsystem.rich
 import com.anilibertytv.box.core.designsystem.icon
 import com.anilibertytv.box.core.designsystem.requestFocusAfterFrame
+import com.anilibertytv.box.core.designsystem.rememberInteractions
 import com.anilibertytv.box.core.util.Format
 import com.anilibertytv.box.feature.common.SideSheet
 import com.anilibertytv.shared.account.CollectionType
@@ -175,6 +176,7 @@ private fun SheetRow(
     tint: Color? = null,
 ) {
     Surface(
+        interactionSource = rememberInteractions(),
         onClick = onClick,
         modifier = modifier.fillMaxWidth().heightIn(min = 52.dp).semantics(mergeDescendants = true) {
             selected = checked
@@ -232,6 +234,7 @@ fun RatingSheet(current: Int?, onPick: (Int?) -> Unit, onClose: () -> Unit) {
 @Composable
 private fun ScoreChip(n: Int, selected: Boolean, onClick: () -> Unit, modifier: Modifier) {
     Surface(
+        interactionSource = rememberInteractions(),
         onClick = onClick,
         modifier = modifier.size(64.dp, 56.dp).semantics { this.selected = selected },
         shape = ClickableSurfaceDefaults.shape(RoundedCornerShape(12.dp)),

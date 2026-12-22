@@ -18,7 +18,6 @@ import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
-import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.gestures.LocalBringIntoViewSpec
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -100,6 +99,7 @@ import kotlinx.coroutines.Job
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.LayoutCoordinates
 import com.anilibertytv.box.core.designsystem.tvFocus
+import com.anilibertytv.box.core.designsystem.rememberInteractions
 import com.anilibertytv.box.core.qr.QrCode
 import com.anilibertytv.box.core.util.Format
 import com.anilibertytv.box.core.util.UiState
@@ -578,7 +578,7 @@ fun votesText(n: Int) = pluralStringResource(R.plurals.fmt_votes, n, n)
 @Composable
 private fun Description(text: String, onOpen: () -> Unit, modifier: Modifier) {
     val shape = RoundedCornerShape(AppDimens.RadiusButton)
-    val interaction = remember { MutableInteractionSource() }
+    val interaction = rememberInteractions()
     Surface(
         onClick = onOpen,
         interactionSource = interaction,
@@ -691,6 +691,7 @@ private fun Episodes(
 @Composable
 private fun RangeChip(text: String, selected: Boolean, onClick: () -> Unit) {
     Surface(
+        interactionSource = rememberInteractions(),
         onClick = onClick,
         shape = ClickableSurfaceDefaults.shape(CircleShape),
         scale = ClickableSurfaceDefaults.scale(focusedScale = FocusScale.Button),
@@ -858,7 +859,7 @@ private fun QrCard(url: String, focusable: Boolean, focusMod: (String) -> Modifi
     }
     val shape = RoundedCornerShape(AppDimens.RadiusPanel)
     if (focusable) {
-        val interaction = remember { MutableInteractionSource() }
+        val interaction = rememberInteractions()
         Surface(
             onClick = {},
             interactionSource = interaction,

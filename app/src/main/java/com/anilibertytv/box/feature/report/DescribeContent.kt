@@ -76,6 +76,7 @@ import com.anilibertytv.box.core.designsystem.AppType
 import com.anilibertytv.box.core.designsystem.KeyboardEvent
 import com.anilibertytv.box.core.designsystem.TvKeyboard
 import com.anilibertytv.box.core.designsystem.requestFocusAfterFrame
+import com.anilibertytv.box.core.designsystem.rememberInteractions
 import com.anilibertytv.box.feature.common.typePhysical
 import com.anilibertytv.shared.diag.DescribeResult
 import com.anilibertytv.shared.input.KeyboardTrailing
@@ -246,6 +247,7 @@ private fun DescriptionField(
     }
     val hint = stringResource(R.string.report_describe_hint)
     Surface(
+        interactionSource = rememberInteractions(),
         onClick = onClick,
         modifier = boxH.semantics { contentDescription = text.ifEmpty { hint } },
         shape = ClickableSurfaceDefaults.shape(shape),

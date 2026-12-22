@@ -7,7 +7,6 @@ import coil3.compose.LocalPlatformContext
 import com.anilibertytv.box.R
 import androidx.compose.ui.res.stringResource
 import androidx.compose.foundation.background
-import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
@@ -186,7 +185,7 @@ fun PosterCard(
     newEpisode: Boolean = false,
 ) {
     val shape = RoundedCornerShape(AppDimens.RadiusCard)
-    val interaction = remember { MutableInteractionSource() }
+    val interaction = rememberInteractions()
     // Surface из tv-material фокусируется в любом режиме ввода; своё увеличение и рамку
     // рисует tvFocus (без анимации при быстрой прокрутке), поэтому у Surface они выключены
     Surface(
@@ -259,7 +258,7 @@ fun EpisodeCard(
     number: String? = null,
 ) {
     val shape = RoundedCornerShape(AppDimens.RadiusCard)
-    val interaction = remember { MutableInteractionSource() }
+    val interaction = rememberInteractions()
     val height = width * (EpisodeCardH / EpisodeCardW)
     Column(modifier.width(width)) {
         Surface(
@@ -353,7 +352,7 @@ fun EpisodeCard(
 @Composable
 fun AllTile(title: String, subtitle: String?, icon: androidx.compose.ui.graphics.vector.ImageVector, onClick: () -> Unit, modifier: Modifier = Modifier) {
     val shape = RoundedCornerShape(AppDimens.RadiusCard)
-    val interaction = remember { MutableInteractionSource() }
+    val interaction = rememberInteractions()
     Surface(
         onClick = onClick,
         interactionSource = interaction,
@@ -405,7 +404,7 @@ fun VideoCard(
     modifier: Modifier = Modifier,
 ) {
     val shape = RoundedCornerShape(AppDimens.RadiusCard)
-    val interaction = remember { MutableInteractionSource() }
+    val interaction = rememberInteractions()
     Column(modifier.width(VideoCardW)) {
         Surface(
             onClick = onClick,

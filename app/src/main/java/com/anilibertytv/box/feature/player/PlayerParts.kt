@@ -115,6 +115,7 @@ import com.anilibertytv.box.core.designsystem.LocalOverscanPadding
 import com.anilibertytv.box.core.designsystem.Montserrat
 import com.anilibertytv.box.core.designsystem.PosterCard
 import com.anilibertytv.box.core.designsystem.ProgressLine
+import com.anilibertytv.box.core.designsystem.rememberInteractions
 import com.anilibertytv.box.core.qr.QrCode
 import com.anilibertytv.box.core.util.Format
 import com.anilibertytv.shared.image.ImageUrlResolver
@@ -195,6 +196,7 @@ fun PlayerButton(
     val size = if (big) PlayButton else IconButton
     val shape = if (big) CircleShape else RoundedCornerShape(AppDimens.RadiusButton + 2.dp)
     Button(
+        interactionSource = rememberInteractions(),
         onClick = onClick,
         modifier = modifier
             .focusProperties { canFocus = active }
@@ -629,6 +631,7 @@ fun SkipButton(
             .graphicsLayer { translationY = -with(density) { 112.dp.toPx() } * lift },
     ) {
         Button(
+            interactionSource = rememberInteractions(),
             onClick = onSkip,
             modifier = Modifier
                 .heightIn(min = 52.dp)
@@ -799,6 +802,7 @@ private fun PanelRow(
 ) {
     var focused by remember { mutableStateOf(false) }
     Surface(
+        interactionSource = rememberInteractions(),
         onClick = onClick,
         modifier = modifier.fillMaxWidth().onFocusChanged { focused = it.isFocused || it.hasFocus },
         shape = ClickableSurfaceDefaults.shape(RoundedCornerShape(12.dp)),

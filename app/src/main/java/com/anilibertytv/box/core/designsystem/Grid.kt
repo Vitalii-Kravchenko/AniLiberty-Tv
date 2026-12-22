@@ -1,7 +1,6 @@
 package com.anilibertytv.box.core.designsystem
 
 import androidx.compose.foundation.BorderStroke
-import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -90,7 +89,7 @@ fun GridPoster(
     progress: Float? = null,
 ) {
     val shape = RoundedCornerShape(AppDimens.RadiusCard)
-    val interaction = remember { MutableInteractionSource() }
+    val interaction = rememberInteractions()
     val height = width * (AppDimens.PosterH / AppDimens.PosterW)
     Column(modifier.width(width)) {
         Surface(
@@ -154,6 +153,7 @@ fun FilterChip(
 ) {
     val shape = RoundedCornerShape(50)
     Surface(
+        interactionSource = rememberInteractions(),
         onClick = onClick,
         modifier = modifier
             .heightIn(min = 36.dp)

@@ -68,6 +68,7 @@ import com.anilibertytv.box.core.designsystem.AppType
 import com.anilibertytv.box.core.designsystem.FocusScale
 import com.anilibertytv.box.core.designsystem.LocalOverscanPadding
 import com.anilibertytv.box.core.designsystem.requestFocusAfterFrame
+import com.anilibertytv.box.core.designsystem.rememberInteractions
 import com.anilibertytv.box.feature.player.AdUi
 import com.anilibertytv.shared.ads.AdState
 import kotlinx.coroutines.delay
@@ -370,6 +371,7 @@ private fun AdButton(
     leading: Boolean = false,
 ) {
     Button(
+        interactionSource = rememberInteractions(),
         onClick = onClick,
         modifier = modifier.height(40.dp),
         contentPadding = PaddingValues(start = if (leading) 14.dp else 16.dp, end = if (leading) 16.dp else 14.dp),

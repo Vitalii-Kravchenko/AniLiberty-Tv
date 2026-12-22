@@ -47,6 +47,7 @@ import com.anilibertytv.box.core.designsystem.RowTrailing
 import com.anilibertytv.box.core.designsystem.SectionHeader
 import com.anilibertytv.box.core.designsystem.SettingsRow
 import com.anilibertytv.box.core.designsystem.requestFocusAfterFrame
+import com.anilibertytv.box.core.designsystem.rememberInteractions
 import com.anilibertytv.shared.image.ImageUrlResolver
 import com.anilibertytv.box.feature.common.ConfirmDialog
 import com.anilibertytv.box.feature.common.SideSheet
@@ -212,6 +213,7 @@ private fun LowSpaceCard(off: PrefetchCapacity.Off, state: StorageState, onReche
 @Composable
 private fun DownloadedRow(item: PrefetchItem, now: Long, onDelete: () -> Unit) {
     Surface(
+        interactionSource = rememberInteractions(),
         onClick = onDelete,
         modifier = Modifier.fillMaxWidth().heightIn(min = 60.dp),
         shape = ClickableSurfaceDefaults.shape(RoundedCornerShape(9.dp)),

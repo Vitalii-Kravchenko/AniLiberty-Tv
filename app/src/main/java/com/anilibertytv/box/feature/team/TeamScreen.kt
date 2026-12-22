@@ -6,7 +6,6 @@ import com.anilibertytv.box.feature.common.keepErrorWhileLoading
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.focusGroup
-import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
@@ -79,6 +78,7 @@ import com.anilibertytv.box.core.designsystem.Skeleton
 import com.anilibertytv.box.core.designsystem.edgeFade
 import com.anilibertytv.box.core.designsystem.requestFocusAfterFrame
 import com.anilibertytv.box.core.designsystem.tvFocus
+import com.anilibertytv.box.core.designsystem.rememberInteractions
 import com.anilibertytv.box.core.util.UiState
 import com.anilibertytv.box.feature.common.ErrorState
 import com.anilibertytv.box.feature.common.SideSheet
@@ -241,7 +241,7 @@ private fun TeamUserDto.roleLine(): String? {
 @Composable
 fun TeamTile(u: TeamUserDto, onClick: () -> Unit, modifier: Modifier = Modifier) {
     val shape = RoundedCornerShape(AppDimens.RadiusPanel)
-    val interaction = remember { MutableInteractionSource() }
+    val interaction = rememberInteractions()
     val roleLine = u.roleLine()
     val badges = listOfNotNull(
         stringResource(R.string.team_intern).takeIf { u.isIntern },
@@ -372,6 +372,7 @@ fun ReleaseTeam(
 @Composable
 private fun MemberChip(nickname: String, onClick: () -> Unit, modifier: Modifier = Modifier) {
     Surface(
+        interactionSource = rememberInteractions(),
         onClick = onClick,
         modifier = modifier,
         shape = ClickableSurfaceDefaults.shape(CircleShape),
@@ -405,6 +406,7 @@ fun MemberSheet(member: MemberDto, inRelease: List<String>, team: TeamDirectory?
         width = 560.dp,
         footer = {
             Surface(
+                interactionSource = rememberInteractions(),
                 onClick = onTeam,
                 modifier = Modifier.fillMaxWidth().focusRequester(focus),
                 shape = ClickableSurfaceDefaults.shape(RoundedCornerShape(AppDimens.RadiusPanel)),

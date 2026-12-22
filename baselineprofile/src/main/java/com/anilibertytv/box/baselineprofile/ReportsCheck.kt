@@ -277,15 +277,15 @@ class ReportsOffline : ReportsBase() {
             SystemClock.sleep(5 * 60_000L + 8_000)
             shot("saver-offline-1")
             need(By.textContains("OK — открыть"), "заставка с картинкой", 20_000)
-            val first = texts().filter { it.length > 6 }.take(6)
+            val first = texts().filter { it.length > 6 }
             SystemClock.sleep(16_000)
             shot("saver-offline-2")
-            val second = texts().filter { it.length > 6 }.take(6)
+            val second = texts().filter { it.length > 6 }
             check(first != second) { "картинка не сменилась: $first" }
             tap(back, 2_000)
             check(!has(By.textContains("OK — открыть"))) { "заставка не закрылась" }
             check(!railIsOpen()) { "раскрылось меню" }
-            "$first → $second; после выхода: ${focusOnScreen("главная")}"
+            "${first - second.toSet()} → ${second - first.toSet()}; после выхода: ${focusOnScreen("главная")}"
         }
         item("47.9", "Интернет вернулся — плашка исчезает сама") {
             check(has(By.textContains("Нет соединения"))) { "плашки и не было" }

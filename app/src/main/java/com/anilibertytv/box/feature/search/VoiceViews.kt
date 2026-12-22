@@ -51,6 +51,7 @@ import com.anilibertytv.box.core.designsystem.AppType
 import com.anilibertytv.box.core.designsystem.FocusScale
 import com.anilibertytv.box.core.designsystem.Motion
 import com.anilibertytv.box.core.designsystem.requestFocusAfterFrame
+import com.anilibertytv.box.core.designsystem.rememberInteractions
 
 /**
  * Слой «Говорите» (макет 17): экран затемнён снизу, красный микрофон, кольца пульсируют от
@@ -204,6 +205,7 @@ fun VoicePanelDialog(
 private fun PanelOption(icon: ImageVector, title: String, note: String?, onClick: () -> Unit, modifier: Modifier = Modifier) {
     val shape = RoundedCornerShape(12.dp)
     Surface(
+        interactionSource = rememberInteractions(),
         onClick = onClick,
         modifier = modifier.fillMaxWidth().heightIn(min = 52.dp),
         shape = ClickableSurfaceDefaults.shape(shape),

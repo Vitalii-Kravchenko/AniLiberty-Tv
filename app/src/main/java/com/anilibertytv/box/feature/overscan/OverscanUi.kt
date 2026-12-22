@@ -56,6 +56,7 @@ import com.anilibertytv.box.core.designsystem.AppIcons
 import com.anilibertytv.box.core.designsystem.AppType
 import com.anilibertytv.box.core.designsystem.FocusScale
 import com.anilibertytv.box.core.designsystem.tvFocus
+import com.anilibertytv.box.core.designsystem.rememberInteractions
 
 /**
  * Красные уголки по прямоугольнику [inset] от краёв экрана.
@@ -226,6 +227,7 @@ private fun OverscanTile(option: Overscan, onFocused: () -> Unit, onClick: () ->
     var focused by remember { mutableStateOf(false) }
     val shape = RoundedCornerShape(12.dp)
     Surface(
+        interactionSource = rememberInteractions(),
         onClick = onClick,
         modifier = modifier
             .heightIn(min = 92.dp)

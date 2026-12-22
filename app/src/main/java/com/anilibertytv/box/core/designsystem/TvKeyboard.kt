@@ -159,6 +159,7 @@ private fun Key(
     }
     val alt = (key as? KeyDef.Char)?.alt
     Surface(
+        interactionSource = rememberInteractions(),
         onClick = click,
         onLongClick = alt?.let { a -> { onKey(KeyboardEvent.Type(a)) } },
         modifier = modifier

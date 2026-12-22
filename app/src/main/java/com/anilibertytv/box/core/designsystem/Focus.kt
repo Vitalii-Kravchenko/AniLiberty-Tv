@@ -2,8 +2,11 @@ package com.anilibertytv.box.core.designsystem
 
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.tween
+import androidx.compose.foundation.interaction.Interaction
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.PressInteraction
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
@@ -29,7 +32,26 @@ import androidx.compose.ui.focus.FocusEventModifierNode
 import androidx.compose.ui.platform.InspectorInfo
 import androidx.compose.ui.unit.Constraints
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.channels.BufferOverflow
+import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.launch
+
+/**
+ * Источник событий кнопки, который помнит последнее. Кнопка из tv-material узнаёт о фокусе из
+ * потока событий, а обычный источник прошлых не отдаёт: если фокус пришёл в том же кадре, в
+ * котором кнопка появилась (Android отдаёт его дальше, когда исчезает «Повторить»), она рисовалась
+ * без фокуса, хотя он на ней (проверка по отчётам, 47.9b). Все кнопки, чипы и пункты берут его.
+ */
+@Composable
+fun rememberInteractions(): MutableInteractionSource = remember { LastInteractionSource() }
+
+private class LastInteractionSource : MutableInteractionSource {
+    override val interactions = MutableSharedFlow<Interaction>(replay = 1, extraBufferCapacity = 16, onBufferOverflow = BufferOverflow.DROP_OLDEST)
+
+    override suspend fun emit(interaction: Interaction) = interactions.emit(interaction)
+
+    override fun tryEmit(interaction: Interaction): Boolean = interactions.tryEmit(interaction)
+}
 
 /**
  * Фокус элемента на ТВ (PLAN §3.2, §3.5): увеличение и белая рамка 3 dp.

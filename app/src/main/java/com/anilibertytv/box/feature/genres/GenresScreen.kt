@@ -4,7 +4,6 @@ import com.anilibertytv.box.feature.common.keepErrorWhileLoading
 import com.anilibertytv.box.feature.common.rememberTvGridState
 import androidx.compose.foundation.background
 import androidx.compose.foundation.focusGroup
-import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -70,6 +69,7 @@ import com.anilibertytv.box.core.designsystem.Skeleton
 import com.anilibertytv.box.core.designsystem.gridLayout
 import com.anilibertytv.box.core.designsystem.requestFocusAfterFrame
 import com.anilibertytv.box.core.designsystem.tvFocus
+import com.anilibertytv.box.core.designsystem.rememberInteractions
 import com.anilibertytv.box.core.util.Format
 import com.anilibertytv.box.core.util.UiState
 import com.anilibertytv.box.feature.common.EdgeGrid
@@ -277,7 +277,7 @@ private fun <T> TileGrid(
 @Composable
 fun GenreTile(g: GenreDto, width: Dp, onClick: () -> Unit, modifier: Modifier = Modifier) {
     val shape = RoundedCornerShape(AppDimens.RadiusCard)
-    val interaction = remember { MutableInteractionSource() }
+    val interaction = rememberInteractions()
     val res = LocalResources.current
     val count = g.totalReleases?.let { Format.releases(res, it) }
     Surface(
@@ -335,7 +335,7 @@ fun FranchiseDto.imageAlignment(): Alignment =
 @Composable
 fun FranchiseCard(f: FranchiseDto, width: Dp, onClick: () -> Unit, modifier: Modifier = Modifier) {
     val shape = RoundedCornerShape(AppDimens.RadiusCard)
-    val interaction = remember { MutableInteractionSource() }
+    val interaction = rememberInteractions()
     val res = LocalResources.current
     val parts = f.totalReleases?.takeIf { it > 0 }?.let { Format.parts(res, it) }
     val meta = listOfNotNull(f.years(), parts).joinToString(" · ")

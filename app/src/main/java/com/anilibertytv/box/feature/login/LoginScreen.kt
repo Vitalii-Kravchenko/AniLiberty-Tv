@@ -80,6 +80,7 @@ import com.anilibertytv.box.core.designsystem.AppType
 import com.anilibertytv.box.core.designsystem.KeyboardEvent
 import com.anilibertytv.box.core.designsystem.TvKeyboard
 import com.anilibertytv.box.core.designsystem.requestFocusAfterFrame
+import com.anilibertytv.box.core.designsystem.rememberInteractions
 import com.anilibertytv.box.core.qr.QrCode
 import com.anilibertytv.box.feature.common.FieldLabel
 import com.anilibertytv.box.feature.common.InputField
@@ -241,6 +242,7 @@ private fun CodeTimer(code: OtpState.Code) {
 private fun LoginWideButton(text: String, onClick: () -> Unit, modifier: Modifier = Modifier) {
     val shape = RoundedCornerShape(AppDimens.RadiusButton)
     Surface(
+        interactionSource = rememberInteractions(),
         onClick = onClick,
         modifier = modifier.fillMaxWidth().heightIn(min = 48.dp),
         shape = ClickableSurfaceDefaults.shape(shape),

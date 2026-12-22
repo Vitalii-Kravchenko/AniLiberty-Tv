@@ -64,6 +64,7 @@ import com.anilibertytv.box.core.designsystem.SectionHeader
 import com.anilibertytv.box.core.designsystem.SettingsRow
 import com.anilibertytv.box.core.designsystem.TvKeyboard
 import com.anilibertytv.box.core.designsystem.requestFocusAfterFrame
+import com.anilibertytv.box.core.designsystem.rememberInteractions
 import com.anilibertytv.box.core.qr.QrCode
 import com.anilibertytv.box.core.util.Format
 import com.anilibertytv.box.core.util.UiState
@@ -293,6 +294,7 @@ private fun SessionRow(s: UserSessionDto, closing: Boolean, onClose: () -> Unit)
     } else {
         var focused by remember { mutableStateOf(false) }
         Surface(
+            interactionSource = rememberInteractions(),
             onClick = onClose,
             modifier = Modifier
                 .padding(bottom = 8.dp)

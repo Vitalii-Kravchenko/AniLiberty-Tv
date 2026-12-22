@@ -33,6 +33,7 @@ import com.anilibertytv.box.core.designsystem.AppColors
 import com.anilibertytv.box.core.designsystem.AppIcons
 import com.anilibertytv.box.core.designsystem.AppType
 import com.anilibertytv.box.core.designsystem.requestFocusAfterFrame
+import com.anilibertytv.box.core.designsystem.rememberInteractions
 import com.anilibertytv.shared.model.EpisodeDto
 import com.anilibertytv.shared.model.ReleaseDto
 
@@ -99,6 +100,7 @@ fun EpisodeMenu(
 @Composable
 private fun MenuRow(icon: ImageVector, title: String, onClick: () -> Unit, modifier: Modifier = Modifier, tint: Color? = null) {
     Surface(
+        interactionSource = rememberInteractions(),
         onClick = onClick,
         modifier = modifier.fillMaxWidth().heightIn(min = 52.dp),
         shape = ClickableSurfaceDefaults.shape(RoundedCornerShape(12.dp)),

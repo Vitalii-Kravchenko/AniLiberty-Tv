@@ -8,7 +8,9 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.semantics.SemanticsProperties
+import androidx.compose.ui.graphics.toPixelMap
 import androidx.compose.ui.semantics.getOrNull
+import androidx.compose.ui.test.captureToImage
 import androidx.compose.ui.test.ExperimentalTestApi
 import androidx.compose.ui.test.isFocused
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
@@ -58,6 +60,13 @@ class ErrorGoneTest {
         return (c.getOrNull(SemanticsProperties.ContentDescription).orEmpty() + c.getOrNull(SemanticsProperties.Text).orEmpty().map { it.text }).joinToString(" ")
     }
 
+    /** Фокус не только есть, но и нарисован: кнопка и чип в фокусе — белые. */
+    private fun assertFocusVisible() {
+        val img = compose.onNode(isFocused()).captureToImage().toPixelMap()
+        val c = img[img.width / 2, img.height / 8]
+        assertTrue("фокус «${focused()}» не нарисован: $c", c.red > 0.9f && c.green > 0.9f && c.blue > 0.9f)
+    }
+
     private fun press(key: Key) {
         compose.onRoot().performKeyInput { pressKey(key) }
         compose.waitForIdle()
@@ -79,6 +88,7 @@ class ErrorGoneTest {
         compose.waitForIdle()
         assertEquals("меню раскрывалось, кадров; фокус: ${focused()}", 0, open)
         assertTrue("фокус: ${focused()}, ждали $expected", expected in focused())
+        assertFocusVisible()
     }
 
     private fun simple() = show(RailItem.Genres) {

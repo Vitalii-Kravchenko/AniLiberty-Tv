@@ -57,6 +57,7 @@ import com.anilibertytv.box.core.designsystem.AppLogoBadge
 import com.anilibertytv.box.core.designsystem.AppType
 import com.anilibertytv.box.core.designsystem.Motion
 import com.anilibertytv.box.core.designsystem.NewDot
+import com.anilibertytv.box.core.designsystem.rememberInteractions
 
 /** Пункты бокового меню — как на сайте и в макетах. */
 enum class RailItem(@StringRes val label: Int, val icon: ImageVector, val route: Any) {
@@ -204,6 +205,7 @@ private fun RailButton(
             )
         }
         Surface(
+            interactionSource = rememberInteractions(),
             onClick = onClick,
             modifier = lock
                 .padding(start = 12.dp)
@@ -264,6 +266,7 @@ private fun AccountButton(
             )
         }
         Surface(
+            interactionSource = rememberInteractions(),
             onClick = onClick,
             modifier = lock
                 .padding(start = 8.dp)

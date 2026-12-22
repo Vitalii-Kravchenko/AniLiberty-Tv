@@ -82,6 +82,7 @@ import com.anilibertytv.box.core.designsystem.AppType
 import com.anilibertytv.box.core.designsystem.KeyboardEvent
 import com.anilibertytv.box.core.designsystem.TvKeyboard
 import com.anilibertytv.box.core.designsystem.requestFocusAfterFrame
+import com.anilibertytv.box.core.designsystem.rememberInteractions
 import com.anilibertytv.box.core.qr.QrCode
 import com.anilibertytv.box.feature.search.Caret
 import com.anilibertytv.shared.account.OtpState
@@ -151,6 +152,7 @@ internal fun InputField(
             }
         } else {
             Surface(
+                interactionSource = rememberInteractions(),
                 onClick = onClick,
                 modifier = Modifier.weight(1f).heightIn(min = 56.dp),
                 shape = ClickableSurfaceDefaults.shape(shape),
@@ -190,6 +192,7 @@ internal fun InputField(
 @Composable
 internal fun ShowToggle(shown: Boolean, onClick: () -> Unit) {
     Surface(
+        interactionSource = rememberInteractions(),
         onClick = onClick,
         modifier = Modifier.size(56.dp),
         shape = ClickableSurfaceDefaults.shape(RoundedCornerShape(12.dp)),

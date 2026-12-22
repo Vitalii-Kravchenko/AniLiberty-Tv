@@ -88,6 +88,7 @@ import com.anilibertytv.box.core.designsystem.KeyboardEvent
 import com.anilibertytv.box.core.designsystem.TvKeyboard
 import com.anilibertytv.box.core.designsystem.edgeFade
 import com.anilibertytv.box.core.designsystem.requestFocusAfterFrame
+import com.anilibertytv.box.core.designsystem.rememberInteractions
 import com.anilibertytv.box.core.util.UiState
 import com.anilibertytv.box.feature.common.ErrorState
 import com.anilibertytv.box.feature.common.GridSkeleton
@@ -427,6 +428,7 @@ private fun QueryField(
         return
     }
     Surface(
+        interactionSource = rememberInteractions(),
         onClick = onOpenSystem,
         modifier = Modifier.fillMaxWidth().heightIn(min = 60.dp).focusRequester(focus),
         shape = ClickableSurfaceDefaults.shape(shape),

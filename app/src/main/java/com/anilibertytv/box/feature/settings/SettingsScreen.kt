@@ -89,6 +89,7 @@ import com.anilibertytv.box.core.designsystem.NewDot
 import com.anilibertytv.box.core.designsystem.RowTrailing
 import com.anilibertytv.box.core.designsystem.SectionHeader
 import com.anilibertytv.box.core.designsystem.SettingsRow
+import com.anilibertytv.box.core.designsystem.rememberInteractions
 import com.anilibertytv.box.core.update.UpdateSettings
 import com.anilibertytv.box.core.update.UpdateState
 import com.anilibertytv.box.core.update.hasNewVersion
@@ -372,6 +373,7 @@ private fun UpdateActions.copyWith(showNotes: () -> Unit) =
 @Composable
 private fun SectionItem(s: SettingsSection, selected: Boolean, dot: Boolean, modifier: Modifier = Modifier, onClick: () -> Unit = {}, onFocus: () -> Unit) {
     Surface(
+        interactionSource = rememberInteractions(),
         onClick = onClick,
         modifier = modifier.fillMaxWidth().height(42.dp).onFocusChanged { if (it.isFocused) onFocus() },
         shape = ClickableSurfaceDefaults.shape(RoundedCornerShape(9.dp)),
@@ -536,6 +538,7 @@ private fun VersionHeader(counting: Boolean, onToggle: () -> Unit) {
         toggled = false
     }
     Surface(
+        interactionSource = rememberInteractions(),
         onClick = {
             if (taps + 1 >= VERSION_TAPS) {
                 taps = 0
