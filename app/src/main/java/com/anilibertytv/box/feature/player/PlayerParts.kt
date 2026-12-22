@@ -226,7 +226,7 @@ fun PlayerButton(
 private val PlayButton = 56.dp
 private val IconButton = 48.dp
 private val CenterGap = 12.dp
-private val GroupGap = 16.dp
+private val GroupGap = 12.dp // меньше — группы сливаются
 
 /** Насколько плотно стоит правая группа: обычно, теснее, без значков у подписей. */
 private enum class RightFit(val padding: Dp, val gap: Dp, val icons: Boolean) {

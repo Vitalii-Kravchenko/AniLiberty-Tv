@@ -123,36 +123,27 @@ shot 19-settings-interface
 
 stop_rec
 
-# эпизод — последним: пока идёт видео, экран не прочитать (uiautomator ждёт покоя), и «Назад» вслепую
-# раньше уводил весь остальной проход не туда. Рекламы в сборке для эмулятора нет (BuildConfig.EMULATOR)
-adb shell am force-stop "$PKG"
-adb shell am start -n "$PKG/.MainActivity"
-wait_text "Новые эпизоды" 60
-# главная уже собрана, но заставка ещё на экране и кнопки не пропускает; на эмуляторе она идёт долго
-sleep 15
-key DPAD_DOWN 1 1.5
-key DPAD_RIGHT 2 1
-key DPAD_CENTER 1 1
-wait_text "В коллекцию" 30
-sleep 3
-# третья серия: есть и предыдущая, и следующая — на панели все кнопки
-key DPAD_DOWN 3 1.2
-key DPAD_RIGHT 2 1
-key DPAD_CENTER 1 1
-# видео на эмуляторе начинается не сразу: чёрный экран с колечком сжимается в PNG до десятков КБ,
-# кадр видео — в сотни. Дальше четыре паузы с панелью управления в разных местах серии — выбрать лучшую
-for _ in $(seq 30); do
-  adb exec-out screencap -p > "$OUT/07-player-start.png"
-  [ "$(stat -c %s "$OUT/07-player-start.png")" -gt 400000 ] && break
-  sleep 1.5
-done
-for i in 1 2 3 4; do
-  sleep 5
-  key DPAD_CENTER 1 1.2   # пауза и панель управления
+# плеер — последним: пока идёт видео, экран не прочитать (uiautomator ждёт покоя), и «Назад» вслепую
+# раньше уводил весь остальной проход не туда. Третью серию (есть и предыдущая, и следующая — на панели
+# все кнопки) открываем ссылкой сразу на нужной секунде: четыре места, выбрать лучшее.
+# Рекламы в сборке для эмулятора нет (BuildConfig.EMULATOR)
+ALIAS=romelia-senki
+EPISODE=$(curl -s "https://aniliberty.top/api/v1/anime/releases/$ALIAS" | python3 -c 'import json, sys; print(next(e["id"] for e in json.load(sys.stdin)["episodes"] if e["ordinal"] == 3))') || EPISODE=
+i=0
+for t in 300 620 840 1080; do
+  i=$((i + 1))
+  adb shell am force-stop "$PKG"
+  adb shell "am start -a android.intent.action.VIEW -d 'anilibertytv://release/$ALIAS?episode=$EPISODE&t=$t' $PKG"
+  sleep 6
+  # чёрный экран с колечком сжимается в PNG до десятков КБ, кадр видео — в сотни
+  for _ in $(seq 25); do
+    adb exec-out screencap -p > "$OUT/07-player-$i.png"
+    [ "$(stat -c %s "$OUT/07-player-$i.png")" -gt 400000 ] && break
+    sleep 1.5
+  done
+  sleep 2
+  key DPAD_CENTER 1 1.5   # пауза и панель управления
   adb exec-out screencap -p > "$OUT/09-player-controls-$i.png"
-  key DPAD_CENTER 1 1     # дальше
-  sleep 6                 # панель спряталась — → перематывает
-  key DPAD_RIGHT 8 0.3
 done
 
 adb pull /sdcard/tour1.mp4 "$OUT/" || true

@@ -73,7 +73,7 @@ internal fun MacrobenchmarkScope.open(section: Section) {
 
 /**
  * Запуск до главной: заставка, при первом запуске — вопрос о краях экрана («Все уголки видны»),
- * затем ждём, пока загрузится главная.
+ * затем ждём, пока загрузится главная и уйдёт заставка.
  */
 internal fun MacrobenchmarkScope.startToHome() {
     pressHome()
@@ -84,6 +84,12 @@ internal fun MacrobenchmarkScope.startToHome() {
     }
     waitFor(By.textContains("Смотреть"), "главная", 40_000)
     current = Section.Home
+    // главная уже собрана, но поверх ещё заставка, и кнопки она не пропускает (на эмуляторе — дольше
+    // 10 с): жмём ←, пока не раскроется меню, и возвращаемся на «Смотреть»
+    val until = System.currentTimeMillis() + 40_000
+    while (!device.hasObject(railOpen) && System.currentTimeMillis() < until) left()
+    check(device.hasObject(railOpen)) { "главная не отвечает на кнопки: заставка не закончилась за 40 с" }
+    right()
 }
 
 /** Главная: вниз по рядам, в каждом — несколько карточек вправо, затем обратно к hero. */
