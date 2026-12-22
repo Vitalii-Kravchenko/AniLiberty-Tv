@@ -219,7 +219,9 @@ class HomeViewModel @Inject constructor(
      */
     fun load(force: Boolean = false) {
         if (_state.value !is UiState.Content) _state.value = UiState.Loading
-        viewModelScope.launch {
+        // сеть вернулась и тут же вернулись на экран — хватит одного запроса
+        loading?.cancel()
+        loading = viewModelScope.launch {
             val saved = if (_state.value is UiState.Content) null else cache.read(HOME_KEY, HomeSnapshot.serializer())
             if (saved != null && saved.value.latest.isNotEmpty()) {
                 // свежий кеш в сеть не ходит, но без сети плашка «Нет соединения» нужна и ему
@@ -247,6 +249,7 @@ class HomeViewModel @Inject constructor(
         }
     }
 
+    private var loading: Job? = null
     private var covering: Job? = null
 
     /** Ряд «Франшизы»: у франшиз без своей картинки — кадр одной из частей. */

@@ -35,7 +35,8 @@ internal fun MacrobenchmarkScope.back() = key(KeyEvent.KEYCODE_BACK, pauseMs = 1
 internal enum class Section(val label: String, val ready: BySelector) {
     // поиск помнит запрос: вернулись в раздел — сразу результаты
     Search("Поиск", By.text(Pattern.compile("Популярное|Результаты"))),
-    Home("Главная", By.text("Подробнее")),
+    // первый слайд может быть рекламным — без «Смотреть» и «Подробнее»; ряд под ним есть всегда
+    Home("Главная", By.text(Pattern.compile("Новые эпизоды|Продолжить просмотр|Подробнее"))),
     Catalog("Каталог", By.text(Pattern.compile(".*\\d.релиз(а|ов)?"))),
     Schedule("Расписание", By.text("Расписание выхода серий")),
     My("Моё", By.text("Ваше избранное и история — после входа")),
@@ -76,22 +77,21 @@ internal fun MacrobenchmarkScope.open(section: Section) {
 }
 
 /**
- * Запуск до главной: заставка, при первом запуске — вопрос о краях экрана («Все уголки видны»),
- * затем ждём, пока загрузится главная и уйдёт заставка.
+ * Запуск до главной: ждём, пока она загрузится и уйдёт заставка; при первом запуске отвечаем на
+ * вопрос о краях экрана («Все уголки видны»).
  */
 internal fun MacrobenchmarkScope.startToHome(launch: () -> Unit = { startActivityAndWait() }) {
     pressHome()
     launch()
-    device.wait(Until.findObject(By.text("Все уголки видны")), 8_000)?.let {
-        device.pressKeyCode(KeyEvent.KEYCODE_DPAD_CENTER)
-        device.waitForIdle()
-    }
-    waitFor(By.textContains("Смотреть"), "главная", 40_000)
+    waitFor(By.text(Pattern.compile("Новые эпизоды|Продолжить просмотр|Подробнее|Все уголки видны")), "главная", 60_000)
     current = Section.Home
     // главная уже собрана, но поверх ещё заставка, и кнопки она не пропускает (на эмуляторе — дольше
     // 10 с): жмём ←, пока не раскроется меню, и возвращаемся на «Смотреть»
     val until = System.currentTimeMillis() + 40_000
-    while (!device.hasObject(railOpen) && System.currentTimeMillis() < until) left()
+    while (!device.hasObject(railOpen) && System.currentTimeMillis() < until) {
+        // вопрос о краях экрана — когда заставка ушла: фокус на «Все уголки видны»
+        if (device.hasObject(By.text("Все уголки видны"))) ok() else left()
+    }
     check(device.hasObject(railOpen)) { "главная не отвечает на кнопки: заставка не закончилась за 40 с" }
     right()
     // меню закрывается не сразу: пока его подписи на экране, open() решил бы, что оно уже открыто

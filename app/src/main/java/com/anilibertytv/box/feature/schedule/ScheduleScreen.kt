@@ -93,6 +93,7 @@ class ScheduleViewModel @Inject constructor(
     private val api: AniLibertyApi,
     private val prefs: UiPrefs,
     private val cache: com.anilibertytv.box.core.data.DiskCache,
+    @dagger.hilt.android.qualifiers.ApplicationContext private val context: android.content.Context,
     session: SessionRepository,
     library: LibraryRepository,
 ) : ViewModel() {
@@ -134,7 +135,9 @@ class ScheduleViewModel @Inject constructor(
                 val saved = cache.read(KEY, serializer)
                 if (saved != null && saved.value.isNotEmpty()) {
                     _week.value = UiState.Content(groupByDay(saved.value))
-                    if (!force && saved.fresh(com.anilibertytv.box.core.data.DiskCache.SCHEDULE_TTL_MS)) return@launch
+                    // без сети плашка нужна и свежему расписанию — как на главной
+                    _offline.value = !com.anilibertytv.box.core.util.isOnline(context)
+                    if (!force && !_offline.value && saved.fresh(com.anilibertytv.box.core.data.DiskCache.SCHEDULE_TTL_MS)) return@launch
                 }
             }
             try {
@@ -224,7 +227,7 @@ fun ScheduleContent(
             }
             Spacer(Modifier.height(6.dp))
             // без сети плашка встаёт на место подсказки: строка заголовка на 720p и так тесная (§6.4)
-            if (offline) com.anilibertytv.box.feature.common.OfflineBadge(edge = false)
+            if (offline) com.anilibertytv.box.feature.common.OfflineBadge(onRetry, edge = false)
             else Text(stringResource(R.string.schedule_hint), style = AppType.Body, color = AppColors.Muted, maxLines = 2, overflow = TextOverflow.Ellipsis)
         }
         Spacer(Modifier.height(14.dp))

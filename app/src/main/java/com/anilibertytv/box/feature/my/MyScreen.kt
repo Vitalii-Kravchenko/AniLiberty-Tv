@@ -93,6 +93,8 @@ data class MyActions(
     val loadRefs: (force: Boolean) -> Unit = {},
     val loadMore: () -> Unit = {},
     val retry: () -> Unit = {},
+    /** Сеть вернулась: сохранённая вкладка тихо перечитывается. */
+    val online: () -> Unit = {},
     val openRelease: (String) -> Unit = {},
     val play: (PlayerRoute) -> Unit = {},
     val login: () -> Unit = {},
@@ -113,7 +115,7 @@ fun MyScreen(onOpenRelease: (String) -> Unit, onPlay: (PlayerRoute) -> Unit, onL
         MyActions(
             select = viewModel::select, setSort = viewModel::setSort, setPeriod = viewModel::setPeriod,
             setStatus = viewModel::setStatus, setFilter = viewModel::setFilter, loadRefs = viewModel::loadRefs,
-            loadMore = viewModel::loadMore, retry = viewModel::retry, openRelease = onOpenRelease, play = onPlay, login = onLogin,
+            loadMore = viewModel::loadMore, retry = viewModel::retry, online = viewModel::retryIfOffline, openRelease = onOpenRelease, play = onPlay, login = onLogin,
         )
     }
     val offline by viewModel.offline.collectAsStateWithLifecycle()
@@ -177,7 +179,7 @@ fun MyContent(
         Row(Modifier.fillMaxWidth().padding(start = 40.dp, end = AppDimens.SafeH), verticalAlignment = Alignment.CenterVertically) {
             Text(stringResource(R.string.my_title), style = AppType.H1, maxLines = 1, modifier = Modifier.weight(1f))
             if (offline) {
-                OfflineBadge(edge = false)
+                OfflineBadge(actions.online, edge = false)
                 Spacer(Modifier.width(12.dp))
             }
             // «Фильтры» — у избранного и коллекций. Без сети их всё равно не загрузить — кнопку

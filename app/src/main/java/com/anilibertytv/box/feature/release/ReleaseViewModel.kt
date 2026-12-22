@@ -78,6 +78,7 @@ class ReleaseViewModel @Inject constructor(
     private val warmup: com.anilibertytv.box.core.prefetch.PlaybackWarmup,
     private val covers: com.anilibertytv.box.core.data.CoverStore,
     private val ads: com.anilibertytv.box.core.ads.AdsRepository,
+    @dagger.hilt.android.qualifiers.ApplicationContext private val context: android.content.Context,
 ) : ViewModel() {
     private val idOrAlias = savedState.toRoute<ReleaseRoute>().idOrAlias
 
@@ -205,9 +206,11 @@ class ReleaseViewModel @Inject constructor(
                 val saved = cache.read(key, ReleaseSnapshot.serializer())
                 if (saved != null) {
                     val team = runCatching { content.team() }.getOrNull()
-                    _state.value = UiState.Content(ReleaseData(saved.value.release, saved.value.franchise, saved.value.similar, team))
+                    // свежий кеш в сеть не ходит, но без сети плашка «Нет соединения» нужна и ему — как на главной
+                    val offline = !com.anilibertytv.box.core.util.isOnline(context)
+                    _state.value = UiState.Content(ReleaseData(saved.value.release, saved.value.franchise, saved.value.similar, team, offline = offline))
                     onAccount()
-                    if (!force && saved.fresh(com.anilibertytv.box.core.data.DiskCache.RELEASE_TTL_MS)) return@launch
+                    if (!force && !offline && saved.fresh(com.anilibertytv.box.core.data.DiskCache.RELEASE_TTL_MS)) return@launch
                 }
             }
             try {

@@ -3,6 +3,8 @@
 # Аргументы: класс проверки, масштаб текста. Итог по пунктам — в журнале задания, снимки — в reports/.
 set -u
 class=$1; scale=${2:-1.0}
+# root — чтобы выключать и проводную сеть эмулятора
+adb root || true; adb wait-for-device
 adb logcat -G 16M || true
 A=-Pandroid.testInstrumentationRunnerArguments
 ./gradlew :baselineprofile:connectedBenchmarkReleaseAndroidTest -Paniliberty.x86=true \

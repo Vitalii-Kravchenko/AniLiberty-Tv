@@ -55,6 +55,27 @@ class Pager<T>(
         next()
     }
 
+    /**
+     * Тихо перечитать с первой страницы: пока грузится, на экране прежний список — с фокусом на той
+     * же карточке. Не вышло — он и остаётся.
+     */
+    fun refresh() {
+        job?.cancel()
+        _state.update { it.copy(loading = true, error = null) }
+        job = scope.launch {
+            try {
+                val p = source(1)
+                page = 1
+                val pg = p.meta.pagination
+                _state.value = PagedState(p.data.distinctBy(key), total = pg.total, loading = false, end = p.data.isEmpty() || pg.totalPages <= 1)
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                _state.update { it.copy(loading = false) }
+            }
+        }
+    }
+
     /** Повторить после ошибки. */
     fun retry() {
         _state.update { it.copy(error = null) }

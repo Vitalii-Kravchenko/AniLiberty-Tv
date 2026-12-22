@@ -58,6 +58,28 @@ class PagerTest {
         assertEquals(listOf(1, 2), pager.state.value.items)
     }
 
+    /** Сеть вернулась: прежний список на экране, пока не пришёл новый; не пришёл — остаётся. */
+    @Test fun refreshKeepsListUntilLoaded() = runTest {
+        val slow = CompletableDeferred<PageDto<Int>>()
+        var calls = 0
+        val pager = Pager<Int>(this, key = { it }) { p ->
+            when (++calls) { 1 -> page(listOf(1, 2), p, 1); 2 -> slow.await(); else -> error("сеть") }
+        }
+        pager.reset()
+        runCurrent()
+        pager.refresh()
+        runCurrent()
+        assertEquals(listOf(1, 2), pager.state.value.items)
+        slow.complete(page(listOf(3, 1), 1, 1))
+        runCurrent()
+        assertEquals(listOf(3, 1), pager.state.value.items)
+        assertFalse(pager.state.value.loading)
+        pager.refresh()
+        runCurrent()
+        assertEquals(listOf(3, 1), pager.state.value.items)
+        assertEquals(null, pager.state.value.error)
+    }
+
     @Test fun resetCancelsOldRequest() = runTest {
         val slow = CompletableDeferred<PageDto<Int>>()
         var source = 0

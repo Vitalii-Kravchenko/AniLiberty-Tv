@@ -155,6 +155,7 @@ fun HomeScreen(
     onExit: () -> Unit,
     onReady: () -> Unit = {},
     holdContent: Boolean = false,
+    splashing: Boolean = false,
     onOpenGenre: (GenreDto) -> Unit = {},
     onOpenFranchise: (String) -> Unit = {},
     viewModel: HomeViewModel = hiltViewModel(),
@@ -210,9 +211,9 @@ fun HomeScreen(
             onWantCover = viewModel::wantCover,
         )
     }
-    // Назад на главной — «Выйти?» (§2.1, §4.3)
+    // Назад на главной — «Выйти?» (§2.1, §4.3); пока поверх заставка — выход сразу, его ловит AppRoot
     var askExit by remember { mutableStateOf(false) }
-    BackHandler { askExit = true }
+    BackHandler(enabled = !splashing) { askExit = true }
     if (askExit) {
         ConfirmDialog(
             title = stringResource(R.string.home_exit_title),
@@ -254,13 +255,14 @@ fun HomeContent(
             onRetry,
             details = state.message,
         )
-        is UiState.Content -> HomeLoaded(state.data, continueItems, loginHint, deviceOnly, onOpenRelease, onPlay, onLogin, onHideHint, onPromoShown, onPromoOpened, newEpisodes, rows, favoriteUpdates, onOpenGenre, onOpenFranchise, covers, onWantCover)
+        is UiState.Content -> HomeLoaded(state.data, onRetry, continueItems, loginHint, deviceOnly, onOpenRelease, onPlay, onLogin, onHideHint, onPromoShown, onPromoOpened, newEpisodes, rows, favoriteUpdates, onOpenGenre, onOpenFranchise, covers, onWantCover)
     }
 }
 
 @Composable
 private fun HomeLoaded(
     data: HomeData,
+    onRetry: () -> Unit,
     continueItems: List<ContinueItem>,
     loginHint: Boolean,
     deviceOnly: Boolean,
@@ -584,7 +586,7 @@ private fun HomeLoaded(
             }
         }
         if (info != null) HeroText(info, Modifier.onSizeChanged { infoHeight = it.height })
-        if (data.offline) OfflineBadge(Modifier.align(Alignment.TopEnd))
+        if (data.offline) OfflineBadge(onRetry, Modifier.align(Alignment.TopEnd))
     }
     promoDialog?.let { p -> PromoDialog(p, onClose = { promoDialog = null }) }
     videoDialog?.let { v -> VideoQrDialog(v, onClose = { videoDialog = null }) }

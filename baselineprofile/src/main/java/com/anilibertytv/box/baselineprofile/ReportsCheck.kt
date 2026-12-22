@@ -139,17 +139,27 @@ abstract class ReportsBase {
 
     protected fun home() = scope.startToHome { stop(); start() }
 
+    /** Сеть по умолчанию; null — сети нет. */
+    private fun network(): String? = sh("dumpsys connectivity").lineSequence().firstOrNull { "Active default network" in it }
+        ?.substringAfter(':')?.trim()?.takeIf { it != "none" }
+
     private fun network(on: Boolean) {
         sh("cmd connectivity airplane-mode ${if (on) "disable" else "enable"}")
         sh("svc wifi ${if (on) "enable" else "disable"}")
         sh("svc data ${if (on) "enable" else "disable"}")
-        val until = SystemClock.elapsedRealtime() + 45_000
+        // у эмулятора телевизора ещё и провод: его выключает только root (adb root в reports-check.sh)
+        sh("ip link set eth0 ${if (on) "up" else "down"}")
+        val until = SystemClock.elapsedRealtime() + 60_000
         while (SystemClock.elapsedRealtime() < until) {
-            val none = sh("dumpsys connectivity").lineSequence().firstOrNull { "Active default network" in it }?.contains("none") ?: false
-            if (none != on) return
+            val id = network()
+            if (!on && id == null) return
+            // включили — ждём, пока система проверит, что интернет есть
+            if (on && id != null && sh("dumpsys connectivity").lineSequence().any { "[$id " in it && "VALIDATED" in it && "NOT_VALIDATED" !in it }) return
             SystemClock.sleep(1_000)
         }
-        error("сеть не ${if (on) "включилась" else "выключилась"}")
+        if (on && network() != null) return log("сеть без отметки VALIDATED")
+        val seen = sh("dumpsys connectivity").lineSequence().filter { "NetworkAgentInfo{" in it || "Active default" in it }.joinToString { it.trim().take(300) }
+        error("сеть не ${if (on) "включилась" else "выключилась"}: $seen; ${sh("ip -o link").lines().joinToString { it.take(60) }}; ${sh("id")}")
     }
 
     protected fun offline() = network(false)
@@ -189,7 +199,7 @@ class ReportsOffline : ReportsBase() {
             start()
             need(By.textContains("Нет соединения"), "плашка", 40_000)
             val ms = SystemClock.elapsedRealtime() - t
-            need(By.text("Подробнее"), "главная", 5_000)
+            need(Section.Home.ready, "главная", 5_000)
             opened(Section.Home)
             "за ${ms / 100 / 10.0} с"
         }
@@ -348,15 +358,20 @@ class ReportsPlayer : ReportsBase() {
             "было $before с, после сети идёт с $after с; без сети: $middle"
         }
         item("42.1b", "Следующая серия включается сама") {
-            play(alias, ep3, dur3 - 40, "конец серии")
-            need(By.textContains("Далее"), "карточка следующей серии", 90_000)
-            shot("42.1b-card")
-            device.wait(Until.gone(By.textContains("Далее")), 60_000)
-            SystemClock.sleep(6_000)
-            val p = position()
-            val now = texts()
-            check(now.any { Regex("(^|\\D)4(\\D|$)").containsMatchIn(it) && "пизод" in it }) { "не 4-я серия: ${now.take(10)}" }
-            "4-я серия идёт, $p с"
+            stop()
+            link("anilibertytv://release/$alias?episode=$ep3&t=${dur3 - 75}")
+            val until = SystemClock.elapsedRealtime() + 150_000
+            var card = false
+            while (SystemClock.elapsedRealtime() < until && !has(By.textStartsWith("Эпизод 4"))) {
+                if (!card && has(By.textContains("Далее"))) { card = true; shot("42.1b-card") }
+                // карточку не трогаем: серия должна смениться без пульта
+                if (!card && !has(controls)) tap(down, 500)
+                SystemClock.sleep(1_000)
+                if (card && !has(By.textContains("Далее"))) { SystemClock.sleep(4_000); tap(down, 900) }
+            }
+            check(has(By.textStartsWith("Эпизод 4"))) { "не 4-я серия: ${texts().take(12)}; карточка «Далее»: $card" }
+            val p = awaitProgress(0, 40_000)
+            "4-я серия идёт, $p с; карточка «Далее» была: $card"
         }
         item("46.5", "«Продолжить» в канале: карточка с плашкой и полосой, OK — с того же места") {
             play(alias, ep3, 700, "серия")
@@ -378,6 +393,8 @@ class ReportsPlayer : ReportsBase() {
         item("43.4", "Просмотренное — первым в «Продолжить просмотр» на главной") {
             home()
             tap(down, 1_500)
+            // между слайдом и рядами — подсказка о входе
+            if ("Войти" in focusWords()) tap(down, 1_500)
             check(has(By.text("Продолжить просмотр"))) { "ряда нет: ${texts().take(15)}" }
             "первая карточка: ${focusWords()}"
         }
@@ -406,10 +423,12 @@ class ReportsPlayer : ReportsBase() {
     }
 
     /** Карточки нашего канала в системном провайдере. */
-    private fun programs(): List<String> =
-        sh("content query --uri content://android.media.tv/preview_program --projection title:short_description:poster_art_uri:intent_uri:weight")
-            .lineSequence().filter { it.startsWith("Row") && "anilibertytv" in it }.toList()
-            .also { log("канал: ${it.size} карточек; ${it.take(2)}") }
+    private fun programs(): List<String> {
+        val out = sh("content query --uri content://android.media.tv/preview_program --projection title:short_description:poster_art_uri:intent_uri:weight")
+        val rows = out.lineSequence().filter { it.startsWith("Row") && "anilibertytv" in it }.toList()
+        log("канал: ${rows.size} карточек; ${if (rows.isEmpty()) out.take(500) else rows.take(2)}")
+        return rows
+    }
 }
 
 /** Фокус, сетки, меню, поиск, страница аниме, заставка. */
@@ -543,7 +562,7 @@ class ReportsNav : ReportsBase() {
             val before = texts().take(6)
             tap(back, 2_000)
             // Назад из поиска ведёт на главную: возвращаемся и смотрим, цел ли запрос
-            if (!has(By.text("Результаты"))) { if (has(By.text("Подробнее"))) opened(Section.Home); scope.open(Section.Search); SystemClock.sleep(1_500) }
+            if (!has(By.text("Результаты"))) { if (has(Section.Home.ready)) opened(Section.Home); scope.open(Section.Search); SystemClock.sleep(1_500) }
             check(has(By.text("Результаты"))) { "запрос пропал: ${texts().take(8)}" }
             "$before"
         }

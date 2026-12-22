@@ -25,6 +25,14 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.ui.platform.LocalContext
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.compose.LocalLifecycleOwner
+import androidx.lifecycle.repeatOnLifecycle
+import com.anilibertytv.box.core.util.isOnline
+import com.anilibertytv.box.core.util.networkBack
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
@@ -62,9 +70,30 @@ fun keepErrorWhileLoading(error: String?, loading: Boolean): String? {
     return error ?: if (loading) last[0] else null
 }
 
-/** Экран ошибки (§4.15): иконка, заголовок, пояснение и «Повторить» с фокусом. */
+/**
+ * Пока на экране ошибка или плашка «Нет соединения»: сеть вернулась — [action], без «Повторить».
+ * Слушаем, только пока экран виден; ушли из приложения и вернулись уже с сетью (Wi-Fi включили в
+ * настройках телевизора) — тоже считается.
+ */
+@Composable
+fun OnNetworkBack(action: () -> Unit) {
+    val context = LocalContext.current
+    val owner = LocalLifecycleOwner.current
+    val latest by rememberUpdatedState(action)
+    LaunchedEffect(context, owner) {
+        var returned = false
+        owner.repeatOnLifecycle(Lifecycle.State.STARTED) {
+            if (returned && isOnline(context)) latest()
+            returned = true
+            networkBack(context).collect { latest() }
+        }
+    }
+}
+
+/** Экран ошибки (§4.15): иконка, заголовок, пояснение и «Повторить» с фокусом; вернулась сеть — повторит сам. */
 @Composable
 fun ErrorState(title: String, text: String, onRetry: () -> Unit, details: String? = null) {
+    OnNetworkBack(onRetry)
     val focus = remember { FocusRequester() }
     LaunchedEffect(Unit) { runCatching { focus.requestFocus() } }
     Column(Modifier.padding(start = AppDimens.SafeH, top = AppDimens.SafeV + 48.dp).widthIn(max = 560.dp)) {
@@ -89,11 +118,12 @@ fun ErrorState(title: String, text: String, onRetry: () -> Unit, details: String
 
 /**
  * «Нет соединения · сохранённая версия»: экран показан из кеша (§6.4). Плашка в правом верхнем
- * углу безопасной зоны ([edge]) или строкой в шапке, где угол занят; фокус не берёт, данные
- * обновятся сами, когда сеть вернётся.
+ * углу безопасной зоны ([edge]) или строкой в шапке, где угол занят; фокус не берёт. Сеть
+ * вернулась — [onOnline]: данные обновляются сами, и плашка исчезает.
  */
 @Composable
-fun OfflineBadge(modifier: Modifier = Modifier, edge: Boolean = true) {
+fun OfflineBadge(onOnline: () -> Unit, modifier: Modifier = Modifier, edge: Boolean = true) {
+    OnNetworkBack(onOnline)
     androidx.compose.foundation.layout.Row(
         modifier
             .then(if (edge) Modifier.padding(top = AppDimens.SafeV, end = AppDimens.SafeH) else Modifier)

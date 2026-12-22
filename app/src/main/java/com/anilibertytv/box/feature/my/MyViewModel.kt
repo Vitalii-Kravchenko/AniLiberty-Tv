@@ -292,6 +292,14 @@ class MyViewModel @Inject constructor(
         if (t == MyTab.History) historyPager?.retry() else pagers[t]?.retry()
     }
 
+    /** Сеть вернулась, а вкладка — из сохранённого: перечитываем её тихо, остальные — когда их откроют. */
+    fun retryIfOffline() {
+        if (!_offline.value) return
+        val t = _tab.value
+        stale += MyTab.entries - t
+        if (t == MyTab.History) historyPager?.refresh() else pagers[t]?.refresh()
+    }
+
     /** Экран снова виден: свежий прогресс с сервера (не чаще раза в 2 мин) и перечитать устаревшее. */
     fun onShown() {
         viewModelScope.launch { runCatching { sync.pullRecent(force = false) } }

@@ -177,13 +177,14 @@ fun ReleaseContent(
             onRetry,
             details = state.message,
         )
-        is UiState.Content -> ReleaseLoaded(state.data, timecodes, onPlay, onOpenRelease, onLogin, onEpisodes, onFranchise, onTeam, account, actions, menu)
+        is UiState.Content -> ReleaseLoaded(state.data, onRetry, timecodes, onPlay, onOpenRelease, onLogin, onEpisodes, onFranchise, onTeam, account, actions, menu)
     }
 }
 
 @Composable
 private fun ReleaseLoaded(
     data: ReleaseData,
+    onRetry: () -> Unit,
     timecodes: Map<String, LocalTimecode>,
     onPlay: (PlayerRoute) -> Unit,
     onOpenRelease: (String) -> Unit,
@@ -275,6 +276,7 @@ private fun ReleaseLoaded(
                     Header(
                         r = r,
                         offline = data.offline,
+                        onOnline = onRetry,
                         timecodes = timecodes,
                         playable = playable,
                         mainRequester = main,
@@ -353,6 +355,7 @@ private fun ReleaseLoaded(
 private fun Header(
     r: ReleaseDto,
     offline: Boolean,
+    onOnline: () -> Unit,
     timecodes: Map<String, LocalTimecode>,
     playable: List<EpisodeDto>,
     mainRequester: FocusRequester,
@@ -391,7 +394,7 @@ private fun Header(
             // без сети: показана сохранённая версия (§6.4); справа сверху места нет — там теги
             if (offline) {
                 Spacer(Modifier.height(10.dp))
-                com.anilibertytv.box.feature.common.OfflineBadge(edge = false)
+                com.anilibertytv.box.feature.common.OfflineBadge(onOnline, edge = false)
             }
             Spacer(Modifier.height(16.dp))
 

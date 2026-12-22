@@ -14,7 +14,7 @@ on:
         default: ""
 
 concurrency:
-  group: reports-check
+  group: reports-check-${{ github.ref }}-${{ inputs.only }}
   cancel-in-progress: false
 
 permissions:
