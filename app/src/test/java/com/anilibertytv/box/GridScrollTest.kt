@@ -6,6 +6,7 @@ import androidx.compose.foundation.gestures.BringIntoViewSpec
 import androidx.compose.foundation.gestures.LocalBringIntoViewSpec
 import androidx.compose.foundation.lazy.grid.LazyGridState
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.test.hasClickAction
 import androidx.compose.ui.test.onFirst
@@ -13,6 +14,7 @@ import androidx.compose.ui.test.isFocused
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performKeyInput
+import androidx.compose.ui.test.performKeyPress
 import androidx.compose.ui.test.pressKey
 import androidx.compose.ui.semantics.getOrNull
 import androidx.compose.ui.test.requestFocus
@@ -283,11 +285,12 @@ class GridScrollTest {
         compose.waitForIdle()
         val tops = compose.onAllNodes(hasClickAction()).fetchSemanticsNodes().map { it.positionInRoot.y }
         val cols = tops.count { it == tops[1] } + 1
-        // название — под постером, вне узла с фокусом: ищем его по левому краю и ближайшее ниже
+        // название — под постером, вне узла с фокусом: ищем его по левому краю и ближайшее ниже.
+        // isPlaced: сетка держит построенными и ряды за экраном, у них остаются старые координаты
         fun focusedIndex(): Int {
             val f = compose.onAllNodes(isFocused()).fetchSemanticsNodes().first().boundsInRoot
             val titles = compose.onAllNodes(hasText("Аниме ", substring = true), useUnmergedTree = true).fetchSemanticsNodes()
-                .filter { it.boundsInRoot.left in (f.left - 6f)..f.center.x && it.boundsInRoot.top >= f.top }
+                .filter { it.layoutInfo.isPlaced && it.boundsInRoot.left in (f.left - 6f)..f.center.x && it.boundsInRoot.top >= f.top }
             val t = titles.minByOrNull { it.boundsInRoot.top } ?: error("нет названия под карточкой в фокусе")
             return t.config[androidx.compose.ui.semantics.SemanticsProperties.Text].joinToString { it.text }.removePrefix("Аниме ").trim().toInt()
         }
@@ -325,5 +328,70 @@ class GridScrollTest {
             assertTrue("карточка в фокусе обрезана сверху: ${f.top}", f.top >= 0f)
             prev = now
         }
+    }
+
+    /**
+     * Удержание ↑ кадр за кадром (жалоба на 0.8.14: «проскальзывает ряд, потом переходит»). Рамка фокуса
+     * и ряды должны двигаться в одном кадре: если сетка уехала, а фокус ещё на прежней карточке,
+     * та на пару кадров оказывается рядом ниже — это и видно как проскальзывание.
+     */
+    @Test fun holdingUpMovesRowAndFocusTogether() {
+        val all = (0 until 150).map { i ->
+            // названия разной длины: высота рядов разная, как в настоящем каталоге
+            Samples.others[i % Samples.others.size].copy(id = 1000 + i, alias = "h$i", name = NameDto(if (i / 7 % 2 == 0) "Аниме $i" else "Аниме $i с длинным названием в две строки"))
+        }
+        compose.setContent {
+            AniLibertyTheme {
+                AppScaffold(RailItem.Genres, {}) { GenreContent("Драма", PagedState(all, total = 150, loading = false), {}, {}, {}) }
+            }
+        }
+        compose.waitForIdle()
+        compose.mainClock.advanceTimeBy(2_000)
+        compose.waitForIdle()
+        fun focused() = compose.onAllNodes(isFocused()).fetchSemanticsNodes().firstOrNull()?.boundsInRoot ?: Rect.Zero
+        fun index(): Int {
+            val f = focused()
+            return compose.onAllNodes(hasText("Аниме ", substring = true), useUnmergedTree = true).fetchSemanticsNodes()
+                .filter { it.layoutInfo.isPlaced && it.boundsInRoot.left in (f.left - 6f)..f.center.x && it.boundsInRoot.top >= f.top }
+                .minByOrNull { it.boundsInRoot.top }?.config?.getOrNull(androidx.compose.ui.semantics.SemanticsProperties.Text)
+                ?.joinToString { it.text }?.removePrefix("Аниме ")?.trim()?.substringBefore(' ')?.toInt() ?: -1
+        }
+        val rowTops = compose.onAllNodes(hasClickAction()).fetchSemanticsNodes().map { it.positionInRoot.y }
+        val cols = rowTops.count { it == rowTops[1] } + 1
+        press(Key.DirectionRight)
+        press(Key.DirectionRight)
+        compose.onRoot().performKeyInput { keyDown(Key.DirectionDown); advanceEventTime(2_000); keyUp(Key.DirectionDown) }
+        compose.mainClock.advanceTimeBy(1_000)
+        compose.waitForIdle()
+
+        // повторы шлём сами, как Android: первый через 400 мс, дальше каждые 50 мс, — и смотрим каждый кадр
+        val path = mutableListOf(index() to focused().top)
+        val t0 = android.os.SystemClock.uptimeMillis()
+        var sent = 0
+        compose.mainClock.autoAdvance = false // иначе проверка сама прокручивает промежуточные кадры
+        for (frame in 0 until 110) {
+            val ms = frame * 16L
+            val due = if (ms < 400) 1 else 2 + ((ms - 400) / 50).toInt()
+            if (sent < due) {
+                val e = android.view.KeyEvent(t0, t0 + ms, android.view.KeyEvent.ACTION_DOWN, android.view.KeyEvent.KEYCODE_DPAD_UP, sent)
+                compose.onRoot().performKeyPress(androidx.compose.ui.input.key.KeyEvent(e))
+                sent++
+            }
+            compose.mainClock.advanceTimeBy(16)
+            path += index() to focused().top
+        }
+        compose.onRoot().performKeyPress(
+            androidx.compose.ui.input.key.KeyEvent(android.view.KeyEvent(t0, t0 + 1_800, android.view.KeyEvent.ACTION_UP, android.view.KeyEvent.KEYCODE_DPAD_UP, 0)),
+        )
+        compose.mainClock.autoAdvance = true
+        // первое нажатие — ещё не удержание: сетка едет плавно, и карточка пару кадров за верхним краем (top = 0)
+        val held = path.drop(26)
+        assertTrue("фокус пропал или за краем: $held", held.none { it.second == 0f })
+        val steps = held.zipWithNext().filter { (a, b) -> a.first != b.first }
+        assertTrue("удержание ↑ почти не двигает фокус: ${held.map { it.first }.distinct()}", steps.size >= 10)
+        steps.forEach { (a, b) -> assertEquals("фокус перескочил: ${a.first} → ${b.first}", a.first - cols, b.first) }
+        // рамка стоит на месте, а едут ряды под ней — в каждом кадре
+        val top = held.last().second
+        held.forEachIndexed { n, (i, y) -> assertTrue("кадр $n: карточка $i на ${y - top} px мимо верхнего ряда; $held", kotlin.math.abs(y - top) < 4f) }
     }
 }

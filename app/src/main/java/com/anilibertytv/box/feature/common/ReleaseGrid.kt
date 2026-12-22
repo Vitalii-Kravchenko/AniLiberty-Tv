@@ -24,7 +24,6 @@ import androidx.compose.foundation.lazy.layout.LazyLayoutCacheWindow
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.rememberCoroutineScope
-import androidx.compose.runtime.withFrameNanos
 import androidx.compose.foundation.gestures.scrollBy
 import androidx.compose.ui.focus.FocusDirection
 import androidx.compose.ui.focus.onFocusChanged
@@ -42,10 +41,12 @@ import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.withFrameNanos
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.snapshotFlow
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.launch
 import com.anilibertytv.box.core.designsystem.LocalDpadHold
 import androidx.compose.foundation.lazy.grid.LazyGridLayoutInfo
@@ -66,6 +67,7 @@ import com.anilibertytv.box.core.designsystem.AppIcons
 import com.anilibertytv.box.core.designsystem.AppType
 import com.anilibertytv.box.core.designsystem.GridDimens
 import com.anilibertytv.box.core.designsystem.EdgeScroll
+import com.anilibertytv.box.core.designsystem.rowDistance
 import com.anilibertytv.box.core.designsystem.GridPoster
 import com.anilibertytv.box.core.designsystem.Skeleton
 import com.anilibertytv.box.core.designsystem.gridLayout
@@ -184,29 +186,36 @@ fun ReleaseGrid(
             if (i !in list.indices || t !in list.indices) return@onPreviewKeyEvent false
             val info = state.layoutInfo
             val cur = info.visibleItemsInfo.firstOrNull { it.key == list[i].id } ?: return@onPreviewKeyEvent false
-            if (info.visibleItemsInfo.any { it.index == cur.index + dir * cols }) return@onPreviewKeyEvent false
+            val holding = hold?.holding == true
+            // одно нажатие в ряд, который уже в раскладке, — обычный переход фокуса и плавная прокрутка
+            if (!holding && info.visibleItemsInfo.any { it.index == cur.index + dir * cols }) return@onPreviewKeyEvent false
             busy[0] = true
-            scope.launch {
+            // Удержание: прокрутка и фокус — в одном кадре (UNDISPATCHED: прямо здесь, а не позже). Раньше между ними
+            // проходило два кадра: ряд съезжал вниз вместе с рамкой, и только потом рамка переходила
+            // выше, — а через шаг, наоборот, рамка уходила за край и сетка догоняла её («проскальзывает»).
+            // Только scrollBy: scrollToItem сбрасывает заранее построенные ряды ([rememberTvGridState]),
+            // и при удержании ↑ каждый ряд строился с нуля прямо в кадре (0.8.14)
+            scope.launch(start = CoroutineStart.UNDISPATCHED) {
                 try {
-                    if (hold?.holding == true) {
-                        // удержание: ряд-цель сразу встаёт к верху ровно по своему краю. Раньше сетка
-                        // сдвигалась на высоту текущего ряда, а у ряда выше она другая (название в одну
-                        // или две строки) — и после фокуса прокрутка доводила ряд ещё раз: при удержании ↑
-                        // картинка шла двойными рывками, будто карточки пропускались
-                        state.scrollToItem(cur.index + dir * cols)
-                    } else {
-                        // одно нажатие: сдвигаем ровно настолько, чтобы край ряда-цели появился на экране,
-                        // а довести его до места — плавно — остаётся обычной прокрутке к фокусу
-                        val need = if (dir < 0) {
-                            info.viewportStartOffset - (cur.offset.y - gapPx) + 2f
-                        } else {
-                            val rowH = info.visibleItemsInfo.filter { it.offset.y == cur.offset.y }.maxOf { it.size.height }
-                            cur.offset.y + rowH + gapPx - info.viewportEndOffset + 2f
-                        }
+                    fun target() = state.layoutInfo.visibleItemsInfo.firstOrNull { it.index == cur.index + dir * cols }
+                    fun rowHeight(y: Int) = state.layoutInfo.visibleItemsInfo.filter { it.offset.y == y }.maxOf { it.size.height }
+                    // ряда-цели нет в раскладке — показываем его край: теперь известен точный верх
+                    if (target() == null) {
+                        val need = if (dir < 0) info.viewportStartOffset - (cur.offset.y - gapPx) + 2f
+                        else cur.offset.y + rowHeight(cur.offset.y) + gapPx - info.viewportEndOffset + 2f
                         if (need > 0f) state.scrollBy(dir * need)
                     }
-                    withFrameNanos { }
-                    withFrameNanos { }
+                    // удержание: сразу ставим ряд на место — туда же, куда его привела бы прокрутка
+                    // к фокусу ([EdgeScroll]); одно нажатие она довезёт сама, плавно
+                    val row = if (holding) target() else null
+                    if (row != null) {
+                        val now = state.layoutInfo
+                        val top = (row.offset.y + now.beforeContentPadding).toFloat()
+                        val d = rowDistance(top, rowHeight(row.offset.y).toFloat(), now.viewportSize.height.toFloat(), roomPx, roomPx, aligned())
+                        if (d != 0f) state.scrollBy(d)
+                    }
+                    // одно нажатие: плавной прокрутке к фокусу нужна карточка, уже поставленная на место
+                    if (!holding) repeat(2) { withFrameNanos { } }
                     val req = requesters[t]
                     if (req == null || !runCatching { req.requestFocus() }.getOrDefault(false)) {
                         focusManager.moveFocus(if (dir < 0) FocusDirection.Up else FocusDirection.Down)
