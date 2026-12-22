@@ -7,6 +7,21 @@ import kotlinx.serialization.Serializable
 data class DiagEntry(val timeMs: Long, val level: Char, val tag: String, val message: String) {
     /** Строка для отчёта и файла: «2026-12-15 23:41:05 E net: GET aniliberty.top/api/v1/… → 503». */
     fun line(format: (Long) -> String): String = "${format(timeMs)} $level $tag: $message"
+
+    /**
+     * Показывать ли зрителю в «Журнале ошибок»: только сбои, из-за которых у него что-то не
+     * загрузилось или не сыграло (уровень «E»). «W» и «I» — технические записи: рекламы нет,
+     * зеркало сменилось, попытка повторена, пропал Wi-Fi; они уходят только с отчётом. Записи
+     * «net» — отдельные попытки запросов: их итог пишет «load» (и старые версии писали их как «E»).
+     */
+    val forViewer: Boolean get() = level == 'E' && tag != TAG_ATTEMPT
+
+    companion object {
+        /** Отдельная попытка запроса; удался ли он в итоге, отсюда не видно. */
+        const val TAG_ATTEMPT = "net"
+        /** Данные не загрузились ни с одного зеркала или ответ не разобрался. */
+        const val TAG_LOAD = "load"
+    }
 }
 
 /**

@@ -33,6 +33,7 @@ jobs:
           - { name: "Плеер и канал", class: ReportsPlayer, profile: tv_1080p, scale: "1.0" }
           - { name: "Фокус, поиск, заставка", class: ReportsNav, profile: tv_1080p, scale: "1.0" }
           - { name: "Каталог, меню, поля, даты", class: ReportsScreens, profile: tv_1080p, scale: "1.0" }
+          - { name: "Новое в 0.8.18", class: ReportsFresh, profile: tv_1080p, scale: "1.0" }
           - { name: "Стили заставки", class: ReportsSaver, profile: tv_1080p, scale: "1.0" }
           # «Серии заранее» включаются, когда на диске есть место на две серии сверх запаса системы
           - { name: "Серии заранее", class: ReportsPrefetch, profile: tv_1080p, scale: "1.0", disk: "24G" }

@@ -1,5 +1,8 @@
 package com.anilibertytv.box
 
+import com.anilibertytv.box.core.designsystem.AnimationMode
+import com.anilibertytv.box.core.diag.VideoStats
+import com.anilibertytv.box.core.diag.DeviceStats
 import androidx.activity.ComponentActivity
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
@@ -90,7 +93,7 @@ class ReportTest {
         var sent = 0
         var closed = 0
         show { ReportDialog(step, onSend = { sent++ }, onDismiss = { closed++ }) }
-        compose.onNode(hasText("Журнал ошибок: 12 записей")).assertExists()
+        compose.onNode(hasText("Технический журнал: 12 записей")).assertExists()
         compose.onNode(hasText("Сеть Wi-Fi · зеркало anilibria.top")).assertExists()
         // фокус на «Отправить»: отчёт пользователь открыл сам
         compose.onNode(hasText("Отправить") and isFocused()).assertExists()
@@ -110,7 +113,7 @@ class ReportTest {
         var skipped = 0
         show { ReportDialog(ReportStep.CrashPrompt(ReportDraft("R-M4XP", device, log.take(1), crash)), onSend = {}, onDismiss = { skipped++ }) }
         compose.onNode(hasText("Приложение закрылось с ошибкой")).assertExists()
-        compose.onNode(hasText("Журнал ошибок: 1 запись и стек последнего падения")).assertExists()
+        compose.onNode(hasText("Технический журнал: 1 запись и стек последнего падения")).assertExists()
         shot("report-crash")
         compose.onNode(hasText("Не отправлять") and hasClickAction()).requestFocus()
         key(Key.DirectionCenter)
@@ -224,8 +227,8 @@ class ReportTest {
 
     private val entries = listOf(
         DiagEntry(1_797_000_000_000, 'E', "player", "frieren · эпизод 3 · 1080p: ERROR_CODE_IO_NETWORK_CONNECTION_FAILED"),
-        DiagEntry(1_796_999_000_000, 'W', "mirror", "https://anilibria.top не отвечает, теперь https://aniliberty.top"),
-        DiagEntry(1_796_998_000_000, 'E', "net", "anilibria.top/api/v1/anime/releases/latest: UnknownHostException"),
+        DiagEntry(1_796_999_000_000, 'E', "load", "сервер AniLiberty ответил ошибкой 503: /anime/releases/latest"),
+        DiagEntry(1_796_998_000_000, 'E', "update", "обновление 0.8.18: файл не прошёл проверку (размер, SHA-256 или подпись)"),
     )
 
     @Test fun aboutSupportAndLog() {
@@ -381,6 +384,45 @@ class ReportTest {
     @Test fun frameOverlay720pFont130() {
         show(1.3f) { FrameOverlay(FrameStats(fps = 60, janky = 123, total = 10_000, worstMs = 67)) }
         shot("frame-overlay-720p-font130")
+    }
+
+    private val screen60 = DeviceStats(3840, 2160, 60f, appMb = 310, freeMb = 540)
+
+    /** Экран и приложение; в плеере — ещё серия и поток (просьба с приставки: в каких герцах монитор и аниме). */
+    @Test fun frameOverlayShowsScreenAndVideo() {
+        var device by mutableStateOf(screen60)
+        var video by mutableStateOf<VideoStats?>(null)
+        var compiled by mutableStateOf<Boolean?>(false)
+        show { FrameOverlay(FrameStats(fps = 58, janky = 12, total = 1400, worstMs = 41), device = device, video = video, compiled = compiled, animations = AnimationMode.Full) }
+        compose.onNode(hasText("Экран 3840×2160 · 60 Гц · анимации полные")).assertExists()
+        compose.onNode(hasText("Память 310 МБ · свободно 540 МБ · код ещё не скомпилирован")).assertExists()
+        compose.onNode(hasText("Аниме", substring = true)).assertDoesNotExist()
+        shot("frame-overlay-screen")
+        compiled = true
+        video = VideoStats(1920, 1080, fps = 23.976f, codec = "H.264", dropped = 3, bufferSec = 32, netMbps = 45.4f)
+        compose.waitForIdle()
+        compose.onNode(hasText("Аниме 1920×1080 · 23,976 к/с · на 60 Гц неровно")).assertExists()
+        compose.onNode(hasText("H.264 · потеряно кадров 3 · буфер 32 с · сеть 45 Мбит/с")).assertExists()
+        shot("frame-overlay-video")
+        device = screen60.copy(refreshHz = 23.976f)
+        compose.waitForIdle()
+        compose.onNode(hasText("Аниме 1920×1080 · 23,976 к/с · ровно, ×1")).assertExists()
+        video = VideoStats(1920, 1080, codec = "H.265", software = true)
+        compose.waitForIdle()
+        compose.onNode(hasText("Аниме 1920×1080 · к/с измеряем")).assertExists()
+        compose.onNode(hasText("H.265 на процессоре", substring = true)).assertExists()
+    }
+
+    @Config(qualifiers = "ru-w960dp-h540dp-land-television-tvdpi")
+    @Test fun frameOverlayVideo720pFont130() {
+        show(1.3f) {
+            FrameOverlay(
+                FrameStats(fps = 60, janky = 123, total = 10_000, worstMs = 67), device = screen60.copy(refreshHz = 59.94f),
+                video = VideoStats(1920, 1080, fps = 23.976f, codec = "H.265", software = true, dropped = 1234, bufferSec = 40, netMbps = 145f),
+                compiled = false, animations = AnimationMode.Reduced,
+            )
+        }
+        shot("frame-overlay-video-720p-font130")
     }
 
     @Config(qualifiers = "ru-w960dp-h540dp-land-television-tvdpi")

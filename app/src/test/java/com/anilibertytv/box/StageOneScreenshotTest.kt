@@ -159,6 +159,14 @@ class StageOneScreenshotTest {
                 Player(ui = Samples.player.copy(settings = Samples.player.settings.copy(showEndTime = true)), controls = true)
             }
             shot("s1-player-episodes$sfx", fs) { Player(controls = true, panel = PlayerPanel.Episodes) }
+            // у серий нет кадров (старые релизы, жалоба с приставки): куски постера с номером, у просмотренных ✓
+            shot("s1-player-episodes-nostills$sfx", fs) {
+                Player(ui = Samples.player.copy(episodes = Samples.player.episodes.map { it.copy(preview = null) }), controls = true, panel = PlayerPanel.Episodes)
+            }
+            shot("s1-player-next-nostill$sfx", fs, settle = 3_000) {
+                val bare = Samples.episodes.map { it.copy(preview = null) }
+                Player(ui = Samples.player.copy(episode = bare[3], episodes = bare), tick = playing.copy(positionMs = 1_420_000, segment = null, nextCard = true))
+            }
             shot("s1-player-quality$sfx", fs) { Player(controls = true, panel = PlayerPanel.Quality) }
             shot("s1-player-resume$sfx", fs) { Player(ui = Samples.player.copy(resumeAsk = 751), tick = paused) }
             shot("s1-player-next$sfx", fs, settle = 3_000) {

@@ -156,18 +156,23 @@ abstract class ReportsBase {
     /** Раздел настроек по номеру (порядок — SettingsSection); фокус — на первом пункте справа. */
     protected fun settings(n: Int) {
         scope.open(Section.Settings); SystemClock.sleep(1_000)
+        // настройки помнят раздел, где были в прошлый раз: сначала к первому
+        repeat(11) { tap(up, 200) }
         repeat(n) { tap(down, 300) }
         tap(ok, 1_500)
     }
 
-    /** ↓, пока фокус не дойдёт до строки с этим текстом. */
+    /** ↓, пока фокус не дойдёт до строки с таким заголовком («Заставка», а не «Заставка на паузе»). */
     protected fun toRow(text: String, max: Int = 20) {
-        repeat(max) { if (text in focusWords()) return; tap(down, 450) }
+        repeat(max) { if (focusWords().split(" / ").any { it == text }) return; tap(down, 450) }
         error("не дошли до «$text», фокус: ${focusWords()}; на экране: ${texts().take(15)}")
     }
 
-    protected fun pick(text: String) {
-        val o = checkNotNull(device.findObject(By.text(text))) { "нет «$text»: ${texts().take(15)}" }
+    protected fun pick(text: String) = pick(By.text(text), text)
+    protected fun pickStart(text: String) = pick(By.textStartsWith(text), text)
+
+    private fun pick(what: BySelector, text: String) {
+        val o = checkNotNull(device.findObject(what)) { "нет «$text»: ${texts().take(60)}" }
         check(goTo(o.visibleBounds)) { "не дошли до «$text», фокус: ${focusWords()}" }
         tap(ok, 1_500)
     }
@@ -385,6 +390,9 @@ abstract class ReportsVideo : ReportsBase() {
 
     /** Кнопка управления плеера: от «Паузы» в сторону [side], пока подпись не совпадёт. */
     protected fun toControl(name: String, side: Int) {
+        // управление уже видно — фокус может быть где угодно: ждём, пока скроется, и открываем с «Паузы»
+        val until = SystemClock.elapsedRealtime() + 12_000
+        while (has(controls) && SystemClock.elapsedRealtime() < until) SystemClock.sleep(500)
         showControls()
         for (n in 0..8) { if (name in focusWords()) return; tap(side, 350) }
         error("не дошли до «$name», фокус: ${focusWords()}")

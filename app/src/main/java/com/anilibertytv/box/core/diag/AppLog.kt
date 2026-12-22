@@ -1,5 +1,6 @@
 package com.anilibertytv.box.core.diag
 
+import kotlinx.coroutines.flow.update
 import android.content.Context
 import com.anilibertytv.shared.diag.DiagEntry
 import com.anilibertytv.shared.diag.DiagLog
@@ -33,24 +34,29 @@ class AppLog @Inject constructor(@ApplicationContext context: Context) {
     private val log = DiagLog()
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
     private var saving: Job? = null
-    private val _count = MutableStateFlow(0)
-    /** Число записей: «Журнал ошибок · 12». */
-    val count: StateFlow<Int> = _count.asStateFlow()
+    private val _revision = MutableStateFlow(0)
+    /** Растёт с каждым изменением журнала (число записей не годится: полный журнал всегда 200). */
+    val revision: StateFlow<Int> = _revision.asStateFlow()
 
     init {
         scope.launch {
             runCatching { log.restore(json.decodeFromString(ListSerializer(DiagEntry.serializer()), file.readText())) }
-            _count.value = log.snapshot().size
+            _revision.update { it + 1 }
         }
     }
 
+    /** Сбой, который заметил зритель: виден в «Журнале ошибок» и уходит с отчётом. */
     fun e(tag: String, message: String) = add('E', tag, message)
+
+    /** Техническая запись о сбое, с которым приложение справилось само или который не наш: только в отчёт. */
     fun w(tag: String, message: String) = add('W', tag, message)
+
+    /** Техническая справка: только в отчёт. */
     fun i(tag: String, message: String) = add('I', tag, message)
 
     private fun add(level: Char, tag: String, message: String) {
         log.add(level, tag, message, System.currentTimeMillis())
-        _count.value = log.snapshot().size
+        _revision.update { it + 1 }
         if (saving?.isActive == true) return
         saving = scope.launch {
             delay(2_000)
@@ -66,13 +72,15 @@ class AppLog @Inject constructor(@ApplicationContext context: Context) {
         }
     }
 
-    fun entries(): List<DiagEntry> = log.snapshot()
+    /** То, что видит зритель: только сбои, которые его касаются ([DiagEntry.forViewer]). */
+    fun entries(): List<DiagEntry> = log.snapshot().filter { it.forViewer }
 
+    /** Весь журнал вместе с техническими записями — для отчёта. */
     fun lines(): List<String> = log.snapshot().map { it.line(::format) }
 
     fun clear() {
         log.clear()
-        _count.value = 0
+        _revision.update { it + 1 }
         scope.launch { saveNow() }
     }
 

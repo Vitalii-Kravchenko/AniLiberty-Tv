@@ -1,5 +1,6 @@
 package com.anilibertytv.box.core.update
 
+import com.anilibertytv.box.core.util.hasInternet
 import android.content.Context
 import com.anilibertytv.box.core.diag.AppLog
 import com.anilibertytv.shared.update.UpdateChecker
@@ -30,6 +31,7 @@ object UpdateModule {
             installer = ApkInstaller(context),
             prefs = UpdatePrefs(context),
             scope = CoroutineScope(SupervisorJob() + Dispatchers.Default),
-            log = { warn, msg -> if (warn) appLog.w("update", msg) else appLog.i("update", msg) },
+            // загрузка сорвалась без интернета — не ошибка приложения: только в отчёт
+            log = { error, msg -> if (error && hasInternet(context)) appLog.e("update", msg) else appLog.i("update", msg) },
         )
 }

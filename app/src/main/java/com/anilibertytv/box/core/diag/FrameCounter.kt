@@ -27,6 +27,35 @@ data class FrameStats(
     val jankPercent: Float get() = if (total == 0L) 0f else janky * 100f / total
 }
 
+/** Экран и приложение — вторая и третья строки счётчика. */
+data class DeviceStats(
+    /** Что приставка выводит на экран: разрешение и частота текущего режима. */
+    val width: Int,
+    val height: Int,
+    val refreshHz: Float,
+    /** Память приложения и свободная память приставки, МБ. */
+    val appMb: Int,
+    val freeMb: Int,
+)
+
+/** Видео в плеере — ещё две строки, только пока плеер открыт. */
+data class VideoStats(
+    val width: Int = 0,
+    val height: Int = 0,
+    /** Частота кадров самой серии (по меткам времени кадров); null — ещё не измерили. */
+    val fps: Float? = null,
+    /** «H.264», «H.265»… */
+    val codec: String? = null,
+    /** Декодирует процессор, а не видеочип: на слабой приставке кадры будут теряться. */
+    val software: Boolean = false,
+    /** Кадры, которые декодер не успел показать вовремя, с начала серии. */
+    val dropped: Int = 0,
+    /** Сколько секунд уже загружено вперёд. */
+    val bufferSec: Int = 0,
+    /** Скорость сети по последним загрузкам, Мбит/с. */
+    val netMbps: Float = 0f,
+)
+
 /**
  * Скрытый счётчик пропущенных кадров (§3.5 «Как проверяем», §10.1 этап 6): включается
  * 7 нажатиями на версию в «О приложении», живёт до перезапуска приложения. Кадры приходят
@@ -40,6 +69,17 @@ class FrameCounter @Inject constructor() {
 
     private val _stats = MutableStateFlow(FrameStats())
     val stats: StateFlow<FrameStats> = _stats.asStateFlow()
+
+    private val _video = MutableStateFlow<VideoStats?>(null)
+    /** Что играет сейчас; null — плеер закрыт. */
+    val video: StateFlow<VideoStats?> = _video.asStateFlow()
+
+    private val _compiled = MutableStateFlow<Boolean?>(null)
+    /** Скомпилирован ли код по профилю: до этого (сразу после обновления) рывки ожидаемы. null — ещё не знаем. */
+    val compiled: StateFlow<Boolean?> = _compiled.asStateFlow()
+
+    fun onVideo(v: VideoStats?) { _video.value = v }
+    fun onCompiled(done: Boolean) { _compiled.value = done }
 
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
     private var ticker: Job? = null

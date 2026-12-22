@@ -232,11 +232,49 @@ class PlayerKeysTest {
     }
 
     @Test fun skipButtonTakesFocusAndOkSkips() {
+        compose.mainClock.autoAdvance = false // иначе тест сам дождётся конца отсчёта кнопки
         tick.value = tick.value.copy(positionMs = 30_000, segment = PlaybackRules.Segment.Opening)
         start()
         compose.onNode(isFocused() and hasText("Пропустить опенинг")).assertExists()
         press(Key.DirectionCenter)
         assertTrue(actions.calls.toString(), "skip" in actions.calls)
+    }
+
+    /**
+     * Просьба с приставки: опенинг хочется посмотреть, а кнопка мешает. Через 8 с просмотра она
+     * уходит сама, OK снова ставит паузу; меню показывает её опять, и на неё можно перейти.
+     */
+    @Test fun skipButtonLeavesByItself() {
+        compose.mainClock.autoAdvance = false
+        // часы стоят, пока их не двинут: сначала изменения доходят до экрана, потом идёт время
+        fun pass(ms: Long) { compose.waitForIdle(); compose.mainClock.advanceTimeBy(ms); compose.waitForIdle() }
+        tick.value = tick.value.copy(positionMs = 30_000, segment = PlaybackRules.Segment.Opening)
+        start()
+        val skip = hasText("Пропустить опенинг")
+        compose.onNode(isFocused() and skip).assertExists()
+        // на паузе отсчёт стоит
+        tick.value = tick.value.copy(isPlaying = false)
+        pass(20_000)
+        compose.onNode(skip).assertExists()
+        tick.value = tick.value.copy(isPlaying = true)
+        pass(6_000)
+        compose.onNode(isFocused() and skip).assertExists()
+        pass(3_000)
+        compose.onNode(skip).assertDoesNotExist()
+        press(Key.DirectionCenter); pass(500)
+        assertEquals(listOf("pause"), actions.calls)
+        // меню открыто — кнопка снова есть, но фокус себе не забирает
+        compose.onNode(isFocused() and hasContentDescription("Пауза")).assertExists()
+        compose.onNode(skip).assertExists()
+        press(Key.DirectionUp); pass(200)
+        press(Key.DirectionUp); pass(200)
+        compose.onNode(isFocused() and skip).assertExists()
+        press(Key.DirectionCenter); pass(200)
+        assertTrue(actions.calls.toString(), "skip" in actions.calls)
+        // меню скрылось само — кнопки снова нет
+        pass(5_000)
+        compose.onNode(skip).assertDoesNotExist()
+        compose.onNode(hasContentDescription("Пауза"), useUnmergedTree = true).assertDoesNotExist()
     }
 
     @Test fun nextCardBackCancels() {
@@ -309,6 +347,7 @@ class PlayerKeysTest {
         press(Key.DirectionCenter)
         compose.mainClock.advanceTimeBy(300)
         assertTrue(actions.calls.toString(), actions.calls.size > before)
+        compose.waitForIdle() // нажатие доходит до экрана, и только потом идёт время
         compose.mainClock.advanceTimeBy(6_000)
         press(Key.DirectionLeft)
         press(Key.DirectionRight)

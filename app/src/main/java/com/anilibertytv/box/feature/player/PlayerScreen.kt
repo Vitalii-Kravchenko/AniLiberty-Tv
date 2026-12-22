@@ -1,5 +1,10 @@
 package com.anilibertytv.box.feature.player
 
+import kotlinx.coroutines.withContext
+import com.anilibertytv.box.core.designsystem.RealTimeMotion
+import com.anilibertytv.box.core.datastore.SkipMode
+import androidx.compose.animation.core.LinearEasing
+import androidx.compose.animation.core.Animatable
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.platform.LocalResources
 import androidx.activity.compose.BackHandler
@@ -122,7 +127,7 @@ fun PlayerScreen(onBack: () -> Unit, onOpenRelease: (String) -> Unit, onPlayRele
     val player by vm.player.collectAsStateWithLifecycle()
     val actions = remember(vm) { VmActions(vm) }
     // частота экрана под серию (§14 п.1)
-    MatchFrameRate(player, ui.settings.frameRate, vm::logInfo)
+    MatchFrameRate(player, ui.settings.frameRate, vm::logInfo, vm.frames)
 
     // плеер освобождается в onStop и создаётся заново в onStart (§5.4)
     val lifecycle = LocalLifecycleOwner.current.lifecycle
@@ -219,14 +224,27 @@ fun PlayerContent(
     val showNext = nextCard && !blocking && !dialog && panel == null && ui.next != null
     // пока видна карточка «Следующая серия», «Пропустить эндинг» не показываем: она лежала под
     // карточкой и забирала фокус по → с «Смотреть»; дальше эндинга и так только следующая серия
-    val showSkip = segment != null && !blocking && !dialog && panel == null && !showNext
+    val skipAllowed = segment != null && !blocking && !dialog && panel == null && !showNext
+    // «вручную»: кнопка не висит весь опенинг — через 8 с просмотра уходит сама (просьба с приставки:
+    // мешает тем, кто хочет его посмотреть). Меню плеера показывает её снова, пока идёт отрезок
+    val skipLeft = remember(segment) { Animatable(1f) }
+    var skipGone by remember(segment) { mutableStateOf(false) }
+    val skipMode = if (segment == PlaybackRules.Segment.Opening) ui.settings.skipOpening else ui.settings.skipEnding
+    val showSkip = skipAllowed && (controls || !skipGone)
+    val skipTicks = showSkip && !skipGone && skipMode == SkipMode.Manual && isPlaying && !controls && !seekMini && !saver
+    LaunchedEffect(skipLeft, skipTicks) {
+        if (!skipTicks) return@LaunchedEffect
+        // отсчёт — в реальном времени при любом режиме «Анимации» (§3.5 п.10); с меню и на паузе стоит
+        withContext(RealTimeMotion) { skipLeft.animateTo(0f, tween((SKIP_VISIBLE_MS * skipLeft.value).toInt(), easing = LinearEasing)) }
+        skipGone = true
+    }
 
     val cardFocus = remember { booleanArrayOf(false) }
     val skipFocus = remember { booleanArrayOf(false) }
     // OK при скрытом интерфейсе срабатывает на нажатие, а кнопка Play в фокусе — на отпускание той
     // же клавиши: без этого флага пауза тут же снималась (значок мигал). Отпускание проглатываем
     var swallowOkUp by remember { mutableStateOf(false) }
-    fun focusIdle() = if (showSkip) f.skip else if (showNext) f.next else f.root
+    fun focusIdle() = if (skipAllowed && !skipGone) f.skip else if (showNext) f.next else f.root
 
     fun showControls(focus: FocusRequester? = f.play) {
         controls = true
@@ -533,18 +551,25 @@ fun PlayerContent(
             SeekOnlyOverlay(ui, tick, Modifier.fillMaxSize(), preview)
         }
 
-        if (showSkip) {
+        // отсчёт кончился: кнопка живёт вместе с меню — появляется и гаснет с ним
+        if (showSkip || (skipAllowed && controlsLeft)) {
             SkipButton(
                 segment = segment!!,
-                mode = if (segment == PlaybackRules.Segment.Opening) ui.settings.skipOpening else ui.settings.skipEnding,
+                mode = skipMode,
                 lifted = controls,
                 raised = seekMini,
                 focus = f,
                 onSkip = actions::skip,
                 onHiddenKey = { e -> if (!controls) hiddenKey(e, allowOk = false) else false },
                 modifier = Modifier.align(Alignment.BottomEnd)
-                    .graphicsLayer { alpha = skipAlpha.value * (1f - saverAlpha.value) }
+                    .graphicsLayer {
+                        // последние доли отсчёта кнопка гаснет, а не пропадает рывком
+                        val own = if (skipGone) controlsAlpha.value else if (controls) 1f else (skipLeft.value / SKIP_FADE_PART).coerceAtMost(1f)
+                        alpha = own * skipAlpha.value * (1f - saverAlpha.value)
+                    }
                     .onFocusChanged { skipFocus[0] = it.hasFocus },
+                remaining = if (skipMode == SkipMode.Manual) ({ skipLeft.value }) else null,
+                active = showSkip,
             )
         }
 
@@ -626,6 +651,12 @@ fun PlayerContent(
         }
     }
 }
+
+/** Сколько «Пропустить опенинг / эндинг» видно без меню (§2.2). */
+internal const val SKIP_VISIBLE_MS = 8_000
+
+/** Последние 5 % отсчёта (0,4 с) кнопка гаснет. */
+private const val SKIP_FADE_PART = 0.05f
 
 /** Все FocusRequester плеера в одном месте. */
 class PlayerFocus {

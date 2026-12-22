@@ -1,5 +1,6 @@
 package com.anilibertytv.box.feature.catalog
 
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.snapshotFlow
 import com.anilibertytv.box.core.designsystem.Motion
@@ -115,6 +116,7 @@ fun CatalogScreen(onOpenRelease: (String) -> Unit, viewModel: CatalogViewModel =
     val results by viewModel.results.collectAsStateWithLifecycle()
     val lucky by viewModel.luckyLoading.collectAsStateWithLifecycle()
     LaunchedEffect(viewModel) { viewModel.open.collect(onOpenRelease) }
+    DisposableEffect(viewModel) { onDispose { viewModel.cancelLucky() } }
     val actions = remember(viewModel, onOpenRelease) {
         object : CatalogActions {
             override fun update(change: (CatalogFilter) -> CatalogFilter) = viewModel.update(change)

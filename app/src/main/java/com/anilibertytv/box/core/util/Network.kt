@@ -18,6 +18,17 @@ fun isOnline(context: Context): Boolean {
 }
 
 /**
+ * Интернет правда есть: система проверила сеть. Wi-Fi может работать, а интернета за роутером не быть —
+ * [isOnline] этого не различает. Там, где адрес проверки закрыт, система интернет «не подтвердит»,
+ * поэтому решать, можно ли грузить, по этому признаку нельзя: он только для журнала.
+ */
+fun hasInternet(context: Context): Boolean {
+    val cm = context.getSystemService(ConnectivityManager::class.java) ?: return true
+    val caps = cm.getNetworkCapabilities(cm.activeNetwork) ?: return false
+    return caps.hasCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET) && caps.hasCapability(NetworkCapabilities.NET_CAPABILITY_VALIDATED)
+}
+
+/**
  * Сеть вернулась: появилась новая (Wi-Fi включили) или за прежней снова есть интернет (роутер
  * ожил). Сеть, которая уже работает к началу подписки, не в счёт. Секунда — чтобы поднялся DNS.
  */

@@ -1,5 +1,7 @@
 package com.anilibertytv.box.feature.player
 
+import com.anilibertytv.box.core.designsystem.EpisodeStill
+import androidx.compose.ui.draw.drawWithContent
 import kotlinx.coroutines.withContext
 import com.anilibertytv.box.core.designsystem.RealTimeMotion
 import com.anilibertytv.box.core.designsystem.rememberImageRequest
@@ -613,6 +615,10 @@ fun SkipButton(
     modifier: Modifier = Modifier,
     /** Поднять над одиночной полосой перемотки (без меню): кнопка ложилась поверх неё. */
     raised: Boolean = lifted,
+    /** Сколько кнопке ещё быть на экране, 1…0: тающая полоска внизу (§2.2). null — не исчезает. */
+    remaining: (() -> Float)? = null,
+    /** false — кнопка гаснет вместе с меню и фокус уже не принимает. */
+    active: Boolean = true,
 ) {
     var left by remember(segment) { mutableIntStateOf(5) }
     if (mode == SkipMode.Countdown) {
@@ -636,8 +642,12 @@ fun SkipButton(
             modifier = Modifier
                 .heightIn(min = 52.dp)
                 .focusRequester(focus.skip)
-                .focusProperties { down = if (lifted) focus.seek else FocusRequester.Default }
-                .onKeyEvent(onHiddenKey),
+                .focusProperties {
+                    canFocus = active
+                    down = if (lifted) focus.seek else FocusRequester.Default
+                }
+                .onKeyEvent(onHiddenKey)
+                .then(if (remaining == null) Modifier else Modifier.vanishLine(remaining)),
             contentPadding = PaddingValues(horizontal = 26.dp, vertical = 12.dp),
             scale = ButtonDefaults.scale(focusedScale = FocusScale.Button),
             shape = ButtonDefaults.shape(RoundedCornerShape(12.dp)),
@@ -658,6 +668,22 @@ fun SkipButton(
                 Text(text, style = AppType.BodyL.copy(fontWeight = FontWeight.SemiBold), maxLines = 1, softWrap = false)
             }
         }
+    }
+}
+
+/**
+ * Тающая полоска по низу кнопки «Пропустить»: уходит справа налево, и видно, что кнопка скоро
+ * исчезнет сама и опенинг пойдёт дальше. Доля читается при рисовании — без пересборки экрана.
+ */
+private fun Modifier.vanishLine(remaining: () -> Float) = drawWithContent {
+    drawContent()
+    val part = remaining().coerceIn(0f, 1f)
+    if (part <= 0f) return@drawWithContent
+    val h = 4.dp.toPx()
+    val r = 12.dp.toPx()
+    // та же скруглённая форма, что у кнопки: полоска не выступает за углы
+    clipPath(Path().apply { addRoundRect(RoundRect(0f, 0f, size.width, size.height, CornerRadius(r))) }) {
+        drawRect(AppColors.Brand, topLeft = Offset(0f, size.height - h), size = Size(size.width * part, h))
     }
 }
 
@@ -699,7 +725,10 @@ fun NextEpisodeCard(
             .border(1.dp, AppColors.Border, shape),
     ) {
         Box(Modifier.fillMaxWidth().height(150.dp).background(AppColors.Card)) {
-            DeferredImage(ImageUrlResolver.resolve(next.preview?.best() ?: release?.poster?.best()), Modifier.fillMaxSize())
+            EpisodeStill(
+                ImageUrlResolver.resolve(next.preview?.best()), ImageUrlResolver.resolve(release?.poster?.best()), next.number,
+                Modifier.fillMaxSize(), numberSize = 48.sp,
+            )
             val chip = if (countdown && left > 0) stringResource(R.string.player_next_in, left) else stringResource(R.string.player_next_chip)
             Text(
                 chip,
@@ -873,8 +902,13 @@ fun EpisodesPanel(
                     ) { focused ->
                         Row(Modifier.padding(10.dp), verticalAlignment = Alignment.CenterVertically) {
                             Box(Modifier.size(88.dp, 50.dp).clip(RoundedCornerShape(8.dp)).background(AppColors.Card)) {
-                                DeferredImage(ImageUrlResolver.resolve(ep.preview?.best()), Modifier.fillMaxSize())
                                 val watched = tc?.watched == true || (tc != null && PlaybackRules.isWatched(tc.positionSec, tc.durationSec))
+                                // у серии нет кадра — кусок постера с номером, как в карточках релиза (раньше — пустые
+                                // прямоугольники, жалоба с приставки); у просмотренной на месте номера ✓
+                                EpisodeStill(
+                                    ImageUrlResolver.resolve(ep.preview?.best()), ImageUrlResolver.resolve(ui.release?.poster?.best()), ep.number,
+                                    Modifier.fillMaxSize(), numberSize = 20.sp, showNumber = !watched,
+                                )
                                 if (watched) {
                                     Box(Modifier.align(Alignment.Center).size(26.dp).clip(CircleShape).background(AppColors.Success), contentAlignment = Alignment.Center) {
                                         Icon(AppIcons.Check, contentDescription = stringResource(R.string.cd_watched), tint = Color.White, modifier = Modifier.size(16.dp))

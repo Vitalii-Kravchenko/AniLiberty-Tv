@@ -25,6 +25,8 @@ class MirrorManagerTest {
     private val statusBody = """{"is_alive":true,"available_api_endpoints":["https://new-mirror.top"],"request":{"iso_code":"UA"}}"""
     private val latestBody = """[{"id":1,"alias":"a","name":{"main":"Ночь дурака"},"year":2026,"poster":{"src":"/storage/p.jpg"}}]"""
 
+    private val failures = mutableListOf<String>()
+
     private fun api(store: InMemoryMirrorStore = InMemoryMirrorStore(), handler: (String) -> Any): AniLibertyApi {
         val engine = MockEngine { req ->
             when (val r = handler(req.url.host)) {
@@ -34,7 +36,7 @@ class MirrorManagerTest {
                 else -> error("bad")
             }
         }
-        val mirrors = MirrorManager(listOf("https://aniliberty.top", "https://anilibria.top"), store)
+        val mirrors = MirrorManager(listOf("https://aniliberty.top", "https://anilibria.top"), store, onFailed = { failures += it::class.simpleName.orEmpty() })
         return AniLibertyApi(createHttpClient(engine, "test"), mirrors)
     }
 
@@ -71,6 +73,17 @@ class MirrorManagerTest {
         val api = api { HttpStatusCode.BadGateway }
         val e = assertFailsWith<AllMirrorsFailedException> { api.latestReleases() }
         assertEquals(2, e.tried.size)
+    }
+
+    /** В журнал ошибок — только запрос, который не удался совсем: одна запись, а не по записи на зеркало. */
+    @Test fun onlyFinalFailureIsReported() = runTest {
+        api { if (it == "aniliberty.top") HttpStatusCode.BadGateway else latestBody }.latestReleases()
+        assertFailsWith<ClientRequestException> { api { HttpStatusCode.NotFound }.latestReleases() }
+        assertEquals(emptyList(), failures)
+        assertFailsWith<AllMirrorsFailedException> { api { HttpStatusCode.BadGateway }.latestReleases() }
+        assertEquals(listOf("ServerResponseException"), failures)
+        assertFailsWith<Exception> { api { """{"не":"список"}""" }.latestReleases() }
+        assertEquals(2, failures.size)
     }
 
     @Test fun startsFromSavedMirror() = runTest {

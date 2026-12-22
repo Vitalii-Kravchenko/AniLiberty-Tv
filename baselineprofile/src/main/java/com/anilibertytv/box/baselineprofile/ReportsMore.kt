@@ -21,11 +21,12 @@ class ReportsScreens : ReportsBase() {
         home()
         item("43.5", "Каталог: ничего не нашлось — фокус на месте, «Сбросить фильтры» возвращает всё") {
             scope.open(Section.Catalog); SystemClock.sleep(2_000)
-            pick("WEB"); pick("Боевые искусства")
+            pick("WEB"); pickStart("Все жанры ·"); pick("Боевые искусства")
+            tap(back, 2_000)
             need(By.text("Ничего не нашлось"), "пустой результат")
             shot("43.5-empty")
             val chip = focusOnScreen("пустой каталог")
-            check("Боевые" in chip) { "фокус: $chip" }
+            check("Все жанры" in chip) { "фокус: $chip" }
             tap(right, 1_000)
             check("Сбросить" in focusWords()) { "→ не ведёт к «Сбросить фильтры»: ${focusWords()}" }
             tap(ok, 1_500)
@@ -46,7 +47,7 @@ class ReportsScreens : ReportsBase() {
             repeat(4) { if ("Эп." !in focusWords()) tap(down, 1_200) }
             watch("главная") { tap(ok, 0) }
             tap(back, 2_500)
-            watch("анонс") { link("anilibertytv://release/demvamps") }
+            watch("анонс") { link("anilibertytv://release/${args.getString("announce")}") }
             val announce = focusWords()
             shot("41.9-announce")
             check(seen.isEmpty()) { "меню мелькнуло: ${seen.distinct()}" }
@@ -183,7 +184,8 @@ class ReportsScreens : ReportsBase() {
                     need(By.text("В коллекцию"), "релиз"); SystemClock.sleep(1_500)
                     tap(right); tap(ok, 1_500)
                     need(By.text(Pattern.compile("Сначала (первые|новые)")), "список серий")
-                    device.findObject(By.text("Сначала новые"))?.let { pick("Сначала новые") } ?: Unit
+                    // на кнопке — порядок, который сейчас: свежая серия должна быть первой
+                    if (has(By.text("Сначала первые"))) pick("Сначала первые")
                     SystemClock.sleep(1_500)
                     shot("44.6-${id.substringAfter('/')}")
                     val label = checkNotNull(texts().firstOrNull { Regex("(сегодня|вчера) в \\d\\d:\\d\\d").containsMatchIn(it) }) { "нет даты у серии: ${texts().take(15)}" }
@@ -379,9 +381,12 @@ class ReportsDisk : ReportsDiskBase() {
             sh("cmd netpolicy list wifi-networks").lines().map { it.substringBeforeLast(';').trim() }.filter { it.isNotEmpty() }
                 .forEach { sh("cmd netpolicy set metered-network $it false") }
             val got = await(60_000, "загрузка после снятия лимита") { it.startsWith("загрузка") && have(it, alias, "3") > 2 }
-            tap(back, 1_500); if (!has(By.text("В коллекцию"))) tap(back, 1_500)
-            if (!has(By.text("В коллекцию")) && !has(Section.Home.ready)) tap(back, 1_500)
-            val left = await(15_000, "уборка") { it.startsWith("ушли из плеера") }
+            fun gone() = traces().lastOrNull { it.startsWith("ушли из плеера") }
+            check(gone() == null) { "уже ушли из плеера: ${gone()}" }
+            for (n in 1..3) { if (has(By.text("В коллекцию")) || has(Section.Home.ready)) break; tap(back, 1_500) }
+            val until = SystemClock.elapsedRealtime() + 15_000
+            while (gone() == null && SystemClock.elapsedRealtime() < until) SystemClock.sleep(500)
+            val left = checkNotNull(gone()) { "уборки не было: ${last()}" }
             check(left.endsWith("| 0 МБ |") || left.contains("| 0 МБ | ") || left.trimEnd().endsWith("0 МБ |")) { "осталось: $left" }
             check(alias !in left) { "осталось: $left" }
             "$got → $left"
@@ -450,7 +455,7 @@ class ReportsNetwork : ReportsDiskBase() {
             check(now != null && dead !in now) { "$now: ${texts().take(12)}" }
             toRow("Проверить соединение"); tap(ok, 12_000)
             shot("47.1-check")
-            val rows = texts().dropWhile { it != "Проверка" }.take(12)
+            val rows = texts().dropWhile { !it.equals("Проверка", ignoreCase = true) }.take(12)
             check("Не отвечает" in rows) { "проверка не заметила: $rows" }
             host("unblock")
             "главная за ${ms / 1000} с; $now; $rows"
@@ -478,5 +483,92 @@ class ReportsNetwork : ReportsDiskBase() {
             text
         }
         runCatching { host("speed 0") }
+    }
+}
+
+/** Новое в 0.8.18: серии без кадров, «Пропустить опенинг», «Мне повезёт», счётчик кадров, журнал. */
+@RunWith(AndroidJUnit4::class)
+class ReportsFresh : ReportsVideo() {
+    @Test fun newThings() {
+        val alias = checkNotNull(args.getString("alias")); val ep3 = checkNotNull(args.getString("ep3"))
+        val op3 = checkNotNull(args.getString("op3")).toInt()
+        home()
+        item("50.1", "Плеер → «Эпизоды»: у серий без кадра — постер с номером") {
+            play("tsuki-ga-michibiku-isekai-douchuu", "95db6919-789e-11ec-ae92-0242ac120002", 200, "серия без кадра")
+            toControl("Эпизоды", right); tap(ok, 4_000)
+            val t = texts()
+            shot("50.1-panel")
+            check(listOf("2", "3").all { it in t }) { "нет номеров на плитках: ${t.take(20)}" }
+            tap(down, 700); tap(down, 1_500); shot("50.1-panel-down")
+            t.filter { it.length <= 2 }.joinToString()
+        }
+        item("50.2", "«Пропустить опенинг» сама исчезает через 8 с, меню показывает её снова") {
+            stop()
+            link("anilibertytv://release/$alias?episode=$ep3&t=${op3 - 12}")
+            val skip = By.textContains("Пропустить опенинг")
+            need(skip, "кнопка", 60_000)
+            val from = SystemClock.elapsedRealtime()
+            check("Пропустить опенинг" in focusWords()) { "фокус: ${focusWords()}" }
+            shot("50.2-button")
+            while (has(skip)) { check(SystemClock.elapsedRealtime() - from < 20_000) { "кнопка не исчезла за 20 с" }; SystemClock.sleep(200) }
+            val ms = SystemClock.elapsedRealtime() - from
+            shot("50.2-gone")
+            check(ms in 4_000..14_000) { "была ${ms / 1000} с" }
+            showControls()
+            check(has(skip)) { "меню открыто, а кнопки нет: ${texts().take(12)}" }
+            shot("50.2-menu")
+            val at = position()
+            check(at in op3..op3 + 88) { "опенинг не идёт: $at с" }
+            SystemClock.sleep(6_000)
+            check(!has(controls) && !has(skip)) { "меню скрылось, а кнопка осталась" }
+            "была ${ms / 1000} с; опенинг идёт дальше, $at с"
+        }
+        item("50.3", "«Мне повезёт» → «Назад» → «Мне повезёт» быстро: каждый раз другое аниме") {
+            home(); scope.open(Section.Catalog); SystemClock.sleep(1_500)
+            repeat(12) { if ("Мне повезёт" !in focusWords()) tap(up, 250) }
+            check("Мне повезёт" in focusWords()) { "фокус: ${focusWords()}" }
+            val seen = mutableListOf<String>()
+            repeat(8) { n ->
+                tap(ok, 0)
+                need(By.text("В коллекцию"), "аниме ${n + 1}", 20_000)
+                seen += texts().filter { it.length > 3 }.take(3).joinToString(" / ")
+                tap(back, 0); need(Section.Catalog.ready, "каталог ${n + 1}")
+                val until = SystemClock.elapsedRealtime() + 5_000
+                while ("Мне повезёт" !in focusWords() && SystemClock.elapsedRealtime() < until) SystemClock.sleep(100)
+                check("Мне повезёт" in focusWords()) { "после «Назад» фокус: ${focusWords()}" }
+            }
+            check(seen.distinct().size == seen.size) { "повтор: $seen" }
+            seen.joinToString("; ") { it.take(40) }
+        }
+        item("50.5", "Журнал ошибок: без интернета — пусто, технические записи не видны") {
+            home(); offline()
+            try {
+                scope.open(Section.Catalog); SystemClock.sleep(4_000)
+                scope.open(Section.Schedule); SystemClock.sleep(4_000)
+            } finally { online() }
+            settings(9); toRow("Журнал ошибок")
+            val row = focusWords()
+            tap(ok, 1_500); shot("50.5-journal")
+            val t = texts()
+            check(has(By.text("Ошибок нет"))) { "в журнале: ${t.takeLast(12)}" }
+            tap(back, 1_000)
+            row
+        }
+        item("50.4", "Счётчик кадров: герцы экрана, кадры аниме и остальное") {
+            home(); settings(9); tap(up, 500)
+            repeat(7) { tap(ok, 250) }
+            SystemClock.sleep(4_000)
+            val screen = texts().filter { "Гц" in it || "Память " in it || "рывков" in it }
+            shot("50.4-settings")
+            check(screen.any { Regex("Экран \\d+×\\d+ · [\\d,]+ Гц").containsMatchIn(it) } && screen.any { "свободно" in it }) { "$screen; ${texts().take(12)}" }
+            link("anilibertytv://release/$alias?episode=$ep3&t=300")
+            val until = SystemClock.elapsedRealtime() + 60_000
+            fun video() = texts().filter { it.startsWith("Аниме ") || "потеряно кадров" in it }
+            while (video().none { "к/с ·" in it } && SystemClock.elapsedRealtime() < until) SystemClock.sleep(1_000)
+            val v = video()
+            shot("50.4-player")
+            check(v.any { Regex("Аниме \\d+×\\d+ · [\\d,]+ к/с").containsMatchIn(it) } && v.any { "буфер" in it }) { "$v; ${texts().take(12)}" }
+            (screen + v).joinToString(" | ")
+        }
     }
 }

@@ -1,5 +1,7 @@
 package com.anilibertytv.box.feature.catalog
 
+import kotlinx.coroutines.Job
+import com.anilibertytv.box.core.data.LuckyReleases
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.anilibertytv.box.core.data.CatalogRefs
@@ -34,6 +36,7 @@ import javax.inject.Inject
 class CatalogViewModel @Inject constructor(
     private val api: AniLibertyApi,
     private val content: ContentRepository,
+    private val luckyReleases: LuckyReleases,
 ) : ViewModel() {
 
     private val _refs = MutableStateFlow<UiState<CatalogRefs>>(UiState.Loading)
@@ -49,6 +52,7 @@ class CatalogViewModel @Inject constructor(
     private val pager = Pager<ReleaseDto>(viewModelScope, key = { it.id }) { page -> api.catalog(applied, page) }
     val results: StateFlow<PagedState<ReleaseDto>> = pager.state
 
+    private var luckyJob: Job? = null
     private val _lucky = MutableStateFlow(false)
     /** Идёт запрос «Мне повезёт». */
     val luckyLoading: StateFlow<Boolean> = _lucky.asStateFlow()
@@ -98,9 +102,9 @@ class CatalogViewModel @Inject constructor(
     fun lucky() {
         if (_lucky.value) return
         _lucky.value = true
-        viewModelScope.launch {
+        luckyJob = viewModelScope.launch {
             try {
-                api.randomReleases(1).firstOrNull()?.let { r -> _open.send(r.alias.ifEmpty { r.id.toString() }) }
+                luckyReleases.next()?.let { _open.send(it) }
             } catch (e: CancellationException) {
                 throw e
             } catch (_: Exception) {
@@ -109,6 +113,12 @@ class CatalogViewModel @Inject constructor(
                 _lucky.value = false
             }
         }
+    }
+
+    /** Ушли из каталога, не дождавшись ответа: аниме не должно открыться само при возвращении. */
+    fun cancelLucky() {
+        luckyJob?.cancel()
+        while (_open.tryReceive().isSuccess) Unit
     }
 
     companion object {

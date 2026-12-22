@@ -2,6 +2,7 @@ package com.anilibertytv.shared.mirror
 
 import io.ktor.client.plugins.ClientRequestException
 import io.ktor.client.plugins.HttpRequestTimeoutException
+import io.ktor.client.plugins.ResponseException
 import io.ktor.client.plugins.ServerResponseException
 import io.ktor.utils.io.errors.IOException
 import kotlinx.coroutines.CancellationException
@@ -24,6 +25,8 @@ class MirrorManager(
     private val store: MirrorStore = InMemoryMirrorStore(),
     /** Переключились на другое зеркало (для журнала ошибок, §6.8). */
     private val onSwitch: (from: String, to: String) -> Unit = { _, _ -> },
+    /** Запрос не удался совсем: молчат все зеркала или ответ не разобрать (для журнала ошибок). */
+    private val onFailed: (cause: Throwable) -> Unit = {},
 ) {
     private val mutex = Mutex()
     private val _mirrors = MutableStateFlow(defaults.map(::normalize).distinct())
@@ -89,10 +92,15 @@ class MirrorManager(
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Throwable) {
-                if (!isMirrorProblem(e)) throw e
+                if (!isMirrorProblem(e)) {
+                    // 4xx — обычный ответ («не найдено», «неверный пароль»), его объясняет сам экран
+                    if (e !is ResponseException) onFailed(e)
+                    throw e
+                }
                 lastError = e
             }
         }
+        lastError?.let(onFailed)
         throw AllMirrorsFailedException(order, lastError)
     }
 

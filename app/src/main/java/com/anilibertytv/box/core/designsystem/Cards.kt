@@ -238,6 +238,54 @@ fun ProgressLine(progress: () -> Float, modifier: Modifier = Modifier) {
 }
 
 /**
+ * Картинка серии 16:9: кадр, а если его нет (бывает у старых релизов, API отдаёт пустое превью) —
+ * постер в полном размере (уменьшенный растянутый был мыльным — жалоба с приставки), мягкое
+ * затемнение и крупный номер серии. У каждой серии свой кусок постера (верх, середина, низ,
+ * крупнее слева или справа): плитки подряд не одинаковые, а одна и та же серия выглядит всегда
+ * одинаково. [showNumber] = false — номер не рисуем (на его месте ✓ «просмотрено»).
+ */
+@Composable
+fun EpisodeStill(
+    preview: String?,
+    fallback: String?,
+    number: String?,
+    modifier: Modifier = Modifier,
+    numberSize: TextUnit = 28.sp,
+    showNumber: Boolean = true,
+) {
+    if (preview != null || number == null) {
+        DeferredImage(preview, modifier)
+        return
+    }
+    val look = fallbackLook(number)
+    Box(modifier.clipToBounds(), contentAlignment = Alignment.Center) {
+        DeferredImage(
+            fallback,
+            Modifier.fillMaxSize().graphicsLayer {
+                scaleX = look.zoom
+                scaleY = look.zoom
+                transformOrigin = TransformOrigin(look.originX, 0.5f)
+            },
+            alignment = BiasAlignment(0f, look.biasY),
+        )
+        Box(
+            Modifier.fillMaxSize().background(
+                Brush.verticalGradient(0f to Color.Black.copy(alpha = 0.15f), 0.55f to Color.Black.copy(alpha = 0.45f), 1f to Color.Black.copy(alpha = 0.8f)),
+            ),
+        )
+        if (showNumber) {
+            Text(
+                number,
+                style = AppType.Display.copy(fontSize = numberSize, shadow = Shadow(Color.Black.copy(alpha = 0.6f), blurRadius = 12f)),
+                color = Color.White,
+                maxLines = 1,
+                softWrap = false,
+            )
+        }
+    }
+}
+
+/**
  * Карточка эпизода 16:9 (ряд «Продолжить просмотр», эпизоды релиза): превью, плашка
  * («2 мин осталось», «26 мин»), ✓ для просмотренных, полоса прогресса и подпись под карточкой.
  */
@@ -279,41 +327,7 @@ fun EpisodeCard(
             ),
         ) {
             Box(Modifier.fillMaxSize()) {
-                if (preview != null || number == null) {
-                    DeferredImage(preview, Modifier.fillMaxSize())
-                } else {
-                    // у серии нет кадра (бывает у старых релизов, API отдаёт пустое превью): постер
-                    // в полном размере (уменьшенный растянутый был мыльным — жалоба с приставки),
-                    // мягкое затемнение и крупный номер серии
-                    // у каждой серии — свой кусок постера (верх, середина, низ, крупнее слева или справа):
-                    // плитки подряд не одинаковые, а одна и та же серия выглядит всегда одинаково
-                    val look = fallbackLook(number)
-                    DeferredImage(
-                        fallback,
-                        Modifier.fillMaxSize().clipToBounds().graphicsLayer {
-                            scaleX = look.zoom
-                            scaleY = look.zoom
-                            transformOrigin = TransformOrigin(look.originX, 0.5f)
-                        },
-                        alignment = BiasAlignment(0f, look.biasY),
-                    )
-                    Box(
-                        Modifier.fillMaxSize().background(
-                            Brush.verticalGradient(0f to Color.Black.copy(alpha = 0.15f), 0.55f to Color.Black.copy(alpha = 0.45f), 1f to Color.Black.copy(alpha = 0.8f)),
-                        ),
-                        contentAlignment = Alignment.Center,
-                    ) {
-                        Text(
-                            number,
-                            style = AppType.Display.copy(
-                                fontSize = (width.value * 0.18f).coerceIn(28f, 56f).sp,
-                                shadow = Shadow(Color.Black.copy(alpha = 0.6f), blurRadius = 12f),
-                            ),
-                            color = Color.White,
-                            maxLines = 1,
-                        )
-                    }
-                }
+                EpisodeStill(preview, fallback, number, Modifier.fillMaxSize(), numberSize = (width.value * 0.18f).coerceIn(28f, 56f).sp)
                 if (watched) {
                     Box(
                         Modifier.align(Alignment.TopStart).padding(8.dp).size(22.dp).clip(CircleShape).background(AppColors.Success),

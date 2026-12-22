@@ -154,8 +154,14 @@ class AniLibertyApi(
     /** Живой поиск по названиям (§4.8). */
     suspend fun search(query: String): List<ReleaseDto> = get("/app/search/releases") { parameter("query", query) }
 
-    /** «Мне повезёт» (§4.7): случайные релизы; фильтров API здесь не принимает. */
-    suspend fun randomReleases(limit: Int = 1): List<ReleaseDto> = get("/anime/releases/random") { parameter("limit", limit) }
+    /**
+     * «Мне повезёт» (§4.7): случайные релизы — только id, адрес и название; фильтров API здесь не
+     * принимает. Ответ на один и тот же запрос сервер помнит около 11 с.
+     */
+    suspend fun randomReleases(limit: Int): List<ReleaseDto> = get("/anime/releases/random") {
+        parameter("limit", limit)
+        parameter("include", "id,alias,name")
+    }
 
     /** Расписание на неделю (§4.9): группировка по `release.publish_day.value`. */
     suspend fun scheduleWeek(): List<ScheduleItemDto> = get("/anime/schedule/week")

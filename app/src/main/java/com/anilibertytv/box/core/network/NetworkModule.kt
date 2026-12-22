@@ -1,5 +1,7 @@
 package com.anilibertytv.box.core.network
 
+import com.anilibertytv.box.core.util.hasInternet
+import com.anilibertytv.box.core.diag.LoadFailure
 import android.content.Context
 import com.anilibertytv.box.BuildConfig
 import com.anilibertytv.box.core.datastore.DataStoreMirrorStore
@@ -49,8 +51,12 @@ object NetworkModule {
 
     @Provides
     @Singleton
-    fun mirrors(store: MirrorStore, log: AppLog): MirrorManager =
-        MirrorManager(ApiConfig.defaultMirrors, store, onSwitch = { from, to -> log.w("mirror", "$from не отвечает, теперь $to") })
+    fun mirrors(@ApplicationContext context: Context, store: MirrorStore, log: AppLog): MirrorManager =
+        MirrorManager(
+            ApiConfig.defaultMirrors, store,
+            onSwitch = { from, to -> log.w("mirror", "$from не отвечает, теперь $to") },
+            onFailed = { e -> LoadFailure.write(log, e, online = hasInternet(context)) },
+        )
 
     @Provides
     @Singleton

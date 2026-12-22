@@ -91,7 +91,7 @@ class ReportRepository @Inject constructor(
         } catch (e: CancellationException) {
             throw e
         } catch (e: Throwable) {
-            log.w("report", "сервер отчётов не ответил: ${e.javaClass.simpleName}")
+            log.e("report", "сервер отчётов не ответил: ${e.javaClass.simpleName}")
             fallback
         }
     }
@@ -104,7 +104,7 @@ class ReportRepository @Inject constructor(
         } catch (e: CancellationException) {
             throw e
         } catch (e: Throwable) {
-            log.w("report", "описание к $id не ушло: ${e.javaClass.simpleName}")
+            log.e("report", "описание к $id не ушло: ${e.javaClass.simpleName}")
             DescribeResult.Failed
         }
     }

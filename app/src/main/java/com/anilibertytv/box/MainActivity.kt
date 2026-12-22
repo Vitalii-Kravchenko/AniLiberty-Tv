@@ -122,10 +122,7 @@ class MainActivity : ComponentActivity() {
                 AniLibertyTheme(textScale = ui.textSize.factor) {
                     AppRoot(link = target, onLinkHandled = { link.value = null }, splash = coldStart, root = root)
                     val counting by frames.enabled.collectAsStateWithLifecycle()
-                    if (counting) {
-                        val stats by frames.stats.collectAsStateWithLifecycle()
-                        FrameOverlay(stats)
-                    }
+                    if (counting) FrameOverlay(frames)
                 }
             }
         }

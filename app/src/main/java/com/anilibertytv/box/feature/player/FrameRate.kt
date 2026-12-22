@@ -1,5 +1,8 @@
 package com.anilibertytv.box.feature.player
 
+import com.anilibertytv.box.core.diag.FrameCounter
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.compose.runtime.getValue
 import android.app.Activity
 import android.content.Context
 import android.content.ContextWrapper
@@ -76,6 +79,9 @@ internal object FrameRateMath {
         return k >= 1 && abs(refresh - k * fps) / refresh <= tolerance
     }
 
+    /** Каждый кадр серии виден на экране одинаково долго; иначе — рывки при движении камеры. */
+    fun even(refresh: Float, fps: Float): Boolean = fits(refresh, fps, CLOSE)
+
     /**
      * Режим экрана для [fps] или null — менять ничего не нужно (текущий уже подходит) или нечем.
      * Разрешение остаётся прежним; из подходящих — с наибольшей частотой (50 Гц лучше 25 Гц:
@@ -111,21 +117,32 @@ internal object FrameRateMath {
 
 /**
  * Частота экрана под серию (§14 п.1). Пока плеер на экране — режим экрана подобран под видео,
- * при уходе из плеера возвращается обычный.
+ * при уходе из плеера возвращается обычный. Включён скрытый счётчик кадров — заодно измеряем
+ * видео для него ([PlaybackProbe]).
  */
 @androidx.annotation.OptIn(UnstableApi::class)
 @Composable
-internal fun MatchFrameRate(player: ExoPlayer?, setting: FrameRateMatch, log: (String) -> Unit) {
+internal fun MatchFrameRate(player: ExoPlayer?, setting: FrameRateMatch, log: (String) -> Unit, frames: FrameCounter) {
     val view = LocalView.current
-    DisposableEffect(player, setting) {
+    val counting by frames.enabled.collectAsStateWithLifecycle()
+    DisposableEffect(player, setting, counting) {
         val p = player ?: return@DisposableEffect onDispose {}
         val policy = FrameRateMath.policy(setting, systemPreference(view.context))
         p.videoChangeFrameRateStrategy =
             if (policy == FrameRatePolicy.Off) C.VIDEO_CHANGE_FRAME_RATE_STRATEGY_OFF else C.VIDEO_CHANGE_FRAME_RATE_STRATEGY_ONLY_IF_SEAMLESS
         val window = view.context.findActivity()?.window
-        if (policy != FrameRatePolicy.Switch || window == null) return@DisposableEffect onDispose {}
-        val switcher = FrameRateSwitcher(window, p, log).also { it.attach() }
-        onDispose { switcher.release() }
+        val switcher = if (policy == FrameRatePolicy.Switch && window != null) FrameRateSwitcher(window, p, log) else null
+        val probe = if (counting) PlaybackProbe(view.context, p, frames) else null
+        if (switcher == null && probe == null) return@DisposableEffect onDispose {}
+        val meter = VideoFpsMeter(p) { fps ->
+            switcher?.apply(fps)
+            probe?.fps = fps
+        }
+        onDispose {
+            meter.release()
+            switcher?.release()
+            probe?.release()
+        }
     }
 }
 
@@ -143,17 +160,13 @@ private tailrec fun Context.findActivity(): Activity? = when (this) {
 }
 
 /**
- * Частоту узнаём по меткам времени кадров (в HLS-плейлистах AniLiberty её нет). На время смены
- * режима плеер на паузе: экран гаснет на 1–2 с, серия продолжится с того же места.
+ * Частота кадров серии по меткам времени кадров (в HLS-плейлистах AniLiberty её нет): один раз на
+ * серию. Слушатель кадров у плеера только один, поэтому смена режима экрана и счётчик кадров
+ * получают ответ отсюда. [onFps] — в главном потоке.
  */
 @UnstableApi
-private class FrameRateSwitcher(
-    private val window: Window,
-    private val player: ExoPlayer,
-    private val log: (String) -> Unit,
-) : VideoFrameMetadataListener, Player.Listener {
+private class VideoFpsMeter(private val player: ExoPlayer, private val onFps: (Float) -> Unit) : VideoFrameMetadataListener, Player.Listener {
     private val main = Handler(Looper.getMainLooper())
-    private val displays = window.context.getSystemService(DisplayManager::class.java)
 
     // поток воспроизведения
     private val deltas = LongArray(FrameRateMath.SAMPLES)
@@ -165,13 +178,7 @@ private class FrameRateSwitcher(
     @Volatile private var generation = 0
     @Volatile private var decided = false
 
-    // главный поток
-    private var released = false
-    private var changed = false
-    private var listener: DisplayManager.DisplayListener? = null
-    private var resume: Runnable? = null
-
-    fun attach() {
+    init {
         player.setVideoFrameMetadataListener(this)
         player.addListener(this)
     }
@@ -199,10 +206,36 @@ private class FrameRateSwitcher(
         count = 0
         val fps = FrameRateMath.estimate(deltas) ?: return
         decided = true
-        main.post { apply(fps) }
+        main.post { onFps(fps) }
     }
 
-    private fun apply(fps: Float) {
+    fun release() {
+        main.removeCallbacksAndMessages(null)
+        player.clearVideoFrameMetadataListener(this)
+        player.removeListener(this)
+    }
+}
+
+/**
+ * Переключает режим экрана под частоту серии. На время смены плеер на паузе: экран гаснет
+ * на 1–2 с, серия продолжится с того же места.
+ */
+@UnstableApi
+private class FrameRateSwitcher(
+    private val window: Window,
+    private val player: ExoPlayer,
+    private val log: (String) -> Unit,
+) {
+    private val main = Handler(Looper.getMainLooper())
+    private val displays = window.context.getSystemService(DisplayManager::class.java)
+
+    // главный поток
+    private var released = false
+    private var changed = false
+    private var listener: DisplayManager.DisplayListener? = null
+    private var resume: Runnable? = null
+
+    fun apply(fps: Float) {
         if (released || resume != null) return
         val display = window.decorView.display ?: return
         val current = display.mode
@@ -248,17 +281,17 @@ private class FrameRateSwitcher(
         resume = null
         unregister()
         main.removeCallbacksAndMessages(null)
-        player.clearVideoFrameMetadataListener(this)
-        player.removeListener(this)
         if (changed) window.attributes = window.attributes.also { it.preferredDisplayModeId = 0 }
     }
 
     private fun Display.Mode.toMode() = FrameRateMath.Mode(modeId, physicalWidth, physicalHeight, refreshRate)
-
-    private fun hz(v: Float) = String.format(Locale.ROOT, "%.3f", v).trimEnd('0').trimEnd('.')
 
     private companion object {
         const val SETTLE_MS = 500L
         const val TIMEOUT_MS = 3_000L
     }
 }
+
+/** Частота без лишних нулей: 23.976, 24, 59.94. */
+internal fun hz(v: Float, locale: Locale = Locale.ROOT): String =
+    String.format(locale, "%.3f", v).trimEnd('0').trimEnd('.', ',')

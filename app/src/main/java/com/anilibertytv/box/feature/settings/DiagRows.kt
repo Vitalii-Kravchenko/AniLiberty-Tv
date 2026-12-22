@@ -82,7 +82,7 @@ class DiagViewModel @Inject constructor(
     private val frames: FrameCounter,
 ) : ViewModel(), DiagActions {
     // снимок журнала берём только когда число записей изменилось — без опроса
-    val state: StateFlow<DiagState> = combine(log.count, reports.autoCrash, frames.enabled) { _, auto, counting ->
+    val state: StateFlow<DiagState> = combine(log.revision, reports.autoCrash, frames.enabled) { _, auto, counting ->
         DiagState(auto, log.entries().asReversed(), counting)
     }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), DiagState())
 
@@ -181,7 +181,7 @@ internal fun LogSheet(entries: List<DiagEntry>, onClear: () -> Unit, onClose: ()
                         // пока окно открыто, журнал не меняется: номер строки — надёжный ключ
                         items(groups.size, key = { it }, contentType = { 0 }) { i ->
                             val (e, count) = groups[i]
-                            val meta = "${AppLog.format(e.timeMs)} · ${level(e.level)} · ${e.tag}" + if (count > 1) " · ×$count" else ""
+                            val meta = "${AppLog.format(e.timeMs)} · ${source(e.tag)}" + if (count > 1) " · ×$count" else ""
                             SettingsRow(
                                 e.message,
                                 meta,
@@ -200,10 +200,15 @@ internal fun LogSheet(entries: List<DiagEntry>, onClear: () -> Unit, onClose: ()
     }
 }
 
-private fun level(c: Char) = when (c) {
-    'E' -> "ошибка"
-    'W' -> "внимание"
-    else -> "инфо"
+/** Где случился сбой — словами, а не меткой из кода. */
+@Composable
+private fun source(tag: String) = when (tag) {
+    "crash" -> stringResource(R.string.log_source_crash)
+    "player" -> stringResource(R.string.log_source_player)
+    DiagEntry.TAG_LOAD -> stringResource(R.string.log_source_load)
+    "update" -> stringResource(R.string.log_source_update)
+    "report" -> stringResource(R.string.log_source_report)
+    else -> tag
 }
 
 /** Подряд идущие одинаковые записи (уровень, тег, текст) — одной: первая из них и сколько их. */

@@ -1,5 +1,6 @@
 package com.anilibertytv.box.feature.player
 
+import com.anilibertytv.box.core.diag.FrameCounter
 import com.anilibertytv.box.core.util.DeviceProfile
 import com.anilibertytv.box.core.util.isOnline
 import android.content.res.Resources
@@ -168,6 +169,7 @@ class PlayerViewModel @Inject constructor(
     private val prefetcher: EpisodePrefetcher,
     episodeStore: EpisodeStore,
     private val motion: AppMotion,
+    internal val frames: FrameCounter,
 ) : ViewModel() {
     private val route = savedState.toRoute<PlayerRoute>()
 
@@ -528,7 +530,10 @@ class PlayerViewModel @Inject constructor(
             val offline = error.errorCode / 1000 == PlaybackException.ERROR_CODE_IO_UNSPECIFIED / 1000 && !isOnline(context)
             // сеть есть, но сбоит: 3 повтора с паузой 1, 2, 4 с с сохранённой позицией (§5.2)
             val again = retries < 3 && !offline
-            log.e("player", "${route.release} · эпизод ${ep.number} · ${q.label}: ${error.errorCodeName}${if (again) " (повтор ${retries + 1})" else if (offline) " (нет сети)" else ""}")
+            val what = "${route.release} · эпизод ${ep.number} · ${q.label}: ${error.errorCodeName}"
+            // зрителю в журнал — только сбой, который остановил серию: повтор обычно помогает, а
+            // пропавший Wi-Fi — не ошибка приложения
+            if (again) log.w("player", "$what (повтор ${retries + 1})") else if (offline) log.w("player", "$what (нет сети)") else log.e("player", what)
             if (again) {
                 val wait = 1000L shl retries
                 retries++

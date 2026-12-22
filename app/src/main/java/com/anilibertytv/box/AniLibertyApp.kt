@@ -1,5 +1,6 @@
 package com.anilibertytv.box
 
+import com.anilibertytv.box.core.diag.FrameCounter
 import android.app.Application
 import android.content.Context
 import coil3.ImageLoader
@@ -46,6 +47,7 @@ class AniLibertyApp : Application(), SingletonImageLoader.Factory {
     // канал «AniLiberty: новые серии» там же (§6.6); создаётся только при отложенном запуске
     @Inject lateinit var channel: dagger.Lazy<com.anilibertytv.box.core.tvhome.ChannelPublisher>
     @Inject lateinit var log: AppLog
+    @Inject lateinit var frames: FrameCounter
     @Inject lateinit var ads: dagger.Lazy<com.anilibertytv.box.core.ads.AdsRepository>
     @Inject lateinit var prefetcher: dagger.Lazy<com.anilibertytv.box.core.prefetch.EpisodePrefetcher>
     @Inject lateinit var content: ContentRepository
@@ -88,6 +90,7 @@ class AniLibertyApp : Application(), SingletonImageLoader.Factory {
                 else -> "профиль запуска не установлен (код ${st.profileInstallResultCode})"
             }
             log.i("startup", text)
+            frames.onCompiled(st.isCompiledWithProfile)
         }
     }.start()
 

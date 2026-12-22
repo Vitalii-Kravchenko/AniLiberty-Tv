@@ -12,14 +12,16 @@ adb logcat -G 16M || true
 net=$(ip route show default | awk '{print $5; exit}')
 host() {
   case "$1" in
-    "speed 0") sudo tc qdisc del dev "$net" ingress; sudo ip link del ifb0 2> /dev/null; return 0 ;;
+    "speed 0") sudo tc filter del dev "$net" ingress pref 7 2> /dev/null; sudo ip link del ifb0 2> /dev/null; return 0 ;;
     "speed "*)
-      sudo tc qdisc add dev "$net" handle ffff: ingress || return 1
-      if sudo modprobe ifb numifbs=0 && sudo ip link add ifb0 type ifb && sudo ip link set ifb0 up; then
-        sudo tc filter add dev "$net" parent ffff: protocol ip u32 match u32 0 0 action mirred egress redirect dev ifb0 &&
-          sudo tc qdisc add dev ifb0 root tbf rate "${1#speed }mbit" burst 64kb latency 200ms
+      # на машинах GitHub точка входа (clsact) у сетевой карты бывает уже занята — тогда берём её
+      sudo tc qdisc show dev "$net" | grep -qE "clsact|ingress" || sudo tc qdisc add dev "$net" clsact || return 1
+      sudo tc filter del dev "$net" ingress pref 7 2> /dev/null
+      if sudo modprobe ifb numifbs=0 2> /dev/null && sudo ip link add ifb0 type ifb && sudo ip link set ifb0 up; then
+        sudo tc qdisc add dev ifb0 root tbf rate "${1#speed }mbit" burst 64kb latency 200ms &&
+          sudo tc filter add dev "$net" ingress pref 7 protocol ip u32 match u32 0 0 action mirred egress redirect dev ifb0
       else
-        sudo tc filter add dev "$net" parent ffff: protocol ip u32 match u32 0 0 police rate "${1#speed }mbit" burst 200k drop flowid :1
+        sudo tc filter add dev "$net" ingress pref 7 protocol ip u32 match u32 0 0 action police rate "${1#speed }mbit" burst 200k drop
       fi ;;
     "block "*) echo "127.0.0.1 ${1#block } # reports" | sudo tee -a /etc/hosts && sudo resolvectl flush-caches ;;
     unblock) sudo sed -i '/# reports$/d' /etc/hosts && sudo resolvectl flush-caches ;;
@@ -36,11 +38,14 @@ done; } > host.txt 2>&1 &
 helper=$!
 # аниме, у которого серия вышла последней: у неё есть дата «сегодня в …»
 fresh=$(curl -s "https://anilibria.top/api/v1/anime/releases/latest?limit=1" | jq -r '.[0].alias')
+# анонс: ещё ни одной серии и не в озвучке
+announce=$(curl -s "https://anilibria.top/api/v1/anime/catalog/releases?limit=20&f%5Bsorting%5D=YEAR_DESC&include=alias,is_in_production,fresh_at" \
+  | jq -r '[.data[] | select((.is_in_production | not) and .fresh_at == null)][0].alias')
 A=-Pandroid.testInstrumentationRunnerArguments
 ./gradlew :baselineprofile:connectedBenchmarkReleaseAndroidTest -Paniliberty.x86=true \
   $A.class=com.anilibertytv.box.baselineprofile.$class $A.reports=1 $A.fontScale=$scale \
   $A.androidx.benchmark.suppressErrors=EMULATOR,LOW-BATTERY,DEBUGGABLE \
-  $A.fresh=$fresh $A.alias=romelia-senki $A.ep3=a3059470-3701-4fda-8775-10874faf7fdd $A.dur3=1421 \
+  $A.fresh=$fresh $A.announce=$announce $A.alias=romelia-senki $A.ep3=a3059470-3701-4fda-8775-10874faf7fdd $A.dur3=1421 $A.op3=118 \
   $A.season=kanojo-okarishimasu $A.last=95d43834-789e-11ec-ae92-0242ac120002 $A.durLast=1437
 code=$?
 kill $helper 2> /dev/null; pkill -f 'REPORTS_HOST:I'

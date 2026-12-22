@@ -34,8 +34,8 @@ class UpdateManager(
     private val now: () -> Long = System::currentTimeMillis,
     /** Можно ли ставить из этой сборки (отладочную релизом не обновить). */
     val installable: Boolean = BuildConfig.UPDATES_INSTALLABLE,
-    /** Запись в журнал (§6.8): по ней видно, где остановилось автообновление. */
-    private val log: (warn: Boolean, message: String) -> Unit = { _, _ -> },
+    /** Запись в журнал (§6.8): по ней видно, где остановилось автообновление. [error] — обновление сорвалось. */
+    private val log: (error: Boolean, message: String) -> Unit = { _, _ -> },
 ) {
     private val _state = MutableStateFlow<UpdateState>(UpdateState.Idle)
     val state: StateFlow<UpdateState> = _state.asStateFlow()
@@ -118,7 +118,7 @@ class UpdateManager(
             throw e
         } catch (e: Exception) {
             _state.value = UpdateState.Failed(UpdateState.Reason.Network)
-            if (!manual) log(true, "не удалось проверить обновление: ${e.message ?: e::class.simpleName}")
+            if (!manual) log(false, "не удалось проверить обновление: ${e.message ?: e::class.simpleName}")
             return@withLock
         }
         prefs.setLastCheck(now())
@@ -173,7 +173,7 @@ class UpdateManager(
                 downloader.clear()
                 UpdateState.Available(info, mandatory)
             } catch (e: ApkDownloader.NoSpaceException) {
-                log(true, "обновление ${info.versionName}: мало места для загрузки")
+                log(false, "обновление ${info.versionName}: мало места для загрузки")
                 UpdateState.Failed(UpdateState.Reason.NoSpace, info)
             } catch (e: Exception) {
                 log(true, "обновление ${info.versionName}: загрузка не удалась: ${e.message ?: e::class.simpleName}")

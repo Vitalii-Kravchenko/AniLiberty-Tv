@@ -41,5 +41,7 @@ class DiagInterceptorTest {
         assertEquals(log.lines().toString(), 0, log.lines().size)
         call("GET", 404)
         assertTrue(log.lines().toString(), log.lines().single().contains("GET cdn.anilibria.top/x → 404"))
+        // отдельная попытка — техническая запись: зритель видит только итог загрузки
+        assertEquals(0, log.entries().size)
     }
 }
