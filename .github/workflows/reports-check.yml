@@ -1,0 +1,114 @@
+# Проверка по отчётам: пункты из отчётов пользователей и docs/device-checklist.md, которые можно
+# проверить без приставки, — пультом на эмуляторах Android TV с живыми данными сайта (гость).
+# Каждый пункт — строка «OK» или «НЕТ» в журнале задания; снимки экранов уходят в ветку
+# `reports-check` (перезаписывается). Что проверяется: baselineprofile/…/ReportsCheck.kt.
+# Запуск: Actions → «Проверка по отчётам» → Run workflow; эмуляторы работают одновременно, около
+# 40 минут. «only» — запустить только одну проверку, например ReportsPlayer.
+name: Проверка по отчётам
+
+on:
+  workflow_dispatch:
+    inputs:
+      only:
+        description: "Только эта проверка (пусто — все)"
+        default: ""
+
+concurrency:
+  group: reports-check
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+
+jobs:
+  emulator:
+    name: ${{ matrix.name }}
+    if: ${{ inputs.only == '' || contains(fromJSON('["ReportsOffline","ReportsPlayer","ReportsNav","ReportsMemory","ReportsLook"]'), inputs.only) }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { name: "Без интернета", class: ReportsOffline, profile: tv_1080p, scale: "1.0" }
+          - { name: "Плеер и канал", class: ReportsPlayer, profile: tv_1080p, scale: "1.0" }
+          - { name: "Фокус, поиск, заставка", class: ReportsNav, profile: tv_1080p, scale: "1.0" }
+          - { name: "Память", class: ReportsMemory, profile: tv_1080p, scale: "1.0" }
+          - { name: "Вид 720p", class: ReportsLook, profile: tv_720p, scale: "1.0" }
+          - { name: "Вид 4K", class: ReportsLook, profile: tv_4k, scale: "1.0" }
+          - { name: "Вид 1080p, текст 130%", class: ReportsLook, profile: tv_1080p, scale: "1.3" }
+    env:
+      RUN: ${{ inputs.only == '' || inputs.only == matrix.class }}
+    steps:
+      - uses: actions/checkout@v7
+        if: env.RUN == 'true'
+
+      - uses: actions/setup-java@v6
+        if: env.RUN == 'true'
+        with:
+          distribution: temurin
+          java-version: 21
+
+      - uses: gradle/actions/setup-gradle@v6
+        if: env.RUN == 'true'
+        with:
+          cache-provider: basic
+
+      - name: Android SDK 37.2
+        if: env.RUN == 'true'
+        run: yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "platforms;android-37.2" "build-tools;37.0.0" > /dev/null
+
+      - name: KVM для эмулятора
+        if: env.RUN == 'true'
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+
+      - name: Сборка заранее (пока эмулятор не запущен)
+        if: env.RUN == 'true'
+        run: ./gradlew :app:assembleBenchmarkRelease :baselineprofile:assembleBenchmarkRelease -Paniliberty.x86=true
+
+      - name: Проверка
+        if: env.RUN == 'true'
+        uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: 34
+          target: android-tv
+          arch: x86
+          profile: ${{ matrix.profile }}
+          ram-size: 2048M
+          disable-animations: false
+          emulator-options: -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -camera-back none -no-snapshot
+          script: bash .github/scripts/reports-check.sh ${{ matrix.class }} ${{ matrix.scale }}
+
+      - uses: actions/upload-artifact@v7
+        if: always() && env.RUN == 'true'
+        with:
+          name: ${{ matrix.class }}-${{ matrix.profile }}-${{ matrix.scale }}
+          path: reports/
+          if-no-files-found: ignore
+
+  shots:
+    name: Снимки в ветку reports-check
+    needs: emulator
+    if: always()
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/download-artifact@v8
+        with:
+          path: reports
+      - run: |
+          sudo apt-get install -y imagemagick > /dev/null
+          find reports -name '*.png' -print0 | xargs -0 -r -n 8 -P 4 mogrify -format jpg -quality 85 -resize '2560x>'
+          find reports -name '*.png' -delete
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git checkout --orphan reports-check
+          git rm -rq --cached .
+          git add -f reports/
+          git commit -qm "Снимки проверки по отчётам"
+          git push -f origin reports-check

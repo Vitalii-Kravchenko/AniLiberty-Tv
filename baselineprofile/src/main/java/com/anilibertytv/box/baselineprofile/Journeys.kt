@@ -33,7 +33,8 @@ internal fun MacrobenchmarkScope.back() = key(KeyEvent.KEYCODE_BACK, pauseMs = 1
 
 /** Разделы бокового меню — в том же порядке — и что видно, когда раздел открылся и загрузился. */
 internal enum class Section(val label: String, val ready: BySelector) {
-    Search("Поиск", By.text("Популярное")),
+    // поиск помнит запрос: вернулись в раздел — сразу результаты
+    Search("Поиск", By.text(Pattern.compile("Популярное|Результаты"))),
     Home("Главная", By.text("Подробнее")),
     Catalog("Каталог", By.text(Pattern.compile(".*\\d.релиз(а|ов)?"))),
     Schedule("Расписание", By.text("Расписание выхода серий")),
@@ -52,6 +53,9 @@ internal fun MacrobenchmarkScope.waitFor(ready: BySelector, what: String, timeou
 
 /** Раздел, который открыт сейчас: с него начинает фокус, когда заходим в боковое меню. */
 private var current = Section.Home
+
+/** Раздел открылся не через [open]: перезапуск, «Назад» на главную. */
+internal fun opened(section: Section) { current = section }
 
 /** Подписи пунктов видны, только когда фокус в меню и оно раскрыто. */
 private val railOpen = By.text(Section.Schedule.label)
@@ -75,9 +79,9 @@ internal fun MacrobenchmarkScope.open(section: Section) {
  * Запуск до главной: заставка, при первом запуске — вопрос о краях экрана («Все уголки видны»),
  * затем ждём, пока загрузится главная и уйдёт заставка.
  */
-internal fun MacrobenchmarkScope.startToHome() {
+internal fun MacrobenchmarkScope.startToHome(launch: () -> Unit = { startActivityAndWait() }) {
     pressHome()
-    startActivityAndWait()
+    launch()
     device.wait(Until.findObject(By.text("Все уголки видны")), 8_000)?.let {
         device.pressKeyCode(KeyEvent.KEYCODE_DPAD_CENTER)
         device.waitForIdle()
