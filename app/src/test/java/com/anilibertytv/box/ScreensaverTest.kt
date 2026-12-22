@@ -15,6 +15,9 @@ import androidx.compose.runtime.snapshots.Snapshot
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.graphics.asAndroidBitmap
+import androidx.compose.ui.test.captureToImage
+import androidx.compose.ui.test.getUnclippedBoundsInRoot
 import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.unit.Density
 import androidx.test.core.app.ApplicationProvider
@@ -38,6 +41,7 @@ import com.anilibertytv.shared.screensaver.SaverFrame
 import com.anilibertytv.shared.screensaver.SaverItem
 import com.anilibertytv.shared.screensaver.SaverSource
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Rule
 import org.junit.Test
@@ -62,6 +66,10 @@ class ScreensaverTest {
         override suspend fun intercept(chain: Interceptor.Chain): ImageResult {
             val url = chain.request.data.toString()
             if (url in broken) return ErrorResult(null, chain.request, IOException("нет сети"))
+            if ("light" in url) {
+                val light = Bitmap.createBitmap(480, 270, Bitmap.Config.ARGB_8888).apply { eraseColor(android.graphics.Color.WHITE) }
+                return SuccessResult(light.asImage(), chain.request, DataSource.MEMORY)
+            }
             val frame = "frame" in url
             val (w, h) = if (frame) 480 to 270 else 140 to 200
             val bmp = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888)
@@ -169,6 +177,26 @@ class ScreensaverTest {
             seen += state.current(ScreensaverStyle.Posters, list)?.releaseId
         }
         assertEquals(listOf<Int?>(3, 5, 3, 5), seen)
+    }
+
+    /**
+     * Белый кадр и сдвиг OLED: дата под часами читается, название стоит на одной линии с подсказкой
+     * (проверка на эмуляторе, 44.4: даты на бежевом кадре не было видно, подсказка съезжала вбок).
+     */
+    @Test fun lightFrameKeepsDateReadable() {
+        val light = listOf(item(1).copy(frames = listOf(SaverFrame("https://x/light.jpg", "1")))) + items.drop(1)
+        val state = SaverState(ready = true).apply { shift = 20 to -14 }
+        compose.mainClock.autoAdvance = false
+        compose.setContent { AniLibertyTheme { Screensaver(ScreensaverStyle.Frames, light, state = state, clock = clock, ticking = false) } }
+        compose.mainClock.advanceTimeBy(3_000)
+        fun bounds(text: String) = compose.onNodeWithText(text, substring = true).getUnclippedBoundsInRoot()
+        assertEquals(bounds("OK — открыть").left, bounds("Голубая шкатулка 2").left)
+        compose.onRoot().captureChecked("build/outputs/roborazzi/saver-light-frame.png")
+        val png = compose.onRoot().captureToImage().asAndroidBitmap()
+        val date = bounds("декабря"); val k = png.width / 960f
+        // фон слева от даты: темнее половины, иначе светлый текст на нём теряется
+        val c = png.getPixel(((date.left.value - 6) * k).toInt(), ((date.top + date.bottom).value / 2 * k).toInt())
+        assertTrue("фон под датой: ${Integer.toHexString(c)}", android.graphics.Color.red(c) < 100)
     }
 
     /** Ни одной картинки — логотип и часы, а не пустой экран с названием; OK ничего не открывает. */

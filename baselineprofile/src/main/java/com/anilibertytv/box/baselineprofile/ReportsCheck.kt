@@ -119,7 +119,9 @@ abstract class ReportsBase {
     protected fun UiObject2.words(): String {
         val own = listOfNotNull(text, contentDescription)
         val inner = runCatching { findObjects(By.text(Pattern.compile(".+", Pattern.DOTALL))).mapNotNull { it.text } }.getOrDefault(emptyList())
-        return (own + inner).distinct().joinToString(" / ").take(140)
+        // у кнопок плеера без подписи название — описание значка, а не текст
+        val icons = runCatching { findObjects(By.desc(Pattern.compile(".+", Pattern.DOTALL))).mapNotNull { it.contentDescription } }.getOrDefault(emptyList())
+        return (own + inner + icons).distinct().joinToString(" / ").take(140)
     }
 
     protected fun focusWords(): String = focused()?.words() ?: "фокуса нет"

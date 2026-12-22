@@ -179,7 +179,7 @@ fun Screensaver(
                     shown == ScreensaverStyle.Wall -> PosterWall(items, now, state, ticking)
                     shown == ScreensaverStyle.Frames -> {
                         val (item, frame) = slides[state.index % slides.size]
-                        Slides(item to frame, mode) { (i, f) -> FrameSlide(i, f, mode) }
+                        Slides(item to frame, mode) { (i, f) -> FrameSlide(i, f, mode, state) }
                         Chrome(now, state, hint = R.string.saver_hint_open, dots = slides.size)
                     }
                     else -> {
@@ -262,7 +262,7 @@ private fun Chrome(now: LocalDateTime, state: SaverState, hint: Int, dots: Int) 
         }
         Column(Modifier.align(Alignment.TopEnd), horizontalAlignment = Alignment.End) {
             Text(now.format(TimeFmt), style = dpText(40.dp), maxLines = 1)
-            Text(now.format(DateFmt), style = AppType.Caption, color = AppColors.Muted, maxLines = 1)
+            Text(now.format(DateFmt), style = AppType.Caption, color = Color.White.copy(alpha = 0.8f), maxLines = 1)
         }
         Text(stringResource(hint), style = AppType.Caption, color = AppColors.Faint, maxLines = 1, modifier = Modifier.align(Alignment.BottomStart))
         if (dots > 1) Dots(dots, state.index, Modifier.align(Alignment.BottomEnd))
@@ -424,7 +424,8 @@ private const val WallRows = 4
 // ── «Кадры без спойлеров» ──
 
 @Composable
-private fun FrameSlide(item: SaverItem, frame: SaverFrame, mode: AnimationMode) {
+private fun FrameSlide(item: SaverItem, frame: SaverFrame, mode: AnimationMode, state: SaverState) {
+    val shift = shiftOf(state)
     Box(Modifier.fillMaxSize()) {
         val scale = breathing(frame.url, mode, 1.06f)
         AsyncImage(
@@ -432,8 +433,17 @@ private fun FrameSlide(item: SaverItem, frame: SaverFrame, mode: AnimationMode) 
             Modifier.fillMaxSize().graphicsLayer { scaleX = scale.value; scaleY = scale.value }.dim(),
             contentScale = ContentScale.Crop,
         )
-        Box(Modifier.fillMaxSize().background(Brush.verticalGradient(0.45f to Color.Transparent, 1f to Color.Black.copy(alpha = 0.85f))))
-        Column(Modifier.align(Alignment.BottomStart).padding(start = EdgeH, end = EdgeH, bottom = EdgeV + 34.dp).fillMaxWidth(0.62f)) {
+        // сверху затемнение тоже: на светлом кадре даты под часами не было видно
+        Box(
+            Modifier.fillMaxSize().background(
+                Brush.verticalGradient(
+                    0f to Color.Black.copy(alpha = 0.65f), 0.2f to Color.Black.copy(alpha = 0.5f), 0.42f to Color.Transparent,
+                    0.45f to Color.Transparent, 1f to Color.Black.copy(alpha = 0.85f),
+                ),
+            ),
+        )
+        // сдвигается вместе с подсказкой под ним: иначе после сдвига они стояли не на одной линии
+        Column(Modifier.align(Alignment.BottomStart).padding(start = EdgeH, end = EdgeH, bottom = EdgeV + 34.dp).fillMaxWidth(0.62f).shifted(shift)) {
             ItemText(item, showSource = false, maxTextHeight = 200.dp, frame = frame)
         }
     }

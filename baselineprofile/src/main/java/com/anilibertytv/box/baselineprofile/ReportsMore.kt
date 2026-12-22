@@ -520,6 +520,9 @@ class ReportsFresh : ReportsVideo() {
             shot("50.2-gone")
             check(ms in 4_000..14_000) { "была ${ms / 1000} с" }
             showControls()
+            val shown = SystemClock.elapsedRealtime() + 2_500
+            while (!has(skip) && SystemClock.elapsedRealtime() < shown) SystemClock.sleep(200)
+            shot("50.2-menu-now")
             check(has(skip)) { "меню открыто, а кнопки нет: ${texts().take(12)}" }
             shot("50.2-menu")
             val at = position()
@@ -552,6 +555,8 @@ class ReportsFresh : ReportsVideo() {
                 runCatching { scope.open(Section.Catalog) }; shot("50.5-offline")
                 runCatching { scope.open(Section.Genres) }
             } finally { online() }
+            // раздел без сети не открылся до конца, и счёт пунктов меню сбился: начинаем с главной
+            SystemClock.sleep(3_000); home()
             settings(9); toRow("Журнал ошибок")
             val row = focusWords()
             tap(ok, 1_500); shot("50.5-journal")
