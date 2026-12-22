@@ -353,6 +353,21 @@ class ReportsPrefetch : ReportsDiskBase() {
             check(t.any { it.startsWith("Загружено · ", ignoreCase = true) } && t.any { "эп. " in it }) { "$t" }
             t.filter { it.contains("Загружено", ignoreCase = true) || "эп. " in it }.joinToString(" | ")
         }
+        item("47.5c", "Лимит места не превышается: серии другого аниме уступают место") {
+            home(); settings(8); SystemClock.sleep(1_500)
+            toRow("Место под серии"); tap(ok, 1_500); tap(down, 600)
+            shot("47.5c-limit")
+            check("1 ГБ" in focusWords()) { "фокус: ${focusWords()}" }
+            tap(ok, 2_000)
+            check(texts().any { it == "1 ГБ" }) { "лимит не выбран: ${texts().take(25)}" }
+            val from = traces().size
+            play(alias, ep3, 200, "серия")
+            val freed = await(10 * 60_000L, "другое аниме должно уступить место") { it.startsWith("загрузка") && "$season: " !in it }
+            SystemClock.sleep(90_000)
+            val sizes = traces().drop(from).mapNotNull { l -> Regex("\\| (\\d+) МБ \\|").find(l)?.groupValues?.get(1)?.toInt() }
+            check(sizes.max() <= 1_000) { "больше 1 ГБ: ${sizes.max()} МБ" }
+            "занято до ${sizes.max()} МБ из 1000; $freed → ${last()}"
+        }
     }
 }
 
