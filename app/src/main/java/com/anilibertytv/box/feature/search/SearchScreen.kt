@@ -295,7 +295,7 @@ fun SearchContent(
                         },
                     )
                     // сначала совпадения с набранным, потом остальная история (макет 16)
-                    Recent((SearchHistory.suggestions(history, query) + history).distinct().take(8), actions)
+                    Recent((SearchHistory.suggestions(history, query) + history).distinct().take(8), firstKey, actions)
                 }
             }
         }
@@ -490,7 +490,7 @@ internal fun Caret(height: androidx.compose.ui.unit.Dp = 28.dp) {
 
 /** «Недавно искали»: история, а при наборе — совпадения из неё. */
 @Composable
-private fun Recent(items: List<String>, actions: SearchActions) {
+private fun Recent(items: List<String>, keyboard: FocusRequester, actions: SearchActions) {
     if (items.isEmpty()) return
     Spacer(Modifier.height(22.dp))
     Text(stringResource(R.string.search_recent), style = AppType.BodyStrong, color = AppColors.Muted)
@@ -510,7 +510,11 @@ private fun Recent(items: List<String>, actions: SearchActions) {
             FilterChip(q, selected = false, onClick = { actions.pick(q) }, leading = AppIcons.History)
         }
         item(key = "clear") {
-            FilterChip(stringResource(R.string.search_clear_history), selected = false, onClick = actions::clearHistory, leading = AppIcons.Close)
+            // ряд исчезнет вместе с кнопкой — фокус заранее на клавиатуру
+            FilterChip(
+                stringResource(R.string.search_clear_history), selected = false,
+                onClick = { runCatching { keyboard.requestFocus() }; actions.clearHistory() }, leading = AppIcons.Close,
+            )
         }
     }
 }

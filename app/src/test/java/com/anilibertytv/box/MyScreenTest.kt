@@ -216,6 +216,26 @@ class MyScreenTest {
         assertEquals(FavoriteFilter(), applied)
     }
 
+    /** Кнопка сброса исчезла вместе с фильтрами — фокус на вкладке, боковое меню не раскрывается. */
+    @Test fun resetKeepsFocus() {
+        val filter = androidx.compose.runtime.mutableStateOf(FavoriteFilter(genres = setOf(1)))
+        compose.setContent {
+            val page = if (filter.value.isEmpty) watching.copy(tab = MyTab.Favorites) else MyPage(MyTab.Favorites, releases = PagedState(emptyList(), total = 0, loading = false, end = true))
+            AniLibertyTheme {
+                AppScaffold(RailItem.My, {}) {
+                    MyContent(true, page, counts, FavoriteSort.FreshDesc, null, MyActions(setFilter = { filter.value = it }), false, filter = filter.value, refs = null)
+                }
+            }
+        }
+        compose.waitForIdle()
+        ok(hasText("Сбросить фильтры") and hasClickAction())
+        compose.mainClock.advanceTimeBy(1_500)
+        compose.waitForIdle()
+        assertEquals(FavoriteFilter(), filter.value)
+        compose.onNode(androidx.compose.ui.test.isFocused() and hasText("Избранное", substring = true)).assertExists()
+        compose.onNode(hasText("Расписание")).assertDoesNotExist()
+    }
+
     @Test fun historyTab() {
         val items = releases.take(6).mapIndexed { i, m ->
             HistoryItemDto(

@@ -94,7 +94,7 @@ fun NavRail(
     logoHidden: Boolean = false,
     account: RailAccount = RailAccount(signedIn = false),
     focusable: Boolean = true,
-    /** Проверяется в момент, когда фокус идёт в меню, — без пересборки ([VanishingFocus]). */
+    /** Проверяется в момент, когда фокус идёт в меню, — без пересборки. */
     takesFocus: () -> Boolean = { true },
 ) {
     var hasFocus by remember { mutableStateOf(false) }

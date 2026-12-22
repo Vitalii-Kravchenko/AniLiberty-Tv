@@ -3,9 +3,14 @@ package com.anilibertytv.box
 import androidx.activity.ComponentActivity
 import androidx.compose.foundation.layout.Column
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.graphics.toPixelMap
@@ -98,6 +103,30 @@ class ErrorGoneTest {
     @Test fun contentTakesFocusFromRetry() {
         simple()
         loadAndWatch("Первая")
+    }
+
+    /** Любая кнопка, не только «Повторить»: исчезла с фокусом — фокус на первом элементе экрана. */
+    @Test fun contentTakesFocusFromAnyButton() {
+        show(RailItem.Genres) {
+            val retry = remember { FocusRequester() }
+            Column { AppButton("Первая", {}); if (failed) AppButton("Повторить", {}, Modifier.focusRequester(retry)) }
+            LaunchedEffect(Unit) { retry.requestFocus() }
+        }
+        loadAndWatch("Первая")
+    }
+
+    /** Фокусу некуда встать, пока экран пуст: меню закрыто, а появился элемент — фокус на нём. */
+    @Test fun focusWaitsForContent() {
+        var empty by mutableStateOf(false)
+        show(RailItem.Genres) { if (failed) ErrorState("Ошибка", "Нет сети", {}) else if (!empty) Column { AppButton("Первая", {}) } }
+        compose.runOnUiThread { empty = true; failed = false }
+        compose.mainClock.advanceTimeBy(700)
+        compose.waitForIdle()
+        assertTrue("меню раскрылось само", !railExpanded())
+        compose.runOnUiThread { empty = false }
+        compose.mainClock.advanceTimeBy(700)
+        compose.waitForIdle()
+        assertTrue("фокус: ${focused()}", "Первая" in focused() && !railExpanded())
     }
 
     /** На экране ошибки меню открывается стрелкой, как везде. */

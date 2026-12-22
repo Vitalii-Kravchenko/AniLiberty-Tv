@@ -5,6 +5,7 @@ import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.snapshotFlow
 import com.anilibertytv.box.core.designsystem.Motion
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.withTimeoutOrNull
 import com.anilibertytv.box.feature.common.keepErrorWhileLoading
 import com.anilibertytv.box.feature.common.rememberTvGridState
@@ -38,6 +39,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -93,7 +95,6 @@ import com.anilibertytv.box.feature.common.GridSkeleton
 import com.anilibertytv.box.feature.common.ReleaseGrid
 import com.anilibertytv.box.feature.common.ReleaseGridCard
 import com.anilibertytv.box.feature.common.SideSheet
-import com.anilibertytv.box.navigation.MayVanishWithFocus
 import com.anilibertytv.box.navigation.OnPageStart
 import com.anilibertytv.box.navigation.RailItem
 import com.anilibertytv.shared.catalog.CatalogFilter
@@ -154,6 +155,16 @@ fun CatalogContent(
     // → из панели фильтров — на первую целиком видимую карточку (левую в верхнем ряду), а не на ту,
     // что оказалась на одной высоте с пунктом слева
     val gridEntry = remember { FocusRequester() }
+    // «Сбросить фильтры» исчезает вместе с фильтрами: фокус заранее уходит на сортировку, иначе он
+    // пропадал с кнопкой и раскрывалось боковое меню
+    val scope = rememberCoroutineScope()
+    val reset = {
+        runCatching { sortFocus.requestFocus() }
+        actions.reset()
+        // сортировка тоже сбросилась — кадром позже фокус на той, что выбрана теперь
+        scope.launch { sortFocus.requestFocusAfterFrame() }
+        Unit
+    }
     val entryIndex by remember {
         derivedStateOf { gridState.layoutInfo.visibleItemsInfo.firstOrNull { it.offset.y >= 0 }?.index ?: gridState.firstVisibleItemIndex }
     }
@@ -205,9 +216,8 @@ fun CatalogContent(
                     .onFocusChanged { if (it.isFocused) lastFocus = LUCKY },
             )
             when (val refs = refs.keepErrorWhileLoading()) {
-                is UiState.Content -> FilterPanel(refs.data, filter, actions, sortFocus, panelFocus, onSheet = { sheet = it })
+                is UiState.Content -> FilterPanel(refs.data, filter, actions, sortFocus, panelFocus, onReset = reset, onSheet = { sheet = it })
                 is UiState.Error -> {
-                    MayVanishWithFocus()
                     Spacer(Modifier.height(20.dp))
                     Text(stringResource(R.string.catalog_refs_error), style = AppType.Body, color = AppColors.Muted)
                     Spacer(Modifier.height(12.dp))
@@ -227,7 +237,7 @@ fun CatalogContent(
                 }
                 !gridReady -> Unit
                 results.firstLoad -> GridSkeleton(contentPadding = pad)
-                results.items.isEmpty() -> EmptyResults(filter, actions)
+                results.items.isEmpty() -> EmptyResults(filter, reset)
                 else -> ReleaseGrid(
                     items = results.items,
                     state = gridState,
@@ -288,6 +298,7 @@ private fun FilterPanel(
     actions: CatalogActions,
     sortFocus: FocusRequester,
     panelFocus: FocusRequester,
+    onReset: () -> Unit,
     onSheet: (Sheet) -> Unit,
 ) {
     Section(stringResource(R.string.catalog_sorting))
@@ -325,7 +336,7 @@ private fun FilterPanel(
     PanelLink(stringResource(R.string.catalog_more), more, onClick = { onSheet(Sheet.More) })
     if (!filter.isDefault) {
         Spacer(Modifier.height(16.dp))
-        AppButton(stringResource(R.string.catalog_reset), onClick = actions::reset, icon = AppIcons.Close)
+        AppButton(stringResource(R.string.catalog_reset), onClick = onReset, icon = AppIcons.Close)
     }
 }
 
@@ -477,7 +488,7 @@ private fun ResultsHeader(
 }
 
 @Composable
-private fun EmptyResults(filter: CatalogFilter, actions: CatalogActions) {
+private fun EmptyResults(filter: CatalogFilter, onReset: () -> Unit) {
     Column(Modifier.padding(start = 20.dp, top = 24.dp).widthIn(max = 520.dp)) {
         Icon(AppIcons.Search, contentDescription = null, tint = AppColors.Faint, modifier = Modifier.size(40.dp))
         Spacer(Modifier.height(16.dp))
@@ -486,7 +497,7 @@ private fun EmptyResults(filter: CatalogFilter, actions: CatalogActions) {
         Text(stringResource(R.string.catalog_empty_text), style = AppType.Body, color = AppColors.Muted)
         if (!filter.isDefault) {
             Spacer(Modifier.height(20.dp))
-            AppButton(stringResource(R.string.catalog_reset), onClick = actions::reset, icon = AppIcons.Close, primary = true)
+            AppButton(stringResource(R.string.catalog_reset), onClick = onReset, icon = AppIcons.Close, primary = true)
         }
     }
 }
@@ -621,8 +632,10 @@ private fun YearRow(years: List<Int>, selected: Int?, onSelect: (Int?) -> Unit) 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun SheetFooter(onClose: () -> Unit, onClear: (() -> Unit)?) {
+    val done = remember { FocusRequester() }
     FlowRow(horizontalArrangement = Arrangement.spacedBy(12.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-        AppButton(stringResource(R.string.action_done), onClick = onClose, icon = AppIcons.Check, primary = true)
-        if (onClear != null) AppButton(stringResource(R.string.catalog_reset), onClick = onClear, icon = AppIcons.Close)
+        AppButton(stringResource(R.string.action_done), onClick = onClose, icon = AppIcons.Check, primary = true, modifier = Modifier.focusRequester(done))
+        // кнопка сейчас исчезнет — фокус на «Готово»
+        if (onClear != null) AppButton(stringResource(R.string.catalog_reset), onClick = { runCatching { done.requestFocus() }; onClear() }, icon = AppIcons.Close)
     }
 }

@@ -174,6 +174,9 @@ fun MyContent(
         actions.select(t)
     }
     LaunchedEffect(tab) { grid.scrollToItem(0) }
+    // «Сбросить фильтры» исчезает вместе с фильтрами: фокус заранее уходит на вкладку, иначе он
+    // пропадал с кнопкой и раскрывалось боковое меню
+    val toTab = { runCatching { firstTab.requestFocus() } }
 
     Column(Modifier.fillMaxSize().padding(top = AppDimens.SafeV + 8.dp)) {
         Row(Modifier.fillMaxWidth().padding(start = 40.dp, end = AppDimens.SafeH), verticalAlignment = Alignment.CenterVertically) {
@@ -232,9 +235,9 @@ fun MyContent(
         when {
             st.items.isEmpty() && failed != null -> ErrorState(stringResource(R.string.my_error_title), stringResource(R.string.catalog_offline_text), actions.retry, details = failed)
             signedIn == null || st.firstLoad -> GridSkeleton(minColumns = minCols, contentPadding = pad)
-            st.items.isEmpty() && tab != MyTab.History && !filter.isEmpty -> FilteredEmpty { actions.setFilter(FavoriteFilter()) }
+            st.items.isEmpty() && tab != MyTab.History && !filter.isEmpty -> FilteredEmpty { toTab(); actions.setFilter(FavoriteFilter()) }
             st.items.isEmpty() && tab == MyTab.History && (period != null || status != null) ->
-                FilteredEmpty { actions.setPeriod(null); actions.setStatus(null) }
+                FilteredEmpty { toTab(); actions.setPeriod(null); actions.setStatus(null) }
             st.items.isEmpty() -> EmptyTab(tab)
             tab == MyTab.History -> {
                 val items = page.history.items
@@ -409,7 +412,7 @@ private fun FavoriteFilterSheet(
         footer = {
             FlowRow(horizontalArrangement = Arrangement.spacedBy(12.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
                 AppButton(stringResource(R.string.action_done), onClick = close, icon = AppIcons.Check, primary = true, modifier = Modifier.focusRequester(done))
-                if (!draft.isEmpty) AppButton(stringResource(R.string.catalog_reset), onClick = { draft = FavoriteFilter() }, icon = AppIcons.Close)
+                if (!draft.isEmpty) AppButton(stringResource(R.string.catalog_reset), onClick = { runCatching { done.requestFocus() }; draft = FavoriteFilter() }, icon = AppIcons.Close)
             }
         },
     ) {

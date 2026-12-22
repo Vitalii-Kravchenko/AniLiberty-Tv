@@ -94,9 +94,25 @@ internal fun EpisodesSection(state: StorageState, actions: StorageActions, now: 
     var sheet by rememberSaveable { mutableStateOf<String?>(null) }
     var confirmClear by rememberSaveable { mutableStateOf(false) }
     val off = p.capacity as? PrefetchCapacity.Off
+    // строка или кнопка в фокусе сейчас исчезнет — фокус заранее уходит на соседнюю, а не в разделы
+    val modeFocus = remember { FocusRequester() }
+    val limitFocus = remember { FocusRequester() }
+    val cacheFocus = remember { FocusRequester() }
+    val rowFocus = remember(p.items.map { it.id }) { p.items.associate { it.id to FocusRequester() } }
+    fun remove(i: Int) {
+        val near = p.items.getOrNull(i + 1) ?: p.items.getOrNull(i - 1)
+        runCatching { (near?.let { rowFocus[it.id] } ?: limitFocus).requestFocus() }
+        actions.removeAnime(p.items[i].id)
+    }
+    // «Проверить снова»: место нашлось — карточки с кнопкой больше нет, фокус на строку под ней
+    val rechecking = remember { booleanArrayOf(false) }
+    LaunchedEffect(state) {
+        if (rechecking[0] && off == null) modeFocus.requestFocusAfterFrame()
+        rechecking[0] = false
+    }
     if (state.loaded && off != null) {
         Spacer(Modifier.height(16.dp))
-        LowSpaceCard(off, state, onRecheck = actions::load)
+        LowSpaceCard(off, state, onRecheck = { rechecking[0] = true; actions.load() })
     }
     SectionHeader(stringResource(R.string.pref_prefetch))
     val q = "${p.height}p"
@@ -109,6 +125,7 @@ internal fun EpisodesSection(state: StorageState, actions: StorageActions, now: 
         },
         RowTrailing.Value(if (off != null) stringResource(R.string.pref_prefetch_unavailable) else stringResource(modeLabel(p.mode))),
         { sheet = "mode" },
+        modifier = Modifier.focusRequester(modeFocus),
         enabled = off == null,
     )
     SettingsRow(
@@ -123,11 +140,12 @@ internal fun EpisodesSection(state: StorageState, actions: StorageActions, now: 
             },
         ),
         { sheet = "limit" },
+        modifier = Modifier.focusRequester(limitFocus),
         enabled = off == null,
     )
     if (p.items.isNotEmpty()) {
         SectionHeader(stringResource(R.string.pref_prefetch_loaded, StorageMath.format(p.used), StorageMath.format(p.limit)))
-        p.items.forEach { item -> key(item.id) { DownloadedRow(item, now) { actions.removeAnime(item.id) } } }
+        p.items.forEachIndexed { i, item -> key(item.id) { DownloadedRow(item, now, Modifier.focusRequester(rowFocus.getValue(item.id))) { remove(i) } } }
     }
     Spacer(Modifier.height(16.dp))
     FlowRow(horizontalArrangement = Arrangement.spacedBy(12.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
@@ -136,6 +154,7 @@ internal fun EpisodesSection(state: StorageState, actions: StorageActions, now: 
             if (state.clearing) stringResource(R.string.pref_cache_clearing)
             else stringResource(R.string.pref_cache_button, if (state.loaded) StorageMath.format(state.cache) else "…"),
             onClick = actions::clearCache,
+            modifier = Modifier.focusRequester(cacheFocus),
             icon = if (p.items.isEmpty()) AppIcons.Trash else null,
         )
     }
@@ -160,7 +179,7 @@ internal fun EpisodesSection(state: StorageState, actions: StorageActions, now: 
             text = stringResource(R.string.pref_prefetch_clear_text, StorageMath.format(p.used)),
             confirm = stringResource(R.string.pref_prefetch_clear_confirm),
             dismiss = stringResource(R.string.action_cancel),
-            onConfirm = { confirmClear = false; actions.clearEpisodes() },
+            onConfirm = { confirmClear = false; runCatching { cacheFocus.requestFocus() }; actions.clearEpisodes() },
             onDismiss = { confirmClear = false },
         )
     }
@@ -211,11 +230,11 @@ private fun LowSpaceCard(off: PrefetchCapacity.Off, state: StorageState, onReche
 }
 
 @Composable
-private fun DownloadedRow(item: PrefetchItem, now: Long, onDelete: () -> Unit) {
+private fun DownloadedRow(item: PrefetchItem, now: Long, modifier: Modifier, onDelete: () -> Unit) {
     Surface(
         interactionSource = rememberInteractions(),
         onClick = onDelete,
-        modifier = Modifier.fillMaxWidth().heightIn(min = 60.dp),
+        modifier = modifier.fillMaxWidth().heightIn(min = 60.dp),
         shape = ClickableSurfaceDefaults.shape(RoundedCornerShape(9.dp)),
         scale = ClickableSurfaceDefaults.scale(focusedScale = 1f),
         colors = ClickableSurfaceDefaults.colors(

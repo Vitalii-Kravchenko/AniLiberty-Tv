@@ -10,19 +10,23 @@ adb shell settings put global hidden_api_policy 1
 adb logcat -G 16M || true
 # просьбы проверки к компьютеру: скорость интернета (Мбит/с, 0 — полная) и адрес, который не отвечает
 net=$(ip route show default | awk '{print $5; exit}')
+# сколько Мбит/с на самом деле получает эта машина: 4 с качаем большой файл
+measured() { curl -s -m 4 -o /dev/null -w '%{speed_download}' http://archive.ubuntu.com/ubuntu/ls-lR.gz | awk '{printf "%.1f", $1 * 8 / 1000000}'; }
+free_speed() {
+  sudo iptables -S INPUT | grep -- '--hashlimit-name reports' | sed 's/^-A/-D/' | while read -r rule; do echo "$rule" | xargs sudo iptables; done
+  return 0
+}
 host() {
   case "$1" in
-    "speed 0") sudo tc filter del dev "$net" ingress pref 7 2> /dev/null; sudo ip link del ifb0 2> /dev/null; return 0 ;;
+    "speed 0") free_speed; echo "полная скорость: $(measured) Мбит/с" ;;
     "speed "*)
-      # на машинах GitHub точка входа (clsact) у сетевой карты бывает уже занята — тогда берём её
-      sudo tc qdisc show dev "$net" | grep -qE "clsact|ingress" || sudo tc qdisc add dev "$net" clsact || return 1
-      sudo tc filter del dev "$net" ingress pref 7 2> /dev/null
-      if sudo modprobe ifb numifbs=0 2> /dev/null && sudo ip link add ifb0 type ifb && sudo ip link set ifb0 up; then
-        sudo tc qdisc add dev ifb0 root tbf rate "${1#speed }mbit" burst 64kb latency 200ms &&
-          sudo tc filter add dev "$net" ingress pref 7 protocol ip u32 match u32 0 0 action mirred egress redirect dev ifb0
-      else
-        sudo tc filter add dev "$net" ingress pref 7 protocol ip u32 match u32 0 0 action police rate "${1#speed }mbit" burst 200k drop
-      fi ;;
+      # лишние пакеты отбрасываем на входе: очередь tc у сетевой карты бывает занята самим GitHub,
+      # и ограничение молча не работало (5 Мбит/с на словах, 14 на деле)
+      free_speed
+      sudo ethtool -K "$net" gro off lro off 2> /dev/null
+      kb=$(( ${1#speed } * 125 ))
+      sudo iptables -I INPUT -i "$net" -p tcp -m hashlimit --hashlimit-name reports --hashlimit-above ${kb}kb/s --hashlimit-burst $(( kb + 64 ))kb -j DROP || return 1
+      echo "просили ${1#speed } Мбит/с, на деле $(measured)" ;;
     "block "*) echo "127.0.0.1 ${1#block } # reports" | sudo tee -a /etc/hosts && sudo resolvectl flush-caches ;;
     unblock) sudo sed -i '/# reports$/d' /etc/hosts && sudo resolvectl flush-caches ;;
     *) return 1 ;;

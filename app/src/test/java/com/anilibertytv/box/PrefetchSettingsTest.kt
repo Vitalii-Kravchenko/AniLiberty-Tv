@@ -31,6 +31,7 @@ import com.anilibertytv.shared.prefetch.PrefetchCapacity
 import com.anilibertytv.shared.prefetch.PrefetchMode
 import com.anilibertytv.shared.storage.StorageMath.GB
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -176,5 +177,89 @@ class PrefetchSettingsTest {
             fontScale = 1.3f,
         )
         shot("settings-storage-low-720p-font130")
+    }
+
+    /** Как в приложении: удалённое пропадает из состояния чуть позже нажатия. */
+    private class Live(start: StorageState) : StorageActions {
+        val state = androidx.compose.runtime.mutableStateOf(start)
+        var next: ((StorageState) -> StorageState)? = null
+        override fun load() { next?.let { state.value = it(state.value) }; next = null }
+        override fun removeAnime(id: Int) { next = { s -> s.copy(prefetch = s.prefetch.copy(items = s.prefetch.items.filter { it.id != id })) } }
+        override fun clearEpisodes() { next = { s -> s.copy(prefetch = s.prefetch.copy(items = emptyList())) } }
+    }
+
+    private fun live(start: StorageState) = Live(start).also { a ->
+        compose.setContent {
+            AniLibertyTheme {
+                AppScaffold(RailItem.Settings, {}) {
+                    SettingsContent(
+                        UpdateState.Idle, UpdateSettings(), true, UpdateActions(), {}, {}, {},
+                        initial = SettingsSection.Storage, storage = a.state.value, storageActions = a,
+                    )
+                }
+            }
+        }
+        compose.waitForIdle()
+    }
+
+    private fun focused(): String {
+        val c = compose.onAllNodes(androidx.compose.ui.test.isFocused()).onLast().fetchSemanticsNode().config
+        return c.getOrElse(androidx.compose.ui.semantics.SemanticsProperties.Text) { emptyList() }.joinToString(" ") { it.text }
+    }
+
+    /** Состояние обновилось; по кадрам смотрим, что фокус не уходит в разделы слева и в меню. */
+    private fun reload(a: Live) {
+        compose.mainClock.autoAdvance = false
+        compose.runOnUiThread { a.load() }
+        repeat(60) {
+            compose.mainClock.advanceTimeByFrame()
+            compose.onNode(hasText("Расписание")).assertDoesNotExist()
+        }
+        compose.mainClock.autoAdvance = true
+        compose.waitForIdle()
+    }
+
+    /** Удалили серии аниме: фокус — на соседнем, а после последнего — на «Место под серии». */
+    @Test fun removeKeepsFocusNearby() {
+        val a = live(box)
+        compose.onNode(hasText("Место под серии") and hasClickAction()).requestFocus()
+        key(Key.DirectionDown)
+        assertTrue(focused(), "Ночь дурака" in focused())
+        key(Key.DirectionCenter)
+        reload(a)
+        assertTrue(focused(), "Голубая шкатулка 2" in focused())
+        key(Key.DirectionCenter)
+        reload(a)
+        assertTrue(focused(), "Место под серии" in focused())
+    }
+
+    @Test fun clearAllKeepsFocusNearby() {
+        val a = live(box)
+        compose.onNode(hasText("Очистить всё")).requestFocus()
+        compose.waitForIdle()
+        key(Key.DirectionCenter)
+        // вопрос «Удалить?»: подтверждение
+        compose.onNode(hasText("Удалить") and hasClickAction()).requestFocus()
+        compose.waitForIdle()
+        key(Key.DirectionCenter)
+        reload(a)
+        assertTrue(focused(), "Картинки и данные" in focused())
+    }
+
+    /** Место нашлось: карточка «недоступны» исчезает, фокус — на «Загружать заранее» под ней. */
+    @Test fun recheckKeepsFocus() {
+        val a = live(
+            StorageState(
+                total = 8 * GB, free = 900_000_000L, cache = 200_000_000L, loaded = true,
+                prefetch = PrefetchUi(perEpisode = 700_000_000L, capacity = PrefetchCapacity.Off(PrefetchBlock.NoSpace, 2_700_000_000L)),
+            ),
+        )
+        compose.onNode(hasText("Проверить снова")).requestFocus()
+        compose.waitForIdle()
+        key(Key.DirectionCenter)
+        assertTrue(focused(), "Проверить снова" in focused())
+        a.next = { box }
+        reload(a)
+        assertTrue(focused(), "Загружать заранее" in focused())
     }
 }

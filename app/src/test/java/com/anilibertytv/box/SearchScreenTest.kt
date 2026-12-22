@@ -69,6 +69,8 @@ class SearchScreenTest {
         return (c.getOrNull(SemanticsProperties.Text).orEmpty().map { it.text } + c.getOrNull(SemanticsProperties.ContentDescription).orEmpty()).joinToString(" ")
     }
 
+    private val shownHistory by lazy { mutableStateOf(history) }
+
     /** Показывает экран; возвращает текущий текст запроса. */
     private fun show(
         text: String = "магия",
@@ -97,7 +99,7 @@ class SearchScreenTest {
                     override fun pick(query: String) = setText(query)
                     override fun open(key: String) = Unit
                     override fun retry() = Unit
-                    override fun clearHistory() = Unit
+                    override fun clearHistory() { shownHistory.value = emptyList() }
                     override fun remember() = Unit
                 }
             }
@@ -106,7 +108,7 @@ class SearchScreenTest {
                 AniLibertyTheme {
                     AppScaffold(RailItem.Search, {}) {
                         SearchContent(
-                            input, KeyboardState(layout, layout), history, results,
+                            input, KeyboardState(layout, layout), shownHistory.value, results,
                             UiState.Content(items.reversed()), voiceUi, voice, actions,
                         )
                     }
@@ -265,5 +267,18 @@ class SearchScreenTest {
         show(voiceUi = VoiceUi.Panel(VoicePanel.NoSound), fontScale = 1.3f)
         compose.mainClock.advanceTimeBy(400)
         captureScreen("build/outputs/roborazzi/search-voice-error-font130.png")
+    }
+
+    /** «Очистить» в «Недавно искали» исчезает вместе с рядом: фокус — на клавиатуре, а не в меню. */
+    @Test fun clearHistoryKeepsFocus() {
+        shownHistory.value = history.take(1)
+        show()
+        compose.onNode(hasText("Очистить")).requestFocus()
+        compose.waitForIdle()
+        press()
+        compose.mainClock.advanceTimeBy(1_000)
+        compose.onNode(hasText("Недавно искали")).assertDoesNotExist()
+        compose.onNode(hasText("Расписание")).assertDoesNotExist()
+        assertEquals("й", focused())
     }
 }

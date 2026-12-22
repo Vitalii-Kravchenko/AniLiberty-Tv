@@ -85,7 +85,11 @@ class CatalogScreenTest {
         return (c.getOrNull(SemanticsProperties.Text).orEmpty().map { it.text } + c.getOrNull(SemanticsProperties.ContentDescription).orEmpty()).joinToString(" ")
     }
 
-    private fun show(fontScale: Float = 1f, results: PagedState<ReleaseDto> = PagedState(items, total = 1948, loading = false)): () -> CatalogFilter {
+    private fun show(
+        fontScale: Float = 1f,
+        results: PagedState<ReleaseDto> = PagedState(items, total = 1948, loading = false),
+        afterReset: PagedState<ReleaseDto> = results,
+    ): () -> CatalogFilter {
         var current = start
         compose.setContent {
             var filter by remember { mutableStateOf(start) }
@@ -103,7 +107,7 @@ class CatalogScreenTest {
             CompositionLocalProvider(LocalDensity provides Density(d.density, fontScale)) {
                 AniLibertyTheme {
                     AppScaffold(RailItem.Catalog, {}) {
-                        CatalogContent(UiState.Content(refs), filter, results, false, actions)
+                        CatalogContent(UiState.Content(refs), filter, if (filter.isDefault) afterReset else results, false, actions)
                     }
                 }
             }
@@ -181,6 +185,43 @@ class CatalogScreenTest {
         key(Key.DirectionCenter)
         assertEquals(setOf("winter"), filter().seasons)
         captureScreen("build/outputs/roborazzi/catalog-more-font130.png")
+    }
+
+    /**
+     * «Сбросить фильтры» исчезает вместе с фильтрами. Фокус пропадал с ней, и раскрывалось боковое
+     * меню (проверка на эмуляторе, 43.5) — теперь он на сортировке.
+     */
+    @Test fun resetFromEmptyResultsKeepsFocus() = reset(last = true)
+
+    @Test fun resetFromPanelKeepsFocus() = reset(last = false)
+
+    private fun reset(last: Boolean) {
+        val filter = show(results = PagedState(emptyList(), total = 0, loading = false), afterReset = PagedState(items, total = 1948, loading = false))
+        // первая кнопка — внизу панели фильтров, вторая — под «Ничего не нашлось»
+        if (last) compose.onAllNodes(hasText("Сбросить фильтры")).onLast().requestFocus() else {
+            // в панель — сначала на сортировку: вход снаружи возвращает фокус на неё
+            compose.onAllNodes(hasText("Самый высокий рейтинг")).onFirst().requestFocus()
+            compose.waitForIdle()
+            compose.onAllNodes(hasText("Сбросить фильтры")).onFirst().requestFocus()
+        }
+        compose.waitForIdle()
+        key(Key.DirectionCenter)
+        compose.mainClock.advanceTimeBy(1_500)
+        assertEquals(CatalogFilter(), filter())
+        assertEquals("Обновлены недавно", focused())
+        compose.onNode(hasText("Расписание")).assertDoesNotExist()
+    }
+
+    /** То же в панелях «Жанры» и «Больше фильтров»: фокус — на «Готово». */
+    @Test fun resetInSheetKeepsFocus() {
+        val filter = show()
+        moveDownTo("Все жанры · 35")
+        key(Key.DirectionCenter)
+        compose.onNode(hasText("Сбросить фильтры") and hasAnyAncestor(isDialog())).requestFocus()
+        compose.waitForIdle()
+        key(Key.DirectionCenter)
+        assertEquals(emptySet<Int>(), filter().genres)
+        assertEquals("Готово", focused(dialog = true))
     }
 
     @Test fun emptyAndLoading() {

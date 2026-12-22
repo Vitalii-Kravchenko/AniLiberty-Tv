@@ -658,6 +658,7 @@ fun AppScaffold(
     }
     // после выбора вкладки зритель нажал что-то ещё: дальше фокус ведёт он сам
     val touched = remember { booleanArrayOf(false) }
+    val hadFocus = remember { booleanArrayOf(false) }
     val fallback = remember { arrayOfNulls<Job>(1) }
     val scope = rememberCoroutineScope()
     /** Ставит фокус на экран, пока он там не удержится секунду или пока зритель не нажмёт кнопку. */
@@ -670,8 +671,9 @@ fun AppScaffold(
             }
         }
     }
-    val vanishing = remember { VanishingFocus() }
-    // нажата ← — только так зритель попадает в меню с экрана, где кнопка может исчезнуть сама
+    // нажата ← — только так зритель попадает в меню с экрана. Всё остальное, что отдаёт меню фокус, —
+    // выбор Android: кнопка в фокусе исчезла («Повторить», когда вернулась сеть, — проверка по
+    // отчётам, 47.9b; «Сбросить фильтры» — 43.5), и он брал первое, что найдёт слева, — меню раскрывалось
     var leftHeld by remember { mutableStateOf(false) }
     val select: (RailItem) -> Unit = { item ->
         touched[0] = false
@@ -687,14 +689,15 @@ fun AppScaffold(
             settle()
         }
     }
-    // «Повторить» исчезла вместе с фокусом: данные загрузились сами. Экран мог забрать фокус сам;
-    // не забрал — ставим на первый элемент
-    LaunchedEffect(vanishing.recovering) {
-        if (!vanishing.recovering) return@LaunchedEffect
+    // То, что было в фокусе, исчезло. Экран мог сам поставить фокус на соседний элемент; не поставил —
+    // ставим на первый. При переходах и окнах поверх это делают их замки выше
+    LaunchedEffect(contentFocused, railFocused) {
+        if (contentFocused) hadFocus[0] = true
+        // без меню (плеер, вход) фокус ведёт сам экран
+        if (contentFocused || railFocused || !hadFocus[0] || !showRail) return@LaunchedEffect
         touched[0] = false
         repeat(2) { withFrameNanos { } }
-        if (!railFocused) settle()
-        vanishing.recovering = false
+        if (!railLocked && !overlayLock && !windowLock && !startLock) settle()
     }
     // под плеером чёрный: пока приставка создаёт плеер, переход стоит на месте, и на месте меню
     // была видна полоса фона приложения (#0E0E0E) рядом с чёрным плеером — «серая полоса» (#25)
@@ -704,7 +707,7 @@ fun AppScaffold(
         val os = DpSize(maxWidth * overscan, maxHeight * overscan)
         val pad = if (!edgeToEdge) os else DpSize(0.dp, 0.dp)
         val bleed = ScreenBleed(start = pad.width + if (railSpace) AppDimens.RailCollapsed else 0.dp, end = pad.width, vertical = pad.height, overscan = os)
-        CompositionLocalProvider(LocalDpadHold provides hold, LocalOverscanPadding provides (if (!edgeToEdge) DpSize(0.dp, 0.dp) else os), LocalScreenBleed provides bleed, LocalVanishingFocus provides vanishing) {
+        CompositionLocalProvider(LocalDpadHold provides hold, LocalOverscanPadding provides (if (!edgeToEdge) DpSize(0.dp, 0.dp) else os), LocalScreenBleed provides bleed) {
             Box(
                 Modifier
                     .fillMaxSize()
@@ -732,7 +735,7 @@ fun AppScaffold(
                 }
                 // меню гаснет вместе с уходящим экраном, а не пропадает рывком
                 AnimatedVisibility(showRail, enter = fadeIn(tween(Motion.Medium)), exit = if (railFadesOut) fadeOut(tween(Motion.Short)) else ExitTransition.None) {
-                    NavRail(selected = selected, onSelect = select, modifier = Modifier.onFocusChanged { railFocused = it.hasFocus }, forceExpanded = forceExpanded, dotOn = dotOn, onLogoPlaced = onLogoPlaced, logoHidden = logoHidden, account = account, focusable = showRail && !railLocked && !overlayLock && !windowLock && !startLock, takesFocus = { !vanishing.active || leftHeld || railFocused })
+                    NavRail(selected = selected, onSelect = select, modifier = Modifier.onFocusChanged { railFocused = it.hasFocus }, forceExpanded = forceExpanded, dotOn = dotOn, onLogoPlaced = onLogoPlaced, logoHidden = logoHidden, account = account, focusable = showRail && !railLocked && !overlayLock && !windowLock && !startLock, takesFocus = { leftHeld || railFocused })
                 }
             }
         }

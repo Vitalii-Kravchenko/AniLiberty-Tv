@@ -358,7 +358,12 @@ class ReportsPrefetch : ReportsDiskBase() {
 /** «Серии заранее»: лимитная сеть, «попробовал и закрыл», обрыв посреди загрузки, мало места. */
 @RunWith(AndroidJUnit4::class)
 class ReportsDisk : ReportsDiskBase() {
-    private val fill = "/data/local/tmp/reports-fill"
+    private val fill = (1..20).map { "/data/local/tmp/reports-fill-$it" }
+    /** Занять место, оставив [left] МБ: файлами по 1,9 ГБ — больше 32-разрядный fallocate не умеет. */
+    private fun fill(left: Long) {
+        for (f in fill) { val mb = minOf(freeMb() - left, 1_900L); if (mb < 50) return; sh("fallocate -l ${mb * 1024 * 1024} $f") }
+    }
+    private fun release() = fill.forEach { sh("rm -f $it") }
     private fun freeMb() = sh("df -k /data").trim().lines().last().split(Regex("\\s+"))[3].toLong() / 1024
 
     @Test fun disk() {
@@ -411,7 +416,7 @@ class ReportsDisk : ReportsDiskBase() {
             play(alias, ep3, 200, "серия")
             await(7 * 60_000L, "загрузка") { it.startsWith("загрузка") }
             val was = freeMb()
-            sh("fallocate -l ${(was - 700) * 1024 * 1024} $fill")
+            fill(left = 700)
             val now = freeMb()
             check(now < 1_100) { "диск не заполнился: было $was МБ, стало $now МБ" }
             val stopped = await(120_000, "остановка загрузки") { it.startsWith("ждём: ") }
@@ -430,12 +435,12 @@ class ReportsDisk : ReportsDiskBase() {
             shot("47.6b-low")
             check(has(By.text("Серии заранее недоступны"))) { "нет пояснения: ${texts().take(15)}" }
             val why = texts().firstOrNull { "На диске свободно" in it }
-            sh("rm $fill")
+            release()
             toRow("Проверить снова"); tap(ok, 2_500)
             check(!has(By.text("Серии заранее недоступны"))) { "место есть, а пояснение висит: ${texts().take(12)}" }
             "$why → после освобождения: ${focusOnScreen("после «Проверить снова»")}"
         }
-        sh("rm -f $fill")
+        release()
     }
 }
 
