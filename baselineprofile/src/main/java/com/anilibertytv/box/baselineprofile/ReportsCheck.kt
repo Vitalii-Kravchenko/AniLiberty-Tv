@@ -117,7 +117,8 @@ abstract class ReportsBase {
     }
 
     protected fun UiObject2.words(): String {
-        val own = listOfNotNull(text, contentDescription)
+        // элемент мог исчезнуть, пока его читают (StaleObjectException): это не провал пункта
+        val own = runCatching { listOfNotNull(text, contentDescription) }.getOrDefault(emptyList())
         val inner = runCatching { findObjects(By.text(Pattern.compile(".+", Pattern.DOTALL))).mapNotNull { it.text } }.getOrDefault(emptyList())
         // у кнопок плеера без подписи название — описание значка, а не текст
         val icons = runCatching { findObjects(By.desc(Pattern.compile(".+", Pattern.DOTALL))).mapNotNull { it.contentDescription } }.getOrDefault(emptyList())
@@ -422,7 +423,11 @@ abstract class ReportsVideo : ReportsBase() {
         val until = SystemClock.elapsedRealtime() + 12_000
         while (has(controls) && SystemClock.elapsedRealtime() < until) SystemClock.sleep(500)
         showControls()
-        for (n in 0..8) { if (name in focusWords()) return; tap(side, 350) }
+        for (n in 0..12) {
+            if (name in focusWords()) return
+            // на медленном эмуляторе управление успевает скрыться, и стрелка перематывала бы серию
+            if (has(controls)) tap(side, 350) else showControls()
+        }
         error("не дошли до «$name», фокус: ${focusWords()}")
     }
 }
