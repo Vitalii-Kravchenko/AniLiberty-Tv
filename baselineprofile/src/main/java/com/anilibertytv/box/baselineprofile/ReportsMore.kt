@@ -638,6 +638,20 @@ class ReportsFresh : ReportsVideo() {
             shot("55.2-end")
             "титры без карточки, пропуск → $at с, карточка — в конце серии"
         }
+        item("55.3", "Интернет вернулся, главная обновилась — фокус на той же карточке ряда «Рекомендуемые»") {
+            stop(); offline()
+            try {
+                home()
+                var rows = 0
+                while ("РЕКОМЕНДУЕМ" !in texts() || rows == 0) { check(++rows < 14) { "ряда «Рекомендуемые» нет: ${texts().take(12)}" }; tap(down, 1_200) }
+                tap(right, 600); tap(right, 1_500)
+                val was = focusWords()
+                online(); SystemClock.sleep(15_000)
+                shot("55.3-online")
+                check(focusWords() == was) { "был «$was», стал «${focusWords()}»" }
+                "ряд ${rows}-й, фокус на «$was»"
+            } finally { online() }
+        }
         item("51.2", "Серию оставили кнопкой Home и открыли с карточки главного экрана ТВ: прогресс не откатывается") {
             play(alias, ep3, 200, "серия")
             device.pressHome(); SystemClock.sleep(5_000)

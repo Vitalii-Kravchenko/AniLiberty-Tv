@@ -348,6 +348,29 @@ private fun HomeLoaded(
         watch.requestFocusAfterFrame()
     }
 
+    // главная обновилась сама, и карточки, на которой стоял фокус, в ней больше нет: он остаётся в том же
+    // ряду, на соседней. Без этого он пропадал или прыгал наверх страницы (случайный пульт с помехами)
+    val pageFocused = remember { booleanArrayOf(false) }
+    val cards = remember(rows, data, continueItems, newEpisodes, favoriteUpdates, loginHint) {
+        cardKeys(rows, data, continueItems, newEpisodes, favoriteUpdates, loginHint)
+    }
+    val before = remember { arrayOf(cards) }
+    val next = remember { FocusRequester() }
+    // считаем при сборке экрана: при раскладке исчезнувшая карточка уйдёт, и фокус встанет куда придётся
+    val moved = remember(cards) {
+        val old = before[0]
+        before[0] = cards
+        neighbour(old, cards, lastFocus)?.let { it to pageFocused[0] }
+    }
+    LaunchedEffect(moved) {
+        val (key, focused) = moved ?: return@LaunchedEffect
+        if (!focused) lastFocus = key
+        else if (key == HERO_WATCH || !next.requestFocusAfterFrame()) {
+            listState.scrollToItem(0)
+            watch.requestFocusAfterFrame()
+        }
+    }
+
     val res = LocalResources.current
     val current = slides.getOrNull(slide)
     val slideShown = heroFocused || shownCard == null
@@ -381,9 +404,10 @@ private fun HomeLoaded(
 
     fun focusMod(key: String, onFocus: () -> Unit = {}): Modifier =
         (if (key == lastFocus) Modifier.focusRequester(restore) else Modifier)
+            .then(if (key == moved?.first && key != HERO_WATCH) Modifier.focusRequester(next) else Modifier)
             .onFocusChanged { if (it.isFocused) { lastFocus = key; onFocus() } }
 
-    Box(Modifier.fillMaxSize()) {
+    Box(Modifier.fillMaxSize().onFocusChanged { pageFocused[0] = it.hasFocus }) {
         HomeBackdrop(info, covers)
         CompositionLocalProvider(LocalBringIntoViewSpec provides NoAutoScroll) {
             LazyColumn(
@@ -595,6 +619,48 @@ private fun HomeLoaded(
     videoDialog?.let { v -> VideoQrDialog(v, onClose = { videoDialog = null }) }
 }
 
+private const val HERO_WATCH = "hero:watch"
+
+/** Карточки главной по рядам; ключи — те же, что у `focusMod`. */
+private fun cardKeys(
+    rows: List<HomeRow>,
+    data: HomeData,
+    continueItems: List<ContinueItem>,
+    newEpisodes: List<ReleaseDto>,
+    favoriteUpdates: List<ReleaseDto>,
+    loginHint: Boolean,
+): Map<HomeRow?, List<String>> = buildMap {
+    put(null, if (loginHint) listOf("hint:login", "hint:hide") else emptyList())
+    rows.forEach { row ->
+        put(
+            row,
+            when (row) {
+                HomeRow.Continue -> continueItems.map { "c:${it.releaseId}" }
+                HomeRow.Latest -> data.latest.map { "l:${it.id}" }
+                HomeRow.Today -> data.today.map { "t:${it.release.id}" }
+                HomeRow.NewEpisodes -> newEpisodes.map { "n:${it.id}" }
+                HomeRow.Videos -> data.videos.map { "v:${it.id}" }
+                HomeRow.Season -> data.season.map { "s:${it.id}" }
+                HomeRow.FavoriteUpdates -> favoriteUpdates.map { "f:${it.id}" }
+                HomeRow.Recommended -> data.recommended.map { "r:${it.id}" }
+                HomeRow.Franchises -> data.franchises.map { "fr:${it.id}" }
+                HomeRow.Genres -> data.genres.map { "g:${it.id}" }
+            },
+        )
+    }
+}
+
+/**
+ * Куда перейти фокусу с карточки [key], которой в [now] больше нет: на то же место её ряда, а если ряда
+ * нет — на «Смотреть». null — карточка на месте или фокус был не на карточке.
+ */
+internal fun neighbour(old: Map<HomeRow?, List<String>>, now: Map<HomeRow?, List<String>>, key: String?): String? {
+    if (key == null || now.values.any { key in it }) return null
+    val (row, cards) = old.entries.firstOrNull { key in it.value } ?: return null
+    val left = now[row].orEmpty()
+    return left.getOrNull(cards.indexOf(key).coerceAtMost(left.lastIndex)) ?: HERO_WATCH
+}
+
 /**
  * Ряд: заголовок и горизонтальный список с пивотом. [place] — где сейчас карточка, на которой стоял
  * фокус (−1 — не в этом ряду): для ряда, который переставляется.
@@ -748,7 +814,7 @@ private fun HeroActions(
                     else -> AppIcons.Info
                 },
                 primary = true,
-                modifier = Modifier.focusRequester(watchRequester).then(focusMod("hero:watch") {}),
+                modifier = Modifier.focusRequester(watchRequester).then(focusMod(HERO_WATCH) {}),
             )
             if (promo == null) {
                 AppButton(

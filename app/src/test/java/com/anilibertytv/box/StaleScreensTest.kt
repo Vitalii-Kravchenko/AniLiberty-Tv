@@ -165,6 +165,7 @@ class StaleScreensTest {
         vm.onShown()
         until("новая главная") { vm.data?.latest?.map { it.id } == listOf(2) }
         assertEquals(shown, vm.data?.franchises?.map { it.id })
+        assertEquals("«Рекомендуемые» тоже случайный", listOf(1), vm.data?.recommended?.map { it.id })
     }
 
     /** Досмотрели последнюю вышедшую серию — аниме из ряда ушло; через неделю вышла новая — вернулось с ней. */

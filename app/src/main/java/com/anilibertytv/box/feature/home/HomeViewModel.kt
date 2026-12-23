@@ -259,9 +259,10 @@ class HomeViewModel @Inject constructor(
                 val snap = fetch()
                 if (snap.latest.isNotEmpty()) cache.write(HOME_KEY, HomeSnapshot.serializer(), snap)
                 val built = build(snap)
-                // тихое обновление в тот же день: «Франшизы» и «Жанры» сервер отдаёт случайные,
-                // и карточки менялись бы под рукой
+                // тихое обновление в тот же день: «Рекомендуемые», «Франшизы» и «Жанры» сервер отдаёт
+                // случайные, и карточки менялись бы под рукой
                 val data = if (shown == null || fresh.anotherDay()) built else built.copy(
+                    recommended = shown.recommended.ifEmpty { built.recommended },
                     franchises = shown.franchises.ifEmpty { built.franchises }, genres = shown.genres.ifEmpty { built.genres },
                 )
                 fresh.loaded()
