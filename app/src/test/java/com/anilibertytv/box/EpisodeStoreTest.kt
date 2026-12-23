@@ -139,6 +139,20 @@ class EpisodeStoreTest {
         assertTrue(store.isComplete(folder(1, 6) + "a_00000.ts"))
     }
 
+    /** «Следующий сезон»: новый плеер уже начал серию, и только потом закрылся прежний — загрузка нового идёт дальше. */
+    @Test fun closingPreviousPlayerKeepsNewSession() {
+        val prefetcher = EpisodePrefetcher(context, store, OkHttpClient(), AppLog(context))
+        fun begin(id: Int, player: Any) = prefetcher.begin(PlaySession(ReleaseDto(id, alias = "a$id"), EpisodeDto("e$id-1"), null, Quality.P720, owner = player))
+        val first = Any(); val second = Any()
+        begin(1, first)
+        begin(2, second)
+        prefetcher.pause(first)
+        prefetcher.leave(first)
+        assertEquals("e2-1", prefetcher.progress.value.episodeId)
+        prefetcher.leave(second)
+        assertEquals(null, prefetcher.progress.value.episodeId)
+    }
+
     /** Память кончилась, и Android сам стёр кеш приложения: стёртое больше не числится скачанным. */
     @Test fun systemWipedCacheIsForgotten() {
         put(folder(1, 5) + "a_00000.ts", 1_000)

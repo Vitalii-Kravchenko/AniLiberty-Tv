@@ -60,6 +60,8 @@ data class PlaySession(
      * серию начали до Wi-Fi в 720p, а следующая пойдёт в 1080p, и скачанная в 720p пропадала зря.
      */
     val nextQuality: () -> Quality? = { quality },
+    /** Чей это просмотр: прежний плеер закрывается уже после того, как новый начал серию. */
+    val owner: Any? = null,
 )
 
 /** Для плеера: докуда текущая серия уже на диске и готова ли следующая. */
@@ -119,7 +121,7 @@ class EpisodePrefetcher @Inject constructor(
     /** Плеер начал серию (или сменил качество). */
     fun begin(s: PlaySession) {
         val old = session
-        if (old != null && old.release.id != s.release.id) leave()
+        if (old != null && old.release.id != s.release.id) finish()
         if (old == null || old.release.id != s.release.id) {
             watchedMs = 0
             finished = false
@@ -149,7 +151,8 @@ class EpisodePrefetcher @Inject constructor(
     }
 
     /** Приложение свернули: загрузка останавливается, скачанное остаётся. */
-    fun pause() {
+    fun pause(owner: Any? = null) {
+        if (session?.owner !== owner) return
         job?.cancel()
         job = null
         lastProgressAt = 0
@@ -159,8 +162,15 @@ class EpisodePrefetcher @Inject constructor(
         if (session != null) start()
     }
 
-    /** Ушли из плеера этого аниме: загрузка сразу останавливается, лишнее удаляется (§5.5 п.2). */
-    fun leave() {
+    /**
+     * Ушли из плеера этого аниме: загрузка сразу останавливается, лишнее удаляется (§5.5 п.2).
+     * Новый плеер (следующий сезон, карточка главного экрана ТВ) уже начал свою серию — его не трогаем.
+     */
+    fun leave(owner: Any? = null) {
+        if (session?.owner === owner) finish()
+    }
+
+    private fun finish() {
         val s = session ?: return
         session = null
         job?.cancel()

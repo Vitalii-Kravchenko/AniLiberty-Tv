@@ -36,6 +36,12 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import javax.inject.Inject
 
+/**
+ * Окно открыли заново из списка недавних: система повторяет самую первую ссылку, и серия,
+ * начатая когда-то с карточки, включалась снова — с того, давнего места.
+ */
+internal fun fromRecents(intent: Intent?): Boolean = (intent?.flags ?: 0) and Intent.FLAG_ACTIVITY_LAUNCHED_FROM_HISTORY != 0
+
 @AndroidEntryPoint
 class MainActivity : ComponentActivity() {
     @Inject lateinit var updates: UpdateManager
@@ -96,7 +102,7 @@ class MainActivity : ComponentActivity() {
         // (и режим анимаций), дальше анимированная заставка начинается с того же кадра (§4.1 п.1)
         system.setKeepOnScreenCondition { !root.loaded.value || !motion.ready.value }
         // после пересоздания активности по ссылке уже перешли — граф навигации восстановится сам
-        if (savedInstanceState == null) link.value = parseIntent(intent)
+        if (savedInstanceState == null && !fromRecents(intent)) link.value = parseIntent(intent)
         val coldStart = savedInstanceState == null
         installMotionScale()
         setContent {

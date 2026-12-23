@@ -63,6 +63,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.ui.platform.LocalWindowInfo
 import androidx.compose.runtime.withFrameNanos
+import androidx.navigation.NavController
 import androidx.navigation.toRoute
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -168,9 +169,12 @@ fun AppRoot(
     LaunchedEffect(link) {
         if (link != null) linkNav = true
         when (link) {
-            is LinkTarget.Release -> nav.navigate(ReleaseRoute(link.alias))
-            is LinkTarget.Player -> nav.navigate(PlayerRoute(link.alias, link.episodeId, startSec = link.startSec, exitOnBack = link.fromTvHome))
-            is LinkTarget.Search -> openSearch(SearchRequest(link.query, link.voice))
+            is LinkTarget.Release -> nav.openLink(ReleaseRoute(link.alias))
+            is LinkTarget.Player -> nav.openLink(PlayerRoute(link.alias, link.episodeId, startSec = link.startSec, exitOnBack = link.fromTvHome))
+            is LinkTarget.Search -> {
+                nav.closePlayer()
+                openSearch(SearchRequest(link.query, link.voice))
+            }
             null -> {
                 // ссылку отметили обработанной (link = null — этот же эффект с новым ключом): переход
                 // начинается в следующих кадрах, правило «без угасания» держим, пока он не начался
@@ -250,7 +254,12 @@ fun AppRoot(
             }
         }
     }
-    LaunchedEffect(link) { if (link != null) saverOn = false }
+    LaunchedEffect(link) {
+        if (link == null) return@LaunchedEffect
+        saverOn = false
+        // калибровка краёв осталась бы поверх серии
+        if (calibrating) { root.cancelPreview(); calibrating = false }
+    }
 
     Box(
         Modifier.fillMaxSize().onPreviewKeyEvent { e ->
@@ -531,7 +540,8 @@ fun AppRoot(
         val ready = update.offer
         if (ready != null && !splashing && !fullScreen && reportStep == null && dialog == null && m.shouldShowDialog()) dialog = ready
     }
-    dialog?.let { d ->
+    // окно открыто, а серию включили с карточки на главном экране ТВ: оно ждёт выхода из плеера
+    dialog?.takeIf { !fullScreen }?.let { d ->
         val later = { dialog = null; m.snooze(); Unit }
         AppDialog(onDismissRequest = { if (d.mandatory) activity?.finish() else later() }) {
             UpdateDialog(
@@ -564,6 +574,16 @@ fun AppRoot(
         )
     }
 }
+
+/**
+ * Экран по ссылке снаружи. Плеер, оставленный кнопкой Home, при этом закрывается. Раньше он оставался
+ * под новым: серию досматривали с карточки главного экрана ТВ, по «Назад» прежний плеер на мгновение
+ * просыпался на старом месте и записывал его — прогресс откатывался на то, где нажали Home.
+ */
+internal fun NavController.openLink(route: Any) = navigate(route) { popUpTo<PlayerRoute> { inclusive = true } }
+
+/** То же для поиска: его вкладка открывается поверх сохранённого стека, и плеер остался бы в нём. */
+internal fun NavController.closePlayer() { popBackStack<PlayerRoute>(inclusive = true) }
 
 /** Сколько ждём, пока новый экран сможет взять фокус после выбора вкладки: дольше — нет сети, решает зритель. */
 private const val FocusFallbackMs = 10_000L

@@ -156,6 +156,27 @@ class PlayerRetryTest {
         assertEquals(600_000L, vm.player.value?.currentPosition)
     }
 
+    /**
+     * Серию остановили на 10:00 (Home), досмотрели до 20:00 в другом плеере — с карточки на главном
+     * экране ТВ, — и прежний плеер на мгновение проснулся: место 20:00 остаётся.
+     */
+    @Test fun wokenPlayerKeepsNewerPlace() {
+        fun at(sec: Int, ms: Long) = LocalTimecode("a", 9, "alias", "Аниме", null, "1", null, null, sec, 1400, false, ms, "b", "2")
+        fun place() = runBlocking { progress.get("a")?.positionSec }
+        runBlocking { progress.save(at(598, 1)) }
+        until("вопрос") { vm.ui.value.resumeAsk == 598 && vm.player.value?.currentMediaItem != null }
+        vm.answerResume(fromStart = false)
+        vm.player.value!!.seekTo(600_000)
+        vm.onStop() // Home
+        until("место записано") { place() == 600 }
+        runBlocking { progress.save(at(1200, System.currentTimeMillis())) }
+        vm.onStart()
+        until("проснулся") { vm.player.value?.currentMediaItem != null }
+        vm.onStop()
+        run(400)
+        assertEquals("место откатилось", 1200, place())
+    }
+
     /** Ещё решаем, нужна ли реклама, а зритель уже ответил «Сначала»: серия играет, и с начала. */
     @Test fun answerBeforePlayerIsKept() {
         adsAllowed = true

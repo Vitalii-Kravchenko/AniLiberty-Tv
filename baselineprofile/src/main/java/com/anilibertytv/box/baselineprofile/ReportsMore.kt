@@ -605,6 +605,26 @@ class ReportsFresh : ReportsVideo() {
             check(!has(controls) && !has(skip)) { "меню скрылось, а кнопка осталась" }
             "была ${ms / 1000} с; опенинг идёт дальше, $at с"
         }
+        item("51.2", "Серию оставили кнопкой Home и открыли с карточки главного экрана ТВ: прогресс не откатывается") {
+            play(alias, ep3, 200, "серия")
+            device.pressHome(); SystemClock.sleep(5_000)
+            link("anilibertytv://release/$alias?episode=$ep3&t=600&src=tvhome")
+            SystemClock.sleep(5_000)
+            val at = awaitProgress(600, 60_000)
+            for (n in 1..4) { if (device.currentPackageName != PACKAGE) break; tap(back, 2_000) }
+            check(device.currentPackageName != PACKAGE) { "«Назад» не вернул на главный экран ТВ: ${texts().take(12)}" }
+            SystemClock.sleep(4_000)
+            start(); SystemClock.sleep(6_000)
+            shot("51.2-after")
+            check(!player().contains("state=PLAYING")) { "прежний плеер ожил: ${player()}; ${texts().take(12)}" }
+            stop()
+            link("anilibertytv://release/$alias?episode=$ep3")
+            need(By.textStartsWith("Продолжить с "), "вопрос «Продолжить с …»", 60_000)
+            val asked = texts().first { it.startsWith("Продолжить с ") }
+            val sec = asked.removePrefix("Продолжить с ").trim().split(":").fold(0) { a, p -> a * 60 + p.toInt() }
+            check(sec >= at - 10) { "смотрели до $at с, а предлагает «$asked»" }
+            "было 200 с, с карточки досмотрели до $at с, предлагает «$asked»"
+        }
         item("50.3", "«Мне повезёт» → «Назад» → «Мне повезёт» быстро: каждый раз другое аниме") {
             home(); scope.open(Section.Catalog); SystemClock.sleep(1_500)
             repeat(12) { if ("Мне повезёт" !in focusWords()) tap(up, 250) }

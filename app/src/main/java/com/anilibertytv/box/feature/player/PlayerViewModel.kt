@@ -226,6 +226,8 @@ class PlayerViewModel @Inject constructor(
     private var seekJob: Job? = null
     private var lastSaveMs = 0L
     private var savedWatched = false
+    private data class SavedPlace(val episodeId: String, val sec: Int, val watched: Boolean, val durationKnown: Boolean)
+    private var savedPlace: SavedPlace? = null
     private var retries = 0
     /**
      * Повтор после сбоя, пока ждёт своей паузы (до 4 с). Свернули приложение, вышли или сменили серию —
@@ -542,7 +544,7 @@ class PlayerViewModel @Inject constructor(
                 e.ending.takeIf { s.skipEnding != SkipMode.Manual }?.toMs(),
             )
             val next = PlaybackRules.next(_ui.value.episodes, ep.id)?.takeIf { it.hasHls }
-            prefetcher.begin(PlaySession(r, ep, next, q, skips(ep), skips(next), nextQuality = { next?.let(::pickQuality) }))
+            prefetcher.begin(PlaySession(r, ep, next, q, skips(ep), skips(next), nextQuality = { next?.let(::pickQuality) }, owner = this))
         }
         val p = ensurePlayer()
         p.setMediaItem(item, positionMs)
@@ -644,6 +646,7 @@ class PlayerViewModel @Inject constructor(
             next != null -> _tick.update { it.copy(nextCard = true) }
             else -> {
                 _ui.update { it.copy(finished = true) }
+                findNextSeason()
                 val id = ui.release?.id ?: return
                 if (ui.similar.isEmpty()) viewModelScope.launch {
                     val sim = runCatching { api.recommended(id, 8) }.getOrDefault(emptyList()).filter { it.id != id }
@@ -655,14 +658,23 @@ class PlayerViewModel @Inject constructor(
 
     private var nextSeasonJob: kotlinx.coroutines.Job? = null
 
-    /** Следующая часть франшизы, если в ней уже есть серии (§5.2). Один раз на релиз. */
+    /**
+     * Следующая часть франшизы, если в ней уже есть серии (§5.2). Ответ нужен один раз на релиз;
+     * сеть моргнула — спросим ещё раз, когда серия кончится.
+     */
     private fun findNextSeason() {
         val r = _ui.value.release ?: return
         if (nextSeasonJob != null) return
         nextSeasonJob = viewModelScope.launch {
-            val id = runCatching { NextSeason.after(api.franchisesOf(r.id), r.id) }.getOrNull() ?: return@launch
-            val next = runCatching { api.release(id.toString()) }.getOrNull() ?: return@launch
-            if (next.episodes.any { it.hasHls }) _ui.update { it.copy(nextSeason = next) }
+            try {
+                val id = NextSeason.after(api.franchisesOf(r.id), r.id) ?: return@launch
+                val next = api.release(id.toString())
+                if (next.episodes.any { it.hasHls }) _ui.update { it.copy(nextSeason = next) }
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                nextSeasonJob = null
+            }
         }
     }
 
@@ -918,7 +930,7 @@ class PlayerViewModel @Inject constructor(
         saveNow()
         releasePlayer()
         // свернули: загрузка серий останавливается, скачанное остаётся
-        prefetcher.pause()
+        prefetcher.pause(this)
     }
 
     private fun releasePlayer() {
@@ -960,7 +972,7 @@ class PlayerViewModel @Inject constructor(
         closePreview()
         saveNow()
         // ушли из плеера: загрузка этого аниме сразу останавливается, лишнее удаляется (§5.5)
-        prefetcher.leave()
+        prefetcher.leave(this)
         sync.flushSoon()
         releasePlayer()
     }
@@ -986,6 +998,11 @@ class PlayerViewModel @Inject constructor(
             prefetcher.episodeFinished()
         }
         lastSaveMs = System.currentTimeMillis()
+        // место уже записано — второй раз не пишем: плеер, который открыли и тут же закрыли,
+        // не должен затирать место, записанное после него
+        val place = SavedPlace(ep.id, pos, watched, durationKnown = dur > 0)
+        if (place == savedPlace) return
+        savedPlace = place
         val next = PlaybackRules.next(ui.episodes, ep.id)
         val t = LocalTimecode(
             episodeId = ep.id,
