@@ -1,0 +1,146 @@
+package com.anilibertytv.box.baselineprofile
+
+import android.os.SystemClock
+import androidx.test.ext.junit.runners.AndroidJUnit4
+import androidx.test.uiautomator.By
+import org.junit.Test
+import org.junit.runner.RunWith
+import kotlin.random.Random
+
+/**
+ * Случайный пульт: полчаса случайных нажатий — по одному, очередями и с удержанием. Другие проверки
+ * ходят известными дорогами, а ошибки прячутся между ними. Правила, которые верны на любом экране:
+ * приложение не падает; фокус всегда есть и виден; меню раскрывается только по ←; экран не пустой;
+ * «Назад» всегда доводит до главной. Нарушено — в журнале последние нажатия, снимок экрана — в ветке.
+ * Настоящих отчётов и входов в аккаунт не бывает: такие кнопки пропускаются, а адрес отчётов ещё и закрыт.
+ */
+@RunWith(AndroidJUnit4::class)
+class ReportsWalk : ReportsVideo() {
+    private val seed = args.getString("seed")?.toLongOrNull() ?: 1L
+    private val random = Random(seed)
+    private val trail = ArrayDeque<String>()
+    private val visited = sortedSetOf<String>()
+    private var found = 0
+    private var pid = ""
+    private var railWasOpen = false
+
+    private val forbidden = Regex("Отправить|Сообщить о проблеме|Написать здесь|становить|Проверить сейчас|Открыть настройки")
+    private val names = mapOf(up to "↑", down to "↓", left to "←", right to "→", ok to "OK", back to "Назад")
+
+    private fun note(what: String) { trail += what; while (trail.size > 60) trail.removeFirst() }
+    private fun now() = SystemClock.elapsedRealtime()
+    private fun pidof() = sh("pidof $PACKAGE").trim()
+    private fun playing() = player().isNotEmpty() && "state=NONE" !in player()
+
+    private fun press(code: Int, pause: Long) { note(names.getValue(code)); tap(code, pause) }
+
+    @Test fun walk() {
+        val blocked = sh("ping -c 1 -W 2 aniliberty-tv-reports.vitalii-kravchenko-work.workers.dev").lines().firstOrNull().orEmpty()
+        check("127.0.0.1" in blocked || blocked.isBlank()) { "адрес отчётов не закрыт: $blocked" }
+        val scale = args.getString("fontScale") ?: "1.0"
+        sh("settings put system font_scale $scale")
+        log("случайный пульт, номер $seed, текст $scale")
+        val end = now() + (args.getString("minutes")?.toLongOrNull() ?: 30L) * 60_000
+        var steps = 0
+        while (now() < end && found < 12) {
+            if (steps % 70 == 0) begin()
+            steps++
+            val keys = step()
+            val why = problem(keys) ?: if (steps % 70 == 69) wayHome() else null
+            if (why != null) {
+                log("путь | ${trail.joinToString(" ")}")
+                item("walk-${++found}", why) { error("шаг $steps; фокус: ${focusWords()}; на экране: ${texts().take(14)}") }
+                begin()
+            }
+        }
+        item("walk", "Случайный пульт: приложение не падает, фокус виден, «Назад» ведёт на главную") {
+            check(found == 0) { "нарушений: $found, шагов: $steps" }
+            "шагов $steps; экраны: ${visited.joinToString().take(500)}"
+        }
+    }
+
+    /** Новое начало: приложение заново, дальше — случайный раздел или страница аниме. */
+    private fun begin() {
+        trail.clear()
+        home()
+        pid = pidof()
+        runCatching {
+            when (random.nextInt(4)) {
+                0 -> { val a = listOf("alias", "season", "announce", "fresh").random(random).let { args.getString(it) }; note("ссылка $a"); link("anilibertytv://release/$a"); SystemClock.sleep(4_000) }
+                1 -> note("главная")
+                else -> { val s = Section.entries.random(random); note("раздел «${s.label}»"); scope.open(s) }
+            }
+        }.onFailure { log("начало сорвалось: ${it.message?.take(200)}") }
+        railWasOpen = railIsOpen()
+    }
+
+    /** Один шаг: нажатие, иногда сразу очередь ещё из нескольких или удержание. Возвращает, что нажали. */
+    private fun step(): List<Int> {
+        val keys = mutableListOf<Int>()
+        fun arrow() = random.nextInt(100).let { if (it < 38) down else if (it < 68) right else if (it < 84) up else left }
+        val r = random.nextInt(100)
+        when {
+            r < 34 -> {
+                val words = focusWords()
+                val login = words.split(" / ").any { it == "Войти" } && !railIsOpen()
+                if (forbidden.containsMatchIn(words) || login) { keys += down; press(down, 300) }
+                else {
+                    keys += ok; note("OK «${words.take(40)}»"); visited += texts().firstOrNull { it.length in 4..28 }.orEmpty()
+                    tap(ok, if (random.nextBoolean()) 1_200 else random.nextLong(20, 400))
+                }
+            }
+            r < 42 -> { keys += back; press(back, 600) }
+            r < 46 -> { val k = arrow(); keys += k; note("${names[k]}…"); hold(k, random.nextLong(900, 3_500)) }
+            else -> { val k = arrow(); keys += k; press(k, 300) }
+        }
+        // очередь: быстрее, чем открывается экран; OK в ней нет — неизвестно, на чём он окажется
+        if (random.nextInt(4) == 0) repeat(random.nextInt(2, 8)) {
+            val k = if (random.nextInt(9) == 0) back else arrow()
+            keys += k; press(k, random.nextLong(30, 180))
+        }
+        return keys
+    }
+
+    private fun problem(keys: List<Int>): String? {
+        pidof().let { if (it != pid && device.currentPackageName == PACKAGE || it.isEmpty() && crashed()) return "приложение закрылось само (процесс $pid → $it)" }
+        if (device.currentPackageName != PACKAGE) { returnToApp(); return null }
+        val rail = railIsOpen()
+        if (rail && !railWasOpen && left !in keys) return "меню раскрылось без ←"
+        railWasOpen = rail
+        // экран ещё открывается или грузится: ждём, и только если само не прошло — это ошибка
+        val until = now() + 12_000
+        var why: String?
+        do {
+            why = look() ?: return null
+            SystemClock.sleep(500)
+        } while (now() < until && device.currentPackageName == PACKAGE)
+        return if (device.currentPackageName == PACKAGE) why else null
+    }
+
+    private fun look(): String? {
+        val f = runCatching { focused()?.visibleBounds }.getOrNull()
+        if (f != null) return if (f.width() > 8 && f.height() > 8) null else "фокус не виден: $f"
+        // управление плеера спрятано: фокуса и не должно быть
+        if (playing()) return null
+        return if (texts().isEmpty()) "пустой экран" else "фокуса нет"
+    }
+
+    private fun crashed() = sh("logcat -d -b crash").contains("Process: $PACKAGE,")
+
+    /** Вышли из приложения («Назад» на главной, ролик YouTube, системное окно) — возвращаемся в него. */
+    private fun returnToApp() {
+        note("[${device.currentPackageName}]")
+        launcherTips()
+        repeat(3) { start(); SystemClock.sleep(3_000); if (device.currentPackageName == PACKAGE) { pid = pidof(); railWasOpen = railIsOpen(); return } }
+        begin()
+    }
+
+    /** «Назад» откуда угодно: не больше чем за 12 нажатий — вопрос о выходе, а он бывает только на главной. */
+    private fun wayHome(): String? {
+        repeat(12) {
+            if (has(By.text("Выйти из AniLiberty?")) || device.currentPackageName != PACKAGE) return null
+            press(back, 1_500)
+        }
+        return "«Назад» не доводит до главной"
+    }
+}

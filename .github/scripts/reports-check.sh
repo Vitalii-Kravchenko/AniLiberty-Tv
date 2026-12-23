@@ -50,12 +50,16 @@ fresh=$(curl -s "https://anilibria.top/api/v1/anime/releases/latest?limit=1" | j
 # анонс: ещё ни одной серии и не в озвучке
 announce=$(curl -s "https://anilibria.top/api/v1/anime/catalog/releases?limit=20&f%5Bsorting%5D=YEAR_DESC&include=alias,is_in_production,fresh_at" \
   | jq -r '[.data[] | select((.is_in_production | not) and .fresh_at == null)][0].alias')
+# случайный пульт: настоящих отчётов из проверки быть не должно — адрес, куда они уходят, закрываем
+[ "$class" = ReportsWalk ] && host "block aniliberty-tv-reports.vitalii-kravchenko-work.workers.dev"
+# у каждого эмулятора и запуска — свои нажатия; номер пишется в журнал
+seed=$(echo "${GITHUB_RUN_ID:-1}-${3:-tv}-$scale" | cksum | cut -d' ' -f1)
 A=-Pandroid.testInstrumentationRunnerArguments
 ./gradlew :baselineprofile:connectedBenchmarkReleaseAndroidTest -Paniliberty.x86=true \
   $A.class=com.anilibertytv.box.baselineprofile.$class $A.reports=1 $A.fontScale=$scale \
   $A.androidx.benchmark.suppressErrors=EMULATOR,LOW-BATTERY,DEBUGGABLE \
   $A.fresh=$fresh $A.announce=$announce $A.alias=romelia-senki $A.ep3=a3059470-3701-4fda-8775-10874faf7fdd $A.dur3=1421 $A.op3=118 \
-  $A.season=kanojo-okarishimasu $A.last=95d43834-789e-11ec-ae92-0242ac120002 $A.durLast=1437
+  $A.season=kanojo-okarishimasu $A.last=95d43834-789e-11ec-ae92-0242ac120002 $A.durLast=1437 $A.seed=$seed
 code=$?
 kill $helper 2> /dev/null; pkill -f 'REPORTS_HOST:I'
 host "speed 0" > /dev/null 2>&1
