@@ -32,11 +32,18 @@ import com.anilibertytv.box.feature.my.MyTab
 import com.anilibertytv.box.feature.my.MyViewModel.Companion.toMy
 import com.anilibertytv.box.feature.schedule.ScheduleContent
 import com.anilibertytv.shared.account.FavoriteSort
+import com.anilibertytv.box.feature.genres.FranchiseContent
+import com.anilibertytv.box.feature.genres.GenreContent
+import com.anilibertytv.box.feature.genres.GenresContent
+import com.anilibertytv.shared.model.FranchiseDto
+import com.anilibertytv.shared.model.FranchiseReleaseDto
+import com.anilibertytv.shared.model.GenreDto
 import com.anilibertytv.shared.model.NameDto
 import com.anilibertytv.shared.model.ScheduleItemDto
 import org.junit.Assert.assertEquals
 import androidx.compose.ui.test.hasClickAction
 import androidx.compose.ui.test.hasContentDescription
+import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.requestFocus
 import com.anilibertytv.box.feature.search.KeyboardState
 import com.anilibertytv.box.feature.search.SearchActions
@@ -161,5 +168,60 @@ class ReturnToGridTest {
         press(Key.DirectionLeft)
         press(Key.DirectionDown)
         assertTrue(focused(), (4..9).any { "Аниме №$it." in focused() })
+    }
+
+    @Test fun episodesNearRows() {
+        val r = Samples.release.copy(episodesTotal = 40, episodes = (1..40).map { Samples.episodes[0].copy(id = "x$it", name = null, ordinal = it.toDouble(), sortOrder = it) })
+        returns(2) { EpisodesContent(UiState.Content(r), emptyMap(), {}, {}, {}, {}) }
+    }
+
+    @Test fun genreNearRows() =
+        returns(1) { GenreContent("Комедия", PagedState(releases, total = 40, loading = false, end = true), {}, {}, {}) }
+
+    @Test fun franchiseNearRows() {
+        val f = FranchiseDto(id = "f", name = "Серия", releases = releases.mapIndexed { i, r -> FranchiseReleaseDto(i, r.id, r) })
+        returns(1) { FranchiseContent(UiState.Content(f), {}, {}) }
+    }
+
+    /**
+     * Вкладка не первая, открыли карточку под ней и вернулись: ↑ возвращает на ту же вкладку.
+     * Вкладка меняется вместе с фокусом, и «чужая» сразу подменяла бы список.
+     */
+    private fun tabKept(tab: String, from: String, right: Int, screen: @Composable () -> Unit) {
+        returns(2, {
+            compose.onNode(hasClickAction() and hasText(from, substring = true)).requestFocus()
+            press(Key.DirectionRight, right)
+            assertTrue(focused(), tab in focused())
+        }, screen)
+        val seen = mutableListOf<String>()
+        repeat(4) { if (tab !in (seen.lastOrNull() ?: "")) { press(Key.DirectionUp); seen += focused() } }
+        assertTrue("↑ привела не на «$tab»: $seen", tab in seen.last())
+    }
+
+    /** То же из первых рядов: первый постер ещё на экране, и фокус перехватывал он. */
+    @Test fun scheduleNearRows() {
+        val week = mapOf(2 to releases.map { ScheduleItemDto(release = it) })
+        returns(2) { ScheduleContent(UiState.Content(week), today = 2, onOpen = {}, onRetry = {}) }
+    }
+
+    @Test fun myNearRows() {
+        val page = MyPage(MyTab.Watching, releases = PagedState(releases.map { it.toMy(null, flagNew = false) }, total = 40, loading = false, end = true))
+        returns(2) { MyContent(true, page, emptyMap(), FavoriteSort.FreshDesc, null, MyActions()) }
+    }
+
+    @Test fun franchisesTabKept() {
+        val genres = (1..40).map { GenreDto(id = it, name = "Жанр $it", totalReleases = 5) }
+        val list = (1..40).map { FranchiseDto(id = "f$it", name = "Серия $it") }
+        tabKept("Франшизы", "Жанры", 1) { GenresContent(UiState.Content(genres), UiState.Content(list), {}, {}, {}) }
+    }
+
+    @Test fun scheduleDayKept() {
+        val week = (1..7).associateWith { d -> releases.map { ScheduleItemDto(release = it.copy(id = it.id + d * 100, name = NameDto("День $d, №${it.id}."))) } }
+        tabKept("Пятница", "сегодня", 3) { ScheduleContent(UiState.Content(week), today = 2, onOpen = {}, onRetry = {}) }
+    }
+
+    @Test fun myTabKept() {
+        val page = MyPage(MyTab.Watching, releases = PagedState(releases.map { it.toMy(null, flagNew = false) }, total = 40, loading = false, end = true))
+        tabKept("Смотрю", "Смотрю", 0) { MyContent(true, page, emptyMap(), FavoriteSort.FreshDesc, null, MyActions()) }
     }
 }

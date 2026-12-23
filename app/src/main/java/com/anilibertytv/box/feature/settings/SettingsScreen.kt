@@ -3,7 +3,6 @@ package com.anilibertytv.box.feature.settings
 import androidx.compose.runtime.Immutable
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.widthIn
-import androidx.compose.foundation.lazy.LazyColumn
 import com.anilibertytv.box.core.account.Session
 import com.anilibertytv.box.core.designsystem.AppButton
 import com.anilibertytv.box.feature.account.AccountHost
@@ -48,6 +47,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -85,6 +85,7 @@ import com.anilibertytv.box.core.designsystem.AppDimens
 import com.anilibertytv.box.core.designsystem.AppIcons
 import com.anilibertytv.box.core.designsystem.AppLogoBadge
 import com.anilibertytv.box.core.designsystem.AppType
+import com.anilibertytv.box.core.designsystem.edgeKeys
 import com.anilibertytv.box.core.designsystem.NewDot
 import com.anilibertytv.box.core.designsystem.RowTrailing
 import com.anilibertytv.box.core.designsystem.SectionHeader
@@ -308,7 +309,8 @@ private fun AccountPane(account: SettingsAccount, actions: AccountPaneActions, o
     var confirm by remember { mutableStateOf(false) }
     LaunchedEffect(Unit) { actions.retrySessions() }
     val p = account.profile
-    LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(bottom = AppDimens.SafeV)) {
+    val list = rememberLazyListState()
+    LazyColumn(Modifier.fillMaxSize().edgeKeys(list), state = list, contentPadding = PaddingValues(bottom = AppDimens.SafeV)) {
         item(key = "who") {
             Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(start = 16.dp, bottom = 8.dp)) {
                 ProfileAvatar(p, 46.dp)
@@ -342,7 +344,8 @@ private fun AdsPane(account: SettingsAccount, actions: AccountPaneActions, onLog
         GuestPane(stringResource(R.string.account_ads_guest_title), stringResource(R.string.account_ads_guest_text), onLogin)
         return
     }
-    LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(bottom = AppDimens.SafeV)) {
+    val list = rememberLazyListState()
+    LazyColumn(Modifier.fillMaxSize().edgeKeys(list), state = list, contentPadding = PaddingValues(bottom = AppDimens.SafeV)) {
         item(key = "title") { Text(stringResource(R.string.settings_ads), style = AppType.H2, modifier = Modifier.padding(start = 16.dp, bottom = 8.dp)) }
         adToggleItems(account.profile, account.pane.ads, actions::toggleAd)
         item(key = "rule") {
@@ -411,7 +414,8 @@ private fun InterfacePane(
 ) {
     var pick by rememberSaveable { mutableStateOf(false) }
     var sheet by rememberSaveable { mutableStateOf<String?>(null) }
-    Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(bottom = AppDimens.SafeV)) {
+    val scroll = rememberScrollState()
+    Column(Modifier.fillMaxSize().edgeKeys(scroll).verticalScroll(scroll).padding(bottom = AppDimens.SafeV)) {
         Text(stringResource(R.string.settings_interface), style = AppType.H2)
         Spacer(Modifier.height(8.dp))
         val value = when {

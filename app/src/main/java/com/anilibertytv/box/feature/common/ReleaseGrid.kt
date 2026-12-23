@@ -134,10 +134,13 @@ fun ReleaseGrid(
     onNearEnd: () -> Unit = {},
     header: (LazyGridScope.(columns: Int) -> Unit)? = null,
     enterFirst: Boolean = false,
+    back: FocusRequester? = null,
     card: @Composable (release: ReleaseDto, index: Int, width: Dp) -> Unit,
 ) {
     // [enterFirst]: вход в сетку сверху (с вкладок) — на первый постер или туда, где был фокус,
     // а не на ближайший по горизонтали (жалоба с приставки: из «Сегодня» вниз попадали на третий)
+    // [back] — карточка, на которую возвращаются с другого экрана: вход в сетку перехватывал и этот
+    // запрос фокуса, и пока первый постер на экране (карточка из первых двух рядов), фокус вставал на него
     val first = remember { FocusRequester() }
     val near by rememberUpdatedState(onNearEnd)
     val dir = LocalLayoutDirection.current
@@ -154,7 +157,7 @@ fun ReleaseGrid(
             cols = cols,
             keys = remember(items) { items.map { it.id } },
             contentPadding = contentPadding,
-            modifier = if (enterFirst && items.isNotEmpty()) Modifier.focusRestorer(first).focusGroup() else Modifier,
+            modifier = if (enterFirst && items.isNotEmpty()) Modifier.focusRestorer(back ?: first).focusGroup() else Modifier,
         ) { cell ->
             header?.invoke(this, cols)
             // contentType: ленивая сетка переиспользует карточку только для карточки, а скелет — для скелета

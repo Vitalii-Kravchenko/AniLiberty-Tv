@@ -212,7 +212,13 @@ fun ScheduleContent(
     val grid = rememberTvGridState()
     val names = stringArrayResource(R.array.schedule_days)
 
-    LaunchedEffect(Unit) { if (lastFocus != null) restore.requestFocusAfterFrame() }
+    // вкладка открытого дня: на неё ведёт ↑ после возврата с карточки, а не на «Сегодня»
+    val dayTab = remember { FocusRequester() }
+    var returning by remember { mutableStateOf(lastFocus != null) }
+    LaunchedEffect(Unit) {
+        if (lastFocus != null) restore.requestFocusAfterFrame()
+        returning = false
+    }
     OnPageStart(RailItem.Schedule) {
         lastFocus = null
         day = today
@@ -264,7 +270,7 @@ fun ScheduleContent(
             state = tabs,
             horizontalArrangement = Arrangement.spacedBy(10.dp),
             contentPadding = PaddingValues(start = 36.dp, end = AppDimens.SafeH, top = 6.dp, bottom = 6.dp),
-            modifier = Modifier.fillMaxWidth().edgeFade(tabs).focusRestorer(todayTab).focusGroup(),
+            modifier = Modifier.fillMaxWidth().edgeFade(tabs).focusRestorer(dayTab).focusGroup(),
         ) {
             items(7) { i ->
                 val d = i + 1
@@ -276,6 +282,7 @@ fun ScheduleContent(
                     trailingText = data?.get(d)?.size?.toString(),
                     modifier = Modifier
                         .then(if (d == today) Modifier.focusRequester(todayTab) else Modifier)
+                        .then(if (d == day) Modifier.focusRequester(dayTab) else Modifier)
                         .onFocusChanged { if (it.isFocused) day = d },
                 )
             }
@@ -299,6 +306,7 @@ fun ScheduleContent(
                         minColumns = minCols,
                         contentPadding = pad,
                         enterFirst = true,
+                        back = restore.takeIf { returning },
                     ) { r, i, w ->
                         val item = items[i]
                         val (meta, accent) = scheduleLabel(item)

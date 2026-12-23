@@ -144,13 +144,18 @@ fun LoginCodeContent(otp: OtpState, onPassword: () -> Unit) {
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(48.dp),
         ) {
+            // встать здесь не на что, значит и прокрутить нельзя: с крупным текстом колонка без логотипа,
+            // иначе «Нет аккаунта?» оказывалось за краем
+            val large = LocalDensity.current.fontScale > 1.15f
             Column(Modifier.weight(1f).verticalScroll(rememberScrollState())) {
-                AppLogoBadge(size = 36.dp)
-                Spacer(Modifier.height(36.dp))
+                if (!large) {
+                    AppLogoBadge(size = 36.dp)
+                    Spacer(Modifier.height(36.dp))
+                }
                 Text(stringResource(R.string.login_title), style = AppType.Display, maxLines = 2)
                 Spacer(Modifier.height(12.dp))
                 Text(stringResource(R.string.login_text), style = AppType.BodyL, color = AppColors.Muted, modifier = Modifier.widthIn(max = 440.dp))
-                Spacer(Modifier.height(28.dp))
+                Spacer(Modifier.height(if (large) 14.dp else 28.dp))
                 Step(1, stringResource(R.string.login_step1))
                 Step(2, stringResource(R.string.login_step2))
                 Step(3, stringResource(R.string.login_step3))

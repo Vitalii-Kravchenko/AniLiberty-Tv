@@ -51,6 +51,7 @@ import com.anilibertytv.box.core.datastore.VoicePref
 import com.anilibertytv.box.core.designsystem.AppColors
 import com.anilibertytv.box.core.designsystem.AppDimens
 import com.anilibertytv.box.core.designsystem.AppType
+import com.anilibertytv.box.core.designsystem.edgeKeys
 import com.anilibertytv.box.core.designsystem.RowTrailing
 import com.anilibertytv.box.core.designsystem.SectionHeader
 import com.anilibertytv.box.core.designsystem.SettingsRow
@@ -158,7 +159,8 @@ class AppPrefsViewModel @Inject constructor(
 
 @Composable
 internal fun PrefsColumn(title: Int, content: @Composable () -> Unit) {
-    Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(bottom = AppDimens.SafeV)) {
+    val scroll = rememberScrollState()
+    Column(Modifier.fillMaxSize().edgeKeys(scroll).verticalScroll(scroll).padding(bottom = AppDimens.SafeV)) {
         Text(stringResource(title), style = AppType.H2)
         Spacer(Modifier.height(8.dp))
         content()

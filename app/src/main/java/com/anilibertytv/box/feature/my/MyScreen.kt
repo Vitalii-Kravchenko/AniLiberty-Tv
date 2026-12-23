@@ -159,8 +159,10 @@ fun MyContent(
     var focusedTab by remember { mutableStateOf<MyTab?>(null) }
     var sheet by remember { mutableStateOf<MySheet?>(null) }
 
+    var returning by remember { mutableStateOf(lastFocus != null) }
     LaunchedEffect(Unit) {
         val ok = lastFocus != null && restore.requestFocusAfterFrame()
+        returning = false
         if (!ok) firstTab.requestFocusAfterFrame()
     }
     OnPageStart(RailItem.My) {
@@ -245,7 +247,7 @@ fun MyContent(
                 ReleaseGrid(
                     items = items.map { it.episode!!.release!! },
                     state = grid, minColumns = minCols, contentPadding = pad,
-                    loadingMore = st.loading, moreError = st.error != null, onRetryMore = actions.retry, onNearEnd = actions.loadMore, enterFirst = true,
+                    loadingMore = st.loading, moreError = st.error != null, onRetryMore = actions.retry, onNearEnd = actions.loadMore, enterFirst = true, back = restore.takeIf { returning },
                 ) { r, i, w ->
                     val h = items[i]
                     HistoryPoster(h, w, onClick = { actions.play(historyRoute(h)) }, modifier = Modifier
@@ -258,7 +260,7 @@ fun MyContent(
                 ReleaseGrid(
                     items = items.map { it.release },
                     state = grid, minColumns = minCols, contentPadding = pad,
-                    loadingMore = st.loading, moreError = st.error != null, onRetryMore = actions.retry, onNearEnd = actions.loadMore, enterFirst = true,
+                    loadingMore = st.loading, moreError = st.error != null, onRetryMore = actions.retry, onNearEnd = actions.loadMore, enterFirst = true, back = restore.takeIf { returning },
                 ) { r, i, w ->
                     val m = items[i]
                     val total = r.episodesTotal?.takeIf { it > 0 }

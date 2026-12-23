@@ -167,6 +167,9 @@ fun GenresContent(
     var tab by rememberSaveable { mutableStateOf(GenresTab.Genres) }
     var lastFocus by rememberFocusMemory<String>()
     val firstTab = remember { FocusRequester() }
+    // открытая вкладка: на неё ведёт ↑ после возврата с карточки. С первой вкладкой «Франшизы»
+    // сами переключались на «Жанры»
+    val openTab = remember { FocusRequester() }
     val restore = remember { FocusRequester() }
     val genreGrid = rememberTvGridState()
     val franchiseGrid = rememberTvGridState()
@@ -198,21 +201,25 @@ fun GenresContent(
         Spacer(Modifier.height(14.dp))
         Row(
             horizontalArrangement = Arrangement.spacedBy(10.dp),
-            modifier = Modifier.padding(start = 36.dp, top = 6.dp, bottom = 6.dp).focusRestorer(firstTab).focusGroup(),
+            modifier = Modifier.padding(start = 36.dp, top = 6.dp, bottom = 6.dp).focusRestorer(openTab).focusGroup(),
         ) {
             FilterChip(
                 text = stringResource(R.string.genres_tab_genres),
                 selected = tab == GenresTab.Genres,
                 onClick = { tab = GenresTab.Genres },
                 trailingText = (genres as? UiState.Content)?.data?.size?.toString(),
-                modifier = Modifier.focusRequester(firstTab).onFocusChanged { if (it.isFocused) tab = GenresTab.Genres },
+                modifier = Modifier.focusRequester(firstTab)
+                    .then(if (tab == GenresTab.Genres) Modifier.focusRequester(openTab) else Modifier)
+                    .onFocusChanged { if (it.isFocused) tab = GenresTab.Genres },
             )
             FilterChip(
                 text = stringResource(R.string.genres_tab_franchises),
                 selected = tab == GenresTab.Franchises,
                 onClick = { tab = GenresTab.Franchises },
                 trailingText = (franchises as? UiState.Content)?.data?.size?.toString(),
-                modifier = Modifier.onFocusChanged { if (it.isFocused) tab = GenresTab.Franchises },
+                modifier = Modifier
+                    .then(if (tab == GenresTab.Franchises) Modifier.focusRequester(openTab) else Modifier)
+                    .onFocusChanged { if (it.isFocused) tab = GenresTab.Franchises },
             )
         }
         Spacer(Modifier.height(4.dp))
