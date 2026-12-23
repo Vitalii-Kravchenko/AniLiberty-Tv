@@ -49,6 +49,8 @@ jobs:
           - { name: "Случайный пульт 1080p", class: ReportsWalk, profile: tv_1080p, scale: "1.0" }
           - { name: "Случайный пульт 720p", class: ReportsWalk, profile: tv_720p, scale: "1.0" }
           - { name: "Случайный пульт, текст 130%", class: ReportsWalk, profile: tv_1080p, scale: "1.3" }
+          # те же нажатия, но сеть пропадает, приложение сворачивают и система закрывает его в фоне
+          - { name: "Случайный пульт с помехами", class: ReportsRoughWalk, profile: tv_1080p, scale: "1.0" }
           - { name: "Вид 720p", class: ReportsLook, profile: tv_720p, scale: "1.0" }
           - { name: "Вид 4K", class: ReportsLook, profile: tv_4k, scale: "1.0" }
           - { name: "Вид 1080p, текст 130%", class: ReportsLook, profile: tv_1080p, scale: "1.3" }

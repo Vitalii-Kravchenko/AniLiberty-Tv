@@ -287,10 +287,14 @@ fun rememberVoiceController(policy: VoicePolicy, onPartial: (String) -> Unit, on
     val context = LocalContext.current
     val activity = LocalActivity.current
     val scope = rememberCoroutineScope()
-    val controller = remember(policy) { VoiceController(context, scope, policy) }
-    controller.pref = LocalInputPrefs.current.voice
     val partial by rememberUpdatedState(onPartial)
     val final by rememberUpdatedState(onFinal)
+    // сразу, а не в SideEffect: пока говорили в системном окне, система могла закрыть приложение, и его
+    // ответ приходит раньше первого SideEffect
+    val controller = remember(policy) {
+        VoiceController(context, scope, policy).apply { this.onPartial = { partial(it) }; this.onFinal = { final(it) } }
+    }
+    controller.pref = LocalInputPrefs.current.voice
     val permission = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
         controller.onPermissionResult(granted)
     }
@@ -298,8 +302,6 @@ fun rememberVoiceController(policy: VoicePolicy, onPartial: (String) -> Unit, on
         controller.onSystemDialogResult(r.data?.getStringArrayListExtra(RecognizerIntent.EXTRA_RESULTS)?.firstOrNull())
     }
     SideEffect {
-        controller.onPartial = { partial(it) }
-        controller.onFinal = { final(it) }
         controller.requestPermission = {
             // «Больше не спрашивать»: окно не появится, ответ придёт сразу отказом
             if (activity == null) controller.onPermissionResult(false) else permission.launch(Manifest.permission.RECORD_AUDIO)

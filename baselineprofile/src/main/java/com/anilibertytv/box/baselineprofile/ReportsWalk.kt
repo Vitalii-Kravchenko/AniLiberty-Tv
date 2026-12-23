@@ -17,7 +17,7 @@ import kotlin.random.Random
 @RunWith(AndroidJUnit4::class)
 open class ReportsWalk : ReportsVideo() {
     private val seed = args.getString("seed")?.toLongOrNull() ?: 1L
-    private val random = Random(seed)
+    protected val random = Random(seed)
     private val trail = ArrayDeque<String>()
     private val visited = sortedSetOf<String>()
     private var found = 0
@@ -27,15 +27,21 @@ open class ReportsWalk : ReportsVideo() {
     private val forbidden = Regex("Отправить|Сообщить о проблеме|Написать здесь|становить|Проверить сейчас|Открыть настройки")
     private val names = mapOf(up to "↑", down to "↓", left to "←", right to "→", ok to "OK", back to "Назад")
 
-    private fun note(what: String) { trail += what; while (trail.size > 60) trail.removeFirst() }
+    protected fun note(what: String) { trail += what; while (trail.size > 60) trail.removeFirst() }
     private fun now() = SystemClock.elapsedRealtime()
-    private fun pidof() = sh("pidof $PACKAGE").trim()
+    protected fun pidof() = sh("pidof $PACKAGE").trim()
     private fun playing() = player().isNotEmpty() && "state=NONE" !in player()
 
     private fun press(code: Int, pause: Long) { note(names.getValue(code)); tap(code, pause) }
 
     /** Перед каждым новым началом: приложение уже на главной. */
     protected open fun prepareWalk() = Unit
+
+    /** Перед каждым шагом: помешать — отключить сеть, свернуть приложение ([ReportsRoughWalk]). */
+    protected open fun disturb() = Unit
+
+    /** Приложение вернулось на экран, возможно, новым процессом. */
+    protected fun returned() { pid = pidof(); railWasOpen = railIsOpen() }
 
     @Test fun walk() {
         val blocked = sh("ping -c 1 -W 2 aniliberty-tv-reports.vitalii-kravchenko-work.workers.dev").lines().firstOrNull().orEmpty()
@@ -48,6 +54,7 @@ open class ReportsWalk : ReportsVideo() {
         while (now() < end && found < 12) {
             if (steps % 70 == 0) begin()
             steps++
+            disturb()
             val keys = step()
             val why = problem(keys) ?: if (steps % 70 == 69) wayHome() else null
             if (why != null) {
@@ -149,5 +156,44 @@ open class ReportsWalk : ReportsVideo() {
             press(back, 1_500)
         }
         return "«Назад» не доводит до главной"
+    }
+}
+
+/**
+ * Случайный пульт с помехами: интернет пропадает и возвращается, приложение сворачивают, а система
+ * закрывает его в фоне, как на приставке с 2 ГБ. Правила те же: не падает, фокус виден, экран не пустой.
+ */
+@RunWith(AndroidJUnit4::class)
+class ReportsRoughWalk : ReportsWalk() {
+    private var connected = true
+
+    override fun prepareWalk() { if (!connected) connect(true) }
+
+    override fun disturb() {
+        if (random.nextInt(9) != 0 || device.currentPackageName != PACKAGE) return
+        when (random.nextInt(5)) {
+            0, 1, 2 -> connect(!connected)
+            3 -> { note("[свернули]"); device.pressHome(); SystemClock.sleep(random.nextLong(500, 6_000)); back() }
+            else -> {
+                note("[закрыла система]"); device.pressHome(); SystemClock.sleep(4_000)
+                val until = SystemClock.elapsedRealtime() + 20_000
+                while (pidof().isNotEmpty() && SystemClock.elapsedRealtime() < until) { sh("am kill $PACKAGE"); SystemClock.sleep(1_500) }
+                if (pidof().isNotEmpty()) note("[не закрылось]")
+                back()
+            }
+        }
+    }
+
+    private fun connect(on: Boolean) {
+        note(if (on) "[сеть есть]" else "[сети нет]")
+        connected = on
+        runCatching { if (on) online() else offline() }.onFailure { log("сеть: ${it.message?.take(200)}") }
+        // нажатия идут и в тот миг, когда приложение только узнаёт о сети
+        SystemClock.sleep(random.nextLong(100, 3_000))
+    }
+
+    private fun back() {
+        start(); SystemClock.sleep(3_000)
+        returned()
     }
 }
