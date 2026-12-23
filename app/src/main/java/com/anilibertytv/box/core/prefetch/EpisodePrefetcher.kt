@@ -155,7 +155,7 @@ class EpisodePrefetcher @Inject constructor(
         loading = isLoading
     }
 
-    private fun playerFirst(below: Long) = PrefetchRules.playerFirst(wants || loading, positionMs, durationMs, bufferedAheadMs, below)
+    private fun playerFirst(below: Long) = PrefetchRules.playerFirst(wants, loading, positionMs, durationMs, bufferedAheadMs, below)
 
     /** Серию досмотрели до конца: «попробовал и закрыл» уже не про этот случай. */
     fun episodeFinished() {

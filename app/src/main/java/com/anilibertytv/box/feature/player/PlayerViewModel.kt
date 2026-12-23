@@ -35,6 +35,7 @@ import com.anilibertytv.box.core.prefetch.EpisodePrefetcher
 import com.anilibertytv.box.core.prefetch.EpisodeStore
 import com.anilibertytv.box.core.prefetch.PlaySession
 import com.anilibertytv.box.core.prefetch.PrefetchProgress
+import com.anilibertytv.shared.prefetch.PrefetchRules
 import androidx.media3.session.MediaSession
 import androidx.navigation.toRoute
 import com.anilibertytv.box.BuildConfig
@@ -523,7 +524,7 @@ class PlayerViewModel @Inject constructor(
     private fun loadControl(): DefaultLoadControl {
         val weak = DeviceProfile.of(context).weak
         return DefaultLoadControl.Builder()
-            .setBufferDurationsMs(15_000, if (weak) 30_000 else 40_000, 2_500, 5_000)
+            .setBufferDurationsMs(PrefetchRules.PLAYER_LOADS_BELOW_MS.toInt(), if (weak) 30_000 else 40_000, 2_500, 5_000)
             .setBackBuffer(10_000, false)
             .apply { if (weak) setTargetBufferBytes(32 * 1024 * 1024).setPrioritizeTimeOverSizeThresholds(true) }
             .build()

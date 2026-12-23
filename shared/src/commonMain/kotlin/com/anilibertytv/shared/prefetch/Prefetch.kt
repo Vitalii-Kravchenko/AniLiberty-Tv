@@ -163,11 +163,20 @@ object PrefetchRules {
     }
 
     /**
-     * Интернет сейчас нужен плееру: в буфере меньше [below], а серия ещё не вся. [active] — плеер играет, хочет
-     * играть или качает: серия, вставшая на загрузку, — не пауза, и как раз тут загрузчик мешал бы больше всего.
+     * Интернет сейчас нужен плееру: в буфере меньше [below], а серия ещё не вся. [wants] — плеер играет или хочет
+     * играть: серия, вставшая на загрузку, — не пауза, и как раз тут загрузчик мешал бы больше всего.
+     *
+     * Плеер сам не качает (не [loading]) — интернет свободен, пока в буфере есть [PLAYER_LOADS_BELOW_MS]. На
+     * приставке с 1 ГБ буфер ограничен 32 МБ: в тяжёлых сериях он до 25 с не дорастал, и загрузчик ждал вечно.
      */
-    fun playerFirst(active: Boolean, positionMs: Long, durationMs: Long, bufferedAheadMs: Long, below: Long = PAUSE_BELOW_MS): Boolean =
-        active && bufferedAheadMs < below && (durationMs <= 0 || positionMs + bufferedAheadMs < durationMs - EDGE_SLACK_MS)
+    fun playerFirst(wants: Boolean, loading: Boolean, positionMs: Long, durationMs: Long, bufferedAheadMs: Long, below: Long = PAUSE_BELOW_MS): Boolean {
+        if (!wants && !loading) return false
+        val enough = if (loading) below else minOf(below, PLAYER_LOADS_BELOW_MS)
+        return bufferedAheadMs < enough && (durationMs <= 0 || positionMs + bufferedAheadMs < durationMs - EDGE_SLACK_MS)
+    }
+
+    /** Ниже этого плеер снова качает сам — его настройка буфера (§5.2). */
+    const val PLAYER_LOADS_BELOW_MS = 15_000L
 
     /** Граница буфера плеера и сегмента расходятся на доли секунды. */
     private const val EDGE_SLACK_MS = 1_000L

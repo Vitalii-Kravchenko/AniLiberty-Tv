@@ -111,13 +111,18 @@ class PrefetchTest {
 
     /** Серия встала на загрузку — это не пауза зрителя: загрузчик ждёт. */
     @Test fun playerIsFirst() {
-        fun first(active: Boolean, at: Long, ahead: Long) = PrefetchRules.playerFirst(active, at, 1_400_000, ahead)
+        fun first(active: Boolean, at: Long, ahead: Long) = PrefetchRules.playerFirst(active, active, at, 1_400_000, ahead)
         assertTrue(first(active = true, at = 600_000, ahead = 0))
         assertTrue(first(active = true, at = 600_000, ahead = 19_000))
         assertFalse(first(active = true, at = 600_000, ahead = 21_000))
         assertFalse(first(active = false, at = 600_000, ahead = 5_000), "пауза")
         assertFalse(first(active = true, at = 1_390_000, ahead = 10_000), "до конца серии всё в буфере")
-        assertTrue(PrefetchRules.playerFirst(true, 0, 0, 0), "новая серия ещё открывается")
+        assertTrue(PrefetchRules.playerFirst(true, true, 0, 0, 0), "новая серия ещё открывается")
+        // приставка с 1 ГБ: в 32 МБ помещается 22 с, больше плеер не наберёт — ждать 25 с нельзя
+        fun resume(loading: Boolean, ahead: Long) = !PrefetchRules.playerFirst(true, loading, 600_000, 1_400_000, ahead, below = 25_000)
+        assertFalse(resume(loading = true, ahead = 22_000))
+        assertTrue(resume(loading = false, ahead = 22_000))
+        assertFalse(resume(loading = false, ahead = 14_000), "сейчас плеер начнёт качать сам")
     }
 
     /** Замер на эмуляторе: 16 сегментов по 1–8 с и один за 13 с — интернет успевает, следующую качаем дальше. */
