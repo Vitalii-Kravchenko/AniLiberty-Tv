@@ -96,6 +96,24 @@ class PlayerKeysTest {
         assertEquals(listOf("retry"), actions.calls)
     }
 
+    /** Интернет есть, а сайт лежит: не «проверьте соединение», и серия откроется сама. */
+    @Test fun siteDownIsExplainedAndRetried() {
+        val cm = compose.activity.getSystemService(ConnectivityManager::class.java)
+        val caps = org.robolectric.shadows.ShadowNetworkCapabilities.newInstance()
+        shadowOf(caps).addCapability(android.net.NetworkCapabilities.NET_CAPABILITY_INTERNET)
+        shadowOf(caps).addCapability(android.net.NetworkCapabilities.NET_CAPABILITY_VALIDATED)
+        shadowOf(cm).setNetworkCapabilities(cm.activeNetwork, caps)
+        start(Samples.player.copy(release = null, problem = Problem.Load("Все зеркала недоступны: https://a.top")))
+        compose.onNodeWithText("Интернет есть, но сайт AniLiberty", substring = true).assertExists()
+        compose.onNodeWithText("Проверьте соединение", substring = true).assertDoesNotExist()
+        compose.onNode(isFocused() and hasText("Повторить")).assertExists()
+        assertEquals(emptyList<String>(), actions.calls)
+        compose.mainClock.advanceTimeBy(32_000)
+        compose.waitForIdle()
+        assertEquals(listOf("retry"), actions.calls)
+        compose.onNode(isFocused() and hasText("Повторить")).assertExists()
+    }
+
     /** Жалоба с приставки: OK после перемотки на одной полосе ставил паузу и открывал управление. */
     @Test fun okAfterMiniSeekOnlyConfirms() {
         start()

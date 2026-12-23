@@ -107,6 +107,19 @@ fun OnNetworkBack(again: Boolean = false, onLook: () -> Unit = {}, action: () ->
     }
 }
 
+/**
+ * Экран ошибки с причиной [details] открыт: вернулась сеть или ожил сайт — [onRetry]. true — интернет есть,
+ * а молчат все зеркала: «Проверьте интернет» отправляло искать поломку не там.
+ */
+@Composable
+fun retryAndTellSiteDown(details: String?, onRetry: () -> Unit): Boolean {
+    val context = LocalContext.current
+    val allSilent = details?.startsWith(AllMirrorsFailedException.MESSAGE) == true
+    var internet by remember { mutableStateOf(hasInternet(context)) }
+    OnNetworkBack(again = allSilent, onLook = { internet = hasInternet(context) }, action = onRetry)
+    return allSilent && internet
+}
+
 private const val SITE_RETRY_MS = 30_000L
 
 /** Самая длинная пауза между попытками — столько раз по [SITE_RETRY_MS]. */
@@ -115,11 +128,7 @@ private const val SITE_RETRY_MAX = 10
 /** Экран ошибки (§4.15): иконка, заголовок, пояснение и «Повторить» с фокусом; вернулась сеть или ожил сайт — повторит сам. */
 @Composable
 fun ErrorState(title: String, text: String, onRetry: () -> Unit, details: String? = null) {
-    // интернет есть, а молчат все зеркала: «Проверьте интернет» отправляло искать поломку не там
-    val context = LocalContext.current
-    val allSilent = details?.startsWith(AllMirrorsFailedException.MESSAGE) == true
-    var internet by remember { mutableStateOf(hasInternet(context)) }
-    OnNetworkBack(again = allSilent, onLook = { internet = hasInternet(context) }, action = onRetry)
+    val siteDown = retryAndTellSiteDown(details, onRetry)
     val focus = remember { FocusRequester() }
     LaunchedEffect(Unit) { runCatching { focus.requestFocus() } }
     Column(Modifier.padding(start = AppDimens.SafeH, top = AppDimens.SafeV + 48.dp).widthIn(max = 560.dp)) {
@@ -127,7 +136,7 @@ fun ErrorState(title: String, text: String, onRetry: () -> Unit, details: String
         Spacer(Modifier.height(16.dp))
         Text(title, style = AppType.H2)
         Spacer(Modifier.height(8.dp))
-        Text(if (allSilent && internet) stringResource(R.string.site_down_text) else text, style = AppType.Body, color = AppColors.Muted)
+        Text(if (siteDown) stringResource(R.string.site_down_text) else text, style = AppType.Body, color = AppColors.Muted)
         if (details != null) {
             Spacer(Modifier.height(6.dp))
             Text(details, style = AppType.Caption, color = AppColors.Faint, maxLines = 2, overflow = TextOverflow.Ellipsis)

@@ -1071,15 +1071,15 @@ fun ChoicePanel(
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun ProblemScreen(ui: PlayerUi, problem: Problem, focus: PlayerFocus, actions: PlayerActions, onBack: () -> Unit) {
+    // сеть вернулась или ожил сайт — серия продолжается сама, с того же места
+    val siteDown = problem != Problem.ExternalOnly && com.anilibertytv.box.feature.common.retryAndTellSiteDown((problem as? Problem.Load)?.message, actions::retry)
     val (title, text) = when (problem) {
-        is Problem.Load -> stringResource(R.string.player_load_title) to stringResource(R.string.player_load_text)
+        is Problem.Load -> stringResource(R.string.player_load_title) to stringResource(if (siteDown) R.string.site_down_text else R.string.player_load_text)
         is Problem.Playback ->
             if (problem.offline) stringResource(R.string.player_offline_title) to stringResource(R.string.player_offline_text)
             else stringResource(R.string.player_playback_title) to stringResource(R.string.player_playback_text)
         Problem.ExternalOnly -> stringResource(R.string.player_external_title) to stringResource(R.string.player_external_text)
     }
-    // сеть вернулась — серия продолжается сама, с того же места
-    if (problem != Problem.ExternalOnly) com.anilibertytv.box.feature.common.OnNetworkBack(action = actions::retry)
     val lower = ui.qualities.any { q -> ui.playing != null && q.height < ui.playing.height }
     val next = ui.next
     Box(Modifier.fillMaxSize().background(AppColors.Bg.copy(alpha = 0.94f)).padding(overlayPadding()), contentAlignment = Alignment.Center) {
