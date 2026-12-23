@@ -60,6 +60,17 @@ class EpisodeStoreTest {
 
     private fun folder(release: Int, ep: Int) = "https://cache.libria.fun/videos/media/ts/$release/$ep/720/"
 
+    /** Часы отстали на год, серии смотрят без интернета: когда время верное, они не «давно не нужные». */
+    @Test fun watchedWhileClockIsBehindIsNotStale() {
+        val now = System.currentTimeMillis()
+        val yesterday = now - 86_400_000L
+        assertTrue(store.now(emptyList()) >= now)
+        shadowOf(context.packageManager).getInternalMutablePackageInfo(context.packageName).lastUpdateTime = now + 365 * 86_400_000L
+        val behind = EpisodeStore(context).now(listOf(CachedRelease(1, "a", "Аниме", lastWatchedMs = now + 400 * 86_400_000L)))
+        assertEquals(now + 400 * 86_400_000L + 1, behind)
+        assertTrue(EpisodeStore(context).now(listOf(CachedRelease(1, "a", "Аниме", lastWatchedMs = yesterday))) >= now + 365 * 86_400_000L)
+    }
+
     @Test fun storeRemoveAndCleanup() {
         val now = System.currentTimeMillis()
         put(folder(1, 5) + "a_00000.ts?expires=1&extra=x", 1_000)

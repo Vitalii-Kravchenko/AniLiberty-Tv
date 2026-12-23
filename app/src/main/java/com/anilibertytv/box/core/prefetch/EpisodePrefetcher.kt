@@ -209,7 +209,7 @@ class EpisodePrefetcher @Inject constructor(
         store.trace("серия ${s.episode.number}")
     }
 
-    private fun touch(id: Int) = store.update { list -> list.map { if (it.id == id) it.copy(lastWatchedMs = System.currentTimeMillis()) else it } }
+    private fun touch(id: Int) = store.update { list -> list.map { if (it.id == id) it.copy(lastWatchedMs = store.now(list)) else it } }
 
     private suspend fun loop() {
         var written = 0L
@@ -316,7 +316,7 @@ class EpisodePrefetcher @Inject constructor(
         store.update { all ->
             val base = all.firstOrNull { it.id == s.release.id }
                 ?: CachedRelease(s.release.id, s.release.alias, s.release.name.main, s.release.poster?.best())
-            listOf(base.copy(lastWatchedMs = System.currentTimeMillis(), episodes = base.episodes + entry)) + all.filterNot { it.id == s.release.id }
+            listOf(base.copy(lastWatchedMs = store.now(all), episodes = base.episodes + entry)) + all.filterNot { it.id == s.release.id }
         }
     }
 

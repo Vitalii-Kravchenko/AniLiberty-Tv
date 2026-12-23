@@ -67,6 +67,8 @@ class PlayerRetryTest {
     private var adsAllowed = false
     /** Место на карточке «Продолжить» главного экрана ТВ; −1 — открыли из приложения. */
     private var card = -1
+    /** Место — с карточки телевизора; false — «Продолжить» в самом приложении. */
+    private var fromTv = true
     private val adHttp by lazy { broken.newBuilder().apply { interceptors().add(0) { probe.countDown(); vasts.await(20, TimeUnit.SECONDS); it.proceed(it.request()) } }.build() }
 
     private fun ep(id: String, n: Int) = """{"id":"$id","ordinal":$n,"duration":1400,"hls_720":"https://video.test/$id.m3u8"}"""
@@ -84,7 +86,10 @@ class PlayerRetryTest {
     }.build()
 
     private lateinit var ads: AdsRepository
-    private val vm by lazy {
+    private val vm by lazy { player(handle) }
+    private val handle by lazy { SavedStateHandle(mapOf("release" to "alias", "episodeId" to "a", "startSec" to card, "fromBeginning" to false, "exitOnBack" to (card > 0 && fromTv))) }
+    private val episodes by lazy { EpisodeStore(context) }
+    private fun player(handle: SavedStateHandle): PlayerViewModel {
         val mirrors = MirrorManager(listOf("https://aniliberty.top"))
         val api = AniLibertyApi(client, mirrors)
         val store = AccountStore(context, PlainCipher)
@@ -95,10 +100,8 @@ class PlayerRetryTest {
         ads = AdsRepository(context, api, adHttp, session, log)
         if (adsAllowed) { ads.probeSoon(); check(probe.await(8, TimeUnit.SECONDS)) { "проверка рекламы не началась" } }
         else runBlocking { ads.markWatched() } // реклама сейчас не положена
-        val episodes = EpisodeStore(context)
-        PlayerViewModel(
-            SavedStateHandle(mapOf("release" to "alias", "episodeId" to "a", "startSec" to card, "fromBeginning" to false, "exitOnBack" to (card > 0))),
-            context, api, progress, prefs, ads, SyncRepository(context, progress, db.pending(), account, api, session), broken, log,
+        return PlayerViewModel(
+            handle, context, api, progress, prefs, ads, SyncRepository(context, progress, db.pending(), account, api, session), broken, log,
             EpisodePrefetcher(context, episodes, broken, log), episodes, disk, AppMotion(context, prefs), FrameCounter(),
         )
     }
@@ -212,6 +215,75 @@ class PlayerRetryTest {
         vm.onStop()
         run(400)
         assertEquals("место откатилось", 1200, place())
+    }
+
+    /** Свернули, система закрыла процесс, вернулись: новый плеер из сохранённого состояния. */
+    private fun PlayerViewModel.killedAndBack(check: (PlayerViewModel) -> Unit) {
+        onStop()
+        run(200)
+        val back = player(SavedStateHandle(handle.keys().associateWith { handle.get<Any>(it) }))
+        try {
+            until("серия после возвращения") { back.player.value?.currentMediaItem != null }
+            check(back)
+        } finally {
+            back.onStop()
+        }
+    }
+
+    /** Начали с 1-й серии, дошли до 2-й — и вернулись после закрытия системой: идёт 2-я со своего места. */
+    @Test fun killedInBackgroundKeepsEpisode() {
+        until("сбой") { failed }
+        vm.playNext()
+        until("вторая серия") { vm.player.value?.currentMediaItem?.mediaId == "b" }
+        vm.player.value!!.seekTo(700_000)
+        vm.killedAndBack {
+            assertEquals("b", it.ui.value.episode?.id)
+            assertEquals(700_000L, it.player.value?.currentPosition)
+            assertNull("вопроса нет", it.ui.value.resumeAsk)
+            assertEquals(true, it.player.value?.playWhenReady)
+        }
+        assertEquals(700, runBlocking { progress.get("b")?.positionSec })
+    }
+
+    /** Открыли с 5:00, досмотрели до 15:00 и поставили на паузу: после возвращения — 15:00 и пауза. */
+    @Test fun killedInBackgroundKeepsPlaceAndPause() {
+        card = 300
+        until("серия") { vm.player.value?.currentMediaItem != null }
+        vm.player.value!!.seekTo(900_000)
+        vm.pause()
+        vm.killedAndBack {
+            assertEquals("a", it.ui.value.episode?.id)
+            assertEquals(900_000L, it.player.value?.currentPosition)
+            assertEquals(false, it.player.value?.playWhenReady)
+        }
+        assertEquals(900, runBlocking { progress.get("a")?.positionSec })
+    }
+
+    /** «Продолжить» в приложении с 5:00, досмотрели до 15:00: раньше шла снова с 5:00 и затирала место. */
+    @Test fun killedInBackgroundAfterContinue() {
+        card = 300
+        fromTv = false
+        until("серия") { vm.player.value?.currentMediaItem != null }
+        vm.player.value!!.seekTo(900_000)
+        vm.killedAndBack { assertEquals(900_000L, it.player.value?.currentPosition) }
+        assertEquals(900, runBlocking { progress.get("a")?.positionSec })
+    }
+
+    /** Пока приложение было закрыто, серию досмотрели дальше на сайте: место — новое. */
+    @Test fun killedInBackgroundTakesNewerPlace() {
+        until("серия") { vm.player.value?.currentMediaItem != null }
+        vm.player.value!!.seekTo(600_000)
+        vm.onStop()
+        run(200)
+        runBlocking { progress.save(LocalTimecode("a", 9, "alias", "Аниме", null, "1", null, null, 1200, 1400, false, System.currentTimeMillis() + 1_000, "b", "2")) }
+        vm.killedAndBack { assertEquals(1_200_000L, it.player.value?.currentPosition) }
+    }
+
+    /** На экране был вопрос «Продолжить с …» — он и возвращается. */
+    @Test fun killedInBackgroundKeepsQuestion() {
+        runBlocking { progress.save(LocalTimecode("a", 9, "alias", "Аниме", null, "1", null, null, 600, 1400, false, 1, "b", "2")) }
+        until("вопрос") { vm.ui.value.resumeAsk == 600 && vm.player.value?.currentMediaItem != null }
+        vm.killedAndBack { assertEquals(600, it.ui.value.resumeAsk) }
     }
 
     /** Ещё решаем, нужна ли реклама, а зритель уже ответил «Сначала»: серия играет, и с начала. */

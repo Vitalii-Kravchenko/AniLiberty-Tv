@@ -629,6 +629,26 @@ class ReportsFresh : ReportsVideo() {
             check(sec >= at - 10) { "смотрели до $at с, а предлагает «$asked»" }
             "было 200 с, с карточки досмотрели до $at с, предлагает «$asked»"
         }
+        item("53.1", "Система закрыла приложение в фоне: плеер возвращается на ту же серию и то же место") {
+            play(alias, ep3, 200, "серия")
+            toControl("Следующий эпизод", right); tap(ok, 5_000)
+            showControls(); check(has(By.textContains("Эпизод 4"))) { "не 4-я серия: ${texts().take(8)}" }
+            tap(back, 1_500); repeat(20) { tap(right, 150) }
+            val at = awaitProgress(120, 60_000)
+            device.pressHome(); SystemClock.sleep(5_000)
+            // как это делает сама система, когда не хватает памяти: только процесс, экран она восстановит
+            fun pid() = sh("pidof $PACKAGE").trim()
+            val was = pid()
+            val until = SystemClock.elapsedRealtime() + 60_000
+            while (pid().isNotEmpty() && SystemClock.elapsedRealtime() < until) { sh("am kill $PACKAGE"); SystemClock.sleep(2_000) }
+            check(was.isNotEmpty() && pid().isEmpty()) { "процесс не закрылся: $was → ${pid()}" }
+            start(); SystemClock.sleep(6_000)
+            val now = awaitProgress(at - 10, 60_000)
+            showControls(); shot("53.1-back")
+            check(has(By.textContains("Эпизод 4"))) { "не 4-я серия: ${texts().take(12)}" }
+            check(now in at - 10..at + 120) { "остановились на $at с, а серия идёт с $now с" }
+            "4-я серия: было $at с, вернулись на $now с"
+        }
         item("52.1", "«Все эпизоды»: посмотрели серию из нижнего ряда и вернулись — фокус на ней же") {
             stop(); link("anilibertytv://release/tsuki-ga-michibiku-isekai-douchuu")
             need(By.text("В коллекцию"), "страница аниме"); SystemClock.sleep(2_000)

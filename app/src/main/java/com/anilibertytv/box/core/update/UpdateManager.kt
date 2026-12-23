@@ -11,6 +11,7 @@ import dagger.hilt.components.SingletonComponent
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.awaitCancellation
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -36,6 +37,9 @@ class UpdateManager(
     val installable: Boolean = BuildConfig.UPDATES_INSTALLABLE,
     /** Проверять ли при запуске (в сборке для эмуляторов CI — только когда проверяется само окно). */
     private val checksOnStart: () -> Boolean = { true },
+    /** Есть ли сеть сейчас и ожидание её возвращения. */
+    private val online: () -> Boolean = { true },
+    private val networkBack: suspend () -> Unit = { awaitCancellation() },
     /** Запись в журнал (§6.8): по ней видно, где остановилось автообновление. [error] — обновление сорвалось. */
     private val log: (error: Boolean, message: String) -> Unit = { _, _ -> },
 ) {
@@ -77,10 +81,33 @@ class UpdateManager(
      * проверка сдвигала время, при запуске проверки не было, и окно «Доступно обновление» не появлялось.
      */
     fun checkOnStart() = scope.launch {
+        waiting?.cancel()
         if (!checksOnStart()) return@launch
         val s = prefs.settingsNow()
         if (!s.autoCheck) return@launch
-        if (now() - prefs.lastCheck() >= STARTUP_INTERVAL_MS || prefs.knownVersion() > currentVersionCode) check(manual = false)
+        if (now() - prefs.lastCheck() >= STARTUP_INTERVAL_MS || prefs.knownVersion() > currentVersionCode) {
+            val before = online()
+            check(manual = false)
+            if (checkFailed()) waiting = scope.launch { checkWhenOnline(now = !before && online()) }
+        }
+    }
+
+    private var waiting: Job? = null
+
+    private fun checkFailed() = (_state.value as? UpdateState.Failed)?.let { it.reason == UpdateState.Reason.Network && it.info == null } == true
+
+    /**
+     * Приставка просыпается раньше, чем Wi-Fi: проверка при запуске попадала на «нет сети», и окна о
+     * новой версии не было до следующего запуска. Теперь она повторяется, когда сеть вернулась.
+     */
+    private suspend fun checkWhenOnline(now: Boolean) {
+        var atOnce = now
+        while (true) {
+            if (!atOnce) networkBack()
+            atOnce = false
+            if (!checkFailed()) return
+            check(manual = false)
+        }
     }
 
     /**

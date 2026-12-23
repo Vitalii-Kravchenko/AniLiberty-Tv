@@ -97,6 +97,9 @@ interface TimecodeDao {
     @Query("SELECT * FROM timecodes")
     suspend fun all(): List<TimecodeEntity>
 
+    @Query("SELECT MAX(updatedAt) FROM timecodes")
+    suspend fun lastAt(): Long?
+
     /** Сводка по релизам: последний начатый эпизод, сколько досмотрено, когда смотрели. */
     @Query(
         "SELECT releaseId, MAX(CAST(episodeNumber AS REAL)) AS lastNumber, SUM(watched) AS watchedCount, " +

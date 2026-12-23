@@ -1,5 +1,6 @@
 package com.anilibertytv.box.feature.search
 
+import androidx.lifecycle.SavedStateHandle
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.anilibertytv.box.core.datastore.UiPrefs
@@ -51,9 +52,11 @@ data class SearchResults(
 class SearchViewModel @Inject constructor(
     private val api: AniLibertyApi,
     private val prefs: UiPrefs,
+    private val saved: SavedStateHandle,
 ) : ViewModel() {
 
-    private val _input = MutableStateFlow(TextInput())
+    // набранное переживает закрытие приложения системой в фоне
+    private val _input = MutableStateFlow(TextInput(saved.get<String>(KEY_TEXT).orEmpty()))
     val input: StateFlow<TextInput> = _input.asStateFlow()
 
     private val _keyboard = MutableStateFlow(KeyboardState())
@@ -79,6 +82,7 @@ class SearchViewModel @Inject constructor(
             if (prefs.searchLatin()) _keyboard.value = KeyboardState(KeyboardLayout.Latin, KeyboardLayout.Latin)
         }
         loadPopular()
+        viewModelScope.launch { _input.collect { saved[KEY_TEXT] = it.text } }
         viewModelScope.launch {
             val typed = _input
                 .map { SearchHistory.normalize(it.text) }
@@ -168,6 +172,7 @@ class SearchViewModel @Inject constructor(
     }
 
     private companion object {
+        const val KEY_TEXT = "text"
         val sessionVoicePolicy = VoicePolicy()
     }
 }

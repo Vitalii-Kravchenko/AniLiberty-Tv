@@ -258,7 +258,7 @@ class StaleScreensTest {
 
     /** «Повторить» со старым текстом ответило позже, чем уже набранный новый запрос. */
     @Test fun lateRetryDoesNotReplaceResults() {
-        val vm = SearchViewModel(api, prefs)
+        val vm = SearchViewModel(api, prefs, androidx.lifecycle.SavedStateHandle())
         online = false
         vm.setText("ван")
         until("ошибка") { vm.results.value.error != null }
@@ -272,5 +272,29 @@ class StaleScreensTest {
         slow.complete(Unit)
         idle()
         assertEquals("ванпис", vm.results.value.query)
+    }
+
+    /** Система закрыла приложение в фоне, экран восстановился: набранный запрос и его результаты на месте. */
+    @Test fun searchTextSurvivesProcessDeath() {
+        val handle = androidx.lifecycle.SavedStateHandle()
+        val vm = SearchViewModel(api, prefs, handle)
+        vm.setText("ванпис")
+        until("результаты") { vm.results.value.items.isNotEmpty() }
+        val back = SearchViewModel(api, prefs, androidx.lifecycle.SavedStateHandle(handle.keys().associateWith { handle.get<Any>(it) }))
+        assertEquals("ванпис", back.input.value.text)
+        until("результаты снова") { back.results.value.query == "ванпис" && back.results.value.items.isNotEmpty() }
+    }
+
+    /** То же для фильтров каталога: и чипы, и сам запрос. */
+    @Test fun catalogFilterSurvivesProcessDeath() {
+        val handle = androidx.lifecycle.SavedStateHandle()
+        val content = com.anilibertytv.box.core.data.ContentRepository(api, disk)
+        val lucky = com.anilibertytv.box.core.data.LuckyReleases(api)
+        val vm = com.anilibertytv.box.feature.catalog.CatalogViewModel(api, content, lucky, handle)
+        vm.update { it.copy(genres = setOf(8), yearFrom = 2020) }
+        idle()
+        val back = com.anilibertytv.box.feature.catalog.CatalogViewModel(api, content, lucky, androidx.lifecycle.SavedStateHandle(handle.keys().associateWith { handle.get<Any>(it) }))
+        assertEquals(vm.filter.value, back.filter.value)
+        assertEquals(setOf(8), back.filter.value.genres)
     }
 }

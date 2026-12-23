@@ -2,6 +2,7 @@ package com.anilibertytv.box.core.database
 
 import android.database.SQLException
 import android.util.Log
+import com.anilibertytv.box.core.util.BoxClock
 import com.anilibertytv.shared.progress.ContinueItem
 import com.anilibertytv.shared.progress.ContinueWatching
 import com.anilibertytv.shared.progress.LocalTimecode
@@ -35,7 +36,7 @@ sealed interface ProgressChange {
  * Это источник правды для экранов и у гостя, и у вошедшего зрителя: аккаунт синхронизируется
  * с этой таблицей в фоне (§5.3), поэтому интерфейс никогда не ждёт сеть.
  */
-class ProgressRepository(private val dao: TimecodeDao) {
+class ProgressRepository(private val dao: TimecodeDao, private val clock: BoxClock = BoxClock.Trusted) {
 
     val continueWatching: Flow<List<ContinueItem>> =
         dao.observeLatest().orEmpty().map { list -> ContinueWatching.build(list.map { it.toModel() }) }
@@ -79,15 +80,25 @@ class ProgressRepository(private val dao: TimecodeDao) {
     suspend fun all(): List<LocalTimecode> = dao.all().map { it.toModel() }
 
     suspend fun save(t: LocalTimecode) {
-        write { dao.upsert(TimecodeEntity.from(t)) } || return
-        _changes.emit(ProgressChange.Saved(listOf(t)))
+        var saved = t
+        write { saved = t.copy(updatedAtMs = stamp(t.updatedAtMs)); dao.upsert(TimecodeEntity.from(saved)) } || return
+        _changes.emit(ProgressChange.Saved(listOf(saved)))
     }
 
     /** Несколько записей разом («Отметить все просмотренными»): в аккаунт уходят одним пакетом. */
     suspend fun saveAll(items: List<LocalTimecode>) {
-        write { items.forEach { dao.upsert(TimecodeEntity.from(it)) } } || return
-        _changes.emit(ProgressChange.Saved(items))
+        var saved = items
+        write {
+            // по одной: порядок серий сохраняется и при отставших часах
+            var last: Long? = null
+            saved = items.map { t -> t.copy(updatedAtMs = clock.stamp(t.updatedAtMs) { last ?: dao.lastAt() ?: 0L }).also { last = it.updatedAtMs } }
+            saved.forEach { dao.upsert(TimecodeEntity.from(it)) }
+        } || return
+        _changes.emit(ProgressChange.Saved(saved))
     }
+
+    /** Часы приставки отстали — запись всё равно самая свежая. */
+    private suspend fun stamp(at: Long): Long = clock.stamp(at) { dao.lastAt() ?: 0L }
 
     /** Запись, пришедшая из аккаунта: обратно в аккаунт не отправляется. */
     suspend fun saveFromAccount(t: LocalTimecode) {

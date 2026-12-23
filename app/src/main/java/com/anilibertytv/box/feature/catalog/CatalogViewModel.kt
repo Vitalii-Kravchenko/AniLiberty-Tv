@@ -3,6 +3,7 @@ package com.anilibertytv.box.feature.catalog
 import com.anilibertytv.box.core.util.Freshness
 import kotlinx.coroutines.Job
 import com.anilibertytv.box.core.data.LuckyReleases
+import androidx.lifecycle.SavedStateHandle
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.anilibertytv.box.core.data.CatalogRefs
@@ -11,6 +12,7 @@ import com.anilibertytv.box.core.util.PagedState
 import com.anilibertytv.box.core.util.Pager
 import com.anilibertytv.box.core.util.UiState
 import com.anilibertytv.shared.api.AniLibertyApi
+import com.anilibertytv.shared.api.ApiJson
 import com.anilibertytv.shared.catalog.CatalogFilter
 import com.anilibertytv.shared.model.ReleaseDto
 import dagger.hilt.android.lifecycle.HiltViewModel
@@ -38,12 +40,16 @@ class CatalogViewModel @Inject constructor(
     private val api: AniLibertyApi,
     private val content: ContentRepository,
     private val luckyReleases: LuckyReleases,
+    private val saved: SavedStateHandle,
 ) : ViewModel() {
 
     private val _refs = MutableStateFlow<UiState<CatalogRefs>>(UiState.Loading)
     val refs: StateFlow<UiState<CatalogRefs>> = _refs.asStateFlow()
 
-    private val _filter = MutableStateFlow(CatalogFilter())
+    // переживают закрытие приложения системой в фоне: вернулись — фильтры те же
+    private val _filter = MutableStateFlow(
+        saved.get<String>(KEY_FILTER)?.let { runCatching { ApiJson.decodeFromString(CatalogFilter.serializer(), it) }.getOrNull() } ?: CatalogFilter(),
+    )
     /** Фильтры, как их видит пользователь (чипы подсвечиваются без задержки). */
     val filter: StateFlow<CatalogFilter> = _filter.asStateFlow()
 
@@ -68,6 +74,7 @@ class CatalogViewModel @Inject constructor(
     init {
         loadRefs()
         pager.reset()
+        viewModelScope.launch { _filter.drop(1).collect { saved[KEY_FILTER] = ApiJson.encodeToString(CatalogFilter.serializer(), it) } }
         viewModelScope.launch {
             _filter.drop(1).debounce(FILTER_DELAY_MS).collect { f ->
                 if (f != applied) {
@@ -132,6 +139,7 @@ class CatalogViewModel @Inject constructor(
 
     companion object {
         const val FILTER_DELAY_MS = 500L
+        private const val KEY_FILTER = "filter"
     }
 }
 

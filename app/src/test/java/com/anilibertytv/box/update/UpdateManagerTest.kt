@@ -69,6 +69,7 @@ class UpdateManagerTest {
     }
 
     private val installer = FakeInstaller()
+    private val networkBack = kotlinx.coroutines.channels.Channel<Unit>()
     private lateinit var dir: File
 
     @Before fun setUp() {
@@ -104,6 +105,7 @@ class UpdateManagerTest {
             currentVersionCode = current,
             sdkInt = 31,
             installable = installable,
+            networkBack = { networkBack.receive() },
         )
     }
 
@@ -247,6 +249,21 @@ class UpdateManagerTest {
         val m = manager()
         m.checkOnStart().join()
         assertTrue("при запуске окно должно стать возможным", m.awaitSettled() is UpdateState.Ready)
+        assertTrue(m.shouldShowDialog())
+    }
+
+    /** Приставка проснулась раньше, чем Wi-Fi: проверка не удалась — и повторяется, когда сеть вернулась. */
+    @Test fun checksAgainWhenNetworkIsBack() = runBlocking {
+        versionJsonStatus = HttpStatusCode.ServiceUnavailable
+        val m = manager()
+        m.checkOnStart().join()
+        assertTrue(m.state.value is UpdateState.Failed)
+        assertFalse(m.shouldShowDialog())
+        // сеть мигнула, но сервер ещё не отвечает — ждём дальше
+        withTimeout(5_000) { networkBack.send(Unit) }
+        versionJsonStatus = HttpStatusCode.OK
+        withTimeout(5_000) { networkBack.send(Unit) }
+        withTimeout(10_000) { m.state.first { it is UpdateState.Ready } }
         assertTrue(m.shouldShowDialog())
     }
 

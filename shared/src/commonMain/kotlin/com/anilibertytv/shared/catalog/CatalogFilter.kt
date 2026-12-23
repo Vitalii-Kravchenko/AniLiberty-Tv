@@ -1,11 +1,14 @@
 package com.anilibertytv.shared.catalog
 
+import kotlinx.serialization.Serializable
+
 /**
  * Фильтры каталога (§4.7) — те же, что на сайте: сортировка, жанры, тип, годы, сезон, возраст,
  * статус выхода и статус озвучки. Пустое множество — фильтр не задан.
  *
  * Жанры API объединяет через «И»: релиз должен иметь все выбранные жанры, как на сайте.
  */
+@Serializable
 data class CatalogFilter(
     val sorting: String = DEFAULT_SORTING,
     val genres: Set<Int> = emptySet(),

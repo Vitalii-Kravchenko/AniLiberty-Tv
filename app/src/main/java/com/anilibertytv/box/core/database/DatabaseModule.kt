@@ -2,6 +2,7 @@ package com.anilibertytv.box.core.database
 
 import android.content.Context
 import com.anilibertytv.box.core.datastore.UiPrefs
+import com.anilibertytv.box.core.util.BoxClock
 import dagger.Module
 import dagger.Provides
 import dagger.hilt.InstallIn
@@ -18,7 +19,8 @@ object DatabaseModule {
 
     @Provides
     @Singleton
-    fun progress(db: ProgressDatabase): ProgressRepository = ProgressRepository(db.timecodes())
+    fun progress(@ApplicationContext context: Context, db: ProgressDatabase): ProgressRepository =
+        ProgressRepository(db.timecodes(), BoxClock(context))
 
     @Provides
     @Singleton

@@ -29,6 +29,7 @@ import com.anilibertytv.shared.prefetch.PrefetchCapacity
 import com.anilibertytv.shared.prefetch.PrefetchMode
 import com.anilibertytv.shared.prefetch.PrefetchRules
 import com.anilibertytv.shared.prefetch.PrefetchSpace
+import com.anilibertytv.box.core.util.BoxClock
 import dagger.hilt.android.qualifiers.ApplicationContext
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -92,6 +93,10 @@ class EpisodeStore @Inject constructor(@ApplicationContext private val context: 
     private val dir = File(context.cacheDir, "episodes")
     private val indexFile = File(context.filesDir, "prefetch/index.json")
     private val lock = Any()
+    private val clock = BoxClock(context)
+
+    /** Время просмотра для списка [all]: часы приставки могли отстать ([BoxClock]). */
+    fun now(all: List<CachedRelease>): Long = clock.stamp(System.currentTimeMillis()) { all.maxOfOrNull { it.lastWatchedMs } ?: 0L }
 
     /** Создаётся при первом обращении: запуск приложения кеш серий не задерживает. */
     val cache: SimpleCache by lazy { SimpleCache(dir, NoOpCacheEvictor(), StandaloneDatabaseProvider(context)) }

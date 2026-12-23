@@ -83,6 +83,7 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.async
 import okhttp3.OkHttpClient
 import javax.inject.Inject
+import kotlin.math.abs
 
 /** Формат кадра (§5.2). */
 enum class FrameMode(@StringRes val label: Int) { Fit(R.string.frame_fit), Fill(R.string.frame_fill), Stretch(R.string.frame_stretch) }
@@ -161,7 +162,7 @@ data class Tick(
 @OptIn(UnstableApi::class)
 @HiltViewModel
 class PlayerViewModel @Inject constructor(
-    savedState: SavedStateHandle,
+    private val savedState: SavedStateHandle,
     @ApplicationContext private val context: Context,
     private val api: AniLibertyApi,
     private val progress: ProgressRepository,
@@ -299,6 +300,17 @@ class PlayerViewModel @Inject constructor(
                 }
                 viewModelScope.launch { progress.release(r.id).collect { m -> _ui.update { it.copy(timecodes = m) } } }
 
+                // система закрыла приложение в фоне и теперь восстановила экран: серия и место — те, на
+                // которых свернули, а не те, с которых плеер когда-то открыли
+                val here = episodes.firstOrNull { it.id == savedState.get<String>(AT_EPISODE) }
+                if (here != null) {
+                    // место новее — досмотрели на сайте или с карточки главного экрана
+                    val newer = tcs[here.id]?.takeIf { it.updatedAtMs > (savedState.get<Long>(AT_TIME) ?: 0) }?.positionSec
+                    val sec = newer ?: savedState.get<Int>(AT_SEC)?.takeIf { it >= 0 }
+                    open(here, sec, ask = true, play = savedState.get<Boolean>(AT_PLAYING) != false)
+                    return@launch
+                }
+
                 // карточка главного экрана ТВ обновляется с опозданием, а нажать её могут сразу после
                 // Home: точное место знает приставка, старое затёрло бы прогресс
                 val card = route.exitOnBack && route.startSec > 0
@@ -352,9 +364,9 @@ class PlayerViewModel @Inject constructor(
 
     /**
      * Открыть эпизод. [startSec] = null — по правилам §5.2: таймкод есть → диалог «Продолжить с …»
-     * (или тихо с этого места, если [ask] = false), иначе с начала.
+     * (или тихо с этого места, если [ask] = false), иначе с начала. [play] = false — открыть на паузе.
      */
-    private fun open(ep: EpisodeDto, startSec: Int?, ask: Boolean) {
+    private fun open(ep: EpisodeDto, startSec: Int?, ask: Boolean, play: Boolean = true) {
         val prev = _ui.value.episode
         if (prev != null && prev.id != ep.id) { saveNow(); sync.flushSoon() }
         adJob?.cancel()
@@ -390,8 +402,8 @@ class PlayerViewModel @Inject constructor(
             )
         }
         resumeAfterStartMs = posSec * 1000L
-        playAfterStart = !askNow
-        startContent(PendingStart(ep, quality ?: return, posSec * 1000L, playWhenReady = !askNow))
+        playAfterStart = play && !askNow
+        startContent(PendingStart(ep, quality ?: return, posSec * 1000L, playWhenReady = play && !askNow))
     }
 
     /** Эпизод запускается после рекламы, если она положена по правилу сайта (§7.6). */
@@ -725,7 +737,8 @@ class PlayerViewModel @Inject constructor(
                 if (p.isPlaying) {
                     val now = System.currentTimeMillis()
                     val watchedNow = dur > 0 && PlaybackRules.isWatched((pos / 1000).toInt(), (dur / 1000).toInt())
-                    if (now - lastSaveMs >= 5_000 || (watchedNow && !savedWatched)) saveNow()
+                    // часы приставки могли перевести назад — ждать, пока они догонят, не будем
+                    if (abs(now - lastSaveMs) >= 5_000 || (watchedNow && !savedWatched)) saveNow()
                 }
                 delay(250)
             }
@@ -939,9 +952,25 @@ class PlayerViewModel @Inject constructor(
             playAfterStart = p.playWhenReady
         }
         saveNow()
+        rememberPlace()
         releasePlayer()
         // свернули: загрузка серий останавливается, скачанное остаётся
         prefetcher.pause(this)
+    }
+
+    /**
+     * Памяти мало — и система закрывает приложение в фоне, а при возвращении восстанавливает экран.
+     * Плеер тогда создавался по прежней ссылке: включал серию, с которой начали вечер, с того же места
+     * и записывал его поверх настоящего.
+     */
+    private fun rememberPlace() {
+        val ui = _ui.value
+        val ep = ui.episode ?: return
+        savedState[AT_EPISODE] = ep.id
+        // −1: на экране вопрос «Продолжить с …» — он и вернётся
+        savedState[AT_SEC] = if (ui.resumeAsk != null) -1 else ((pending?.positionMs ?: resumeAfterStartMs) / 1000).toInt()
+        savedState[AT_PLAYING] = playAfterStart
+        savedState[AT_TIME] = System.currentTimeMillis()
     }
 
     private fun releasePlayer() {
@@ -1035,6 +1064,11 @@ class PlayerViewModel @Inject constructor(
     }
 
     companion object {
+        /** Где остановились, когда свернули ([rememberPlace]). */
+        private const val AT_EPISODE = "at_episode"
+        private const val AT_SEC = "at_sec"
+        private const val AT_PLAYING = "at_playing"
+        private const val AT_TIME = "at_time"
         /** VAST 303: после цепочки обёрток объявлений нет — сети просто нечего показать. */
         const val VAST_NO_ADS = 303
         /** Пауза в нажатиях перед поиском кадра: пока кнопку держат, декодер не дёргаем. */
