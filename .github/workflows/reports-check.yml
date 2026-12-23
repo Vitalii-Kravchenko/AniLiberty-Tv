@@ -13,6 +13,9 @@ on:
       only:
         description: "Только эти проверки через запятую (пусто — все)"
         default: ""
+      seed:
+        description: "Случайный пульт: номер из журнала — повторить те же нажатия"
+        default: ""
 
 concurrency:
   group: reports-check-${{ github.ref }}-${{ inputs.only }}
@@ -105,6 +108,8 @@ jobs:
       - name: Проверка
         if: env.RUN == 'true'
         uses: reactivecircus/android-emulator-runner@v2
+        env:
+          SEED: ${{ inputs.seed }}
         with:
           api-level: 34
           target: android-tv

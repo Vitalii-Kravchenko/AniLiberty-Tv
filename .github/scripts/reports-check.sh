@@ -66,8 +66,9 @@ announce=$(curl -s "https://anilibria.top/api/v1/anime/catalog/releases?limit=20
   | jq -r '[.data[] | select((.is_in_production | not) and .fresh_at == null)][0].alias')
 # случайный пульт: настоящих отчётов из проверки быть не должно — адрес, куда они уходят, закрываем
 case "$class" in *Walk) host "block aniliberty-tv-reports.vitalii-kravchenko-work.workers.dev" ;; esac
-# у каждого эмулятора и запуска — свои нажатия; номер пишется в журнал
-seed=$(echo "${GITHUB_RUN_ID:-1}-${3:-tv}-$scale" | cksum | cut -d' ' -f1)
+# у каждого эмулятора и запуска — свои нажатия; номер пишется в журнал, с ним их можно повторить (SEED)
+seed=$(echo "${SEED:-}" | tr -cd 0-9)
+[ -n "$seed" ] || seed=$(echo "${GITHUB_RUN_ID:-1}-${3:-tv}-$scale" | cksum | cut -d' ' -f1)
 A=-Pandroid.testInstrumentationRunnerArguments
 ./gradlew :baselineprofile:connectedBenchmarkReleaseAndroidTest -Paniliberty.x86=true \
   $A.class=com.anilibertytv.box.baselineprofile.$class $A.reports=1 $A.fontScale=$scale \
