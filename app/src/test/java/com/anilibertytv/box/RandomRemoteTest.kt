@@ -32,6 +32,15 @@ import com.anilibertytv.box.feature.schedule.ScheduleContent
 import com.anilibertytv.box.feature.account.AccountPaneState
 import com.anilibertytv.box.feature.profile.ProfileContent
 import com.anilibertytv.box.feature.profile.ProfileStats
+import com.anilibertytv.box.feature.settings.NetworkState
+import com.anilibertytv.box.feature.settings.PrefetchItem
+import com.anilibertytv.box.feature.settings.PrefetchUi
+import com.anilibertytv.box.feature.settings.StorageState
+import com.anilibertytv.shared.mirror.MirrorCheck
+import com.anilibertytv.shared.prefetch.PrefetchBlock
+import com.anilibertytv.shared.prefetch.PrefetchCapacity
+import com.anilibertytv.shared.update.VersionInfo
+import java.io.File
 import com.anilibertytv.box.feature.settings.SettingsAccount
 import com.anilibertytv.box.feature.settings.SettingsContent
 import com.anilibertytv.box.feature.settings.SettingsSection
@@ -221,6 +230,30 @@ class RandomRemoteTest {
     }
     @Test fun settings() = check(leave = Regex("нет")) { SettingsContent(UpdateState.UpToDate(0), UpdateSettings(), true, UpdateActions(), {}, {}, {}) }
     @Test fun settingsBig() = check(1.3f, seed0 = 3, leave = Regex("нет")) { SettingsContent(UpdateState.UpToDate(0), UpdateSettings(), true, UpdateActions(), {}, {}, {}) }
+
+    /** «О приложении»: обновление нашлось, качается, скачалось — карточка наверху меняется сама. */
+    @Test fun settingsAbout() = check(leave = Regex("нет")) {
+        val info = VersionInfo(versionCode = 500, versionName = "0.5.0", apkUrl = "https://example.test/a.apk", size = 31_457_280, sha256 = "0", notes = listOf("Исправления"))
+        val update = listOf(
+            UpdateState.UpToDate(0), UpdateState.Checking, UpdateState.Available(info, false), UpdateState.Downloading(info, false, rev * 1_000_000L, info.size),
+            UpdateState.Ready(info, false, File("a.apk")), UpdateState.Failed(UpdateState.Reason.Network, info), UpdateState.Idle,
+        )[rev % 7]
+        SettingsContent(update, UpdateSettings(), true, UpdateActions(), {}, {}, {}, initial = SettingsSection.About)
+    }
+
+    /** «Память и кэш»: серии заранее скачались или удалились сами, место кончилось. */
+    @Test fun settingsStorage() = check(leave = Regex("нет")) {
+        val items = (0 until rev % 9).map { PrefetchItem(it, "Аниме $it", null, listOf("5", "6"), 1080, 900_000_000, System.currentTimeMillis()) }
+        val prefetch = PrefetchUi(limit = 5_000_000_000, available = 9_000_000_000, items = items, used = items.size * 900_000_000L,
+            capacity = if (rev % 5 == 4) PrefetchCapacity.Off(PrefetchBlock.NoSpace, 1_000_000_000) else PrefetchCapacity.Full)
+        SettingsContent(UpdateState.UpToDate(0), UpdateSettings(), true, UpdateActions(), {}, {}, {}, initial = SettingsSection.Storage,
+            storage = StorageState(total = 32_000_000_000, free = 9_000_000_000, cache = 200_000_000, episodes = prefetch.used, loaded = !cold, prefetch = prefetch))
+    }
+    /** «Сеть»: проверка дописывает результаты под строками. */
+    @Test fun settingsNetwork() = check(1.3f, seed0 = 5, leave = Regex("нет")) {
+        val net = NetworkState().let { n -> n.copy(checks = if (rev % 3 == 0) emptyMap() else n.mirrors.associateWith { if (rev % 3 == 1) MirrorCheck.Checking else MirrorCheck.Ok(120) }) }
+        SettingsContent(UpdateState.UpToDate(0), UpdateSettings(), true, UpdateActions(), {}, {}, {}, initial = SettingsSection.Network, network = net)
+    }
 
     // ——— команда и аккаунт: уйти на другой экран здесь некуда, но система закрывает приложение и тут ———
 

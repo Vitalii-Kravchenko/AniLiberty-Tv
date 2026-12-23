@@ -4,6 +4,7 @@ import androidx.compose.runtime.Immutable
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.widthIn
 import com.anilibertytv.box.core.account.Session
+import com.anilibertytv.box.core.designsystem.followFocus
 import com.anilibertytv.box.core.designsystem.AppButton
 import com.anilibertytv.box.feature.account.AccountHost
 import com.anilibertytv.box.feature.account.AccountPaneActions
@@ -417,7 +418,7 @@ private fun InterfacePane(
     var pick by rememberSaveable { mutableStateOf(false) }
     var sheet by rememberSaveable { mutableStateOf<String?>(null) }
     val scroll = rememberScrollState()
-    Column(Modifier.fillMaxSize().edgeKeys(scroll).verticalScroll(scroll).padding(bottom = AppDimens.SafeV)) {
+    Column(Modifier.fillMaxSize().edgeKeys(scroll).verticalScroll(scroll).followFocus().padding(bottom = AppDimens.SafeV)) {
         Text(stringResource(R.string.settings_interface), style = AppType.H2)
         Spacer(Modifier.height(8.dp))
         val value = when {
@@ -509,7 +510,7 @@ private fun AboutPane(
             onTeamRestored()
         }
     }
-    Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(bottom = AppDimens.SafeV)) {
+    Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).followFocus().padding(bottom = AppDimens.SafeV)) {
         VersionHeader(diag.frameCounter, diagActions::toggleFrameCounter)
         Spacer(Modifier.height(13.dp))
         UpdateCard(update, settings.channel, installable, actions, entry = entry)

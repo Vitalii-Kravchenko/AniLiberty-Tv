@@ -49,6 +49,7 @@ import com.anilibertytv.box.core.account.LibraryRepository
 import com.anilibertytv.box.core.account.Session
 import com.anilibertytv.box.core.account.SessionRepository
 import com.anilibertytv.box.core.account.SyncRepository
+import com.anilibertytv.box.core.designsystem.followFocus
 import com.anilibertytv.box.core.designsystem.AppColors
 import com.anilibertytv.box.core.designsystem.AppDimens
 import com.anilibertytv.box.core.designsystem.AppIcons
@@ -151,7 +152,7 @@ fun ProfileContent(
         Modifier.fillMaxSize().padding(start = 40.dp, end = AppDimens.SafeH, top = AppDimens.SafeV + 16.dp),
         horizontalArrangement = Arrangement.spacedBy(40.dp),
     ) {
-        Column(Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(bottom = AppDimens.SafeV)) {
+        Column(Modifier.weight(1f).verticalScroll(rememberScrollState()).followFocus().padding(bottom = AppDimens.SafeV)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 ProfileAvatar(profile, 84.dp)
                 Spacer(Modifier.width(20.dp))

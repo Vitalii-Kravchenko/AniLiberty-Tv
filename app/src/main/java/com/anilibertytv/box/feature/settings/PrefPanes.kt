@@ -48,6 +48,7 @@ import com.anilibertytv.box.feature.screensaver.ScreensaverDream
 import com.anilibertytv.box.core.datastore.UiPrefs
 import com.anilibertytv.box.core.datastore.UiSettings
 import com.anilibertytv.box.core.datastore.VoicePref
+import com.anilibertytv.box.core.designsystem.followFocus
 import com.anilibertytv.box.core.designsystem.AppColors
 import com.anilibertytv.box.core.designsystem.AppDimens
 import com.anilibertytv.box.core.designsystem.AppType
@@ -160,7 +161,7 @@ class AppPrefsViewModel @Inject constructor(
 @Composable
 internal fun PrefsColumn(title: Int, content: @Composable () -> Unit) {
     val scroll = rememberScrollState()
-    Column(Modifier.fillMaxSize().edgeKeys(scroll).verticalScroll(scroll).padding(bottom = AppDimens.SafeV)) {
+    Column(Modifier.fillMaxSize().edgeKeys(scroll).verticalScroll(scroll).followFocus().padding(bottom = AppDimens.SafeV)) {
         Text(stringResource(title), style = AppType.H2)
         Spacer(Modifier.height(8.dp))
         content()
