@@ -18,6 +18,8 @@ import com.anilibertytv.box.core.database.ProgressRepository
 import com.anilibertytv.box.feature.my.MyTab
 import com.anilibertytv.box.feature.my.MyViewModel
 import com.anilibertytv.shared.account.AccountApi
+import com.anilibertytv.shared.account.HistoryPeriod
+import com.anilibertytv.shared.account.HistoryStatus
 import com.anilibertytv.shared.api.AniLibertyApi
 import com.anilibertytv.shared.api.createHttpClient
 import com.anilibertytv.shared.mirror.MirrorManager
@@ -32,6 +34,7 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
 import org.junit.After
 import org.junit.Assert.assertTrue
+import org.junit.Assert.assertEquals
 import org.junit.Before
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -80,13 +83,15 @@ class MyPagesTest {
     private lateinit var session: SessionRepository
     private lateinit var library: LibraryRepository
     private val progress = ProgressRepository(db.timecodes())
-    private val vm by lazy {
+    private val vm by lazy { model() }
+
+    private fun model(saved: SavedStateHandle = SavedStateHandle()): MyViewModel {
         val tokens = TokenHolder(store)
         val account = AccountApi(client, mirrors, tokens)
         session = SessionRepository(tokens, store, account)
         library = LibraryRepository(account, session, disk)
-        MyViewModel(
-            SavedStateHandle(), account, library,
+        return MyViewModel(
+            saved, account, library,
             SyncRepository(context, progress, db.pending(), account, AniLibertyApi(client, mirrors), session), progress, session, disk,
         )
     }
@@ -109,6 +114,14 @@ class MyPagesTest {
         until("первая страница") { shown.size == 30 && !vm.page.value.releases.loading }
         // избранное загрузилось после входа — список тихо перечитан
         until("покой") { library.version.value > 0 && !vm.page.value.releases.loading }
+    }
+
+    /** Система закрыла приложение в фоне: период и статус истории остаются, как и остальные фильтры. */
+    @Test fun historyFiltersSurviveClosing() {
+        val saved = SavedStateHandle()
+        model(saved).run { setPeriod(HistoryPeriod.Week); setStatus(HistoryStatus.Unwatched) }
+        val back = model(saved)
+        assertEquals(HistoryPeriod.Week to HistoryStatus.Unwatched, back.period.value to back.status.value)
     }
 
     /** Гость открыл «Моё», вошёл оттуда и вернулся: экран тот же, список листается до конца. */

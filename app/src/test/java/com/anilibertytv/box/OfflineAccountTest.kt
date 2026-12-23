@@ -60,6 +60,8 @@ class OfflineAccountTest {
     private val progress = ProgressRepository(db.timecodes())
 
     @Volatile private var online = true
+    /** Сессию закрыли на сайте. */
+    @Volatile private var closed = false
     @Volatile private var favorites = "[1,2]"
     @Volatile private var history = "[]"
     @Volatile private var onHistory: suspend () -> Unit = {}
@@ -75,6 +77,7 @@ class OfflineAccountTest {
             val path = req.url.encodedPath
             val body = (req.body as? OutgoingContent.ByteArrayContent)?.bytes()?.decodeToString().orEmpty()
             when {
+                closed && "/me/" in path -> respond("""{"message":"This action is unauthorized."}""", HttpStatusCode.Forbidden, json)
                 path.endsWith("/auth/logout") -> { onLogout(); respond("{}", HttpStatusCode.OK, json) }
                 path.endsWith("/me/profile") -> { onProfile(); respond("""{"id":7,"nickname":"Animeshnik"}""", HttpStatusCode.OK, json) }
                 path.endsWith("/favorites/ids") -> { val answer = favorites; onFavorites(); respond(answer, HttpStatusCode.OK, json) }
@@ -130,6 +133,22 @@ class OfflineAccountTest {
         favorites = "[1,2,3]"; online = true
         until("подписка на сеть") { second.back.subscriptionCount.value > 0 }
         until("избранное после возвращения сети") { second.back.emit(Unit); delay(100); second.library.favorites.value == setOf(1, 2, 3) }
+    }
+
+    /** Сняли ♥, а сессия уже закрыта на сайте: гость без чужих ♥ и без «Проверьте интернет». */
+    @Test fun heartOfClosedSessionIsGone() = runBlocking {
+        val app = Launch()
+        until("избранное с сервера") { app.library.favorites.value == setOf(1, 2) && app.library.collections.value.size == 2 }
+        var failures = 0
+        val watch = launch(kotlinx.coroutines.Dispatchers.Default) { app.library.failures.collect { failures++ } }
+        until("подписка") { (app.library.failures as MutableSharedFlow).subscriptionCount.value > 0 }
+        closed = true
+        app.library.launch { toggleFavorite(1) }
+        until("гость") { app.session.session.value is com.anilibertytv.box.core.account.Session.Guest && app.library.collections.value.isEmpty() }
+        delay(300)
+        assertEquals(emptySet<Int>(), app.library.favorites.value)
+        assertEquals(0, failures)
+        watch.cancel()
     }
 
     /** ♥ нажали, пока ответ со старым списком был в пути: сердечко не должно погаснуть. */

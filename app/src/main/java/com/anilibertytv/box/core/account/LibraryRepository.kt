@@ -3,6 +3,7 @@ package com.anilibertytv.box.core.account
 import com.anilibertytv.box.core.data.DiskCache
 import com.anilibertytv.shared.account.AccountApi
 import com.anilibertytv.shared.account.CollectionType
+import com.anilibertytv.shared.account.SessionExpiredException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -120,7 +121,7 @@ class LibraryRepository(
         try {
             if (add) api.addFavorite(releaseId) else api.removeFavorite(releaseId)
         } catch (e: Exception) {
-            _favorites.update { if (add) it - releaseId else it + releaseId }
+            undo(e) { _favorites.update { if (add) it - releaseId else it + releaseId } }
             throw e
         } finally {
             edits.incrementAndGet()
@@ -129,6 +130,12 @@ class LibraryRepository(
         _version.update { it + 1 }
         return add
     }
+
+    /**
+     * Не сохранилось — значок возвращается. Кроме закрытой сессии: зритель уже гость, список очищен,
+     * и ♥, который он снимал, вернулся бы к нему один.
+     */
+    private inline fun undo(e: Exception, block: () -> Unit) { if (e !is SessionExpiredException) block() }
 
     /** Коллекция релиза; null — убрать из коллекций. */
     suspend fun setCollection(releaseId: Int, type: CollectionType?) {
@@ -139,7 +146,7 @@ class LibraryRepository(
         try {
             if (type == null) api.removeFromCollection(releaseId) else api.setCollection(releaseId, type)
         } catch (e: Exception) {
-            _collections.update { if (before == null) it - releaseId else it + (releaseId to before) }
+            undo(e) { _collections.update { if (before == null) it - releaseId else it + (releaseId to before) } }
             throw e
         } finally {
             edits.incrementAndGet()
@@ -158,6 +165,8 @@ class LibraryRepository(
                 block()
             } catch (e: kotlinx.coroutines.CancellationException) {
                 throw e
+            } catch (_: SessionExpiredException) {
+                // «Сессия закончилась» приложение покажет само — «Проверьте интернет» поверх неё ни к чему
             } catch (_: Exception) {
                 _failures.tryEmit(Unit)
             }

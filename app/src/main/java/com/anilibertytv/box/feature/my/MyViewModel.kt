@@ -97,11 +97,11 @@ class MyViewModel @Inject constructor(
     private val _sort = MutableStateFlow(saved.get<String>(KEY_SORT)?.let { n -> FavoriteSort.entries.firstOrNull { it.name == n } } ?: FavoriteSort.FreshDesc)
     val sort: StateFlow<FavoriteSort> = _sort
 
-    private val _period = MutableStateFlow<HistoryPeriod?>(null)
+    private val _period = MutableStateFlow(saved.get<String>(KEY_PERIOD)?.let { n -> HistoryPeriod.entries.firstOrNull { it.name == n } })
     val period: StateFlow<HistoryPeriod?> = _period
 
     /** Статус в истории: все, не досмотренные или просмотренные эпизоды (§4.10). */
-    private val _status = MutableStateFlow<HistoryStatus?>(null)
+    private val _status = MutableStateFlow(saved.get<String>(KEY_STATUS)?.let { n -> HistoryStatus.entries.firstOrNull { it.name == n } })
     val status: StateFlow<HistoryStatus?> = _status
 
     /** Фильтры избранного: жанр, тип, год, возраст (§4.10). Переживают поворот процесса. */
@@ -257,12 +257,14 @@ class MyViewModel @Inject constructor(
     fun setPeriod(p: HistoryPeriod?) {
         if (_period.value == p) return
         _period.value = p
+        saved[KEY_PERIOD] = p?.name
         historyPager?.reset()
     }
 
     fun setStatus(st: HistoryStatus?) {
         if (_status.value == st) return
         _status.value = st
+        saved[KEY_STATUS] = st?.name
         historyPager?.reset()
     }
 
@@ -355,6 +357,8 @@ class MyViewModel @Inject constructor(
         private const val KEY_TAB = "my_tab"
         private const val KEY_SORT = "my_sort"
         private const val KEY_FILTER = "my_filter"
+        private const val KEY_PERIOD = "my_period"
+        private const val KEY_STATUS = "my_status"
         private const val KEY_COL_FILTER = "my_col_filter"
 
         /**
