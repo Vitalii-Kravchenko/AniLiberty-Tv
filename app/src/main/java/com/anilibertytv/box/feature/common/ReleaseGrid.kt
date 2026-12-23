@@ -2,6 +2,8 @@ package com.anilibertytv.box.feature.common
 
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.MutableIntState
 import androidx.compose.runtime.setValue
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -142,6 +144,7 @@ fun ReleaseGrid(
     // [back] — карточка, на которую возвращаются с другого экрана: вход в сетку перехватывал и этот
     // запрос фокуса, и пока первый постер на экране (карточка из первых двух рядов), фокус вставал на него
     val first = remember { FocusRequester() }
+    val entry = remember { mutableIntStateOf(0) }
     val near by rememberUpdatedState(onNearEnd)
     val dir = LocalLayoutDirection.current
     BoxWithConstraints(modifier) {
@@ -158,12 +161,13 @@ fun ReleaseGrid(
             keys = remember(items) { items.map { it.id } },
             contentPadding = contentPadding,
             modifier = if (enterFirst && items.isNotEmpty()) Modifier.focusRestorer(back ?: first).focusGroup() else Modifier,
+            entry = entry,
         ) { cell ->
             header?.invoke(this, cols)
             // contentType: ленивая сетка переиспользует карточку только для карточки, а скелет — для скелета
             itemsIndexed(items, key = { _, r -> r.id }, contentType = { _, _ -> "poster" }) { i, r ->
                 val mark = cell(i)
-                Box(if (enterFirst && i == 0) mark.focusRequester(first) else mark) { card(r, i, cardW) }
+                Box(if (enterFirst && i == entry.intValue) mark.focusRequester(first) else mark) { card(r, i, cardW) }
             }
             if (loadingMore) {
                 items(cols, key = { "more$it" }, contentType = { "skeleton" }) { SkeletonPoster(cardW) }
@@ -187,6 +191,7 @@ fun ReleaseGrid(
  *
  * [keys] — ключи карточек по порядку, те же, что в `items(key = …)`. [content] получает метку ячейки:
  * карточка с номером i ставит её на свой внешний блок. До карточек может идти шапка.
+ * [entry] — номер карточки, на которую ведёт вход в сетку, если его перехватывает [modifier].
  */
 @Composable
 fun EdgeGrid(
@@ -195,6 +200,7 @@ fun EdgeGrid(
     keys: List<Any>,
     contentPadding: PaddingValues,
     modifier: Modifier = Modifier,
+    entry: MutableIntState? = null,
     content: LazyGridScope.(cell: @Composable (Int) -> Modifier) -> Unit,
 ) {
     // сетка стоит «по краю ряда»: сверху нет наполовину видного ряда
@@ -313,6 +319,30 @@ fun EdgeGrid(
         if (seen != null && seen.offset.y >= info.viewportStartOffset && seen.offset.y + seen.size.height <= info.viewportEndOffset) return@LaunchedEffect
         val header = info.visibleItemsInfo.firstOrNull { it.key != key && it.key in currentKeys }?.let { it.index - currentKeys.indexOf(it.key) } ?: 0
         state.scrollToItem(if (place < cols) 0 else header + place / cols * cols)
+    }
+    // карточка в фокусе из списка ушла (♥ сняли с телефона, расписание поменялось): фокус — на то же место
+    // сетки, иначе он прыгал на вкладку. Считаем при сборке: при раскладке карточка уйдёт вместе с фокусом
+    val before = remember { arrayOf(keys) }
+    val lost = remember(keys) {
+        val i = before[0].indexOf(focused[0])
+        before[0] = keys
+        if (i < 0 || !inside[0] || keys.isEmpty() || focused[0] in keys) null else arrayOf(i.coerceAtMost(keys.lastIndex))
+    }
+    LaunchedEffect(lost) {
+        val i = lost?.first() ?: return@LaunchedEffect
+        // вход в сетку перехватывает запрос и ставит фокус на свою карточку — пусть это будет она
+        entry?.intValue = i
+        try {
+            repeat(2) { attempt ->
+                withFrameNanos { }
+                runCatching { requesters[i]?.requestFocus() }
+                if (focused[0] == keys[i] || attempt > 0) return@LaunchedEffect
+                val shown = state.layoutInfo.visibleItemsInfo.firstOrNull { it.key in keys }
+                state.scrollToItem((shown?.let { it.index - keys.indexOf(it.key) } ?: 0) + i / cols * cols)
+            }
+        } finally {
+            entry?.intValue = 0
+        }
     }
     // запас снизу — под название и «2027 • ТВ» под постером
     EdgeScroll(top = GridDimens.FocusRoom, bottom = GridDimens.FocusRoom + 64.dp, alignRows = true, aligned = aligned, grid = state) {
