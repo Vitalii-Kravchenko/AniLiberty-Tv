@@ -607,6 +607,37 @@ class ReportsFresh : ReportsVideo() {
             check(!has(controls) && !has(skip)) { "меню скрылось, а кнопка осталась" }
             "была ${ms / 1000} с; опенинг идёт дальше, $at с"
         }
+        // Arknights: Rise from Ember — у 7-й титры до конца (1332–1420), у 8-й после них (993–1082) ещё шесть минут
+        val ark = "arknights-rise-from-ember"; val ark8 = "9fb47b60-fb9f-468c-81c7-7c162d370b46"
+        item("55.1", "Следующая серия включилась сама — у прежней ✓") {
+            play(ark, "9fa592e9-0f38-4bbf-aa63-3a0edb68d8b5", 1320, "серия")
+            need(By.textContains("Далее"), "карточка на титрах", 40_000)
+            shot("55.1-card")
+            val until = SystemClock.elapsedRealtime() + 60_000
+            while (true) {
+                if (runCatching { showControls(); has(By.textContains("Эпизод 8")) }.getOrDefault(false)) break
+                check(SystemClock.elapsedRealtime() < until) { "8-я не включилась: ${texts().take(12)}" }
+            }
+            toControl("Эпизоды", left); tap(ok, 4_000)
+            shot("55.1-panel")
+            check(has(By.desc("Просмотрено"))) { "у 7-й нет ✓: ${texts().take(20)}" }
+            "7-я досмотрена до титров, играет 8-я, у 7-й ✓"
+        }
+        item("55.2", "Сцена после титров не пропускается") {
+            stop()
+            link("anilibertytv://release/$ark?episode=$ark8&t=985")
+            need(By.textContains("Пропустить эндинг"), "кнопка на титрах", 60_000)
+            SystemClock.sleep(1_000)
+            shot("55.2-credits")
+            check(!has(By.textContains("Далее"))) { "карточка следующей на титрах: ${texts().take(12)}" }
+            tap(ok, 3_000)
+            val at = awaitProgress(1_070, 40_000)
+            check(at in 1_080..1_130) { "после «Пропустить эндинг» — $at с" }
+            play(ark, ark8, 1395, "конец серии")
+            need(By.textContains("Далее"), "карточка в конце серии", 40_000)
+            shot("55.2-end")
+            "титры без карточки, пропуск → $at с, карточка — в конце серии"
+        }
         item("51.2", "Серию оставили кнопкой Home и открыли с карточки главного экрана ТВ: прогресс не откатывается") {
             play(alias, ep3, 200, "серия")
             device.pressHome(); SystemClock.sleep(5_000)
