@@ -34,7 +34,7 @@ data class AgeRatingDto(
 )
 
 @Serializable
-data class NameDto(val main: String = "", val english: String? = null, val alternative: String? = null)
+data class NameDto(val main: SiteText = "", val english: SiteText? = null, val alternative: SiteText? = null)
 
 @Serializable
 data class ImageSetDto(
@@ -83,7 +83,7 @@ data class SkipRangeDto(val start: Int? = null, val stop: Int? = null) {
 @Serializable
 data class EpisodeDto(
     val id: String,
-    val name: String? = null,
+    val name: SiteText? = null,
     val ordinal: Double = 0.0,
     @SerialName("sort_order") val sortOrder: Int = 0,
     val opening: SkipRangeDto? = null,
@@ -98,7 +98,7 @@ data class EpisodeDto(
     @SerialName("updated_at") val updatedAt: String? = null,
     @SerialName("published_at") val publishedAt: String? = null,
     @SerialName("release_id") val releaseId: Int = 0,
-    @SerialName("name_english") val nameEnglish: String? = null,
+    @SerialName("name_english") val nameEnglish: SiteText? = null,
 ) {
     /** Номер для интерфейса: «5», а для спецвыпусков вроде 5.5 — «5.5». */
     val number: String
@@ -113,7 +113,7 @@ data class EpisodeDto(
 data class MemberDto(
     val id: String,
     val role: ValueDto? = null,
-    val nickname: String = "",
+    val nickname: SiteText = "",
 )
 
 /**
@@ -129,8 +129,8 @@ data class ReleaseDto(
     val type: ValueDto? = null,
     val season: ValueDto? = null,
     val poster: ImageSetDto? = null,
-    val description: String? = null,
-    val notification: String? = null,
+    val description: SiteText? = null,
+    val notification: SiteText? = null,
     @SerialName("fresh_at") val freshAt: String? = null,
     @SerialName("is_ongoing") val isOngoing: Boolean = false,
     @SerialName("is_in_production") val isInProduction: Boolean = false,
@@ -175,8 +175,8 @@ typealias ReleaseShortDto = ReleaseDto
 @Serializable
 data class PromotionDto(
     val id: String,
-    val title: String? = null,
-    val description: String? = null,
+    val title: SiteText? = null,
+    val description: SiteText? = null,
     val image: ImageSetDto? = null,
     @SerialName("is_ad") val isAd: Boolean = false,
     val url: String? = null,
@@ -214,8 +214,8 @@ data class ScheduleNowDto(
 @Serializable
 data class FranchiseDto(
     val id: String,
-    val name: String = "",
-    @SerialName("name_english") val nameEnglish: String? = null,
+    val name: SiteText = "",
+    @SerialName("name_english") val nameEnglish: SiteText? = null,
     @SerialName("first_year") val firstYear: Int? = null,
     @SerialName("last_year") val lastYear: Int? = null,
     @SerialName("total_episodes") val totalEpisodes: Int? = null,
@@ -270,7 +270,7 @@ data class SortingDto(val value: String, val label: String = "", val description
 data class VideoDto(
     val id: Int,
     val url: String? = null,
-    val title: String = "",
+    val title: SiteText = "",
     val views: Int = 0,
     val image: ImageSetDto? = null,
     @SerialName("video_id") val videoId: String? = null,
@@ -300,7 +300,7 @@ data class TeamRoleDto(
 @Serializable
 data class TeamUserDto(
     val id: String,
-    val nickname: String = "",
+    val nickname: SiteText = "",
     @SerialName("is_intern") val isIntern: Boolean = false,
     @SerialName("is_vacation") val isVacation: Boolean = false,
     @SerialName("sort_order") val sortOrder: Int = 0,

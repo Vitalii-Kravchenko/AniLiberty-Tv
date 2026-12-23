@@ -79,10 +79,13 @@ class PlayerRetryTest {
     private val adHttp by lazy { broken.newBuilder().apply { interceptors().add(0) { probe.countDown(); vasts.await(20, TimeUnit.SECONDS); it.proceed(it.request()) } }.build() }
 
     private fun ep(id: String, n: Int) = """{"id":"$id","ordinal":$n,"duration":1400,"hls_720":"https://video.test/$id.m3u8"}"""
+    /** Первая серия и то, что идёт за второй. */
+    private var first = ep("a", 1)
+    private var more = ""
     private val client = createHttpClient(
         MockEngine { req ->
             if (req.url.encodedPath.endsWith("/views/timecodes") && req.method == HttpMethod.Post) sent += (req.body as OutgoingContent.ByteArrayContent).bytes().decodeToString()
-            val body = if (req.url.encodedPath.endsWith("/me/profile")) """{"id":7,"nickname":"Animeshnik"}""" else if (req.url.encodedPath.endsWith("/anime/releases/alias")) """{"id":9,"alias":"alias","episodes":[${ep("a", 1)},${ep("b", 2)}]}""" else if (req.url.encodedPath.endsWith("/releases/9/episodes/timecodes")) phone else "[]"
+            val body = if (req.url.encodedPath.endsWith("/me/profile")) """{"id":7,"nickname":"Animeshnik"}""" else if (req.url.encodedPath.endsWith("/anime/releases/alias")) """{"id":9,"alias":"alias","episodes":[$first,${ep("b", 2)}$more]}""" else if (req.url.encodedPath.endsWith("/releases/9/episodes/timecodes")) phone else "[]"
             respond(body, headers = headersOf(HttpHeaders.ContentType, "application/json"))
         },
         "test",
@@ -135,6 +138,29 @@ class PlayerRetryTest {
     }
 
     private val failed get() = vm.player.value?.playerError != null && vm.player.value?.playbackState == Player.STATE_IDLE
+
+    /** На титрах включилась следующая: серия просмотрена (раньше — нет, титры начинаются раньше 95%). */
+    @Test fun nextFromCardMarksWatched() {
+        first = ep("a", 1).replace("}", ""","ending":{"start":1290,"stop":1380}}"""); more = ",${ep("c", 3)}"
+        card = 1300
+        until("карточка следующей") { vm.tick.value.nextCard && vm.ui.value.next?.id == "b" }
+        vm.playNext(card = "b")
+        until("вторая серия") { vm.ui.value.episode?.id == "b" }
+        // отсчёт карточки кончился в тот же миг: через серию не перескакиваем
+        vm.playNext(card = "b")
+        assertEquals("b", vm.ui.value.episode?.id)
+        until("первая просмотрена") { runBlocking { progress.get("a") }?.watched == true }
+    }
+
+    /** После титров ещё сцена: карточка не появляется, пока она не кончится. */
+    @Test fun sceneAfterCreditsIsNotSkipped() {
+        first = ep("a", 1).replace("}", ""","ending":{"start":1000,"stop":1090}}""")
+        card = 1020
+        until("место") { vm.tick.value.positionMs == 1_020_000L }
+        run(600)
+        assertEquals(false, vm.tick.value.nextCard)
+        assertEquals(com.anilibertytv.shared.player.PlaybackRules.Segment.Ending, vm.tick.value.segment)
+    }
 
     @Test fun retryDoesNotStartInBackground() {
         until("сбой") { failed }

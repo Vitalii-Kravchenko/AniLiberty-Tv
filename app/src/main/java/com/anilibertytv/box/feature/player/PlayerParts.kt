@@ -936,7 +936,7 @@ fun EpisodesPanel(
                     ) { focused ->
                         Row(Modifier.padding(10.dp), verticalAlignment = Alignment.CenterVertically) {
                             Box(Modifier.size(88.dp, 50.dp).clip(RoundedCornerShape(8.dp)).background(AppColors.Card)) {
-                                val watched = tc?.watched == true || (tc != null && PlaybackRules.isWatched(tc.positionSec, tc.durationSec))
+                                val watched = tc?.watched == true || (tc != null && PlaybackRules.isWatched(tc.positionSec, tc.durationSec, ep.ending))
                                 // у серии нет кадра — кусок постера с номером, как в карточках релиза (раньше — пустые
                                 // прямоугольники, жалоба с приставки); у просмотренной на месте номера ✓
                                 EpisodeStill(

@@ -38,6 +38,50 @@ class PlaybackRulesTest {
     fun nextCard() {
         assertEquals(1330, PlaybackRules.nextCardFrom(1420, ed))
         assertEquals(1400, PlaybackRules.nextCardFrom(1420, SkipRangeDto(null, null)))
+        // с отсчётом: он кончается вместе с серией
+        assertEquals(1410, PlaybackRules.nextCardFrom(1420, null, 10))
+        // после титров анонс следующей серии — карточка на титрах
+        assertEquals(1290, PlaybackRules.nextCardFrom(1420, SkipRangeDto(1290, 1380), 10))
+    }
+
+    /** После титров ещё шесть минут серии (Arknights, 8-я): карточка с отсчётом их перескакивала. */
+    @Test
+    fun sceneAfterCredits() {
+        val early = SkipRangeDto(993, 1082)
+        assertEquals(1410, PlaybackRules.nextCardFrom(1420, early, 10))
+        assertEquals(false, PlaybackRules.isWatched(1100, 1420, early))
+        assertEquals(Segment.Ending, PlaybackRules.segmentAt(1000.0, null, early))
+        // опенинг, отмеченный как эндинг (Metallic Rouge, 3-я)
+        assertEquals(1365, PlaybackRules.nextCardFrom(1375, SkipRangeDto(155, 238), 10))
+    }
+
+    /** Следующая включилась сама на титрах: это 91–94%, но серия досмотрена. */
+    @Test
+    fun creditsMeanWatched() {
+        val credits = SkipRangeDto(1290, 1380)
+        assertEquals(false, PlaybackRules.isWatched(1289, 1420, credits))
+        assertTrue(PlaybackRules.isWatched(1300, 1420, credits))
+        assertEquals(false, PlaybackRules.isWatched(1300, 1420))
+        assertEquals(Start.FromBeginning, PlaybackRules.start(1300, 1420, ending = credits))
+    }
+
+    /** Опечатки в отметках, как они есть на сайте. */
+    @Test
+    fun marksAreCleaned() {
+        fun marks(op: SkipRangeDto?, ed: SkipRangeDto?, dur: Int? = 1422) =
+            PlaybackRules.cleaned(ep("x", 1.0, 1).copy(duration = dur, opening = op, ending = ed)).let { it.opening to it.ending }
+        val none = SkipRangeDto()
+        assertEquals(op to SkipRangeDto(1316, 1422), marks(op, SkipRangeDto(1316, 80606)))
+        assertEquals(none to none, marks(SkipRangeDto(7140, 12540), SkipRangeDto(78600, 84000)))
+        // только начало: титры до конца; далеко от конца — непонятно, где они кончаются
+        assertEquals(null to SkipRangeDto(1330, 1422), marks(null, SkipRangeDto(1330, null)))
+        assertEquals(null to SkipRangeDto(128, null), marks(null, SkipRangeDto(128, null)))
+        // только конец: опенинг с первой секунды
+        assertEquals(SkipRangeDto(0, 90) to null, marks(SkipRangeDto(null, 90), null))
+        assertEquals(SkipRangeDto(null, 1263) to null, marks(SkipRangeDto(null, 1263), null))
+        assertEquals(none to none, marks(none, none))
+        // длительность неизвестна — не трогаем
+        assertEquals(op to SkipRangeDto(1316, 80606), marks(op, SkipRangeDto(1316, 80606), null))
     }
 
     @Test
@@ -115,6 +159,15 @@ class PlaybackRulesTest {
         // недосмотренная остаётся недосмотренной
         val half = listOf(tc("e2", 1, pos = 700, upd = 10, next = null))
         assertEquals("e2", ContinueWatching.forRelease(half, 1, now + ep("e3", 3.0, 3))?.episodeId)
+    }
+
+    /** Остановили на титрах, ✓ у серии стоит — кнопка предлагает следующую, а не последние две минуты. */
+    @Test
+    fun stoppedOnCreditsOffersNext() {
+        val eps = listOf(ep("e1", 1.0, 1).copy(ending = SkipRangeDto(1290, 1380)), ep("e2", 2.0, 2))
+        val item = ContinueWatching.forRelease(listOf(tc("e1", 1, pos = 1300, upd = 10, next = "e2")), 1, eps)
+        assertEquals("e2" to true, item?.episodeId to item?.isNext)
+        assertEquals("e1", ContinueWatching.forRelease(listOf(tc("e1", 1, pos = 1200, upd = 10, next = "e2")), 1, eps)?.episodeId)
     }
 
     @Test

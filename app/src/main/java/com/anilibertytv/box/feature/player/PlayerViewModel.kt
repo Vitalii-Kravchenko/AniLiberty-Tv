@@ -85,6 +85,7 @@ import kotlinx.coroutines.async
 import okhttp3.OkHttpClient
 import javax.inject.Inject
 import kotlin.math.abs
+import kotlin.math.ceil
 
 /** Формат кадра (§5.2). */
 enum class FrameMode(@StringRes val label: Int) { Fit(R.string.frame_fit), Fill(R.string.frame_fill), Stretch(R.string.frame_stretch) }
@@ -373,10 +374,11 @@ class PlayerViewModel @Inject constructor(
     /**
      * Открыть эпизод. [startSec] = null — по правилам §5.2: таймкод есть → диалог «Продолжить с …»
      * (или тихо с этого места, если [ask] = false), иначе с начала. [play] = false — открыть на паузе.
+     * [done] — прежнюю серию досмотрели.
      */
-    private fun open(ep: EpisodeDto, startSec: Int?, ask: Boolean, play: Boolean = true) {
+    private fun open(ep: EpisodeDto, startSec: Int?, ask: Boolean, play: Boolean = true, done: Boolean = false) {
         val prev = _ui.value.episode
-        if (prev != null && prev.id != ep.id) { saveNow(); sync.flushSoon() }
+        if (prev != null && prev.id != ep.id) { saveNow(ended = done); sync.flushSoon() }
         adJob?.cancel()
         pending = null
         skippedSegments.clear()
@@ -397,7 +399,7 @@ class PlayerViewModel @Inject constructor(
         }
         val tc = _ui.value.timecodes[ep.id]
         val decision = if (startSec != null) PlaybackRules.Start.Ask(startSec).takeIf { startSec > 0 } ?: PlaybackRules.Start.FromBeginning
-        else PlaybackRules.start(tc?.positionSec, tc?.durationSec ?: ep.duration ?: 0, tc?.watched == true)
+        else PlaybackRules.start(tc?.positionSec, tc?.durationSec ?: ep.duration ?: 0, tc?.watched == true, ep.ending)
         val (posSec, askNow) = when (decision) {
             PlaybackRules.Start.FromBeginning -> 0 to false
             is PlaybackRules.Start.Ask -> decision.positionSec to (startSec == null && ask)
@@ -726,7 +728,8 @@ class PlayerViewModel @Inject constructor(
                 val dur = p.duration.takeIf { it != C.TIME_UNSET && it > 0 } ?: ((ep?.duration ?: 0) * 1000L)
                 val segment = ep?.let { PlaybackRules.segmentAt(pos / 1000.0, it.opening, it.ending) }
                     ?.takeIf { it !in skippedSegments }
-                val nextFrom = PlaybackRules.nextCardFrom((dur / 1000).toInt(), ep?.ending) * 1000L
+                val before = if (ui.settings.autoNext) ceil(ui.settings.nextCountdownSec * ui.speed).toInt() else PlaybackRules.NEXT_CARD_BEFORE_END_SEC
+                val nextFrom = PlaybackRules.nextCardFrom((dur / 1000).toInt(), ep?.ending, before) * 1000L
                 val showNext = ui.next != null && !nextDismissed && dur > 0 && pos >= nextFrom && ui.resumeAsk == null
                 prefetcher.progress(pos, dur, (p.bufferedPosition - pos).coerceAtLeast(0), p.isPlaying)
                 val pf = prefetcher.progress.value
@@ -744,7 +747,7 @@ class PlayerViewModel @Inject constructor(
                 }
                 if (p.isPlaying) {
                     val now = System.currentTimeMillis()
-                    val watchedNow = dur > 0 && PlaybackRules.isWatched((pos / 1000).toInt(), (dur / 1000).toInt())
+                    val watchedNow = dur > 0 && PlaybackRules.isWatched((pos / 1000).toInt(), (dur / 1000).toInt(), ep?.ending)
                     // часы приставки могли перевести назад — ждать, пока они догонят, не будем
                     if (abs(now - lastSaveMs) >= 5_000 || (watchedNow && !savedWatched)) saveNow()
                 }
@@ -829,9 +832,14 @@ class PlayerViewModel @Inject constructor(
         p?.play()
     }
 
-    fun playNext() {
+    /**
+     * [card] — серия, которую предлагала карточка: отсчёт кончается вместе с серией, и плеер мог уже
+     * сам перейти к ней — тогда второй переход проскочил бы через одну. Карточка на экране — серию досмотрели.
+     */
+    fun playNext(card: String? = null) {
         val next = _ui.value.next ?: return
-        open(next, startSec = null, ask = false)
+        if (card != null && card != next.id) return
+        open(next, startSec = null, ask = false, done = _tick.value.nextCard)
     }
 
     fun playPrevious() {
@@ -1063,7 +1071,7 @@ class PlayerViewModel @Inject constructor(
             .takeIf { it > 0 } ?: (ep.duration ?: 0)
         val pos = if (ended) dur else ((p?.currentPosition ?: resumeAfterStartMs) / 1000).toInt()
         if (pos <= 0 && !ended) return
-        val watched = ended || PlaybackRules.isWatched(pos, dur)
+        val watched = ended || PlaybackRules.isWatched(pos, dur, ep.ending)
         if (watched) {
             savedWatched = true
             prefetcher.episodeFinished()

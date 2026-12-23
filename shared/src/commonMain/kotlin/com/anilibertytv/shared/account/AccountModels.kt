@@ -177,7 +177,7 @@ data class HistoryItemDto(
 @Serializable
 data class HistoryEpisodeDto(
     val id: String,
-    val name: String? = null,
+    val name: com.anilibertytv.shared.model.SiteText? = null,
     val ordinal: Double = 0.0,
     val duration: Int? = null,
     val preview: com.anilibertytv.shared.model.ImageSetDto? = null,

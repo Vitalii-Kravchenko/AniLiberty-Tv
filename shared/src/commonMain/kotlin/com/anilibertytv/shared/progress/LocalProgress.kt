@@ -85,7 +85,13 @@ object ContinueWatching {
      * [episodes] — серии, какие есть сейчас: см. [withNext].
      */
     fun forRelease(timecodes: List<LocalTimecode>, releaseId: Int, episodes: List<EpisodeDto> = emptyList()): ContinueItem? =
-        timecodes.filter { it.releaseId == releaseId && it.seen }.maxByOrNull { it.updatedAtMs }?.let { fromLatest(withNext(it, episodes)) }
+        timecodes.filter { it.releaseId == releaseId && it.seen }.maxByOrNull { it.updatedAtMs }?.let { fromLatest(onCredits(withNext(it, episodes), episodes)) }
+
+    /** Остановили на последних титрах (так до 0.8.25 оставалась серия, за которой следующая включилась сама) — досмотрена. */
+    private fun onCredits(t: LocalTimecode, episodes: List<EpisodeDto>): LocalTimecode {
+        val ending = episodes.firstOrNull { it.id == t.episodeId }?.ending ?: return t
+        return if (!t.watched && PlaybackRules.isWatched(t.positionSec, t.durationSec, ending)) t.copy(watched = true) else t
+    }
 
     /**
      * Следующая серия — по списку, какой он сейчас. В записи она такая, какой была при просмотре: досмотрели

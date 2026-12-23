@@ -49,7 +49,7 @@ class AniLibertyApi(
         crossinline params: HttpRequestBuilder.() -> Unit = {},
     ): T = mirrors.execute { base ->
         client.get(base + ApiConfig.API_PREFIX + path) { params() }.body<T>()
-    }
+    }.let { unique(it) as T }
 
     /** Статус API и актуальный список зеркал; список сразу передаётся менеджеру зеркал. */
     suspend fun appStatus(): AppStatusDto =

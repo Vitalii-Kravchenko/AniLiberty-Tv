@@ -296,7 +296,7 @@ fun EpisodesContent(
     val shown = chunks.getOrElse(range) { chunks.firstOrNull().orEmpty() }
     val watchedAll = released.isNotEmpty() && released.all { ep ->
         val t = timecodes[ep.id]
-        t != null && (t.watched || PlaybackRules.isWatched(t.positionSec, t.durationSec))
+        t != null && (t.watched || PlaybackRules.isWatched(t.positionSec, t.durationSec, ep.ending))
     }
 
     LaunchedEffect(r != null) {
@@ -374,7 +374,7 @@ fun EpisodesContent(
                                 val ep = s.ep
                                 val tc = timecodes[ep.id]
                                 val dur = tc?.durationSec?.takeIf { it > 0 } ?: ep.duration ?: 0
-                                val watched = tc != null && (tc.watched || PlaybackRules.isWatched(tc.positionSec, dur))
+                                val watched = tc != null && (tc.watched || PlaybackRules.isWatched(tc.positionSec, dur, ep.ending))
                                 val isFirst = s == shown.firstOrNull()
                                 EpisodeCard(
                                     preview = ImageUrlResolver.resolve(ep.preview?.best()),
@@ -407,7 +407,7 @@ fun EpisodesContent(
             val dur = tc?.durationSec?.takeIf { it > 0 } ?: ep.duration ?: 0
             EpisodeMenu(
                 r, ep,
-                watched = tc != null && (tc.watched || PlaybackRules.isWatched(tc.positionSec, dur)),
+                watched = tc != null && (tc.watched || PlaybackRules.isWatched(tc.positionSec, dur, ep.ending)),
                 hasProgress = tc != null,
                 actions = menu.copy(playFromStart = { onPlay(PlayerRoute(r.alias.ifEmpty { r.id.toString() }, it.id, fromBeginning = true)) }),
                 onClose = { menuFor = null },

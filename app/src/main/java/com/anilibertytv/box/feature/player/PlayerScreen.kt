@@ -71,6 +71,8 @@ interface PlayerActions {
     fun skip() {}
     fun answerResume(fromStart: Boolean) {}
     fun playNext() {}
+    /** OK или конец отсчёта на карточке «Следующий эпизод» с серией [id]. */
+    fun playFromCard(id: String) = playNext()
     fun playPrevious() {}
     fun playEpisode(ep: EpisodeDto) {}
     fun restartRelease() {}
@@ -94,6 +96,7 @@ private class VmActions(private val vm: PlayerViewModel) : PlayerActions {
     override fun skip() = vm.skip()
     override fun answerResume(fromStart: Boolean) = vm.answerResume(fromStart)
     override fun playNext() = vm.playNext()
+    override fun playFromCard(id: String) = vm.playNext(card = id)
     override fun playPrevious() = vm.playPrevious()
     override fun playEpisode(ep: EpisodeDto) = vm.playEpisode(ep)
     override fun restartRelease() = vm.restartRelease()
@@ -592,7 +595,7 @@ fun PlayerContent(
                 running = isPlaying || atEnd,
                 lifted = controls,
                 focus = f,
-                onPlay = actions::playNext,
+                onPlay = { actions.playFromCard(next.id) },
                 onCancel = actions::dismissNext,
                 modifier = Modifier.align(Alignment.BottomEnd)
                     .graphicsLayer { alpha = 1f - saverAlpha.value }

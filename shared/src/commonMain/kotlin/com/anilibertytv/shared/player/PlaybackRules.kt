@@ -11,8 +11,11 @@ object PlaybackRules {
     /** С этой доли длительности эпизод считается просмотренным. */
     const val WATCHED_FRACTION = 0.95
 
-    /** Карточка «Следующий эпизод» появляется за столько секунд до конца, если эндинга нет. */
+    /** Карточка «Следующий эпизод» без отсчёта появляется за столько секунд до конца, если эндинга нет. */
     const val NEXT_CARD_BEFORE_END_SEC = 20
+
+    /** После эндинга осталось не больше этого — там анонс следующей серии. Больше — сцена после титров. */
+    const val AFTER_ENDING_SEC = 40
 
     /** Отсчёт автоперехода на следующий эпизод. */
     const val NEXT_COUNTDOWN_SEC = 10
@@ -24,16 +27,24 @@ object PlaybackRules {
     fun togglePauses(isPlaying: Boolean, playWhenReady: Boolean, started: Boolean, buffering: Boolean): Boolean =
         isPlaying || (playWhenReady && started && buffering)
 
-    fun isWatched(positionSec: Int, durationSec: Int): Boolean =
-        durationSec > 0 && positionSec >= durationSec * WATCHED_FRACTION
+    /**
+     * Досмотрено: 95% или пошли последние титры. С одними 95% серия оставалась непросмотренной, если
+     * следующая включилась сама: карточка появляется на титрах, а это обычно 91–94%.
+     */
+    fun isWatched(positionSec: Int, durationSec: Int, ending: SkipRangeDto? = null): Boolean =
+        durationSec > 0 && (positionSec >= durationSec * WATCHED_FRACTION || lastCredits(durationSec, ending)?.let { positionSec >= it } == true)
+
+    /** Начало эндинга, после которого смотреть уже нечего; null — его нет или дальше ещё сцена. */
+    private fun lastCredits(durationSec: Int, ending: SkipRangeDto?): Int? =
+        ending?.takeIf { it.isValid && it.start!! >= durationSec / 2 && it.stop!! >= durationSec - AFTER_ENDING_SEC }?.start
 
     /**
      * Откуда начинать эпизод: [Start.Ask] — показать «Продолжить с 12:31 / Сначала»,
      * [Start.FromBeginning] — сразу с начала (таймкода нет, он маленький или эпизод досмотрен).
      */
-    fun start(positionSec: Int?, durationSec: Int, watched: Boolean = false): Start = when {
+    fun start(positionSec: Int?, durationSec: Int, watched: Boolean = false, ending: SkipRangeDto? = null): Start = when {
         positionSec == null || positionSec <= RESUME_MIN_SEC -> Start.FromBeginning
-        watched || isWatched(positionSec, durationSec) -> Start.FromBeginning
+        watched || isWatched(positionSec, durationSec, ending) -> Start.FromBeginning
         else -> Start.Ask(positionSec)
     }
 
@@ -60,15 +71,35 @@ object PlaybackRules {
     private fun SkipRangeDto?.contains(sec: Double): Boolean =
         this != null && isValid && sec >= start!! && sec < stop!!
 
-    /** С какой секунды показывать карточку «Следующий эпизод». */
-    fun nextCardFrom(durationSec: Int, ending: SkipRangeDto?): Int {
-        val fromEnding = ending?.takeIf { it.isValid }?.start
-        return fromEnding ?: (durationSec - NEXT_CARD_BEFORE_END_SEC).coerceAtLeast(0)
+    /**
+     * С какой секунды показывать карточку «Следующий эпизод»: на последних титрах, а если их нет или
+     * после них ещё сцена — за [beforeEndSec] до конца. С отсчётом это сам отсчёт: он кончается вместе
+     * с серией, а не за 10 с до её конца.
+     */
+    fun nextCardFrom(durationSec: Int, ending: SkipRangeDto?, beforeEndSec: Int = NEXT_CARD_BEFORE_END_SEC): Int =
+        lastCredits(durationSec, ending) ?: (durationSec - beforeEndSec).coerceAtLeast(0)
+
+    /** Эпизоды по порядку сайта (sort_order, затем номер), отметки опенинга и эндинга — без опечаток. */
+    fun ordered(episodes: List<EpisodeDto>): List<EpisodeDto> =
+        episodes.sortedWith(compareBy<EpisodeDto> { it.sortOrder }.thenBy { it.ordinal }).map(::cleaned)
+
+    /**
+     * Отметки ставят на сайте руками: у эндинга бывает только начало (титры идут до конца), конец
+     * дальше конца серии (80606 с у серии на 1422 с — «Пропустить» уводило туда) или начало за ним.
+     */
+    fun cleaned(e: EpisodeDto): EpisodeDto {
+        val dur = e.duration?.takeIf { it > 0 } ?: return e
+        fun SkipRangeDto.inside() = if (start != null && start >= dur) SkipRangeDto() else if (stop != null && stop > dur) copy(stop = dur) else this
+        val op = e.opening?.let { if (it.start == null && it.stop in 1..OPENING_MAX_SEC) it.copy(start = 0) else it }?.inside()
+        val ed = e.ending?.let { if (!it.isValid && it.start != null && dur - it.start in 1..CREDITS_MAX_SEC) it.copy(stop = dur) else it }?.inside()
+        return if (op == e.opening && ed == e.ending) e else e.copy(opening = op, ending = ed)
     }
 
-    /** Эпизоды по порядку сайта (sort_order, затем номер). */
-    fun ordered(episodes: List<EpisodeDto>): List<EpisodeDto> =
-        episodes.sortedWith(compareBy<EpisodeDto> { it.sortOrder }.thenBy { it.ordinal })
+    /** Опенинг без начала: конец не дальше — значит, он с первой секунды. */
+    private const val OPENING_MAX_SEC = 120
+
+    /** Эндинг без конца: до конца серии осталось не больше — титры идут до него. */
+    private const val CREDITS_MAX_SEC = 120
 
     fun next(episodes: List<EpisodeDto>, currentId: String): EpisodeDto? {
         val list = ordered(episodes)

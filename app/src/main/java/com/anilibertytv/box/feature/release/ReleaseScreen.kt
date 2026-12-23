@@ -354,7 +354,7 @@ private fun ReleaseLoaded(
         val dur = tc?.durationSec?.takeIf { it > 0 } ?: ep.duration ?: 0
         EpisodeMenu(
             r, ep,
-            watched = tc != null && (tc.watched || PlaybackRules.isWatched(tc.positionSec, dur)),
+            watched = tc != null && (tc.watched || PlaybackRules.isWatched(tc.positionSec, dur, ep.ending)),
             hasProgress = tc != null,
             actions = menu.copy(playFromStart = { onPlay(PlayerRoute(key, it.id, fromBeginning = true)) }),
             onClose = { menuFor = null },
@@ -691,7 +691,7 @@ private fun Episodes(
                 itemsIndexed(shown, key = { _, ep -> ep.id }) { i, ep ->
                     val tc = timecodes[ep.id]
                     val dur = tc?.durationSec?.takeIf { it > 0 } ?: ep.duration ?: 0
-                    val watched = tc != null && (tc.watched || PlaybackRules.isWatched(tc.positionSec, dur))
+                    val watched = tc != null && (tc.watched || PlaybackRules.isWatched(tc.positionSec, dur, ep.ending))
                     EpisodeCard(
                         preview = ImageUrlResolver.resolve(ep.preview?.best()),
                         fallback = ImageUrlResolver.resolve(r.poster?.best()),
