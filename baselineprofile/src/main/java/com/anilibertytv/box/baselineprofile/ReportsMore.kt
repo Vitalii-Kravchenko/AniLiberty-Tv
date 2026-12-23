@@ -562,8 +562,12 @@ class ReportsNetwork : ReportsDiskBase() {
             // три минуты: «Серии заранее» ещё молчат, качает только плеер
             fun watch(): Pair<Double, Int> {
                 SystemClock.sleep(50_000)
-                val a = position(); val rate = speed(110_000)
-                return rate to position() - a
+                val a = position(); val app = appBytes(); val device = deviceBytes()
+                val rate = speed(110_000)
+                val mine = appBytes()?.let { b -> app?.let { b - it } }
+                log("58.1 | приложение ${mine?.div(1_000_000)} МБ, всё устройство ${(deviceBytes() - device) / 1_000_000} МБ")
+                // эмулятор в это время может обновлять свои приложения: считаем только наше
+                return (mine?.let { it * 8 / 1000.0 / 110_000 } ?: rate) to position() - a
             }
             play(alias, ep3, 200, "серия")
             val direct = watch()

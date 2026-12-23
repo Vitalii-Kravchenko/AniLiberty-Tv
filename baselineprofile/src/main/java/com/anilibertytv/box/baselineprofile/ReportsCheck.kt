@@ -208,10 +208,18 @@ abstract class ReportsBase {
 
     /** Сколько Мбит/с приходит сейчас: счётчики сетевых карт за [ms]. */
     protected fun speed(ms: Long): Double {
-        fun bytes() = sh("cat /proc/net/dev").lines().filter { ":" in it && "lo:" !in it && "tun" !in it }.sumOf { it.substringAfter(':').trim().split(Regex("\\s+"))[0].toLongOrNull() ?: 0 }
-        val a = bytes(); SystemClock.sleep(ms)
-        return (bytes() - a) * 8 / 1000.0 / ms
+        val a = deviceBytes(); SystemClock.sleep(ms)
+        return (deviceBytes() - a) * 8 / 1000.0 / ms
     }
+
+    protected fun deviceBytes(): Long =
+        sh("cat /proc/net/dev").lines().filter { ":" in it && "lo:" !in it && "tun" !in it }.sumOf { it.substringAfter(':').trim().split(Regex("\\s+"))[0].toLongOrNull() ?: 0 }
+
+    private val uid by lazy { Regex("uid:(\\d+)").find(sh("pm list packages -U $PACKAGE"))?.groupValues?.get(1) }
+
+    /** Сколько байт пришло самому приложению: эмулятор и сам качает обновления. null — система не говорит. */
+    protected fun appBytes(): Long? = sh("dumpsys netstats").substringAfter("mAppUidStatsMap", "").lines()
+        .map { it.trim().split(Regex("\\s+")) }.firstOrNull { it.size >= 5 && it[0] == uid }?.get(1)?.toLongOrNull()
 
     /** Сеть по умолчанию; null — сети нет. */
     private fun network(): String? = sh("dumpsys connectivity").lineSequence().firstOrNull { "Active default network" in it }
