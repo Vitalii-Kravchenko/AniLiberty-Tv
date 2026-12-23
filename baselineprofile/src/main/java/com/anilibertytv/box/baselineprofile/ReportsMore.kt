@@ -902,6 +902,25 @@ class ReportsUpgrade : ReportsDiskBase() {
             memo.edit().putString("limit", limit).putString("saver", saver).putString("pos", "$p").putString("disk", disk).putString("version", version()).commit()
             "${version()}: место «$limit», заставка «$saver», серия на $p с, на диске: $disk"
         }
+        item("48.2e", "Прошлая версия: вход в аккаунт") {
+            home(); scope.open(Section.Login)
+            need(By.text("Ждём подтверждения на сайте…"), "код")
+            server.ask("confirm")
+            need(By.text("Вы вошли"), "«Вы вошли»")
+            val got = server.until("time $ep3", "прогресс гостя") { it != "none" }
+            memo.edit().putString("favorites", favorites()).commit()
+            "вошли в ${version()}, в аккаунте прогресс $got; «Избранное»: ${kept("favorites")}"
+        }
+    }
+
+    private val server = AccountServer({ host(it) }) { sh("getprop debug.reports.answer").trim() }
+
+    /** «Моё» → «Избранное»: вкладка со счётчиком и первые карточки. */
+    private fun favorites(): String {
+        scope.open(Section.My); SystemClock.sleep(5_000)
+        check(!has(By.text("Ваше избранное и история — после входа"))) { "«Моё» как у гостя" }
+        check(focusWords().startsWith("Избранное")) { "фокус: ${focusWords()}" }
+        return (listOf(focusWords()) + texts().filter { Regex("\\d{4} • .*").matches(it) }.take(4)).joinToString("; ")
     }
 
     @Test fun afterUpdate() {
@@ -911,6 +930,13 @@ class ReportsUpgrade : ReportsDiskBase() {
             val limit = value(8, "Место под серии"); val saver = value(6, "Заставка")
             check(limit == kept("limit") && saver == kept("saver")) { "место «$limit» вместо «${kept("limit")}», заставка «$saver» вместо «${kept("saver")}»" }
             "${kept("version")} → ${version()}: место «$limit», заставка «$saver»"
+        }
+        item("48.2f", "После обновления вход в аккаунт на месте") {
+            home()
+            val was = kept("favorites"); val now = favorites()
+            shot("48.2f-my")
+            check(was.isNotEmpty() && now == was) { "было «$was», стало «$now»" }
+            now
         }
         item("48.2c", "После обновления серия осталась на диске") {
             home()

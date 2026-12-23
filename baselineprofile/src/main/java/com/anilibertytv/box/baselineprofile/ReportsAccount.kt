@@ -11,7 +11,7 @@ import java.util.regex.Pattern
 import kotlin.math.abs
 
 /** Вопросы серверу аккаунта (`.github/scripts/fake_account.py`) и вход — общее для обеих проверок аккаунта. */
-private class AccountServer(private val send: (String) -> Unit, private val read: () -> String) {
+internal class AccountServer(private val send: (String) -> Unit, private val read: () -> String) {
     // номер: одну и ту же команду спрашивают не раз, а ответ приходит через системное свойство
     private var n = 0
 
