@@ -140,10 +140,10 @@ fun OfflineBadge(onOnline: () -> Unit, modifier: Modifier = Modifier, edge: Bool
 
 /** Панель диалога по центру: растёт по содержимому, не шире 560 dp (§3.7 п.8). */
 @Composable
-fun DialogPanel(modifier: Modifier = Modifier, content: @Composable () -> Unit) {
+fun DialogPanel(modifier: Modifier = Modifier, maxWidth: androidx.compose.ui.unit.Dp = 560.dp, content: @Composable () -> Unit) {
     Box(
         modifier
-            .widthIn(max = 560.dp)
+            .widthIn(max = maxWidth)
             .clip(RoundedCornerShape(AppDimens.RadiusPanel))
             .background(AppColors.Surface)
             .border(1.dp, AppColors.Border, RoundedCornerShape(AppDimens.RadiusPanel))

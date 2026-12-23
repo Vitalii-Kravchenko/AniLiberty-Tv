@@ -107,7 +107,7 @@ class AdsRepository @Inject constructor(
     }
 
     /** Флаги рекламы аккаунта (§7.6, меняются в «Настройки → Реклама»); гостю реклама всегда, как на сайте. */
-    fun account(): AdAccount = session.session.value.adAccount()
+    private suspend fun account(): AdAccount = session.known().adAccount()
 
     suspend fun shouldWatch(nowMs: Long = System.currentTimeMillis()): Boolean {
         // проверки на эмуляторах CI: настоящие показы рекламодателям там ни к чему

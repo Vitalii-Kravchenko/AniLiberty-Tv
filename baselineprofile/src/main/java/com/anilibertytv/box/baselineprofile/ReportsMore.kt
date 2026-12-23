@@ -656,7 +656,8 @@ class ReportsFresh : ReportsVideo() {
             for (ms in delays) {
                 tap(ok, ms); tap(ok, 4_000)
                 // второе OK могло прийтись уже на «Смотреть» открытой страницы — тогда сначала выходим из плеера
-                if (player().contains("state=PLAYING") || !has(By.text("В коллекцию"))) tap(back, 3_000)
+                // (первый «Назад» там бывает прячет панель или вопрос «Продолжить с …»)
+                for (n in 1..5) { if (has(By.text("В коллекцию"))) break; tap(back, 2_500) }
                 need(By.text("В коллекцию"), "страница аниме, $ms мс")
                 tap(back, 3_500)
                 check(has(Section.Catalog.ready)) { "$ms мс: после одного «Назад» не каталог: ${texts().take(8)}" }

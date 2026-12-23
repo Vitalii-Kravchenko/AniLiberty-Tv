@@ -52,7 +52,8 @@ class ScreensaverRepository @Inject constructor(
     private class Cached(val items: List<SaverItem>, val withFrames: Boolean, val user: Boolean, val at: Long)
 
     suspend fun items(frames: Boolean, now: Long = System.currentTimeMillis()): List<SaverItem> = lock.withLock {
-        val user = session.session.value.isUser
+        // системная заставка поднимает приложение с нуля: аккаунт ещё читается с диска
+        val user = session.known().isUser
         // сети нет — и список в памяти не годится: его постеры могли не успеть загрузиться
         if (!isOnline(context)) return@withLock offline(user)
         cached?.let { c ->

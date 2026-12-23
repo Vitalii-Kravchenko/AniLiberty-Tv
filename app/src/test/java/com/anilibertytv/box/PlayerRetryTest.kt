@@ -104,7 +104,8 @@ class PlayerRetryTest {
     }
 
     @Before fun wifi() {
-        runBlocking { disk.clear() }
+        // другой тест этого процесса мог оставить вход в аккаунт
+        runBlocking { disk.clear(); AccountStore(context, PlainCipher).setToken(null) }
         val cm = context.getSystemService(ConnectivityManager::class.java)
         val caps = ShadowNetworkCapabilities.newInstance()
         shadowOf(caps).addCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET)

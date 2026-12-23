@@ -73,7 +73,7 @@ fun VideoQrDialog(v: VideoDto, onClose: () -> Unit) {
     val url = v.watchUrl() ?: return
     AppDialog(onDismissRequest = onClose) {
         Box(Modifier.fillMaxSize().background(AppColors.Bg.copy(alpha = 0.7f)), contentAlignment = Alignment.Center) {
-            DialogPanel(Modifier.widthIn(max = 640.dp)) {
+            DialogPanel(maxWidth = 640.dp) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     QrCode(url, 160.dp)
                     Spacer(Modifier.width(24.dp))

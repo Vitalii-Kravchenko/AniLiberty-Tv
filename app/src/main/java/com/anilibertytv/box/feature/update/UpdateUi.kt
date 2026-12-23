@@ -433,16 +433,7 @@ fun NotesList(notes: List<String>, modifier: Modifier = Modifier, scroll: Scroll
         Column(
             Modifier
                 .weight(1f, fill = false)
-                // если список не влез, низ плавно гаснет, а не обрывается на полстроки
-                .graphicsLayer { compositingStrategy = CompositingStrategy.Offscreen }
-                .drawWithCache {
-                    val h = 28.dp.toPx()
-                    val fade = Brush.verticalGradient(NotesFade, startY = size.height - h, endY = size.height)
-                    onDrawWithContent {
-                        drawContent()
-                        if (scroll.canScrollForward) drawRect(fade, topLeft = Offset(0f, size.height - h), blendMode = BlendMode.DstIn)
-                    }
-                }
+                .bottomFade(scroll)
                 .verticalScroll(scroll),
         ) {
             (notes.ifEmpty { listOf(stringResource(R.string.update_notes_default)) }).forEach {
@@ -451,6 +442,33 @@ fun NotesList(notes: List<String>, modifier: Modifier = Modifier, scroll: Scroll
                     Text(it, style = AppType.Body, color = Color(0xFFE0E0E0))
                 }
             }
+        }
+    }
+}
+
+/** Текст не влез — низ плавно гаснет, а не обрывается на полстроки. Ставится перед прокруткой. */
+fun Modifier.bottomFade(scroll: ScrollState): Modifier = this
+    .graphicsLayer { compositingStrategy = CompositingStrategy.Offscreen }
+    .drawWithCache {
+        val h = 28.dp.toPx()
+        val fade = Brush.verticalGradient(NotesFade, startY = size.height - h, endY = size.height)
+        onDrawWithContent {
+            drawContent()
+            if (scroll.canScrollForward) drawRect(fade, topLeft = Offset(0f, size.height - h), blendMode = BlendMode.DstIn)
+        }
+    }
+
+/**
+ * «Закрыть» окна с длинным текстом (описание аниме, объявление). Не влез — рядом подсказка, что его
+ * листают ↑/↓: самому тексту фокус взять нечем, и до [notesKeys] конец просто нельзя было дочитать.
+ */
+@Composable
+fun CloseRow(scroll: ScrollState, focus: FocusRequester, onClose: () -> Unit) {
+    Row(verticalAlignment = Alignment.CenterVertically) {
+        AppButton(stringResource(R.string.action_close), onClick = onClose, modifier = Modifier.focusRequester(focus))
+        if (scroll.maxValue > 0) {
+            Spacer(Modifier.width(20.dp))
+            Text(stringResource(R.string.update_notes_scroll), style = AppType.Overline, color = AppColors.Faint, maxLines = 1)
         }
     }
 }

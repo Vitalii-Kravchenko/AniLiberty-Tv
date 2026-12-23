@@ -1,5 +1,7 @@
 package com.anilibertytv.box.feature.report
 
+import com.anilibertytv.box.feature.update.notesKeys
+import com.anilibertytv.box.feature.update.bottomFade
 import android.content.Context
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
@@ -216,6 +218,7 @@ fun ReportDialog(
     describe: ReportDescribeActions = ReportDescribeActions.None,
 ) {
     val focus = remember { FocusRequester() }
+    val scroll = rememberScrollState()
     if (step is ReportStep.Describe) {
         // Назад в поле — к QR-коду, а не закрыть отчёт
         AppDialog(onDismissRequest = describe::closeDescribe) { DescribeContent(step.form, describe) }
@@ -228,8 +231,8 @@ fun ReportDialog(
         ) {
             DialogPanel {
                 // кнопки всегда видны, текст над ними прокручивается, если не влез (720p, крупный шрифт)
-                Column(Modifier.widthIn(min = 324.dp)) {
-                    Column(Modifier.weight(1f, fill = false).verticalScroll(rememberScrollState())) {
+                Column(Modifier.widthIn(min = 324.dp).notesKeys(scroll)) {
+                    Column(Modifier.weight(1f, fill = false).bottomFade(scroll).verticalScroll(scroll)) {
                         when (step) {
                             is ReportStep.CrashPrompt -> {
                                 Title(stringResource(R.string.report_crash_title))

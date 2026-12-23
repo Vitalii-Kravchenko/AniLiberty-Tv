@@ -1,5 +1,10 @@
 package com.anilibertytv.box.feature.release
 
+import com.anilibertytv.box.feature.update.notesKeys
+import com.anilibertytv.box.feature.update.bottomFade
+import com.anilibertytv.box.feature.update.CloseRow
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.foundation.rememberScrollState
 import androidx.lifecycle.compose.LifecycleResumeEffect
 import com.anilibertytv.box.feature.common.keepErrorWhileLoading
 import androidx.compose.runtime.withFrameNanos
@@ -626,20 +631,18 @@ private fun Description(text: String, onOpen: () -> Unit, modifier: Modifier) {
 @Composable
 private fun DescriptionDialog(r: ReleaseDto, onClose: () -> Unit) {
     val focus = remember { FocusRequester() }
+    val scroll = rememberScrollState()
     AppDialog(onDismissRequest = onClose) {
         Box(Modifier.fillMaxSize().background(AppColors.Bg.copy(alpha = 0.7f)), contentAlignment = Alignment.Center) {
-            DialogPanel(Modifier.widthIn(max = 640.dp).heightIn(max = 460.dp)) {
+            DialogPanel(Modifier.heightIn(max = 460.dp).notesKeys(scroll), maxWidth = 640.dp) {
                 Column {
                     Text(r.name.main, style = AppType.H2, maxLines = 2, overflow = TextOverflow.Ellipsis)
                     Spacer(Modifier.height(12.dp))
-                    // длинный текст прокручивается стрелками: поле фокусируется целиком
-                    androidx.compose.foundation.lazy.LazyColumn(Modifier.weight(1f, fill = false)) {
-                        item {
-                            Text(r.description.orEmpty().trim(), style = AppType.BodyL, color = AppColors.Muted)
-                        }
+                    Column(Modifier.weight(1f, fill = false).bottomFade(scroll).verticalScroll(scroll)) {
+                        Text(r.description.orEmpty().trim(), style = AppType.BodyL, color = AppColors.Muted)
                     }
                     Spacer(Modifier.height(16.dp))
-                    AppButton(stringResource(R.string.action_close), onClick = onClose, modifier = Modifier.focusRequester(focus))
+                    CloseRow(scroll, focus, onClose)
                 }
             }
         }

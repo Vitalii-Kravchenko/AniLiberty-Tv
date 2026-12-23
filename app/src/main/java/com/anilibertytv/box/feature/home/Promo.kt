@@ -1,5 +1,10 @@
 package com.anilibertytv.box.feature.home
 
+import com.anilibertytv.box.feature.update.notesKeys
+import com.anilibertytv.box.feature.update.bottomFade
+import com.anilibertytv.box.feature.update.CloseRow
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.foundation.rememberScrollState
 import com.anilibertytv.box.core.designsystem.rememberImageRequest
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -17,7 +22,6 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
-import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -117,9 +121,10 @@ fun PromoBlock(p: PromotionDto, modifier: Modifier = Modifier) {
 @Composable
 fun PromoDialog(p: PromotionDto, onClose: () -> Unit) {
     val focus = remember { FocusRequester() }
+    val scroll = rememberScrollState()
     AppDialog(onDismissRequest = onClose) {
         Box(Modifier.fillMaxSize().background(AppColors.Bg.copy(alpha = 0.7f)), contentAlignment = Alignment.Center) {
-            DialogPanel(Modifier.widthIn(max = 720.dp).heightIn(max = 480.dp)) {
+            DialogPanel(Modifier.heightIn(max = 480.dp).notesKeys(scroll), maxWidth = 720.dp) {
                 Column {
                     if (p.isAd) {
                         AdMark(p)
@@ -130,11 +135,8 @@ fun PromoDialog(p: PromotionDto, onClose: () -> Unit) {
                         Spacer(Modifier.height(12.dp))
                     }
                     Row(Modifier.weight(1f, fill = false), horizontalArrangement = Arrangement.spacedBy(24.dp)) {
-                        // длинный текст прокручивается стрелками
-                        LazyColumn(Modifier.weight(1f, fill = false)) {
-                            item {
-                                Text(p.description.orEmpty().trim(), style = AppType.BodyL, color = AppColors.Muted)
-                            }
+                        Column(Modifier.weight(1f, fill = false).bottomFade(scroll).verticalScroll(scroll)) {
+                            Text(p.description.orEmpty().trim(), style = AppType.BodyL, color = AppColors.Muted)
                         }
                         p.url?.let { url ->
                             Column(Modifier.width(180.dp), horizontalAlignment = Alignment.CenterHorizontally) {
@@ -148,7 +150,7 @@ fun PromoDialog(p: PromotionDto, onClose: () -> Unit) {
                         }
                     }
                     Spacer(Modifier.height(16.dp))
-                    AppButton(stringResource(R.string.action_close), onClick = onClose, modifier = Modifier.focusRequester(focus))
+                    CloseRow(scroll, focus, onClose)
                 }
             }
         }

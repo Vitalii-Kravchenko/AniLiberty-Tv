@@ -3,6 +3,7 @@ package com.anilibertytv.box.core.account
 import com.anilibertytv.shared.account.AccountApi
 import com.anilibertytv.shared.account.ProfileDto
 import com.anilibertytv.shared.account.TokenSource
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -88,13 +89,28 @@ class SessionRepository(
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
     private val profile = MutableStateFlow<ProfileDto?>(null)
 
-    val session: StateFlow<Session> = combine(tokens.state, profile) { t, p ->
-        when {
-            !t.loaded -> Session.Unknown
-            t.token == null -> Session.Guest
-            else -> Session.User(p)
-        }
-    }.stateIn(scope, SharingStarted.Eagerly, Session.Unknown)
+    val session: StateFlow<Session> = combine(tokens.state, profile, ::sessionOf)
+        .stateIn(scope, SharingStarted.Eagerly, Session.Unknown)
+
+    private fun sessionOf(t: TokenHolder.State, p: ProfileDto?): Session = when {
+        !t.loaded -> Session.Unknown
+        t.token == null -> Session.Guest
+        else -> Session.User(p)
+    }
+
+    /** Токен и сохранённый профиль прочитаны с диска. */
+    private val restored = CompletableDeferred<Unit>()
+
+    /**
+     * Кто сейчас у телевизора — с ожиданием диска (обычно доли секунды). Для разовых решений сразу
+     * после запуска: карточка серии на главном экране ТВ и системная заставка поднимают приложение с
+     * нуля, [session] ещё «не знаем», и вошедший зритель получал рекламу, выключенную в аккаунте, и
+     * заставку гостя вместо своего «Моё».
+     */
+    suspend fun known(): Session {
+        withTimeoutOrNull(SESSION_WAIT_MS) { restored.await() }
+        return sessionOf(tokens.state.value, profile.value)
+    }
 
     val expired: SharedFlow<Unit> get() = tokens.expired
 
@@ -106,9 +122,15 @@ class SessionRepository(
         scope.launch {
             tokens.state.first { it.loaded }
             if (tokens.token() != null) {
-                profile.value = store.profile()
+                try {
+                    profile.value = store.profile()
+                } finally {
+                    restored.complete(Unit)
+                }
                 announce(fresh = false)
                 refreshProfile()
+            } else {
+                restored.complete(Unit)
             }
         }
     }
