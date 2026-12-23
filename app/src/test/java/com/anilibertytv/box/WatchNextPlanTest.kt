@@ -47,6 +47,18 @@ class WatchNextPlanTest {
         assertTrue(WatchNextPlan.diff(existing.take(1), desired.take(1)).isEmpty)
     }
 
+    /** Серия идёт: карточка обновляется раз в минуту, а не каждые 5 с. Пауза — сразу и точно. */
+    @Test fun cardIsNotRewrittenEveryFiveSeconds() {
+        fun stamp(pos: Int, watching: Boolean, ep: String = "a") = WatchNextPlan.stamp(
+            WatchNextPlan.desired(listOf(item(1, ep, pos = pos, at = 1_000L * pos), item(2, "b")), emptyMap(), true), watching,
+        )
+        assertEquals("12 записей за минуту — одно обновление", 1, (600..655 step 5).map { stamp(it, watching = true) }.distinct().size)
+        assertTrue(stamp(655, true) != stamp(660, true))
+        assertTrue("следующая серия — сразу", stamp(600, true) != stamp(600, true, ep = "c"))
+        assertEquals("пауза: точное место", 655, stamp(655, false).first().positionSec)
+        assertTrue(stamp(650, false) != stamp(655, false))
+    }
+
     /** Карточку убрали, пока приложение было остановлено: она не возвращается, пока не посмотрят дальше. */
     @Test fun removedWhileStoppedStaysRemoved() {
         val gone = listOf(Existing(10, "a", 1, 300, false, 1_000, browsable = false), Existing(11, "b", 2, 300, false, 2_000, browsable = true))

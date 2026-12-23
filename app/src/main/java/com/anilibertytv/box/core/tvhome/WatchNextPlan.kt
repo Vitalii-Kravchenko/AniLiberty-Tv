@@ -70,6 +70,14 @@ object WatchNextPlan {
             .toList()
     }
 
+    /**
+     * По чему видно, что ряд пора обновить. Пока серия идёт, полоска на карточке уточняется раз в минуту:
+     * плеер пишет место каждые 5 с, и каждый раз переписывать карточку в базе системы незачем. Пауза или
+     * выход — и на карточке точное место.
+     */
+    fun stamp(cards: List<Card>, watching: Boolean): List<Card> =
+        if (!watching) cards else cards.map { it.copy(positionSec = it.positionSec / 60, engagedAtMs = 0) }
+
     /** Карточки, которые зритель убрал, а с тех пор дальше не смотрел: releaseId → время просмотра. */
     fun removed(existing: List<Existing>, desired: List<Card>): Map<Int, Long> {
         val gone = existing.filterNot { it.browsable }.associateBy { it.episodeId }

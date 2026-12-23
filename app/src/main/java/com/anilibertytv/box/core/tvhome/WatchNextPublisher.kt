@@ -48,8 +48,8 @@ import javax.inject.Singleton
  * мы только передаём данные: кадр эпизода 16:9, название, номер, позицию и длительность. OK на
  * карточке открывает плеер по ссылке `anilibertytv://release/…?episode=…&t=…&src=tvhome`.
  *
- * Обновление — в WorkManager через 2 с после последнего изменения прогресса и только разницей
- * ([WatchNextPlan.diff]). Без системного TvProvider ничего не делаем, а переключатель скрыт.
+ * Обновление — в WorkManager через 2 с после последнего изменения прогресса (пока серия идёт — раз
+ * в минуту, [WatchNextPlan.stamp]) и только разницей ([WatchNextPlan.diff]). Без системного TvProvider ничего не делаем, а переключатель скрыт.
  */
 @Singleton
 class WatchNextPublisher @Inject constructor(
@@ -75,8 +75,8 @@ class WatchNextPublisher @Inject constructor(
         if (supported) {
             scope.launch {
                 @OptIn(FlowPreview::class)
-                combine(progress.continueWatching, prefs.watchNext, prefs.watchNextHidden) { items, on, hidden ->
-                    WatchNextPlan.desired(items, hidden, on)
+                combine(progress.continueWatching, prefs.watchNext, prefs.watchNextHidden, progress.watching) { items, on, hidden, watching ->
+                    WatchNextPlan.stamp(WatchNextPlan.desired(items, hidden, on), watching)
                 }
                     .distinctUntilChanged()
                     .debounce(2_000)

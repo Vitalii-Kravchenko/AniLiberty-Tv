@@ -596,6 +596,7 @@ class PlayerViewModel @Inject constructor(
         }
 
         override fun onIsPlayingChanged(isPlaying: Boolean) {
+            progress.watching.value = isPlaying
             if (isPlaying) {
                 hadPlayed = true
                 retries = 0
@@ -1023,6 +1024,8 @@ class PlayerViewModel @Inject constructor(
             it.release()
         }
         _player.value = null
+        // слушатель уже снят — о конце просмотра он не скажет
+        progress.watching.value = false
         trackSelector = null
     }
 

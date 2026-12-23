@@ -14,6 +14,7 @@ import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableSharedFlow
+import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharedFlow
 import kotlinx.coroutines.flow.asSharedFlow
 import kotlinx.coroutines.flow.first
@@ -44,6 +45,9 @@ class ProgressRepository(private val dao: TimecodeDao, private val clock: BoxClo
     private val _changes = MutableSharedFlow<ProgressChange>(extraBufferCapacity = 64)
     /** Изменения от зрителя (не от синхронизации): плеер, меню эпизода, «Отметить все». */
     val changes: SharedFlow<ProgressChange> = _changes.asSharedFlow()
+
+    /** Серия идёт прямо сейчас: плеер пишет место каждые 5 с, а системе телевизора так часто оно не нужно. */
+    val watching = MutableStateFlow(false)
 
     /** releaseId → что видели; одна выборка GROUP BY на все постеры «Моё» и главной. */
     val seen: Flow<Map<Int, ReleaseSeen>> = dao.observeSeen().orEmpty().map { list -> list.associateBy { it.releaseId } }
