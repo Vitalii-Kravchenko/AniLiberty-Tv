@@ -40,6 +40,8 @@
 3. **Что нового** — пункты на русском через `;`.
 4. Через 10–15 минут в **Releases** появятся `AniLiberty-0.8.0.apk` и `version.json`, приставки найдут обновление сами.
 
+Пока выпуск собирается, не пушить изменения в `.github/workflows`: GitHub не даёт автоматике создать релиз на коммите, где эти файлы не такие, как в верхушке `main`, и последний шаг падает с `403 Resource not accessible by integration` (так было с 0.8.18). Уже случилось — запустить выпуск ещё раз.
+
 Скриншоты для README снимает workflow **«Скриншоты для README»** (`.github/scripts/tour.sh`, проход пультом на эмуляторе) в ветку `media`, картинки и тур из них собирает `.github/scripts/readme_media.py`, анимацию заставки — `SplashMediaTest` (`ANILIBERTY_MEDIA=1 ./gradlew :app:recordRoborazziDebug --tests '*SplashMediaTest'`).
 
 ## Этапы

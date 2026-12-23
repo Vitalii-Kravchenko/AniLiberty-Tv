@@ -1,8 +1,10 @@
 package com.anilibertytv.box.core.account
 
 import android.content.Context
+import com.anilibertytv.box.core.data.DiskCache
 import com.anilibertytv.box.core.database.ProgressDatabase
 import com.anilibertytv.box.core.database.ProgressRepository
+import com.anilibertytv.box.core.util.networkBack
 import com.anilibertytv.shared.account.AccountApi
 import com.anilibertytv.shared.api.AniLibertyApi
 import com.anilibertytv.shared.mirror.MirrorManager
@@ -33,7 +35,8 @@ object AccountModule {
         SessionRepository(tokens, store, api)
 
     @Provides @Singleton
-    fun library(api: AccountApi, session: SessionRepository): LibraryRepository = LibraryRepository(api, session)
+    fun library(@ApplicationContext context: Context, api: AccountApi, session: SessionRepository, disk: DiskCache): LibraryRepository =
+        LibraryRepository(api, session, disk, networkBack(context))
 
     @Provides @Singleton
     fun sync(

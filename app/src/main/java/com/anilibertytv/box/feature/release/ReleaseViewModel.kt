@@ -87,8 +87,14 @@ class ReleaseViewModel @Inject constructor(
 
     private val ownRating = MutableStateFlow<Int?>(null)
 
-    /** Было ли ♥ при открытии: от него считаем, на сколько поправить счётчик сайта. */
-    @Volatile private var favAtLoad: Boolean? = null
+    /**
+     * Было ли ♥ до первого нажатия на этой странице: от него считаем, на сколько поправить счётчик
+     * сайта. null — не нажимали: в счётчике зритель уже учтён.
+     */
+    @Volatile private var favBefore: Boolean? = null
+
+    /** Оценка или прогресс из аккаунта не пришли (не было сети): спросим вместе со страницей. */
+    @Volatile private var accountMissed = false
 
     /** Прогресс эпизодов этого релиза на устройстве: episodeId → таймкод. */
     val timecodes: StateFlow<Map<String, LocalTimecode>> = _state
@@ -106,10 +112,10 @@ class ReleaseViewModel @Inject constructor(
         val r = (st as? UiState.Content)?.data?.release
         val id = r?.id ?: 0
         val fav = id in favs
-        // счётчик с сервера уже учитывает зрителя, если ♥ стояло при загрузке
+        // счётчик с сервера уже учитывает зрителя, если ♥ стояло до нажатия
         val base = r?.favorites ?: 0
         val count = when {
-            favAtLoad == null || favAtLoad == fav -> base
+            favBefore == null || favBefore == fav -> base
             fav -> base + 1
             else -> (base - 1).coerceAtLeast(0)
         }
@@ -146,14 +152,14 @@ class ReleaseViewModel @Inject constructor(
     private fun onAccount() {
         val r = (_state.value as? UiState.Content)?.data?.release ?: return
         if (!session.session.value.isUser) return
-        favAtLoad = r.id in library.favorites.value
-        viewModelScope.launch { runCatching { ownRating.value = library.rating(r.id) } }
-        viewModelScope.launch { runCatching { sync.pullRelease(r) } }
+        accountMissed = false
+        viewModelScope.launch { runCatching { ownRating.value = library.rating(r.id) }.onFailure { accountMissed = true } }
+        viewModelScope.launch { runCatching { sync.pullRelease(r) }.onFailure { accountMissed = true } }
     }
 
     fun toggleFavorite() {
         val id = releaseId.takeIf { it > 0 } ?: return
-        if (favAtLoad == null) favAtLoad = id in library.favorites.value
+        if (favBefore == null) favBefore = id in library.favorites.value
         library.launch { toggleFavorite(id) }
     }
 
@@ -231,8 +237,9 @@ class ReleaseViewModel @Inject constructor(
                 }
                 cache.write(key, ReleaseSnapshot.serializer(), ReleaseSnapshot(data.release, data.franchise, data.similar))
                 val first = _state.value !is UiState.Content
+                favBefore = null // свежий счётчик уже с учётом нажатий
                 _state.value = UiState.Content(data)
-                if (first) onAccount()
+                if (first || accountMissed) onAccount()
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {

@@ -1,0 +1,233 @@
+package com.anilibertytv.box
+
+import android.app.Application
+import androidx.room.Room
+import androidx.test.core.app.ApplicationProvider
+import androidx.test.ext.junit.runners.AndroidJUnit4
+import com.anilibertytv.box.core.account.AccountStore
+import com.anilibertytv.box.core.account.LibraryRepository
+import com.anilibertytv.box.core.account.Session
+import com.anilibertytv.box.core.account.SessionRepository
+import com.anilibertytv.box.core.account.SyncRepository
+import com.anilibertytv.box.core.account.TokenCipher
+import com.anilibertytv.box.core.account.TokenHolder
+import com.anilibertytv.box.core.data.DiskCache
+import com.anilibertytv.box.core.database.PendingTimecodeEntity
+import com.anilibertytv.box.core.database.ProgressDatabase
+import com.anilibertytv.box.core.database.ProgressRepository
+import com.anilibertytv.shared.account.AccountApi
+import com.anilibertytv.shared.account.CollectionType
+import com.anilibertytv.shared.api.AniLibertyApi
+import com.anilibertytv.shared.api.createHttpClient
+import com.anilibertytv.shared.mirror.MirrorManager
+import com.anilibertytv.shared.progress.LocalTimecode
+import io.ktor.client.engine.mock.MockEngine
+import io.ktor.client.engine.mock.respond
+import io.ktor.http.HttpHeaders
+import io.ktor.http.HttpMethod
+import io.ktor.http.HttpStatusCode
+import io.ktor.http.content.OutgoingContent
+import io.ktor.http.headersOf
+import java.io.IOException
+import java.util.concurrent.CopyOnWriteArrayList
+import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.cancelAndJoin
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.MutableSharedFlow
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.withTimeout
+import org.junit.After
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
+import org.junit.Before
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.annotation.Config
+
+/** Вошедший зритель без интернета: избранное видно, сброс прогресса не теряется, очередь не застревает. */
+@RunWith(AndroidJUnit4::class)
+@Config(sdk = [35], application = Application::class)
+class OfflineAccountTest {
+    private val context = ApplicationProvider.getApplicationContext<Application>()
+    private val json = headersOf(HttpHeaders.ContentType, "application/json")
+    private val store = AccountStore(context, PlainCipher)
+    private val disk = DiskCache(context)
+    private val db = Room.inMemoryDatabaseBuilder(context, ProgressDatabase::class.java).allowMainThreadQueries().build()
+    private val progress = ProgressRepository(db.timecodes())
+
+    @Volatile private var online = true
+    @Volatile private var favorites = "[1,2]"
+    @Volatile private var history = "[]"
+    @Volatile private var onHistory: suspend () -> Unit = {}
+    @Volatile private var onFavorites: suspend () -> Unit = {}
+    @Volatile private var onLogout: suspend () -> Unit = {}
+    @Volatile private var onProfile: suspend () -> Unit = {}
+    /** Отправленное в аккаунт: «DELETE a b», «POST c». */
+    private val sent = CopyOnWriteArrayList<String>()
+
+    private val client = createHttpClient(
+        MockEngine { req ->
+            if (!online) throw IOException("нет сети")
+            val path = req.url.encodedPath
+            val body = (req.body as? OutgoingContent.ByteArrayContent)?.bytes()?.decodeToString().orEmpty()
+            when {
+                path.endsWith("/auth/logout") -> { onLogout(); respond("{}", HttpStatusCode.OK, json) }
+                path.endsWith("/me/profile") -> { onProfile(); respond("""{"id":7,"nickname":"Animeshnik"}""", HttpStatusCode.OK, json) }
+                path.endsWith("/favorites/ids") -> { val answer = favorites; onFavorites(); respond(answer, HttpStatusCode.OK, json) }
+                path.endsWith("/me/favorites") -> { favorites = "[1,2,5]"; respond("{}", HttpStatusCode.OK, json) }
+                path.endsWith("/collections/ids") -> respond("""[[2,"WATCHING"],[7,"PLANNED"]]""", HttpStatusCode.OK, json)
+                path.endsWith("/views/timecodes") && req.method != HttpMethod.Get -> {
+                    if ("\"gone\"" in body) return@MockEngine respond("{}", HttpStatusCode.UnprocessableEntity, json)
+                    sent += req.method.value + Regex("\"release_episode_id\":\"(.+?)\"").findAll(body).joinToString("") { " " + it.groupValues[1] }
+                    respond("{}", HttpStatusCode.OK, json)
+                }
+                path.endsWith("/views/history") -> {
+                    // ответ собран до того, как дошло удаление: он ещё старый
+                    val answer = if ("DELETE a" in sent) "[]" else history
+                    onHistory()
+                    respond("""{"data":$answer,"meta":{"pagination":{"total":1,"count":1,"per_page":40,"current_page":1,"total_pages":1}}}""", HttpStatusCode.OK, json)
+                }
+                else -> respond("[]", HttpStatusCode.OK, json)
+            }
+        },
+        "test",
+    )
+
+    /** Приложение запустили: всё, что живёт в памяти, — новое. */
+    private inner class Launch(cipher: TokenCipher = PlainCipher) {
+        val back = MutableSharedFlow<Unit>()
+        val tokens = TokenHolder(AccountStore(context, cipher))
+        private val api = AccountApi(client, MirrorManager(listOf("https://aniliberty.top")), tokens)
+        val session = SessionRepository(tokens, store, api)
+        val library by lazy { LibraryRepository(api, session, disk, back) }
+        val sync by lazy { SyncRepository(context, progress, db.pending(), api, AniLibertyApi(client, MirrorManager(listOf("https://aniliberty.top"))), session) }
+    }
+
+    @Before fun signedIn() = runBlocking { disk.clear(); store.setToken("t"); Unit }
+    @After fun close() = db.close()
+
+    private suspend fun until(what: String, block: suspend () -> Boolean) = runCatching { withTimeout(8_000) { while (!block()) delay(20) } }
+        .getOrElse { throw AssertionError("не дождались: $what; ушло $sent, в очереди ${db.pending().all()}") }
+
+    private fun code(id: String, at: Long = System.currentTimeMillis()) =
+        LocalTimecode(id, 9, "alias", "Аниме", null, "1", null, null, 600, 1400, false, at)
+
+    @Test fun favoritesAreShownWithoutInternet() = runBlocking {
+        val first = Launch()
+        until("избранное с сервера") { first.library.favorites.value == setOf(1, 2) && first.library.collections.value.size == 2 }
+        until("оно на диске") { disk.read("my:ids", kotlinx.serialization.json.JsonElement.serializer()) != null }
+
+        online = false
+        val second = Launch()
+        until("избранное с диска") { second.library.favorites.value == setOf(1, 2) }
+        until("коллекции с диска") { second.library.collections.value == mapOf(2 to CollectionType.Watching, 7 to CollectionType.Planned) }
+
+        // за это время на сайте добавили ещё одно: сеть вернулась — оно появляется без перезапуска
+        favorites = "[1,2,3]"; online = true
+        until("подписка на сеть") { second.back.subscriptionCount.value > 0 }
+        until("избранное после возвращения сети") { second.back.emit(Unit); delay(100); second.library.favorites.value == setOf(1, 2, 3) }
+    }
+
+    /** ♥ нажали, пока ответ со старым списком был в пути: сердечко не должно погаснуть. */
+    @Test fun heartPressedDuringRefreshStays() = runBlocking {
+        val app = Launch()
+        until("избранное с сервера") { app.library.favorites.value == setOf(1, 2) }
+        onFavorites = { onFavorites = {}; app.library.toggleFavorite(5) }
+        app.library.refresh()
+        assertEquals(setOf(1, 2, 5), app.library.favorites.value)
+    }
+
+    @Test fun resetWithoutInternetIsNotLost() = runBlocking {
+        online = false
+        val app = Launch(); app.sync
+        delay(300)
+        progress.save(code("a")); progress.save(code("b"))
+        until("прогресс в очереди") { db.pending().ids().toSet() == setOf("a", "b") }
+        progress.delete("a")
+        until("удаление в очереди") { db.pending().all().any { it.episodeId == "a" && it.deleted } }
+
+        // в аккаунте «a» ещё есть: пока удаление ждёт сети, оно не возвращается
+        history = """[{"release_episode_id":"a","time":600,"is_watched":false,"updated_at":"2030-01-01T00:00:00+00:00",
+            "release_episode":{"id":"a","ordinal":1,"release_id":9,"duration":1400,"release":{"id":9,"alias":"alias","name":{"main":"Аниме"}}}}]"""
+        // худший случай: очередь уходит, пока идёт ответ
+        onHistory = { onHistory = {}; app.sync.flush() }
+        online = true
+        app.sync.pullRecent()
+        assertNull("сброшенное вернулось", progress.get("a"))
+        assertTrue(app.sync.flush())
+        assertEquals(listOf("DELETE a", "POST b"), sent.toList())
+        assertEquals(0, db.pending().count())
+    }
+
+    /** Приложение подняли только ради отправки: токен ещё читается, а очередь уже спрашивают. */
+    @Test fun queueWaitsForToken() = runBlocking {
+        db.pending().upsert(listOf(PendingTimecodeEntity("c", 10, false, 1)))
+        val slow = object : TokenCipher by PlainCipher {
+            override fun decrypt(stored: String): String { Thread.sleep(700); return stored }
+        }
+        assertTrue(Launch(slow).sync.flush())
+        assertEquals(0, db.pending().count())
+        assertTrue("POST c" in sent)
+    }
+
+    /** «Выйти» и сразу ушли с экрана: выход доводится до конца, а не отменяется вместе с экраном. */
+    @Test fun signOutFinishesAfterLeavingScreen() = runBlocking {
+        val app = Launch()
+        until("вошли") { app.session.session.value.isUser }
+        val asked = CompletableDeferred<Unit>()
+        val answer = CompletableDeferred<Unit>()
+        onLogout = { asked.complete(Unit); answer.await() }
+        val screen = launch(Dispatchers.Default) { app.sync.signOut() }
+        withTimeout(8_000) { asked.await() }
+        screen.cancelAndJoin()
+        answer.complete(Unit)
+        until("вышли") { app.session.session.value is Session.Guest && store.token() == null }
+    }
+
+    /** Профиль ответил уже после выхода: прежний ник не остаётся на приставке. */
+    @Test fun lateProfileIsNotSavedAfterSignOut() = runBlocking {
+        val asked = CompletableDeferred<Unit>()
+        val answer = CompletableDeferred<Unit>()
+        onProfile = { asked.complete(Unit); answer.await() }
+        val app = Launch()
+        withTimeout(8_000) { asked.await() }
+        app.sync.signOut()
+        val late = launch(Dispatchers.Default) { app.session.refreshProfile() }
+        answer.complete(Unit)
+        late.join()
+        delay(500)
+        assertNull("ник прежнего аккаунта", store.profile())
+    }
+
+    /** Вход не ждёт ник: сервер может отвечать долго. */
+    @Test fun signInDoesNotWaitForProfile() = runBlocking {
+        store.setToken(null)
+        val app = Launch()
+        until("гость") { app.session.session.value is Session.Guest }
+        val answer = CompletableDeferred<Unit>()
+        onProfile = { answer.await() }
+        withTimeout(4_000) { app.session.signIn("new") }
+        assertTrue(app.session.session.value.isUser)
+        assertEquals("new", store.token())
+        answer.complete(Unit)
+        until("ник") { (app.session.session.value as? Session.User)?.profile?.nickname == "Animeshnik" }
+    }
+
+    @Test fun refusedRecordDoesNotHoldOthers() = runBlocking {
+        db.pending().upsert(listOf("d", "e", "gone", "f", "g").mapIndexed { i, id -> PendingTimecodeEntity(id, 10, false, i + 1L) })
+        assertTrue(Launch().sync.flush())
+        assertEquals(setOf("d", "e", "f", "g"), sent.flatMap { it.split(" ").drop(1) }.toSet())
+        assertEquals(0, db.pending().count())
+    }
+
+    @Test fun withoutInternetQueueStays() = runBlocking {
+        online = false
+        db.pending().upsert(listOf(PendingTimecodeEntity("h", 10, false, 1)))
+        assertEquals(false, Launch().sync.flush())
+        assertEquals(listOf("h"), db.pending().ids())
+    }
+}

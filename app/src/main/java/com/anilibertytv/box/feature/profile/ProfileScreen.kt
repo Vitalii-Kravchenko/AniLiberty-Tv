@@ -89,7 +89,7 @@ data class ProfileStats(val favorites: Int = 0, val watching: Int = 0, val watch
 
 @HiltViewModel
 class ProfileViewModel @Inject constructor(
-    private val session: SessionRepository,
+    session: SessionRepository,
     private val sync: SyncRepository,
     library: LibraryRepository,
 ) : ViewModel() {
@@ -107,13 +107,12 @@ class ProfileViewModel @Inject constructor(
 
     // свежий профиль запрашивает AccountSettingsViewModel (он есть на этом экране) — один запрос
 
-    /** Перед выходом отправляем несохранённый прогресс, чтобы он не остался только на устройстве. */
-    fun signOut(onDone: () -> Unit) {
-        viewModelScope.launch {
-            runCatching { sync.flush() }
-            session.signOut()
-            onDone()
-        }
+    /**
+     * Сначала уходит несохранённый прогресс. На главную возвращает сам экран, когда станет гостем:
+     * если зритель уже перешёл в каталог, его оттуда не выдёргиваем.
+     */
+    fun signOut() {
+        viewModelScope.launch { sync.signOut() }
     }
 }
 
@@ -127,7 +126,7 @@ fun ProfileScreen(
     val stats by viewModel.stats.collectAsStateWithLifecycle()
     LaunchedEffect(s) { if (s is Session.Guest) onSignedOut() }
     AccountHost(account) { state, actions ->
-        ProfileContent((s as? Session.User)?.profile, stats, onSignOut = { viewModel.signOut(onSignedOut) }, account = state, actions = actions)
+        ProfileContent((s as? Session.User)?.profile, stats, onSignOut = viewModel::signOut, account = state, actions = actions)
     }
 }
 

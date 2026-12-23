@@ -1,5 +1,6 @@
 package com.anilibertytv.box.feature.home
 
+import kotlinx.serialization.builtins.ListSerializer
 import androidx.annotation.StringRes
 import com.anilibertytv.box.R
 import androidx.lifecycle.ViewModel
@@ -145,7 +146,15 @@ class HomeViewModel @Inject constructor(
     private fun loadFavorites() {
         favoritesAt = System.currentTimeMillis()
         viewModelScope.launch {
-            val list = runCatching { account.favorites(1, FAVORITES_LIMIT, FavoriteSort.FreshDesc).data }.getOrNull() ?: return@launch
+            val serializer = ListSerializer(ReleaseDto.serializer())
+            val list = try {
+                account.favorites(1, FAVORITES_LIMIT, FavoriteSort.FreshDesc).data.also { if (signedIn.value) cache.write(UPDATES_KEY, serializer, it) }
+            } catch (e: CancellationException) {
+                throw e
+            } catch (_: Exception) {
+                favoritesAt = 0L // сеть вернётся — спросим сразу, не через 2 мин
+                _favoriteUpdates.value.ifEmpty { cache.read(UPDATES_KEY, serializer)?.value } ?: return@launch
+            }
             if (signedIn.value) _favoriteUpdates.value = list
         }
     }
@@ -267,6 +276,12 @@ class HomeViewModel @Inject constructor(
         }
     }
 
+    /** «Повторить» или сеть вернулась: и главная, и ряды аккаунта. */
+    fun retry() {
+        load(force = true)
+        refreshAccount()
+    }
+
     /** Без сети показана сохранённая главная: при возврате на экран пробуем снова. */
     fun retryIfOffline() {
         if ((_state.value as? UiState.Content)?.data?.offline == true) load(force = true)
@@ -321,6 +336,8 @@ class HomeViewModel @Inject constructor(
         private const val FAVORITES_LIMIT = 20
         /** Главная в [DiskCache]: из неё же берёт аниме заставка без сети. */
         const val HOME_KEY = "home"
+        /** «Обновления в избранном» без сети; стирается при выходе из аккаунта. */
+        private const val UPDATES_KEY = DiskCache.MY_PREFIX + "updates"
         private const val FAVORITES_EVERY_MS = 2 * 60_000L
 
         /**

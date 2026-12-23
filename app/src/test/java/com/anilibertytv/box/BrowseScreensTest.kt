@@ -119,8 +119,9 @@ class BrowseScreensTest {
         onMark: () -> Unit = {},
         menu: EpisodeMenuActions = EpisodeMenuActions(),
         signedIn: Boolean = true,
+        offline: Boolean = false,
     ) = setScreen(fontScale, RailItem.Catalog) {
-        EpisodesContent(UiState.Content(r), tc, onPlay, {}, onMark, {}, menu, signedIn)
+        EpisodesContent(UiState.Content(r), tc, onPlay, {}, onMark, {}, menu, signedIn, offline)
     }
 
     /** Долгое OK на эпизоде в фокусе — меню эпизода (§4.4, макет 09). */
@@ -171,6 +172,8 @@ class BrowseScreensTest {
 
     @Config(qualifiers = "ru-w960dp-h540dp-land-television-tvdpi")
     @Test fun episodeMenu720p() { showEpisodes(); longPress(); shot("episode-menu-720p") }
+
+    @Test fun episodesOffline() { showEpisodes(fontScale = 1.3f, offline = true); shot("episodes-offline-font130") }
 
     @Test fun episodes() {
         showEpisodes()

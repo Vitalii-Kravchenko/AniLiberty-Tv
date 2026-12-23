@@ -274,12 +274,8 @@ class AccountSettingsViewModel @Inject constructor(
     }
 
     /** Выход из настроек: сначала отправляем несохранённый прогресс (как в профиле). */
-    fun signOut(onDone: () -> Unit) {
-        viewModelScope.launch {
-            runCatching { sync.flush() }
-            session.signOut()
-            onDone()
-        }
+    fun signOut() {
+        viewModelScope.launch { sync.signOut() }
     }
 
     companion object {

@@ -211,16 +211,14 @@ class MyViewModel @Inject constructor(
                 refreshIfStale()
             }
         }
-        // вошли под другим аккаунтом или вышли — старые страницы не годятся
+        // вышли — старые страницы не годятся. Только на выходе: при входе страницу уже создал [page],
+        // и очистка оставляла на экране список, который никто не догружал
         viewModelScope.launch {
-            signedIn.drop(1).collect {
+            signedIn.collect {
+                if (it != false) return@collect
                 pagers.clear()
                 historyPager = null
             }
-        }
-        // вышли — сохранённые страницы «Моё» больше ничьи
-        viewModelScope.launch {
-            signedIn.collect { if (it == false) disk.remove(DiskCache.MY_PREFIX) }
         }
     }
 
@@ -303,14 +301,18 @@ class MyViewModel @Inject constructor(
     /** Экран снова виден: свежий прогресс с сервера (не чаще раза в 2 мин) и перечитать устаревшее. */
     fun onShown() {
         viewModelScope.launch { runCatching { sync.pullRecent(force = false) } }
+        viewModelScope.launch { runCatching { library.refreshIfNeeded() } }
         refreshIfStale()
     }
 
     private fun refreshIfStale() {
         val t = _tab.value
         if (!stale.remove(t)) return
-        if (t == MyTab.History) historyPager?.reset() else pagers[t]?.reset()
+        if (t == MyTab.History) historyPager?.reread() else pagers[t]?.reread()
     }
+
+    /** Список уже на экране — перечитываем тихо: с пустым экраном терялись и место, и фокус. */
+    private fun <T> Pager<T>.reread() = if (state.value.items.isEmpty()) reset() else refresh()
 
     companion object {
         private const val PAGE = 30

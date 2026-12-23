@@ -28,15 +28,18 @@ import dagger.hilt.EntryPoint
 import dagger.hilt.InstallIn
 import dagger.hilt.android.EntryPointAccessors
 import dagger.hilt.components.SingletonComponent
+import io.ktor.client.plugins.ClientRequestException
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
+import kotlinx.coroutines.withTimeoutOrNull
 import java.time.OffsetDateTime
 import java.util.concurrent.TimeUnit
 
@@ -62,6 +65,7 @@ class SyncRepository(
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
     private val flushLock = Mutex()
     private var scheduled: Job? = null
+    private var leaving: Job? = null
     @Volatile private var lastPullMs = 0L
 
     private val isUser: Boolean get() = session.session.value.isUser
@@ -70,7 +74,12 @@ class SyncRepository(
         scope.launch { progress.changes.collect { runCatching { onChange(it) } } }
         scope.launch {
             session.onSignedIn.collect { fresh ->
-                if (fresh) runCatching { transferGuest() }
+                // вход только что прошёл, но сервер мог не ответить именно сейчас: прогресс гостя
+                // переносится один раз, поэтому пробуем ещё
+                if (fresh) for (pause in listOf(5_000L, 30_000L, 0L)) {
+                    if (runCatching { transferGuest() }.isSuccess) break
+                    delay(pause)
+                }
                 flush()
                 runCatching { pullRecent() }
             }
@@ -90,15 +99,29 @@ class SyncRepository(
                 if (c.items.any { it.toUpload().watched }) flushSoon() else scheduleFlush()
             }
             is ProgressChange.Deleted -> {
-                pending.delete(c.episodeIds)
-                account.deleteTimecodes(c.episodeIds)
+                enqueueDeleted(c.episodeIds)
+                scope.launch { flush() }
             }
             is ProgressChange.ReleaseReset -> {
-                pending.delete(c.episodeIds)
-                val remote = runCatching { account.releaseTimecodes(c.releaseId).map { it.episodeId } }.getOrDefault(emptyList())
-                account.deleteTimecodes((c.episodeIds + remote).distinct())
+                enqueueDeleted(c.episodeIds)
+                scope.launch {
+                    flush()
+                    // серии, которые смотрели на другом устройстве, а здесь их не было
+                    val remote = runCatching { account.releaseTimecodes(c.releaseId).map { it.episodeId } }.getOrDefault(emptyList())
+                    val rest = remote - progress.getAll(remote).keys
+                    if (rest.isNotEmpty()) { enqueueDeleted(rest); flush() }
+                }
             }
         }
+    }
+
+    /**
+     * Сброс прогресса идёт через ту же очередь, что и сам прогресс. Раньше удаление уходило одним
+     * запросом: без сети он пропадал, и при следующей синхронизации сброшенное возвращалось.
+     */
+    private suspend fun enqueueDeleted(episodeIds: List<String>) {
+        val now = System.currentTimeMillis()
+        pending.upsert(episodeIds.map { PendingTimecodeEntity.deleted(it, now) })
     }
 
     private suspend fun enqueue(items: List<TimecodeUpload>) {
@@ -125,29 +148,77 @@ class SyncRepository(
         }
     }
 
-    /** Отправляет очередь пакетами; больше 100 записей — пакет в минуту (лимит сервера 120). */
-    suspend fun flush() = flushLock.withLock {
-        if (!isUser) return@withLock
+    /**
+     * Отправляет очередь пакетами; больше 100 записей — пакет в минуту (лимит сервера 120).
+     * false — не всё ушло: очередь ждёт сети.
+     */
+    suspend fun flush(): Boolean = flushLock.withLock {
+        // процесс подняли только ради отправки ([SyncWorker]): токен ещё читается с диска
+        val now = withTimeoutOrNull(SESSION_WAIT_MS) { session.session.first { it !is Session.Unknown } }
+        if (now?.isUser != true) return@withLock true
         val all = pending.all()
-        if (all.isEmpty()) return@withLock
+        if (all.isEmpty()) return@withLock true
         val sentAt = all.maxOf { it.queuedAt }
-        val batches = TimecodeQueue.batches(all.map { TimecodeUpload(it.episodeId, it.time, it.watched) })
-        for ((i, batch) in batches.withIndex()) {
-            if (i > 0) delay(BATCH_PAUSE_MS)
-            try {
-                account.saveTimecodes(batch)
-                pending.deleteSent(batch.map { it.episodeId }, sentAt)
-            } catch (e: CancellationException) {
-                throw e
-            } catch (e: NotLoggedInException) {
-                return@withLock
-            } catch (e: SessionExpiredException) {
-                return@withLock
-            } catch (e: Exception) {
-                SyncWorker.schedule(context)
-                return@withLock
+        val (deleted, saved) = all.partition { it.deleted }
+        try {
+            for (ids in deleted.map { it.episodeId }.chunked(TimecodeQueue.SAFE_BATCH)) {
+                send(ids, sentAt, { it }) { account.deleteTimecodes(it) }
+            }
+            for ((i, batch) in TimecodeQueue.batches(saved.map { TimecodeUpload(it.episodeId, it.time, it.watched) }).withIndex()) {
+                if (i > 0) delay(BATCH_PAUSE_MS)
+                send(batch, sentAt, { it.episodeId }) { account.saveTimecodes(it) }
+            }
+            true
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: NotLoggedInException) {
+            true
+        } catch (e: SessionExpiredException) {
+            true
+        } catch (e: Exception) {
+            SyncWorker.schedule(context)
+            false
+        }
+    }
+
+    /**
+     * Один пакет. Запись, которую сервер не принимает (422), не держит остальные: пакет делим
+     * пополам, пока она не останется одна, и выбрасываем её — завтра она не пройдёт тоже.
+     * Серию, убранную с сайта, сервер принимает молча (200, проверено 2026-12-23).
+     */
+    private suspend fun <T> send(items: List<T>, sentAt: Long, id: (T) -> String, request: suspend (List<T>) -> Unit) {
+        try {
+            request(items)
+        } catch (e: ClientRequestException) {
+            if (e.response.status.value != REFUSED) throw e
+            if (items.size > 1) {
+                items.chunked((items.size + 1) / 2).forEach { send(it, sentAt, id, request) }
+                return
             }
         }
+        pending.deleteSent(items.map(id), sentAt)
+    }
+
+    /**
+     * «Выйти» до конца, даже если зритель сразу ушёл с экрана: выход ждёт сеть до нескольких секунд,
+     * и раньше вместе с экраном он отменялся — аккаунт оставался на приставке. Второе нажатие ждёт тот же выход.
+     */
+    suspend fun signOut() {
+        val job = synchronized(this) {
+            leaving?.takeIf { it.isActive } ?: scope.launch {
+                flushBeforeSignOut()
+                session.signOut()
+            }.also { leaving = it }
+        }
+        job.join()
+    }
+
+    /**
+     * Перед выходом отправляем, что успеем: сервер молчит или очередь большая (пакет в минуту) —
+     * «Выйти» не ждёт. Неотправленное остаётся на устройстве и уйдёт при следующем входе.
+     */
+    private suspend fun flushBeforeSignOut() {
+        withTimeoutOrNull(SIGN_OUT_WAIT_MS) { runCatching { flush() } }
     }
 
     /** После входа: прогресс гостя, который новее аккаунта, — в очередь (§3.8 п.2). */
@@ -163,11 +234,14 @@ class SyncRepository(
         if (!isUser) return
         val now = System.currentTimeMillis()
         if (!force && now - lastPullMs < PULL_INTERVAL_MS) return
-        lastPullMs = now
+        // что ждало отправки к началу запроса: пока идёт ответ, очередь могла уйти, а ответ — ещё старый
+        val before = pending.ids()
         val items = account.history(page = 1, limit = 40).data.filter { it.episode?.release != null }
+        // не раньше ответа: без сети следующая попытка ждала бы 2 мин, хотя сеть уже вернулась
+        lastPullMs = now
         if (items.isEmpty()) return
         val local = progress.getAll(items.map { it.episodeId })
-        val waiting = pending.ids().toSet()
+        val waiting = (before + pending.ids()).toSet()
         // для досмотренных последних эпизодов нужен следующий: релизы с эпизодами — одним запросом
         val latest = items.groupBy { h -> h.episode!!.release!!.id }
             .mapValues { (_, l) -> l.maxBy { parseMs(it.updatedAt) ?: 0L } }
@@ -209,11 +283,12 @@ class SyncRepository(
     /** Прогресс эпизодов релиза из аккаунта (страница релиза, «Все эпизоды»): один запрос. */
     suspend fun pullRelease(release: ReleaseDto) {
         if (!isUser || release.episodes.isEmpty()) return
+        val before = pending.ids()
         val views = account.releaseTimecodes(release.id)
         if (views.isEmpty()) return
         val eps = PlaybackRules.ordered(release.episodes)
         val local = progress.getAll(views.map { it.episodeId })
-        val waiting = pending.ids().toSet()
+        val waiting = (before + pending.ids()).toSet()
         val now = System.currentTimeMillis()
         for (v in views) {
             val i = eps.indexOfFirst { it.id == v.episodeId }
@@ -248,6 +323,10 @@ class SyncRepository(
         const val FLUSH_DELAY_MS = 30_000L
         const val BATCH_PAUSE_MS = 60_000L
         const val PULL_INTERVAL_MS = 120_000L
+        private const val SESSION_WAIT_MS = 10_000L
+        private const val SIGN_OUT_WAIT_MS = 5_000L
+        /** «Такое не приму»: повторять без толку. 404 и прочее — сбой на той стороне: очередь ждёт. */
+        private const val REFUSED = 422
 
         fun parseMs(iso: String?): Long? =
             iso?.let { runCatching { OffsetDateTime.parse(it).toInstant().toEpochMilli() }.getOrNull() }
@@ -264,12 +343,12 @@ interface SyncEntryPoint {
 class SyncWorker(context: Context, params: WorkerParameters) : CoroutineWorker(context, params) {
     override suspend fun doWork(): Result {
         val sync = EntryPointAccessors.fromApplication(applicationContext, SyncEntryPoint::class.java).sync()
-        sync.flush()
-        return Result.success()
+        return if (sync.flush() || runAttemptCount >= MAX_ATTEMPTS) Result.success() else Result.retry()
     }
 
     companion object {
         private const val NAME = "timecodes-sync"
+        private const val MAX_ATTEMPTS = 8
 
         fun schedule(context: Context) {
             val req = OneTimeWorkRequestBuilder<SyncWorker>()

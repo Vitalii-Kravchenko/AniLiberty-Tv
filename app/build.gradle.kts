@@ -107,6 +107,8 @@ android {
     testOptions {
         unitTests {
             isIncludeAndroidResources = true
+            // тесты и скриншоты — в два процесса: на 4 ядрах вдвое быстрее, памяти хватает
+            all { it.maxParallelForks = (Runtime.getRuntime().availableProcessors() / 2).coerceIn(1, 2) }
         }
     }
     // язык закреплён русский (AppLocale): если когда-нибудь будет AAB, русские ресурсы не должны уехать в отдельный сплит

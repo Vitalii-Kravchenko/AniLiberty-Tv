@@ -45,6 +45,8 @@ class AccountStore(private val context: Context, private val cipher: TokenCipher
             it.remove(K.profile)
             it.remove(K.lastPull)
         } else {
+            // ник прежнего аккаунта новому не показываем
+            it.remove(K.profile)
             it[K.token] = cipher.encrypt(token)
         }
     }

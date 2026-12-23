@@ -105,7 +105,16 @@ data class PendingTimecodeEntity(
     val time: Int,
     val watched: Boolean,
     val queuedAt: Long,
-)
+) {
+    val deleted: Boolean get() = time == DELETED
+
+    companion object {
+        private const val DELETED = -1
+
+        /** Прогресс эпизода сбросили: в аккаунте его надо удалить. */
+        fun deleted(episodeId: String, at: Long) = PendingTimecodeEntity(episodeId, DELETED, false, at)
+    }
+}
 
 @Dao
 interface PendingDao {
@@ -124,9 +133,6 @@ interface PendingDao {
     /** Удаляет отправленное, но не то, что плеер успел записать заново во время отправки. */
     @Query("DELETE FROM pending_timecodes WHERE episodeId IN (:ids) AND queuedAt <= :sentAt")
     suspend fun deleteSent(ids: List<String>, sentAt: Long)
-
-    @Query("DELETE FROM pending_timecodes WHERE episodeId IN (:ids)")
-    suspend fun delete(ids: List<String>)
 
     @Query("DELETE FROM pending_timecodes")
     suspend fun clear()

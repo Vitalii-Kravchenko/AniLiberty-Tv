@@ -310,6 +310,22 @@ class ReportsOffline : ReportsBase() {
             need(By.text("В коллекцию"), "релиз после плеера", 10_000)
             "3 раза «Повторить», фокус на месте, «Назад» выходит"
         }
+        item("47.11", "Без сети «Эпизоды» открываются из сохранённой страницы") {
+            stop(); link(release)
+            need(By.text("В коллекцию"), "релиз", 30_000)
+            SystemClock.sleep(2_000)
+            need(By.desc("Эпизоды"), "кнопка со списком серий", 10_000)
+            check(goTo(device.findObject(By.desc("Эпизоды")).visibleBounds)) { "не дошли до «Эпизоды», фокус: ${focusWords()}" }
+            tap(ok, 2_500)
+            need(By.text("Сначала первые"), "список серий", 20_000)
+            shot("47.11-episodes")
+            check(has(By.textContains("Нет соединения"))) { "нет плашки: ${texts().take(12)}" }
+            val where = focusOnScreen("список серий")
+            check("эпизод" in where.lowercase()) { "фокус не на серии: $where" }
+            tap(back, 2_000)
+            need(By.text("В коллекцию"), "релиз после списка", 10_000)
+            "список и плашка есть, $where"
+        }
         item("47.8b", "Без сети открывается расписание") {
             home()
             scope.open(Section.Schedule)

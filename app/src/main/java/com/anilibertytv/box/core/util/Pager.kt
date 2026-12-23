@@ -37,6 +37,10 @@ class Pager<T>(
 
     private var page = 0
     private var job: Job? = null
+
+    /** Идёт тихое перечитывание; [wanted] — за это время дошли до конца списка и ждут продолжения. */
+    private var refreshing = false
+    private var wanted = false
     private var source: (suspend (Int) -> PageDto<T>) = load
 
     /** Начать заново (новые фильтры). [newLoad] заменяет источник страниц. */
@@ -44,6 +48,7 @@ class Pager<T>(
         job?.cancel()
         if (newLoad != null) source = newLoad
         page = 0
+        refreshing = false
         _state.value = PagedState()
         next()
     }
@@ -51,28 +56,41 @@ class Pager<T>(
     /** Догрузить следующую страницу, если она есть и сейчас ничего не грузится. */
     fun loadMore() {
         val s = _state.value
+        if (refreshing) wanted = true
         if (s.loading || s.end || s.error != null) return
         next()
     }
 
     /**
-     * Тихо перечитать с первой страницы: пока грузится, на экране прежний список — с фокусом на той
-     * же карточке. Не вышло — он и остаётся.
+     * Тихо перечитать все загруженные страницы: пока грузятся, на экране прежний список — с фокусом
+     * на той же карточке. Не вышло — он и остаётся.
      */
     fun refresh() {
+        // следующая страница уже ждала или грузилась — после перечитывания запросим её снова
+        wanted = if (refreshing) wanted else _state.value.loading && page > 0
         job?.cancel()
+        refreshing = true
         _state.update { it.copy(loading = true, error = null) }
         job = scope.launch {
             try {
-                val p = source(1)
-                page = 1
-                val pg = p.meta.pagination
-                _state.value = PagedState(p.data.distinctBy(key), total = pg.total, loading = false, end = p.data.isEmpty() || pg.totalPages <= 1)
+                val pages = page.coerceAtLeast(1)
+                val items = ArrayList<T>()
+                var n = 0
+                do {
+                    val p = source(++n)
+                    items += p.data
+                    val pg = p.meta.pagination
+                    val end = p.data.isEmpty() || n >= pg.totalPages
+                    if (end || n == pages) _state.value = PagedState(items.distinctBy(key), total = pg.total, loading = false, end = end)
+                } while (!end && n < pages)
+                page = n
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
                 _state.update { it.copy(loading = false) }
             }
+            refreshing = false
+            if (wanted) loadMore()
         }
     }
 

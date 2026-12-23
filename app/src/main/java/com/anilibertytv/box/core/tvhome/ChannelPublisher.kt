@@ -188,7 +188,7 @@ class ChannelPublisher @Inject constructor(
         // в свежем процессе сессия читается с диска: ждём её, но недолго
         val s = withTimeoutOrNull(5_000) { session.session.first { it !is Session.Unknown } } ?: return emptySet()
         if (!s.isUser) return emptySet()
-        if (library.favorites.value.isEmpty() && library.collections.value.isEmpty()) runCatching { library.refresh() }
+        runCatching { library.refreshIfNeeded() }
         val fav = library.favorites.value
         val col = library.collections.value
         val seen = progress.seen.first()

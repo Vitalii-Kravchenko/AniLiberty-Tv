@@ -1,0 +1,126 @@
+package com.anilibertytv.box
+
+import android.app.Application
+import android.os.Looper
+import androidx.lifecycle.SavedStateHandle
+import androidx.room.Room
+import androidx.test.core.app.ApplicationProvider
+import androidx.test.ext.junit.runners.AndroidJUnit4
+import com.anilibertytv.box.core.account.AccountStore
+import com.anilibertytv.box.core.account.LibraryRepository
+import com.anilibertytv.box.core.account.SessionRepository
+import com.anilibertytv.box.core.account.SyncRepository
+import com.anilibertytv.box.core.account.TokenHolder
+import com.anilibertytv.box.core.ads.AdsRepository
+import com.anilibertytv.box.core.data.ContentRepository
+import com.anilibertytv.box.core.data.CoverStore
+import com.anilibertytv.box.core.data.DiskCache
+import com.anilibertytv.box.core.database.ProgressDatabase
+import com.anilibertytv.box.core.database.ProgressRepository
+import com.anilibertytv.box.core.datastore.UiPrefs
+import com.anilibertytv.box.core.util.UiState
+import com.anilibertytv.box.core.diag.AppLog
+import com.anilibertytv.box.core.prefetch.EpisodeStore
+import com.anilibertytv.box.core.prefetch.PlaybackWarmup
+import com.anilibertytv.box.feature.release.ReleaseViewModel
+import com.anilibertytv.shared.account.AccountApi
+import com.anilibertytv.shared.api.AniLibertyApi
+import com.anilibertytv.shared.api.createHttpClient
+import com.anilibertytv.shared.mirror.MirrorManager
+import io.ktor.client.engine.mock.MockEngine
+import io.ktor.client.engine.mock.respond
+import io.ktor.http.HttpHeaders
+import io.ktor.http.HttpStatusCode
+import io.ktor.http.headersOf
+import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.runBlocking
+import okhttp3.OkHttpClient
+import org.junit.After
+import org.junit.Assert.assertEquals
+import org.junit.Before
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.Shadows.shadowOf
+import org.robolectric.annotation.Config
+import java.io.IOException
+
+/** Аккаунт на странице аниме: счётчик ♥ и своя оценка, когда ответы приходят не по порядку или не сразу. */
+@RunWith(AndroidJUnit4::class)
+@Config(sdk = [35], application = Application::class)
+class ReleaseAccountTest {
+    private val context = ApplicationProvider.getApplicationContext<Application>()
+    private val json = headersOf(HttpHeaders.ContentType, "application/json")
+    private val store = AccountStore(context, PlainCipher)
+    private val disk = DiskCache(context)
+    private val db = Room.inMemoryDatabaseBuilder(context, ProgressDatabase::class.java).allowMainThreadQueries().build()
+
+    @Volatile private var accountOnline = true
+    private val favorites = CompletableDeferred<String>()
+
+    private val client = createHttpClient(
+        MockEngine { req ->
+            val path = req.url.encodedPath
+            if (!accountOnline && ("/users/me/" in path || path.endsWith("/rating"))) throw IOException("нет сети")
+            when {
+                path.endsWith("/favorites/ids") -> respond(favorites.await(), HttpStatusCode.OK, json)
+                path.endsWith("/anime/releases/9") -> respond("""{"id":9,"alias":"alias","added_in_users_favorites":100,"episodes":[]}""", HttpStatusCode.OK, json)
+                path.endsWith("/releases/9/rating") -> respond("""{"release_id":9,"score":8}""", HttpStatusCode.OK, json)
+                else -> respond("[]", HttpStatusCode.OK, json)
+            }
+        },
+        "test",
+    )
+
+    private val vm by lazy {
+        val mirrors = MirrorManager(listOf("https://aniliberty.top"))
+        val api = AniLibertyApi(client, mirrors)
+        val tokens = TokenHolder(store)
+        val account = AccountApi(client, mirrors, tokens)
+        val session = SessionRepository(tokens, store, account)
+        val progress = ProgressRepository(db.timecodes())
+        val log = AppLog(context)
+        val noNet = OkHttpClient.Builder().addInterceptor { throw IOException("нет сети") }.build()
+        ReleaseViewModel(
+            SavedStateHandle(mapOf("idOrAlias" to "9")), api, progress, ContentRepository(api, disk),
+            LibraryRepository(account, session, disk), SyncRepository(context, progress, db.pending(), account, api, session), session,
+            disk, PlaybackWarmup(context, EpisodeStore(context), UiPrefs(context), log, noNet), CoverStore(api, disk),
+            AdsRepository(context, api, noNet, session, log), context,
+        )
+    }
+
+    @Before fun signedIn() = runBlocking { disk.clear(); store.setToken("t"); Unit }
+    @After fun close() = db.close()
+
+    private fun until(what: String, block: () -> Boolean) {
+        val end = System.currentTimeMillis() + 8_000
+        while (!block()) {
+            if (System.currentTimeMillis() > end) throw AssertionError("не дождались: $what; ${vm.account.value}")
+            shadowOf(Looper.getMainLooper()).idle(); Thread.sleep(20)
+        }
+    }
+
+    /** С главного экрана ТВ страница открывается раньше, чем приходит список избранного. */
+    @Test fun counterDoesNotCountViewerTwice() {
+        until("страница") { vm.state.value is UiState.Content && vm.account.value.signedIn }
+        until("счётчик сайта") { vm.account.value.favorites == 100 }
+        favorites.complete("[9]")
+        until("♥ стоит") { vm.account.value.favorite }
+        assertEquals("зритель уже учтён сайтом", 100, vm.account.value.favorites)
+
+        vm.toggleFavorite()
+        until("♥ снято") { !vm.account.value.favorite }
+        assertEquals(99, vm.account.value.favorites)
+    }
+
+    /** Аккаунт не ответил при открытии: со следующей загрузкой страницы оценка появляется. */
+    @Test fun ratingComesAfterFailure() {
+        accountOnline = false
+        until("страница") { vm.state.value is UiState.Content && vm.account.value.signedIn }
+        repeat(20) { shadowOf(Looper.getMainLooper()).idle(); Thread.sleep(20) }
+        assertEquals(null, vm.account.value.rating)
+
+        accountOnline = true
+        vm.load(force = true)
+        until("своя оценка") { vm.account.value.rating == 8 }
+    }
+}

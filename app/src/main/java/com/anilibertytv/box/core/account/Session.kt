@@ -16,7 +16,10 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.stateIn
+import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.async
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withTimeoutOrNull
 
 /** Кто смотрит: ещё не знаем (читаем диск), гость или вошедший зритель. */
 sealed interface Session {
@@ -35,11 +38,16 @@ sealed interface Session {
  */
 class TokenHolder(private val store: AccountStore) : TokenSource {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
-    private val _token = MutableStateFlow<String?>(null)
-    val token: StateFlow<String?> = _token.asStateFlow()
 
-    /** Токен прочитан с диска (до этого сессия — [Session.Unknown]). */
-    val loaded = MutableStateFlow(false)
+    /**
+     * [loaded] — токен прочитан с диска (до этого сессия — [Session.Unknown]). Одним значением: двумя
+     * отдельными «прочитан» иногда приходило раньше самого токена, вошедший зритель на миг становился
+     * гостем, и вместе с этим стиралась очередь неотправленного прогресса.
+     */
+    data class State(val loaded: Boolean, val token: String?)
+
+    private val _state = MutableStateFlow(State(loaded = false, token = null))
+    val state: StateFlow<State> = _state.asStateFlow()
 
     private val _expired = MutableSharedFlow<Unit>(extraBufferCapacity = 1)
     /** Сервер закрыл сессию (401): показать «Сессия закончилась, войдите снова». */
@@ -47,21 +55,21 @@ class TokenHolder(private val store: AccountStore) : TokenSource {
 
     init {
         scope.launch {
-            _token.value = runCatching { store.token() }.getOrNull()
-            loaded.value = true
+            val saved = runCatching { store.token() }.getOrNull()
+            _state.update { if (it.loaded) it else State(loaded = true, token = saved) }
         }
     }
 
-    override fun token(): String? = _token.value
+    override fun token(): String? = _state.value.token
 
     suspend fun set(token: String?) {
-        _token.value = token
+        _state.value = State(loaded = true, token = token)
         store.setToken(token)
     }
 
     override fun onSessionExpired() {
-        if (_token.value == null) return
-        _token.value = null
+        if (token() == null) return
+        _state.value = State(loaded = true, token = null)
         _expired.tryEmit(Unit)
         scope.launch { store.setToken(null) }
     }
@@ -80,10 +88,10 @@ class SessionRepository(
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
     private val profile = MutableStateFlow<ProfileDto?>(null)
 
-    val session: StateFlow<Session> = combine(tokens.loaded, tokens.token, profile) { loaded, token, p ->
+    val session: StateFlow<Session> = combine(tokens.state, profile) { t, p ->
         when {
-            !loaded -> Session.Unknown
-            token == null -> Session.Guest
+            !t.loaded -> Session.Unknown
+            t.token == null -> Session.Guest
             else -> Session.User(p)
         }
     }.stateIn(scope, SharingStarted.Eagerly, Session.Unknown)
@@ -96,10 +104,10 @@ class SessionRepository(
 
     init {
         scope.launch {
-            tokens.loaded.first { it }
+            tokens.state.first { it.loaded }
             if (tokens.token() != null) {
                 profile.value = store.profile()
-                _signedIn.tryEmit(false)
+                announce(fresh = false)
                 refreshProfile()
             }
         }
@@ -107,16 +115,35 @@ class SessionRepository(
 
     suspend fun deviceId(): String = store.deviceId()
 
-    /** Токен получен (код подтвердили или пароль верный). */
+    /**
+     * Токен получен (код подтвердили или пароль верный). Не в корутине экрана: код уже потрачен, и
+     * если зритель в этот миг ушёл с экрана входа, вход всё равно должен сохраниться. Ник
+     * подгружается следом — раньше экран входа ждал и его.
+     */
     suspend fun signIn(token: String) {
-        profile.value = null
-        tokens.set(token)
-        _signedIn.tryEmit(true)
-        refreshProfile()
+        scope.async {
+            profile.value = null
+            tokens.set(token)
+            announce(fresh = true)
+        }.await()
+        scope.launch { refreshProfile() }
+    }
+
+    /**
+     * «Вошли» — только когда это уже видно в [session]: она собирается из токена чуть позже, а
+     * избранное и синхронизация первым делом смотрят на неё. Раньше сигнала она почти всегда не
+     * успевала, и на занятой приставке ♥ и «Моё» могли остаться пустыми до перезапуска.
+     */
+    private suspend fun announce(fresh: Boolean) {
+        withTimeoutOrNull(SESSION_WAIT_MS) { session.first { it.isUser } }
+        _signedIn.tryEmit(fresh)
     }
 
     suspend fun refreshProfile() {
+        val asked = tokens.token() ?: return
         val p = runCatching { api.profile() }.getOrNull() ?: return
+        // пока шёл ответ, вышли или вошли в другой аккаунт — это уже чужой ник
+        if (tokens.token() != asked) return
         profile.value = p
         store.setProfile(p)
     }
@@ -130,8 +157,14 @@ class SessionRepository(
 
     /** Выход: сессия на сервере закрывается, токен забывается; прогресс на устройстве остаётся. */
     suspend fun signOut() {
-        api.logout()
+        // сервер не отвечает — выходим всё равно: на этом устройстве токен забыт
+        withTimeoutOrNull(LOGOUT_WAIT_MS) { api.logout() }
         tokens.set(null)
         profile.value = null
+    }
+
+    private companion object {
+        const val LOGOUT_WAIT_MS = 5_000L
+        const val SESSION_WAIT_MS = 5_000L
     }
 }

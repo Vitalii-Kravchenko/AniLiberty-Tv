@@ -165,7 +165,7 @@ fun SettingsScreen(
         account = SettingsAccount(session is Session.User, (session as? Session.User)?.profile, pane),
         accountActions = accountActions,
         onLogin = onLogin,
-        onSignOut = { accountVm.signOut {} },
+        onSignOut = accountVm::signOut,
         prefs = prefs,
         prefsActions = prefsVm,
         network = network,

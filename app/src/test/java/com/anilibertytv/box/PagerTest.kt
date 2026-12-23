@@ -58,6 +58,55 @@ class PagerTest {
         assertEquals(listOf(1, 2), pager.state.value.items)
     }
 
+    /** Дочитали до третьей страницы: тихое перечитывание не обрезает список до первой. */
+    @Test fun refreshKeepsLoadedPages() = runTest(UnconfinedTestDispatcher()) {
+        var first = 0
+        val pager = Pager<Int>(this, key = { it }) { p -> page((first + (p - 1) * 30 until minOf(first + p * 30, 100)).toList(), p, 4, total = 100) }
+        pager.reset()
+        pager.loadMore()
+        pager.loadMore()
+        assertEquals(90, pager.state.value.items.size)
+        first = 1 // первого больше нет
+        pager.refresh()
+        assertEquals((1 until 91).toList(), pager.state.value.items)
+        assertFalse(pager.state.value.end)
+        pager.loadMore()
+        assertEquals((1 until 100).toList(), pager.state.value.items)
+        assertTrue(pager.state.value.end)
+    }
+
+    /** Перечитывание началось, когда следующая страница уже грузилась: она не должна потеряться. */
+    @Test fun nextPageSurvivesRefresh() = runTest {
+        val slow = CompletableDeferred<Unit>()
+        var second = 0
+        val pager = Pager<Int>(this, key = { it }) { p -> if (p == 2 && ++second == 1) slow.await(); page(listOf(p), p, 2) }
+        pager.reset()
+        runCurrent()
+        pager.loadMore()
+        runCurrent()
+        pager.refresh()
+        runCurrent()
+        assertEquals(listOf(1, 2), pager.state.value.items)
+        assertFalse(pager.state.value.loading)
+    }
+
+    /** Дошли до конца списка, пока он тихо перечитывался: следующая страница всё равно придёт. */
+    @Test fun nextPageWantedDuringRefresh() = runTest {
+        val slow = CompletableDeferred<Unit>()
+        var calls = 0
+        val pager = Pager<Int>(this, key = { it }) { p -> if (++calls == 2) slow.await(); page(listOf(p), p, 2) }
+        pager.reset()
+        runCurrent()
+        pager.refresh()
+        runCurrent()
+        pager.loadMore()
+        assertEquals(listOf(1), pager.state.value.items)
+        slow.complete(Unit)
+        runCurrent()
+        assertEquals(listOf(1, 2), pager.state.value.items)
+        assertFalse(pager.state.value.loading)
+    }
+
     /** Сеть вернулась: прежний список на экране, пока не пришёл новый; не пришёл — остаётся. */
     @Test fun refreshKeepsListUntilLoaded() = runTest {
         val slow = CompletableDeferred<PageDto<Int>>()

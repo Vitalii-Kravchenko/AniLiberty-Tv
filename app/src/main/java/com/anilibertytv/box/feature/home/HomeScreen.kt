@@ -195,7 +195,7 @@ fun HomeScreen(
             continueItems = cont,
             loginHint = hint,
             deviceOnly = !signedIn,
-            onRetry = { viewModel.load(force = true) },
+            onRetry = viewModel::retry,
             onOpenRelease = onOpenRelease,
             onPlay = onPlay,
             onLogin = onLogin,

@@ -1,5 +1,13 @@
 package com.anilibertytv.box.feature.episodes
 
+import dagger.hilt.android.qualifiers.ApplicationContext
+import com.anilibertytv.box.feature.release.ReleaseSnapshot
+import com.anilibertytv.box.feature.common.OnNetworkBack
+import com.anilibertytv.box.feature.common.OfflineBadge
+import com.anilibertytv.box.core.util.isOnline
+import com.anilibertytv.box.core.data.DiskCache
+import androidx.compose.foundation.layout.Row
+import android.content.Context
 import com.anilibertytv.box.feature.common.keepErrorWhileLoading
 import com.anilibertytv.box.feature.common.rememberTvGridState
 import androidx.compose.foundation.background
@@ -105,6 +113,8 @@ class EpisodesViewModel @Inject constructor(
     private val api: AniLibertyApi,
     private val progress: ProgressRepository,
     private val session: SessionRepository,
+    private val disk: DiskCache,
+    @ApplicationContext private val context: Context,
 ) : ViewModel() {
     val signedIn: StateFlow<Boolean> = session.session
         .map { it.isUser }
@@ -121,18 +131,38 @@ class EpisodesViewModel @Inject constructor(
         .flatMapLatest { id -> if (id > 0) progress.release(id) else emptyFlow() }
         .stateIn(viewModelScope, SharingStarted.Eagerly, emptyMap())
 
+    /** Без сети показан сохранённый список (§6.4). */
+    private val _offline = MutableStateFlow(false)
+    val offline: StateFlow<Boolean> = _offline.asStateFlow()
+
     init { load() }
 
-    fun load() {
+    /**
+     * Сюда приходят со страницы аниме, а она уже на диске: список показываем из неё сразу (только что
+     * загруженная — в сеть не ходит). Раньше без сети страница открывалась, а «Все эпизоды» из неё —
+     * нет, и скачанную серию отсюда было не включить.
+     */
+    fun load(force: Boolean = false) {
         if (_state.value !is UiState.Content) _state.value = UiState.Loading
         viewModelScope.launch {
-            _state.value = try {
+            if (_state.value !is UiState.Content) {
+                val page = disk.read(DiskCache.RELEASE_PREFIX + idOrAlias, ReleaseSnapshot.serializer())
+                val saved = page?.value?.release ?: disk.read(DiskCache.PLAYER_PREFIX + idOrAlias, ReleaseDto.serializer())?.value
+                if (saved != null) {
+                    _state.value = UiState.Content(saved.copy(episodes = PlaybackRules.ordered(saved.episodes)))
+                    _offline.value = !isOnline(context)
+                    if (!force && !_offline.value && page?.fresh(DiskCache.RELEASE_TTL_MS) == true) return@launch
+                }
+            }
+            try {
                 val r = api.release(idOrAlias)
-                UiState.Content(r.copy(episodes = PlaybackRules.ordered(r.episodes)))
+                _state.value = UiState.Content(r.copy(episodes = PlaybackRules.ordered(r.episodes)))
+                _offline.value = false
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
-                UiState.Error(e.message ?: e::class.simpleName.orEmpty())
+                if (_state.value is UiState.Content) _offline.value = true
+                else _state.value = UiState.Error(e.message ?: e::class.simpleName.orEmpty())
             }
         }
     }
@@ -179,7 +209,8 @@ fun EpisodesScreen(onPlay: (PlayerRoute) -> Unit, viewModel: EpisodesViewModel =
     val menu = remember(viewModel) {
         EpisodeMenuActions(setWatched = viewModel::setWatched, remove = viewModel::removeEpisode, resetRelease = viewModel::resetProgress)
     }
-    EpisodesContent(state, tc, onPlay, viewModel::load, viewModel::markAllWatched, viewModel::resetProgress, menu, signedIn)
+    val offline by viewModel.offline.collectAsStateWithLifecycle()
+    EpisodesContent(state, tc, onPlay, { viewModel.load(force = true) }, viewModel::markAllWatched, viewModel::resetProgress, menu, signedIn, offline)
 }
 
 /** Эпизод в сетке: вышедший или ещё не вышедший (номер из `episodes_total`). */
@@ -204,6 +235,7 @@ fun EpisodesContent(
     onReset: () -> Unit,
     menu: EpisodeMenuActions = EpisodeMenuActions(),
     signedIn: Boolean = false,
+    offline: Boolean = false,
 ) {
     val r = (state as? UiState.Content)?.data
     val failed = state.keepErrorWhileLoading()
@@ -211,6 +243,8 @@ fun EpisodesContent(
         ErrorState(stringResource(R.string.release_error_title), stringResource(R.string.release_error_text), onRetry, details = failed.message)
         return
     }
+    // плашка уезжает вместе с шапкой, поэтому сеть слушаем здесь
+    if (offline) OnNetworkBack(onRetry)
     val res = LocalResources.current
     val large = LocalDensity.current.fontScale > 1.15f
     var descending by rememberSaveable { mutableStateOf(false) }
@@ -261,7 +295,10 @@ fun EpisodesContent(
             ) {
                 item(key = "header", span = { GridItemSpan(maxLineSpan) }, contentType = "header") {
                     Column {
-                        Text(stringResource(R.string.release_episodes), style = AppType.H1, maxLines = 1)
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Text(stringResource(R.string.release_episodes), style = AppType.H1, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
+                            if (offline) OfflineBadge({}, edge = false)
+                        }
                         if (r != null) {
                             Spacer(Modifier.height(4.dp))
                             val total = r.episodesTotal
