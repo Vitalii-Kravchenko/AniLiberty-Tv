@@ -10,6 +10,7 @@ import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.anilibertytv.box.core.account.AccountStore
 import com.anilibertytv.box.core.account.SessionRepository
+import com.anilibertytv.box.core.account.SyncRepository
 import com.anilibertytv.box.core.account.TokenHolder
 import com.anilibertytv.box.core.data.DiskCache
 import com.anilibertytv.box.core.database.ProgressDatabase
@@ -62,8 +63,12 @@ class EpisodesOfflineTest {
         val mirrors = MirrorManager(listOf("https://aniliberty.top"))
         val store = AccountStore(context, PlainCipher)
         val tokens = TokenHolder(store)
-        val session = SessionRepository(tokens, store, AccountApi(client, mirrors, tokens))
-        return EpisodesViewModel(SavedStateHandle(mapOf("idOrAlias" to "alias")), AniLibertyApi(client, mirrors), ProgressRepository(db.timecodes()), session, disk, context)
+        val account = AccountApi(client, mirrors, tokens)
+        val session = SessionRepository(tokens, store, account)
+        val api = AniLibertyApi(client, mirrors)
+        val progress = ProgressRepository(db.timecodes())
+        val sync = SyncRepository(context, progress, db.pending(), account, api, session)
+        return EpisodesViewModel(SavedStateHandle(mapOf("idOrAlias" to "alias")), api, progress, session, sync, disk, context)
     }
 
     private val saved = ReleaseDto(id = 9, alias = "alias", episodes = listOf(EpisodeDto(id = "a", ordinal = 1.0), EpisodeDto(id = "b", ordinal = 2.0)))

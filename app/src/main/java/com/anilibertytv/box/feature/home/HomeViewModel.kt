@@ -111,7 +111,7 @@ class HomeViewModel @Inject constructor(
     private val prefs: UiPrefs,
     private val session: SessionRepository,
     private val sync: SyncRepository,
-    library: LibraryRepository,
+    private val library: LibraryRepository,
     private val account: AccountApi,
     private val cache: DiskCache,
     private val coverStore: com.anilibertytv.box.core.data.CoverStore,
@@ -134,6 +134,8 @@ class HomeViewModel @Inject constructor(
     /** Последние просмотры аккаунта в «Продолжить просмотр» (в фоне, экран читает Room). */
     fun refreshAccount() {
         viewModelScope.launch { runCatching { sync.pullRecent(force = false) } }
+        // ♥ и коллекции, поставленные с телефона: приложение живёт в памяти днями
+        viewModelScope.launch { runCatching { library.refreshIfNeeded() } }
         if (signedIn.value && System.currentTimeMillis() - favoritesAt > FAVORITES_EVERY_MS) loadFavorites()
     }
 

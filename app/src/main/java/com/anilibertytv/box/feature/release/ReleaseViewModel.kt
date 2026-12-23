@@ -88,6 +88,10 @@ class ReleaseViewModel @Inject constructor(
 
     private val ownRating = MutableStateFlow<Int?>(null)
 
+    /** Оценка на сервере и номер последнего нажатия: ответ, который шёл дольше, новую оценку не меняет. */
+    @Volatile private var savedRating: Int? = null
+    @Volatile private var ratingPress = 0
+
     /**
      * Было ли ♥ до первого нажатия на этой странице: от него считаем, на сколько поправить счётчик
      * сайта. null — не нажимали: в счётчике зритель уже учтён.
@@ -106,9 +110,18 @@ class ReleaseViewModel @Inject constructor(
 
     private val fresh = Freshness(com.anilibertytv.box.core.data.DiskCache.RELEASE_TTL_MS)
 
-    /** Страница снова на экране: показана давно (телевизор выключали) — могла выйти новая серия. */
+    private val accountFresh = Freshness(SyncRepository.PULL_INTERVAL_MS)
+
+    /**
+     * Страница снова на экране: показана давно (телевизор выключали) — могла выйти новая серия,
+     * а за это время аниме могли смотреть с телефона: прогресс, оценка и ♥ — из аккаунта.
+     */
     fun onShown() {
         if (fresh.stale()) load(force = true)
+        if (accountMissed || accountFresh.stale()) {
+            onAccount()
+            viewModelScope.launch { runCatching { library.refreshIfNeeded() } }
+        }
     }
 
     private val releaseId: Int get() = (_state.value as? UiState.Content)?.data?.release?.id ?: 0
@@ -165,7 +178,13 @@ class ReleaseViewModel @Inject constructor(
         val r = (_state.value as? UiState.Content)?.data?.release ?: return
         if (!session.session.value.isUser) return
         accountMissed = false
-        viewModelScope.launch { runCatching { ownRating.value = library.rating(r.id) }.onFailure { accountMissed = true } }
+        accountFresh.loaded()
+        val press = ratingPress
+        viewModelScope.launch {
+            runCatching { library.rating(r.id) }
+                .onSuccess { if (press == ratingPress) { savedRating = it; ownRating.value = it } }
+                .onFailure { accountMissed = true }
+        }
         viewModelScope.launch { runCatching { sync.pullRelease(r) }.onFailure { accountMissed = true } }
     }
 
@@ -182,15 +201,16 @@ class ReleaseViewModel @Inject constructor(
 
     fun setRating(score: Int?) {
         val id = releaseId.takeIf { it > 0 } ?: return
-        val before = ownRating.value
+        val press = ++ratingPress
         ownRating.value = score
         library.launch {
             try {
                 // сервер возвращает итоговую оценку; не верим ему, если ответ пустой
-                val saved = setRating(id, score)
-                if (score != null && saved != null) ownRating.value = saved
+                val saved = setRating(id, score) ?: score
+                savedRating = saved
+                if (press == ratingPress) ownRating.value = saved
             } catch (e: Exception) {
-                ownRating.value = before
+                if (press == ratingPress) ownRating.value = savedRating
                 throw e
             }
         }

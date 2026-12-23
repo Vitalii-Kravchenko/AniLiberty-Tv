@@ -58,6 +58,9 @@ class ReleaseAccountTest {
     /** Отвечают ли «Похожие» и франшиза; [added] — счётчик сайта, по нему видно, что страница новая. */
     @Volatile private var restOnline = true
     @Volatile private var added = 100
+    @Volatile private var score = 8
+    @Volatile private var onRating: suspend () -> Unit = {}
+    @Volatile private var seen = "[]"
     private val favorites = CompletableDeferred<String>()
 
     private val client = createHttpClient(
@@ -70,8 +73,9 @@ class ReleaseAccountTest {
                 path.endsWith("/recommended") -> respond("""[{"id":11,"alias":"a11"}]""", HttpStatusCode.OK, json)
                 "/franchises/release/" in path -> respond("""[{"id":"f1","name":"Франшиза"}]""", HttpStatusCode.OK, json)
                 path.endsWith("/favorites/ids") -> respond(favorites.await(), HttpStatusCode.OK, json)
-                path.endsWith("/anime/releases/9") -> respond("""{"id":9,"alias":"alias","added_in_users_favorites":$added,"episodes":[]}""", HttpStatusCode.OK, json)
-                path.endsWith("/releases/9/rating") -> respond("""{"release_id":9,"score":8}""", HttpStatusCode.OK, json)
+                path.endsWith("/anime/releases/9") -> respond("""{"id":9,"alias":"alias","added_in_users_favorites":$added,"episodes":[{"id":"e1","ordinal":1,"duration":1400}]}""", HttpStatusCode.OK, json)
+                path.endsWith("/releases/9/rating") -> { val s = score; onRating(); respond("""{"release_id":9,"score":$s}""", HttpStatusCode.OK, json) }
+                path.endsWith("/releases/9/episodes/timecodes") -> respond(seen, HttpStatusCode.OK, json)
                 else -> respond("[]", HttpStatusCode.OK, json)
             }
         },
@@ -129,6 +133,31 @@ class ReleaseAccountTest {
         until("страница перечитана") { page()?.release?.favorites == 200 }
         assertEquals(listOf(11), page()?.similar?.map { it.id })
         assertEquals("f1", page()?.franchise?.id)
+    }
+
+    /** Телевизор проснулся на странице аниме, а серию за это время смотрели с телефона. */
+    @Test fun phoneProgressAppearsWhenPageIsShownAgain() {
+        until("оценка") { vm.account.value.rating == 8 }
+        score = 5
+        seen = """[{"release_episode_id":"e1","time":700,"is_watched":false,"updated_at":"2030-01-01T00:00:00+00:00"}]"""
+        com.anilibertytv.box.core.util.Freshness.clock = { System.currentTimeMillis() + 5 * 60_000 }
+        try { vm.onShown() } finally { com.anilibertytv.box.core.util.Freshness.clock = System::currentTimeMillis }
+        until("прогресс с телефона") { vm.timecodes.value["e1"]?.positionSec == 700 }
+        until("оценка с телефона") { vm.account.value.rating == 5 }
+    }
+
+    /** Оценку поставили раньше, чем пришла прежняя: новая остаётся. */
+    @Test fun lateRatingDoesNotReplacePressed() {
+        val answer = CompletableDeferred<Unit>()
+        val asked = CompletableDeferred<Unit>()
+        onRating = { onRating = {}; asked.complete(Unit); answer.await() }
+        until("оценку спросили") { vm.state.value is UiState.Content && asked.isCompleted }
+        score = 10
+        vm.setRating(10)
+        until("новая оценка") { vm.account.value.rating == 10 }
+        answer.complete(Unit)
+        repeat(20) { shadowOf(Looper.getMainLooper()).idle(); Thread.sleep(20) }
+        assertEquals(10, vm.account.value.rating)
     }
 
     /** Аккаунт не ответил при открытии: со следующей загрузкой страницы оценка появляется. */

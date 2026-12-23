@@ -1,6 +1,7 @@
 package com.anilibertytv.box.core.account
 
 import com.anilibertytv.box.core.data.DiskCache
+import com.anilibertytv.box.core.util.Freshness
 import com.anilibertytv.shared.account.AccountApi
 import com.anilibertytv.shared.account.CollectionType
 import com.anilibertytv.shared.account.SessionExpiredException
@@ -17,6 +18,7 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.serialization.Serializable
+import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.atomic.AtomicInteger
 
 /**
@@ -49,6 +51,23 @@ class LibraryRepository(
     @Volatile private var loaded = false
     private val refreshLock = Mutex()
 
+    /** Когда список получен: приложение живёт в памяти днями, а ♥ ставят и с телефона. */
+    private val fresh = Freshness(Freshness.SHOWN_TTL_MS)
+
+    /** Что точно сохранено на сервере: к этому возвращаемся, если запрос не прошёл. */
+    private val savedFavorites = MutableStateFlow<Set<Int>>(emptySet())
+    private val savedCollections = MutableStateFlow<Map<Int, CollectionType>>(emptyMap())
+
+    /**
+     * Изменения уходят по одному, в том порядке, в каком нажимали: ♥ поставили и тут же сняли — два
+     * запроса сразу доходили как попало, и на сервере могло остаться не то, что на экране.
+     */
+    private val sending = Mutex()
+
+    /** Последнее нажатие на релизе: неудача предыдущего его не отменяет. */
+    private val lastFavorite = ConcurrentHashMap<Int, Any>()
+    private val lastCollection = ConcurrentHashMap<Int, Any>()
+
     /** Растёт в начале и в конце каждого нажатия ♥ и смены коллекции. */
     private val edits = AtomicInteger()
 
@@ -69,8 +88,7 @@ class LibraryRepository(
             session.session.collect {
                 if (it is Session.Guest) {
                     loaded = false
-                    _favorites.value = emptySet()
-                    _collections.value = emptyMap()
+                    show(emptySet(), emptyMap())
                     // вышли — сохранённые страницы «Моё» больше ничьи
                     disk.remove(DiskCache.MY_PREFIX)
                 }
@@ -84,8 +102,14 @@ class LibraryRepository(
      */
     private suspend fun restore() {
         val ids = disk.read(IDS_KEY, LibraryIds.serializer())?.value ?: return
-        _favorites.value = ids.favorites
-        _collections.value = ids.collections.mapNotNull { (id, type) -> CollectionType.of(type)?.let { id to it } }.toMap()
+        show(ids.favorites, ids.collections.mapNotNull { (id, type) -> CollectionType.of(type)?.let { id to it } }.toMap())
+    }
+
+    private fun show(favorites: Set<Int>, collections: Map<Int, CollectionType>) {
+        savedFavorites.value = favorites
+        savedCollections.value = collections
+        _favorites.value = favorites
+        _collections.value = collections
     }
 
     private suspend fun save() =
@@ -93,8 +117,8 @@ class LibraryRepository(
 
     suspend fun refresh() = refreshLock.withLock { fetch() }
 
-    /** Список ещё с диска (запустились без сети, сервер не ответил) — получаем свежий. */
-    suspend fun refreshIfNeeded() = refreshLock.withLock { if (!loaded) fetch() }
+    /** Список ещё с диска (запустились без сети, сервер не ответил) или получен давно — берём свежий. */
+    suspend fun refreshIfNeeded() = refreshLock.withLock { if (!loaded || fresh.stale()) fetch() }
 
     private suspend fun fetch() {
         repeat(REFRESH_TRIES) {
@@ -104,11 +128,12 @@ class LibraryRepository(
             val collections = api.collectionIds()
             // пока шёл ответ, нажали ♥: он уже старый и вернул бы всё назад — спрашиваем ещё раз
             if (edits.get() != before) return@repeat
-            _favorites.value = favorites
-            _collections.value = collections
+            val same = loaded && favorites == _favorites.value && collections == _collections.value
+            show(favorites, collections)
             loaded = true
+            fresh.loaded()
             save()
-            _version.update { it + 1 }
+            if (!same) _version.update { it + 1 }
             return
         }
     }
@@ -116,12 +141,17 @@ class LibraryRepository(
     /** ♥: добавить или убрать. Возвращает новое состояние. */
     suspend fun toggleFavorite(releaseId: Int): Boolean {
         val add = releaseId !in _favorites.value
+        val press = Any().also { lastFavorite[releaseId] = it }
         edits.incrementAndGet()
         _favorites.update { if (add) it + releaseId else it - releaseId }
         try {
-            if (add) api.addFavorite(releaseId) else api.removeFavorite(releaseId)
+            sending.withLock { if (add) api.addFavorite(releaseId) else api.removeFavorite(releaseId) }
+            savedFavorites.update { if (add) it + releaseId else it - releaseId }
         } catch (e: Exception) {
-            undo(e) { _favorites.update { if (add) it - releaseId else it + releaseId } }
+            if (lastFavorite[releaseId] === press) undo(e) {
+                val saved = releaseId in savedFavorites.value
+                _favorites.update { if (saved) it + releaseId else it - releaseId }
+            }
             throw e
         } finally {
             edits.incrementAndGet()
@@ -139,14 +169,18 @@ class LibraryRepository(
 
     /** Коллекция релиза; null — убрать из коллекций. */
     suspend fun setCollection(releaseId: Int, type: CollectionType?) {
-        val before = _collections.value[releaseId]
-        if (before == type) return
+        if (_collections.value[releaseId] == type) return
+        val press = Any().also { lastCollection[releaseId] = it }
         edits.incrementAndGet()
         _collections.update { if (type == null) it - releaseId else it + (releaseId to type) }
         try {
-            if (type == null) api.removeFromCollection(releaseId) else api.setCollection(releaseId, type)
+            sending.withLock { if (type == null) api.removeFromCollection(releaseId) else api.setCollection(releaseId, type) }
+            savedCollections.update { if (type == null) it - releaseId else it + (releaseId to type) }
         } catch (e: Exception) {
-            undo(e) { _collections.update { if (before == null) it - releaseId else it + (releaseId to before) } }
+            if (lastCollection[releaseId] === press) undo(e) {
+                val saved = savedCollections.value[releaseId]
+                _collections.update { if (saved == null) it - releaseId else it + (releaseId to saved) }
+            }
             throw e
         } finally {
             edits.incrementAndGet()
@@ -176,13 +210,14 @@ class LibraryRepository(
     suspend fun rating(releaseId: Int): Int? = api.rating(releaseId)
 
     /** Оценка 1..10; null — снять оценку. */
-    suspend fun setRating(releaseId: Int, score: Int?): Int? =
+    suspend fun setRating(releaseId: Int, score: Int?): Int? = sending.withLock {
         if (score == null) {
             api.removeRating(releaseId)
             null
         } else {
             api.setRating(releaseId, score)
         }
+    }
 
     private companion object {
         const val IDS_KEY = DiskCache.MY_PREFIX + "ids"

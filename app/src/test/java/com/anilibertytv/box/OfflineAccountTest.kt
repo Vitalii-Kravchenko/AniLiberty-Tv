@@ -66,6 +66,8 @@ class OfflineAccountTest {
     @Volatile private var history = "[]"
     @Volatile private var onHistory: suspend () -> Unit = {}
     @Volatile private var onFavorites: suspend () -> Unit = {}
+    /** ♥ ставят (true) или снимают (false): сервер ещё не ответил. */
+    @Volatile private var onHeart: suspend (Boolean) -> Unit = {}
     @Volatile private var onLogout: suspend () -> Unit = {}
     @Volatile private var onProfile: suspend () -> Unit = {}
     /** Отправленное в аккаунт: «DELETE a b», «POST c». */
@@ -81,7 +83,12 @@ class OfflineAccountTest {
                 path.endsWith("/auth/logout") -> { onLogout(); respond("{}", HttpStatusCode.OK, json) }
                 path.endsWith("/me/profile") -> { onProfile(); respond("""{"id":7,"nickname":"Animeshnik"}""", HttpStatusCode.OK, json) }
                 path.endsWith("/favorites/ids") -> { val answer = favorites; onFavorites(); respond(answer, HttpStatusCode.OK, json) }
-                path.endsWith("/me/favorites") -> { favorites = "[1,2,5]"; respond("{}", HttpStatusCode.OK, json) }
+                path.endsWith("/me/favorites") -> {
+                    val add = req.method == HttpMethod.Post
+                    onHeart(add)
+                    favorites = if (add) "[1,2,5]" else "[1,2]"
+                    respond("{}", HttpStatusCode.OK, json)
+                }
                 path.endsWith("/collections/ids") -> respond("""[[2,"WATCHING"],[7,"PLANNED"]]""", HttpStatusCode.OK, json)
                 path.endsWith("/views/timecodes") && req.method != HttpMethod.Get -> {
                     if ("\"gone\"" in body) return@MockEngine respond("{}", HttpStatusCode.UnprocessableEntity, json)
@@ -158,6 +165,46 @@ class OfflineAccountTest {
         onFavorites = { onFavorites = {}; app.library.toggleFavorite(5) }
         app.library.refresh()
         assertEquals(setOf(1, 2, 5), app.library.favorites.value)
+    }
+
+    /** ♥ поставили и сразу сняли, а первый запрос шёл дольше: на сервере — то же, что на экране. */
+    @Test fun quickHeartsArriveInOrder() = runBlocking {
+        val app = Launch()
+        until("избранное с сервера") { app.library.favorites.value == setOf(1, 2) }
+        val done = CopyOnWriteArrayList<Boolean>()
+        onHeart = { add -> if (add) delay(500); done += add }
+        app.library.launch { toggleFavorite(5) }
+        until("♥ стоит") { 5 in app.library.favorites.value }
+        app.library.launch { toggleFavorite(5) }
+        until("оба запроса дошли") { done.size == 2 }
+        assertEquals(listOf(true, false), done.toList())
+        assertEquals(setOf(1, 2), app.library.favorites.value)
+    }
+
+    /** Оба нажатия не дошли: на экране остаётся то, что на сервере. */
+    @Test fun failedHeartsReturnToServerState() = runBlocking {
+        val app = Launch()
+        until("избранное с сервера") { app.library.favorites.value == setOf(1, 2) }
+        var failed = 0
+        onHeart = { delay(200); failed++; throw IOException("нет сети") }
+        app.library.launch { toggleFavorite(5) }
+        until("♥ стоит") { 5 in app.library.favorites.value }
+        app.library.launch { toggleFavorite(5) }
+        until("оба не дошли") { failed >= 2 }
+        delay(300)
+        assertEquals(setOf(1, 2), app.library.favorites.value)
+    }
+
+    /** ♥ поставили с телефона, а приложение живёт в памяти со вчера. */
+    @Test fun heartFromPhoneAppearsWithoutRestart() = runBlocking {
+        val app = Launch()
+        until("избранное с сервера") { app.library.favorites.value == setOf(1, 2) }
+        favorites = "[1,2,3]"
+        app.library.refreshIfNeeded()
+        assertEquals("только что получали — лишнего запроса нет", setOf(1, 2), app.library.favorites.value)
+        com.anilibertytv.box.core.util.Freshness.clock = { System.currentTimeMillis() + 40 * 60_000 }
+        try { app.library.refreshIfNeeded() } finally { com.anilibertytv.box.core.util.Freshness.clock = System::currentTimeMillis }
+        assertEquals(setOf(1, 2, 3), app.library.favorites.value)
     }
 
     @Test fun resetWithoutInternetIsNotLost() = runBlocking {

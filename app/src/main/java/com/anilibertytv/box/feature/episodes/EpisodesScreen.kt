@@ -65,6 +65,7 @@ import androidx.tv.material3.Icon
 import androidx.tv.material3.Text
 import com.anilibertytv.box.R
 import com.anilibertytv.box.core.account.SessionRepository
+import com.anilibertytv.box.core.account.SyncRepository
 import com.anilibertytv.box.feature.common.EpisodeMenu
 import com.anilibertytv.box.feature.common.EpisodeMenuActions
 import com.anilibertytv.box.core.database.ProgressRepository
@@ -116,6 +117,7 @@ class EpisodesViewModel @Inject constructor(
     private val api: AniLibertyApi,
     private val progress: ProgressRepository,
     private val session: SessionRepository,
+    private val sync: SyncRepository,
     private val disk: DiskCache,
     @ApplicationContext private val context: Context,
 ) : ViewModel() {
@@ -145,6 +147,17 @@ class EpisodesViewModel @Inject constructor(
     /** Список снова на экране: показан давно (телевизор выключали) — могла выйти новая серия. */
     fun onShown() {
         if (fresh.stale()) load(force = true)
+        // пока телевизор был выключен, серии могли досмотреть с телефона
+        if (accountFresh.stale()) pull()
+    }
+
+    /** При открытии отметки из аккаунта уже спросила страница аниме. */
+    private val accountFresh = Freshness(SyncRepository.PULL_INTERVAL_MS).apply { loaded() }
+
+    private fun pull() {
+        val r = (_state.value as? UiState.Content)?.data ?: return
+        accountFresh.loaded()
+        viewModelScope.launch { runCatching { sync.pullRelease(r) } }
     }
 
     /**
