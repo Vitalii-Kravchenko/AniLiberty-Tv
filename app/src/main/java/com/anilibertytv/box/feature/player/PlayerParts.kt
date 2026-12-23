@@ -8,6 +8,8 @@ import com.anilibertytv.box.core.designsystem.rememberImageRequest
 import androidx.compose.ui.platform.LocalResources
 import com.anilibertytv.box.R
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.RepeatMode
@@ -63,6 +65,8 @@ import androidx.compose.ui.layout.LayoutCoordinates
 import androidx.compose.ui.layout.onPlaced
 import androidx.compose.ui.layout.positionInRoot
 import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.foundation.focusGroup
+import androidx.compose.ui.focus.FocusDirection
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusProperties
 import androidx.compose.ui.focus.focusRequester
@@ -450,10 +454,12 @@ private fun SeekBar(
 ) {
     var focused by remember { mutableStateOf(false) }
     val grow by animateFloatAsState(if (focused) 1f else 0f, tween(150), label = "seek")
+    val name = stringResource(R.string.cd_seek_bar)
     Box(
         Modifier
             .fillMaxWidth()
             .height(24.dp)
+            .semantics { contentDescription = name }
             .focusRequester(focus.seek)
             .focusProperties {
                 canFocus = active
@@ -476,7 +482,8 @@ private fun SeekBar(
                         true
                     }
                     Key.DirectionCenter, Key.Enter, Key.NumPadEnter -> {
-                        if (tick.value.targetMs != null) actions.commitSeek() else actions.togglePlay()
+                        // OK придержали: повторы не снимают и не ставят паузу раз за разом
+                        if (e.nativeKeyEvent.repeatCount == 0) { if (tick.value.targetMs != null) actions.commitSeek() else actions.togglePlay() }
                         true
                     }
                     else -> false
@@ -843,8 +850,10 @@ fun ResumeDialog(ui: PlayerUi, positionSec: Int, focus: PlayerFocus, onAnswer: (
 
 // ---------- боковые панели (макет 11) ----------
 
+private val Arrows = setOf(FocusDirection.Left, FocusDirection.Right, FocusDirection.Up, FocusDirection.Down)
+
 @Composable
-private fun SidePanel(width: Dp, shown: () -> Float, modifier: Modifier, content: @Composable () -> Unit) {
+private fun SidePanel(width: Dp, active: Boolean, shown: () -> Float, modifier: Modifier, content: @Composable () -> Unit) {
     Box(
         modifier
             .fillMaxHeight()
@@ -854,6 +863,10 @@ private fun SidePanel(width: Dp, shown: () -> Float, modifier: Modifier, content
                 alpha = shown()
             }
             .background(AppColors.Surface)
+            // из открытой панели стрелки не уводят: пока она выезжала, ← ставила фокус на видео под ней, и
+            // список больше не отвечал на пульт
+            .focusProperties { onExit = { if (active && requestedFocusDirection in Arrows) cancelFocusChange() } }
+            .focusGroup()
             .padding(end = LocalOverscanPadding.current.width),
     ) { content() }
 }
@@ -904,7 +917,7 @@ fun EpisodesPanel(
         }
     }
     val total = totalFor(eps.size, ui.release?.episodesTotal) ?: eps.size
-    SidePanel(420.dp, shown, modifier) {
+    SidePanel(420.dp, active, shown, modifier) {
         Column(Modifier.fillMaxSize().padding(top = AppDimens.SafeV + 16.dp)) {
             Row(Modifier.padding(horizontal = 24.dp), verticalAlignment = Alignment.CenterVertically) {
                 Column(Modifier.weight(1f)) {
@@ -1041,7 +1054,7 @@ fun ChoicePanel(
             runCatching { selectedFocus.requestFocus() }
         }
     }
-    SidePanel(340.dp, shown, modifier) {
+    SidePanel(340.dp, active, shown, modifier) {
         Column(Modifier.fillMaxSize().padding(top = AppDimens.SafeV + 16.dp, start = 14.dp, end = 14.dp)) {
             Text(title, style = AppType.H2, modifier = Modifier.padding(horizontal = 10.dp), maxLines = 1)
             if (kind == PlayerPanel.Speed) {

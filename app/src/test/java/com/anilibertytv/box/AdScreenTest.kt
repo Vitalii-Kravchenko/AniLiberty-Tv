@@ -183,4 +183,32 @@ class AdScreenTest {
         compose.runOnUiThread { compose.activity.onBackPressedDispatcher.onBackPressed() }
         assertEquals(1, backs)
     }
+
+    /** OK без кнопки — пауза; «Продолжить» появилась под тем же нажатием, и отпускание снимало паузу само. */
+    @Test fun okPausesOnce() {
+        start(waiting)
+        fun ok(ms: Long) = compose.onRoot().performKeyInput {
+            keyDown(Key.DirectionCenter)
+            advanceEventTime(20)
+        }.also {
+            state.value = if (state.value.state.paused) waiting else paused
+            compose.waitForIdle()
+            compose.mainClock.advanceTimeBy(200)
+            compose.onRoot().performKeyInput { advanceEventTime(ms); keyUp(Key.DirectionCenter) }
+            compose.mainClock.advanceTimeBy(300)
+        }
+        ok(60)
+        assertEquals(listOf("toggle"), actions.calls)
+        assertEquals("Продолжить", focused())
+        // и если OK придержали
+        state.value = waiting
+        compose.waitForIdle()
+        compose.mainClock.advanceTimeBy(300)
+        actions.calls.clear()
+        ok(1_200)
+        assertEquals(listOf("toggle"), actions.calls)
+        // следующее нажатие — как обычно
+        press(Key.DirectionCenter)
+        assertEquals(listOf("toggle", "resume"), actions.calls)
+    }
 }

@@ -361,6 +361,9 @@ fun PlayerContent(
     // и при каждой новой ошибке: экран загрузки между ними тоже «блокирующий», и без этого ключа
     // вернувшаяся ошибка оставалась без фокуса
     LaunchedEffect(dialog, blocking, ui.problem) {
+        // панель закрываем вместе с меню: сеть пропала при открытом списке серий — после «Повторить» он
+        // оставался открытым под низом, а фокуса не было нигде
+        if (dialog || blocking) panel = null
         if (dialog) {
             controls = false
             pendingFocus = f.resume
@@ -486,6 +489,12 @@ fun PlayerContent(
                     swallowOkUp = true
                     return@onPreviewKeyEvent true
                 }
+                // кнопку придержали: перемотка идёт дальше, а ⏯ и ⏭ срабатывают один раз — раньше повторы
+                // мигали паузой и проскакивали несколько серий
+                val media = e.key == Key.MediaPlayPause || e.key == Key.MediaNext || e.key == Key.MediaPrevious
+                if (media && e.nativeKeyEvent.repeatCount > 0) return@onPreviewKeyEvent true
+                // «Продолжить с …» ждёт ответа: перематывать под вопросом нечего
+                if (dialog && (e.key == Key.MediaFastForward || e.key == Key.MediaRewind)) return@onPreviewKeyEvent true
                 when (e.key) {
                     Key.MediaPlayPause -> { actions.togglePlay(); true }
                     Key.MediaPlay -> { actions.play(); true }

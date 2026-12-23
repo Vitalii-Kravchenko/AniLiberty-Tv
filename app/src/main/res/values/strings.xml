@@ -23,6 +23,7 @@
     <string name="action_skip">Пропустить</string>
     <string name="cd_watched">Просмотрено</string>
     <string name="cd_selected">Выбрано</string>
+    <string name="cd_seek_bar">Полоса перемотки</string>
     <string name="cd_qr">QR-код: %1$s</string>
     <string name="badge_new">НОВОЕ</string>
     <string name="badge_new_episode">НОВАЯ СЕРИЯ</string>

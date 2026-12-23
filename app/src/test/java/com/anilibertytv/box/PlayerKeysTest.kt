@@ -5,7 +5,9 @@ import androidx.compose.ui.test.onNodeWithText
 import com.anilibertytv.box.feature.player.Problem
 import org.robolectric.Shadows.shadowOf
 import org.robolectric.shadows.ShadowNetwork
+import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.test.ExperimentalTestApi
 import androidx.compose.ui.test.hasContentDescription
@@ -112,6 +114,64 @@ class PlayerKeysTest {
         compose.waitForIdle()
         assertEquals(listOf("retry"), actions.calls)
         compose.onNode(isFocused() and hasText("Повторить")).assertExists()
+    }
+
+    private fun hold(key: Key) {
+        compose.onRoot().performKeyInput { keyDown(key); advanceEventTime(1_200); keyUp(key) }
+        compose.mainClock.advanceTimeBy(300)
+    }
+
+    /** Кнопку придержали: пауза — одна, а ⏭ не проскакивает серии. */
+    @Test fun heldButtonsActOnce() {
+        start()
+        press(Key.DirectionUp)
+        press(Key.DirectionUp)
+        compose.onNode(isFocused() and hasContentDescription("Полоса перемотки")).assertExists()
+        hold(Key.DirectionCenter)
+        assertEquals(listOf("toggle"), actions.calls)
+        hold(Key.MediaPlayPause)
+        assertEquals(listOf("toggle", "toggle"), actions.calls)
+        hold(Key.MediaNext)
+        assertEquals(listOf("toggle", "toggle", "next"), actions.calls)
+    }
+
+    /** ← сразу после открытия панели: она ещё выезжает, но фокус из неё не уходит. */
+    @Test fun leftWhilePanelSlidesInKeepsFocus() {
+        start()
+        press(Key.DirectionUp)
+        compose.onNode(hasContentDescription("Формат кадра")).requestFocus()
+        compose.mainClock.advanceTimeBy(100)
+        for (wait in listOf(20L, 60L, 120L, 200L)) {
+            compose.onRoot().performKeyInput { pressKey(Key.DirectionCenter) }
+            compose.mainClock.advanceTimeBy(wait)
+            press(Key.DirectionLeft)
+            compose.mainClock.advanceTimeBy(500)
+            press(Key.DirectionDown)
+            compose.onNode(isFocused() and hasText("Заполнить экран")).assertExists()
+            back()
+            compose.mainClock.advanceTimeBy(500)
+            compose.onNode(isFocused() and hasContentDescription("Формат кадра")).assertExists()
+        }
+    }
+
+    /** Сеть пропала, пока открыта панель: после «Повторить» пульт снова управляет плеером. */
+    @Test fun problemClosesPanel() {
+        var ui by mutableStateOf(Samples.player)
+        compose.setContent { AniLibertyTheme { PlayerContent(ui, tick, actions, onBack = { backs++ }, onOpenRelease = {}) } }
+        compose.mainClock.advanceTimeBy(500)
+        press(Key.DirectionUp)
+        compose.onNode(hasContentDescription("Формат кадра")).requestFocus()
+        press(Key.DirectionCenter)
+        compose.mainClock.advanceTimeBy(500)
+        ui = ui.copy(problem = Problem.Playback("ERROR", offline = true))
+        compose.mainClock.advanceTimeBy(1_000)
+        compose.onNode(isFocused() and hasText("Повторить")).assertExists()
+        ui = ui.copy(problem = null)
+        compose.mainClock.advanceTimeBy(1_000)
+        actions.calls.clear()
+        press(Key.DirectionCenter)
+        assertEquals(listOf("pause"), actions.calls)
+        compose.onNode(isFocused() and hasContentDescription("Пауза")).assertExists()
     }
 
     /** Жалоба с приставки: OK после перемотки на одной полосе ставил паузу и открывал управление. */

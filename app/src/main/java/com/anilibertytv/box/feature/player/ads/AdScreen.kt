@@ -47,6 +47,7 @@ import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.input.key.KeyEventType
 import androidx.compose.ui.input.key.key
 import androidx.compose.ui.input.key.onKeyEvent
+import androidx.compose.ui.input.key.onPreviewKeyEvent
 import androidx.compose.ui.input.key.type
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.SpanStyle
@@ -134,22 +135,34 @@ fun AdScreen(
 
     BackHandler(onBack = onBack)
 
+    // кнопка сменилась, пока OK держат («Продолжить» после паузы, «Пропустить» по времени): отпускание
+    // нажало бы уже новую — пауза тут же снималась. Такое нажатие новой кнопке не достаётся
+    val buttons = Triple(showEscape, showSkip, showResume)
+    val pressedAt = remember { arrayOfNulls<Any>(1) }
+
     Box(
         modifier
             .fillMaxSize()
             .background(Color.Black)
             .focusRequester(root)
+            .onPreviewKeyEvent { e ->
+                if (e.key != Key.DirectionCenter && e.key != Key.Enter && e.key != Key.NumPadEnter) return@onPreviewKeyEvent false
+                if (e.type == KeyEventType.KeyDown && e.nativeKeyEvent.repeatCount == 0) pressedAt[0] = buttons
+                pressedAt[0] != buttons
+            }
             .onKeyEvent { e ->
                 if (e.type != KeyEventType.KeyDown) {
                     // отпускания тоже не отдаём плееру под нами
                     return@onKeyEvent e.key != Key.Back
                 }
+                val repeat = e.nativeKeyEvent.repeatCount > 0
                 when (e.key) {
+                    Key.MediaPlayPause if repeat -> true
                     Key.MediaPlayPause -> { actions.togglePause(); true }
                     Key.MediaPlay -> { actions.resume(); true }
                     Key.MediaPause -> { actions.pause(); true }
                     // OK без кнопки в фокусе — пауза / продолжение
-                    Key.DirectionCenter, Key.Enter, Key.NumPadEnter -> { if (!s.loading) actions.togglePause(); true }
+                    Key.DirectionCenter, Key.Enter, Key.NumPadEnter -> { if (!s.loading && !repeat) actions.togglePause(); true }
                     Key.Back -> false
                     // перемотки и прочих клавиш у рекламы нет
                     else -> true
