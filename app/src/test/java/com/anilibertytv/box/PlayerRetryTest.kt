@@ -5,7 +5,6 @@ import com.anilibertytv.box.core.diag.FrameCounter
 import com.anilibertytv.box.core.designsystem.AppMotion
 import com.anilibertytv.box.core.prefetch.EpisodePrefetcher
 import com.anilibertytv.box.core.prefetch.EpisodeStore
-import com.anilibertytv.box.core.database.ProgressRepository
 import android.net.ConnectivityManager
 import android.net.NetworkCapabilities
 import android.os.Looper
@@ -66,7 +65,7 @@ class PlayerRetryTest {
     private val tokens by lazy { TokenHolder(AccountStore(context, PlainCipher)) }
     private val session by lazy { SessionRepository(tokens, AccountStore(context, PlainCipher), account) }
     /** История того, кто вошёл: первое обращение — после входа в самом тесте. */
-    private val progress by lazy { ProgressRepository(db.timecodes(), viewers = session.viewer) }
+    private val progress by lazy { progressOf(db, viewers = session.viewer) }
     private val prefs = UiPrefs(context)
 
     /** Проверка рекламы: началась и чем кончится. */
@@ -126,7 +125,7 @@ class PlayerRetryTest {
         shadowOf(cm).setNetworkCapabilities(cm.activeNetwork, caps)
     }
 
-    @After fun close() { vm.onStop(); db.close() }
+    @After fun close() { vm.onStop(); db.finish() }
 
     private fun run(ms: Long) = repeat((ms / 50).toInt()) { shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(50)); Thread.sleep(3) }
     private fun until(what: String, block: () -> Boolean) {

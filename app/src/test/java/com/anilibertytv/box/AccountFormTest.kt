@@ -10,7 +10,6 @@ import com.anilibertytv.box.core.account.SessionRepository
 import com.anilibertytv.box.core.account.SyncRepository
 import com.anilibertytv.box.core.account.TokenHolder
 import com.anilibertytv.box.core.database.ProgressDatabase
-import com.anilibertytv.box.core.database.ProgressRepository
 import com.anilibertytv.box.feature.account.AccountEdit
 import com.anilibertytv.box.feature.account.AccountSettingsViewModel
 import com.anilibertytv.shared.account.AccountApi
@@ -54,10 +53,10 @@ class AccountFormTest {
         val account = AccountApi(client, mirrors, tokens)
         val session = SessionRepository(tokens, store, account)
         val api = AniLibertyApi(client, mirrors)
-        AccountSettingsViewModel(session, account, SyncRepository(context, ProgressRepository(db.timecodes(), viewers = session.viewer), db.pending(), account, api, session))
+        AccountSettingsViewModel(session, account, SyncRepository(context, progressOf(db, viewers = session.viewer), db.pending(), account, api, session))
     }
 
-    @After fun close() = db.close()
+    @After fun close() = db.finish()
 
     private fun until(what: String, block: () -> Boolean) {
         val end = System.nanoTime() + 8_000_000_000

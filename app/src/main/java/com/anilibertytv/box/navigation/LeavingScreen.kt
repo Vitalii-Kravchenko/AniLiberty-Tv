@@ -5,9 +5,14 @@ import androidx.compose.foundation.focusGroup
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.focusProperties
+import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.input.key.key
 import androidx.compose.ui.input.key.onPreviewKeyEvent
@@ -16,6 +21,8 @@ import androidx.navigation.NavController
 import androidx.navigation.NavGraphBuilder
 import androidx.navigation.compose.composable
 import androidx.navigation.compose.currentBackStackEntryAsState
+import com.anilibertytv.box.core.designsystem.LocalScreenReturn
+import com.anilibertytv.box.core.designsystem.ScreenReturn
 
 /** Экран графа навигации: то же, что `composable<T>`, но, уходя, фокус больше не берёт ([LeavingScreen]). */
 internal inline fun <reified T : Any> NavGraphBuilder.screen(nav: NavController, noinline content: @Composable AnimatedContentScope.(NavBackStackEntry) -> Unit) =
@@ -41,7 +48,20 @@ internal fun LeavingScreen(nav: NavController, entry: NavBackStackEntry, content
     // «Назад» приходилось нажимать дважды, а у серии создавалось два плеера. Стек спрашиваем в момент
     // нажатия: до пересборки экрана проходит кадр, на приставке — длинный
     val once = Modifier.onPreviewKeyEvent { e -> e.key in OpenKeys && nav.currentBackStackEntry?.id != entry.id }
-    Box(Modifier.fillMaxSize().then(once).then(noFocus)) { content() }
+    // «Назад», пока этот экран ещё гаснет: он снова наверху, но заново не собирается. Если следующая страница
+    // успела взять фокус, просим экран вернуть его на место
+    val back = remember { ScreenReturn() }
+    val state = remember { booleanArrayOf(false, false) } // фокус внутри; экран уходил
+    LaunchedEffect(leaving) {
+        if (leaving) { state[1] = true; return@LaunchedEffect }
+        if (!state[1]) return@LaunchedEffect
+        state[1] = false
+        if (state[0]) withFrameNanos { }
+        if (!state[0]) back.times++
+    }
+    Box(Modifier.fillMaxSize().then(once).onFocusChanged { state[0] = it.hasFocus }.then(noFocus)) {
+        CompositionLocalProvider(LocalScreenReturn provides back) { content() }
+    }
 }
 
 private val OpenKeys = setOf(Key.DirectionCenter, Key.Enter, Key.NumPadEnter)

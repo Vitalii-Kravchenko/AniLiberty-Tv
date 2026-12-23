@@ -14,7 +14,6 @@ import com.anilibertytv.box.core.account.SyncRepository
 import com.anilibertytv.box.core.account.TokenHolder
 import com.anilibertytv.box.core.data.DiskCache
 import com.anilibertytv.box.core.database.ProgressDatabase
-import com.anilibertytv.box.core.database.ProgressRepository
 import com.anilibertytv.box.core.util.UiState
 import com.anilibertytv.box.feature.episodes.EpisodesViewModel
 import com.anilibertytv.box.feature.release.ReleaseSnapshot
@@ -66,7 +65,7 @@ class EpisodesOfflineTest {
         val account = AccountApi(client, mirrors, tokens)
         val session = SessionRepository(tokens, store, account)
         val api = AniLibertyApi(client, mirrors)
-        val progress = ProgressRepository(db.timecodes(), viewers = session.viewer)
+        val progress = progressOf(db, viewers = session.viewer)
         val sync = SyncRepository(context, progress, db.pending(), account, api, session)
         return EpisodesViewModel(SavedStateHandle(mapOf("idOrAlias" to "alias")), api, progress, session, sync, disk, context)
     }
@@ -82,7 +81,7 @@ class EpisodesOfflineTest {
     }
 
     @Before fun clean() = runBlocking { disk.clear() }
-    @After fun close() = db.close()
+    @After fun close() = db.finish()
 
     private fun until(what: String, block: () -> Boolean) {
         val end = System.currentTimeMillis() + 8_000

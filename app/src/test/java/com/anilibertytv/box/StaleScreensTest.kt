@@ -13,7 +13,6 @@ import com.anilibertytv.box.core.account.TokenHolder
 import com.anilibertytv.box.core.data.CoverStore
 import com.anilibertytv.box.core.data.DiskCache
 import com.anilibertytv.box.core.data.FranchiseCovers
-import com.anilibertytv.box.core.database.ProgressRepository
 import com.anilibertytv.box.core.database.ProgressDatabase
 import com.anilibertytv.box.core.datastore.UiPrefs
 import com.anilibertytv.box.core.util.Freshness
@@ -107,10 +106,10 @@ class StaleScreensTest {
     private val account = AccountApi(client, mirrors, tokens)
     private val session = SessionRepository(tokens, store, account)
     private val library = LibraryRepository(account, session, disk)
-    private val progress = ProgressRepository(db.timecodes(), viewers = session.viewer)
+    private val progress = progressOf(db, viewers = session.viewer)
 
     @Before fun clean() { runBlocking { disk.clear() }; Freshness.clock = { now } }
-    @After fun close() { Freshness.clock = System::currentTimeMillis; db.close() }
+    @After fun close() { Freshness.clock = System::currentTimeMillis; db.finish() }
 
     private fun until(what: String, block: () -> Boolean) {
         val end = System.nanoTime() + 8_000_000_000

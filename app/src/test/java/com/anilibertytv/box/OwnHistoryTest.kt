@@ -13,7 +13,6 @@ import com.anilibertytv.box.core.account.SyncRepository
 import com.anilibertytv.box.core.account.TokenHolder
 import com.anilibertytv.box.core.database.PendingTimecodeEntity
 import com.anilibertytv.box.core.database.ProgressDatabase
-import com.anilibertytv.box.core.database.ProgressRepository
 import com.anilibertytv.box.core.data.DiskCache
 import com.anilibertytv.box.core.database.Viewer
 import com.anilibertytv.box.feature.screensaver.ScreensaverRepository
@@ -113,7 +112,7 @@ class OwnHistoryTest {
         private val api = AccountApi(client, mirrors, tokens)
         private val content = AniLibertyApi(client, mirrors)
         val session = SessionRepository(tokens, store, api)
-        val progress = ProgressRepository(db.timecodes(), viewers = session.viewer)
+        val progress = progressOf(db, viewers = session.viewer)
         val sync = SyncRepository(context, progress, db.pending(), api, content, session)
         val library by lazy { LibraryRepository(api, session, DiskCache(context)) }
         val saver by lazy { ScreensaverRepository(content, api, session, progress, DiskCache(context), context) }
@@ -133,7 +132,7 @@ class OwnHistoryTest {
     }
 
     @Before fun guest() = runBlocking { store.setToken(null) }
-    @After fun close() { runBlocking { store.setToken(null) }; db.close() }
+    @After fun close() { runBlocking { store.setToken(null) }; db.finish() }
 
     private suspend fun until(what: String, block: suspend () -> Boolean) = runCatching { withTimeout(8_000) { while (!block()) delay(20) } }
         .getOrElse { throw AssertionError("не дождались: $what; на сайте $site") }

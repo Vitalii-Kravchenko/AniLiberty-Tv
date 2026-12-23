@@ -2,6 +2,7 @@ package com.anilibertytv.box.core.database
 
 import android.database.SQLException
 import android.util.Log
+import androidx.annotation.VisibleForTesting
 import com.anilibertytv.box.core.util.BoxClock
 import com.anilibertytv.shared.progress.ContinueItem
 import com.anilibertytv.shared.progress.ContinueWatching
@@ -12,6 +13,7 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.cancelAndJoin
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableSharedFlow
@@ -25,6 +27,7 @@ import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.retryWhen
+import kotlinx.coroutines.job
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
@@ -80,6 +83,10 @@ class ProgressRepository(
             }
         }
     }
+
+    /** Останавливает фоновые записи и ждёт начатую. Нужно тестам: базу закрывают только они. */
+    @VisibleForTesting
+    suspend fun stop() = scope.coroutineContext.job.cancelAndJoin()
 
     /** Чья история сейчас; null — ещё не знаем. */
     val current: StateFlow<Int?> get() = _viewer

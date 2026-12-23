@@ -14,7 +14,6 @@ import com.anilibertytv.box.core.account.TokenHolder
 import com.anilibertytv.box.core.data.DiskCache
 import com.anilibertytv.box.core.database.PendingTimecodeEntity
 import com.anilibertytv.box.core.database.ProgressDatabase
-import com.anilibertytv.box.core.database.ProgressRepository
 import com.anilibertytv.shared.account.ProfileDto
 import com.anilibertytv.shared.account.AccountApi
 import com.anilibertytv.shared.account.CollectionType
@@ -60,7 +59,7 @@ class OfflineAccountTest {
     private val disk = DiskCache(context)
     private val db = Room.inMemoryDatabaseBuilder(context, ProgressDatabase::class.java).allowMainThreadQueries().build()
     /** История аккаунта 7 мимо приложения: что было на приставке до запуска и что стало. */
-    private val progress = ProgressRepository(db.timecodes(), viewers = flowOf(7))
+    private val progress = progressOf(db, viewers = flowOf(7))
 
     @Volatile private var online = true
     /** Сессию закрыли на сайте. */
@@ -117,12 +116,12 @@ class OfflineAccountTest {
         private val api = AccountApi(client, MirrorManager(listOf("https://aniliberty.top")), tokens)
         val session = SessionRepository(tokens, store, api)
         val library by lazy { LibraryRepository(api, session, disk, back) }
-        val progress = ProgressRepository(db.timecodes(), viewers = session.viewer)
+        val progress = progressOf(db, viewers = session.viewer)
         val sync by lazy { SyncRepository(context, progress, db.pending(), api, AniLibertyApi(client, MirrorManager(listOf("https://aniliberty.top"))), session) }
     }
 
     @Before fun signedIn() = runBlocking { disk.clear(); store.setToken("t"); Unit }
-    @After fun close() = db.close()
+    @After fun close() = db.finish()
 
     private suspend fun until(what: String, block: suspend () -> Boolean) = runCatching { withTimeout(8_000) { while (!block()) delay(20) } }
         .getOrElse { throw AssertionError("не дождались: $what; ушло $sent, в очереди ${db.pending().all(7)}") }

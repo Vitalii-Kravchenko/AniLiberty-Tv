@@ -20,8 +20,10 @@ import com.anilibertytv.box.feature.common.ConfirmDialog
 import com.anilibertytv.box.feature.profile.ProfileAvatar
 import com.anilibertytv.shared.account.ProfileDto
 import androidx.compose.ui.focus.focusRestorer
+import com.anilibertytv.box.core.designsystem.OnScreenReturn
 import com.anilibertytv.box.core.designsystem.requestFocusAfterFrame
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.FocusDirection
 import androidx.compose.ui.input.key.Key
@@ -239,6 +241,7 @@ fun SettingsContent(
     OnPageStart(RailItem.Settings) {
         sectionFocus.requestFocusAfterFrame()
     }
+    OnScreenReturn { if (!backFromTeam) sectionFocus.requestFocusAfterFrame() }
     Row(Modifier.fillMaxSize().padding(start = AppDimens.SafeH, top = AppDimens.SafeV, end = AppDimens.SafeH)) {
         // левая колонка: разделы; фокус на разделе сразу показывает его справа
         Column(Modifier.width(300.dp).fillMaxHeight()) {
@@ -504,12 +507,14 @@ private fun AboutPane(
     entry: FocusRequester? = null,
 ) {
     val teamFocus = remember { FocusRequester() }
-    LaunchedEffect(Unit) {
-        if (restoreTeam) {
-            teamFocus.requestFocusAfterFrame()
-            onTeamRestored()
-        }
+    val back by rememberUpdatedState(restoreTeam)
+    suspend fun toTeam() {
+        if (!back) return
+        teamFocus.requestFocusAfterFrame()
+        onTeamRestored()
     }
+    LaunchedEffect(Unit) { toTeam() }
+    OnScreenReturn { toTeam() }
     Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).followFocus().padding(bottom = AppDimens.SafeV)) {
         VersionHeader(diag.frameCounter, diagActions::toggleFrameCounter)
         Spacer(Modifier.height(13.dp))

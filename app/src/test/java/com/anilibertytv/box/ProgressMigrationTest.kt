@@ -5,7 +5,6 @@ import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.anilibertytv.box.core.database.PendingTimecodeEntity
 import com.anilibertytv.box.core.database.ProgressDatabase
-import com.anilibertytv.box.core.database.ProgressRepository
 import com.anilibertytv.box.core.database.Viewer
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.first
@@ -62,7 +61,7 @@ class ProgressMigrationTest {
         }
         val db = ProgressDatabase.create(context)
         val who = MutableStateFlow<Int?>(null)
-        val progress = ProgressRepository(db.timecodes(), viewers = who)
+        val progress = progressOf(db, viewers = who)
         who.value = 7
         assertEquals(listOf("e1"), progress.all().map { it.episodeId })
         assertEquals("e2", progress.get("e1")?.nextEpisodeId)
@@ -70,6 +69,6 @@ class ProgressMigrationTest {
         who.value = Viewer.GUEST
         progress.current.first { it == Viewer.GUEST }
         assertEquals(emptyList<String>(), progress.all().map { it.episodeId })
-        db.close()
+        db.finish()
     }
 }

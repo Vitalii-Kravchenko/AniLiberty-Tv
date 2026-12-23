@@ -631,7 +631,9 @@ fun AppScaffold(
             // старый экран, пока гаснет, ещё держит фокус — это не «новый экран взял фокус».
             // Ждём, пока он его отпустит; не отпустил за 1 с — фокус перешёл сразу на новый
             val dropped = withTimeoutOrNull(1_000) { snapshotFlow { contentFocused }.first { !it } } != null
-            if (dropped) snapshotFlow { contentFocused || !railLocked }.first { it }
+            // экран загрузился, а фокус не взял или тут же потерял: раньше его не было до конца замка, 15 с.
+            // Раз в 2 с ставим сами; пока страница грузится, вставать не на что, а уходящая фокус не берёт
+            if (dropped) while (withTimeoutOrNull(2_000) { snapshotFlow { contentFocused || !railLocked }.first { it } } == null) runCatching { contentFocus.requestFocus() }
         }
         railLocked = false
         if (!contentFocused && !railFocused) runCatching { contentFocus.requestFocus() }

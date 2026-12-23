@@ -18,7 +18,6 @@ import com.anilibertytv.box.core.account.SessionRepository
 import com.anilibertytv.box.core.account.TokenHolder
 import com.anilibertytv.box.core.data.DiskCache
 import com.anilibertytv.box.core.database.ProgressDatabase
-import com.anilibertytv.box.core.database.ProgressRepository
 import com.anilibertytv.box.core.datastore.UiPrefs
 import com.anilibertytv.box.core.tvhome.ChannelPublisher
 import com.anilibertytv.box.core.tvhome.ContinueArt
@@ -109,7 +108,7 @@ class TvChannelTest {
         val tokens = TokenHolder(store)
         val account = AccountApi(client, mirrors, tokens)
         val session = SessionRepository(tokens, store, account)
-        val progress = ProgressRepository(db.timecodes(), viewers = session.viewer)
+        val progress = progressOf(db, viewers = session.viewer)
         val prefs = UiPrefs(context)
         ChannelPublisher(
             context, AniLibertyApi(client, mirrors), session, LibraryRepository(account, session, DiskCache(context)), progress, prefs,
@@ -122,7 +121,7 @@ class TvChannelTest {
         tv = Robolectric.setupContentProvider(FakeTvProvider::class.java, "android.media.tv")
     }
 
-    @After fun close() = db.close()
+    @After fun close() = db.finish()
 
     @Test fun simultaneousUpdatesMakeOneChannel() = runBlocking {
         assertTrue(channel.supported)

@@ -12,6 +12,7 @@ import com.anilibertytv.box.core.datastore.HomeRow
 import com.anilibertytv.shared.model.VideoDto
 
 import com.anilibertytv.box.core.designsystem.VideoCard
+import com.anilibertytv.box.core.designsystem.OnScreenReturn
 import com.anilibertytv.box.core.designsystem.rememberFocusMemory
 
 import androidx.compose.ui.graphics.vector.ImageVector
@@ -373,6 +374,7 @@ private fun HomeLoaded(
         if (left != null) listState.scrollToItem(0)
         watch.requestFocusAfterFrame()
     }
+    OnScreenReturn { if (!restore.requestFocusAfterFrame()) watch.requestFocusAfterFrame() }
     // «Главная» выбрана в боковом меню (§4.2): наверх, первый слайд, фокус на «Смотреть»
     OnPageStart(RailItem.Home) {
         slide = 0

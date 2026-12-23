@@ -13,7 +13,6 @@ import com.anilibertytv.box.core.account.TokenHolder
 import com.anilibertytv.box.core.ads.AdsRepository
 import com.anilibertytv.box.core.data.DiskCache
 import com.anilibertytv.box.core.database.ProgressDatabase
-import com.anilibertytv.box.core.database.ProgressRepository
 import com.anilibertytv.box.core.diag.AppLog
 import com.anilibertytv.box.feature.screensaver.ScreensaverRepository
 import com.anilibertytv.shared.account.AccountApi
@@ -90,7 +89,7 @@ class ColdStartAccountTest {
     }
 
     @After fun close() {
-        db.close()
+        db.finish()
         // хранилище аккаунта общее для тестов одного процесса: следующему нужен гость
         runBlocking { AccountStore(context, PlainCipher).setToken(null) }
     }
@@ -112,7 +111,7 @@ class ColdStartAccountTest {
     /** Системная заставка показывает «Моё», а не список гостя. */
     @Test fun saverShowsMine() {
         val session = session()
-        val saver = ScreensaverRepository(api, account, session, ProgressRepository(db.timecodes(), viewers = session.viewer), DiskCache(context), context)
+        val saver = ScreensaverRepository(api, account, session, progressOf(db, viewers = session.viewer), DiskCache(context), context)
         val items = runBlocking { saver.items(frames = false) }
         assertEquals(items.toString(), listOf(SaverSource.Favorite, SaverSource.Season), items.map { it.source })
     }

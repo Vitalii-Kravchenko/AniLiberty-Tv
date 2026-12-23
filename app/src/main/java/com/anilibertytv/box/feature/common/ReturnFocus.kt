@@ -10,6 +10,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.focus.FocusRequester
 import com.anilibertytv.box.core.designsystem.FocusMemory
 import com.anilibertytv.box.core.designsystem.LocalDpadHold
+import com.anilibertytv.box.core.designsystem.OnScreenReturn
 import com.anilibertytv.box.core.designsystem.requestFocusAfterFrame
 import kotlinx.coroutines.delay
 
@@ -79,5 +80,6 @@ fun <T : Any> returnFocus(
         }
         returning = false
     }
+    OnScreenReturn { if (memory.value == null || !restore.requestFocusAfterFrame()) otherwise.requestFocusAfterFrame() }
     return returning
 }

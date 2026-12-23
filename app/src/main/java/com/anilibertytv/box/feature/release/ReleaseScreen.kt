@@ -12,6 +12,7 @@ import androidx.compose.ui.input.key.type
 import androidx.compose.ui.input.key.KeyEventType
 import androidx.compose.ui.input.key.onPreviewKeyEvent
 import com.anilibertytv.box.core.designsystem.rememberImageRequest
+import com.anilibertytv.box.core.designsystem.OnScreenReturn
 import com.anilibertytv.box.core.designsystem.rememberFocusMemory
 import com.anilibertytv.box.core.designsystem.AppDialog
 import com.anilibertytv.box.core.designsystem.requestFocusAfterFrame
@@ -294,6 +295,10 @@ private fun ReleaseLoaded(
     // первому эпизоду раньше, и он принимался за место, с которого ушли
     val left = remember { lastFocus }
     val window = LocalWindowInfo.current
+    // есть ли фокус на странице прямо сейчас. [lastFocus] помнит последнее место и тогда, когда фокус отобрали:
+    // после «О релизе» в плеере страница считала, что стоит на «Смотреть», а его не было нигде (Reports #140)
+    val inside = remember { booleanArrayOf(false) }
+    OnScreenReturn { if (!restore.requestFocusAfterFrame()) main.requestFocusAfterFrame() }
     LaunchedEffect(Unit) {
         // фокус — туда, где был до плеера; иначе на главную кнопку
         var target = restore
@@ -322,7 +327,7 @@ private fun ReleaseLoaded(
         repeat(180) {
             withFrameNanos { }
             if (pressed) return@LaunchedEffect
-            if (lastFocus?.let(there) != true) {
+            if (!inside[0] || lastFocus?.let(there) != true) {
                 stable = 0
                 runCatching { target.requestFocus() }
             } else if (window.isWindowFocused && ++stable >= 20) {
@@ -336,7 +341,7 @@ private fun ReleaseLoaded(
     val cover = r.backgroundCovers.firstOrNull { !it.preview.isNullOrBlank() }
     val backdrop = cover?.preview ?: r.episodes.lastOrNull()?.preview?.best() ?: r.poster?.small()
 
-    Box(Modifier.fillMaxSize().onPreviewKeyEvent { if (it.type == KeyEventType.KeyDown) pressed = true; false }) {
+    Box(Modifier.fillMaxSize().onFocusChanged { inside[0] = it.hasFocus }.onPreviewKeyEvent { if (it.type == KeyEventType.KeyDown) pressed = true; false }) {
         HeroBackdrop(backdrop, placeholder = cover?.thumbnail)
         CompositionLocalProvider(LocalBringIntoViewSpec provides NoAutoScroll) {
             LazyColumn(

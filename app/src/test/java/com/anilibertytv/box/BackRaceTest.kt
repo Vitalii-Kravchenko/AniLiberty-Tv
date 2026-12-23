@@ -64,6 +64,9 @@ class BackRaceTest {
     @get:Rule val compose = createAndroidComposeRule<ComponentActivity>()
 
     private lateinit var nav: NavHostController
+
+    /** Через сколько загрузится релиз: 0 — уже был открыт и лежит в памяти. */
+    private var loadMs = 500L
     private val items = (Samples.others + Samples.others + listOf(Samples.release)).mapIndexed { i, r -> r.copy(id = 500 + i) }
 
     private fun route() = nav.currentBackStackEntry?.destination?.route
@@ -99,8 +102,8 @@ class BackRaceTest {
                         composable("home") { Column { AppButton("Главная-кнопка", {}) } }
                         composable("catalog") { e -> LeavingScreen(nav, e) { CatalogContent(UiState.Content(refs), CatalogFilter(), PagedState(items = items, total = items.size), false, actions) } }
                         composable("release") { e -> LeavingScreen(nav, e) {
-                            var loaded by remember { mutableStateOf(false) }
-                            LaunchedEffect(Unit) { delay(500); loaded = true }
+                            var loaded by remember { mutableStateOf(loadMs == 0L) }
+                            LaunchedEffect(Unit) { delay(loadMs); loaded = true }
                             if (loaded) {
                                 val main = remember { FocusRequester() }
                                 Column { AppButton("Смотреть", {}, Modifier.focusRequester(main)) }
@@ -113,7 +116,17 @@ class BackRaceTest {
         }
     }
 
-    @Test fun backRightAfterOpenReturnsToSection() {
+    @Test fun backRightAfterOpenReturnsToSection() = backRace()
+
+    /**
+     * Релиз уже в памяти: он берёт фокус, пока каталог ещё гаснет. «Назад» в эти же мгновения — каталог не
+     * собирается заново, и фокус на карточку вернуть было некому (Reports #140).
+     */
+    @Test fun backWhenReleaseIsAlreadyLoaded() { loadMs = 0; backRace() }
+
+    @Test fun backWhenReleaseLoadsFast() { loadMs = 60; backRace() }
+
+    private fun backRace() {
         show()
         compose.runOnUiThread { nav.navigate("catalog") }
         compose.waitForIdle()

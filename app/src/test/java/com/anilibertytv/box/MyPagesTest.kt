@@ -91,7 +91,7 @@ class MyPagesTest {
         val account = AccountApi(client, mirrors, tokens)
         session = SessionRepository(tokens, store, account)
         library = LibraryRepository(account, session, disk)
-        progress = ProgressRepository(db.timecodes(), viewers = session.viewer)
+        progress = progressOf(db, viewers = session.viewer)
         return MyViewModel(
             saved, account, library,
             SyncRepository(context, progress, db.pending(), account, AniLibertyApi(client, mirrors), session), progress, session, disk,
@@ -100,7 +100,7 @@ class MyPagesTest {
     private val shown get() = vm.page.value.releases.items.map { it.release.id }
 
     @Before fun guest() = runBlocking { disk.clear(); store.setToken(null); Unit }
-    @After fun close() = db.close()
+    @After fun close() = db.finish()
 
     private fun until(what: String, block: () -> Boolean) {
         val end = System.currentTimeMillis() + 8_000

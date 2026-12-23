@@ -96,7 +96,7 @@ class ReleaseAccountTest {
         val tokens = TokenHolder(store)
         val account = AccountApi(client, mirrors, tokens)
         val session = SessionRepository(tokens, store, account)
-        progress = ProgressRepository(db.timecodes(), viewers = session.viewer)
+        progress = progressOf(db, viewers = session.viewer)
         val log = AppLog(context)
         val noNet = OkHttpClient.Builder().addInterceptor {
             if (it.request().url.encodedPath.endsWith(".m3u8")) warmed.incrementAndGet()
@@ -111,7 +111,7 @@ class ReleaseAccountTest {
     }
 
     @Before fun signedIn() = runBlocking { disk.clear(); store.setToken("t"); Unit }
-    @After fun close() = db.close()
+    @After fun close() = db.finish()
 
     private fun until(what: String, block: () -> Boolean) {
         val end = System.currentTimeMillis() + 8_000
