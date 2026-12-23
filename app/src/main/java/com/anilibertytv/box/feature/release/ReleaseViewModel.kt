@@ -112,16 +112,26 @@ class ReleaseViewModel @Inject constructor(
 
     private val accountFresh = Freshness(SyncRepository.PULL_INTERVAL_MS)
 
+    /** Страница на экране: под плеером она остаётся жить, но готовить старт уже не должна. */
+    private val visible = MutableStateFlow(false)
+
     /**
      * Страница снова на экране: показана давно (телевизор выключали) — могла выйти новая серия,
      * а за это время аниме могли смотреть с телефона: прогресс, оценка и ♥ — из аккаунта.
      */
     fun onShown() {
+        visible.value = true
         if (fresh.stale()) load(force = true)
         if (accountMissed || accountFresh.stale()) {
             onAccount()
             viewModelScope.launch { runCatching { library.refreshIfNeeded() } }
         }
+    }
+
+    /** Открыли плеер или ушли дальше: «быстрый старт» больше не нужен, интернет — плееру. */
+    fun onHidden() {
+        visible.value = false
+        warmup.stop()
     }
 
     private val releaseId: Int get() = (_state.value as? UiState.Content)?.data?.release?.id ?: 0
@@ -155,11 +165,12 @@ class ReleaseViewModel @Inject constructor(
         viewModelScope.launch {
             _state.filterIsInstance<UiState.Content<ReleaseData>>().map { it.data.release }.distinctUntilChanged().collect { progress.learnNext(listOf(it)) }
         }
-        // быстрый старт (§14 п.2): серия главной кнопки готовится, пока зритель читает описание
+        // быстрый старт (§14 п.2): серия главной кнопки готовится, пока зритель читает описание. Только пока
+        // страница на экране: плеер пишет место каждые 5 с, и на каждую запись серия качалась заново
         viewModelScope.launch {
-            combine(_state.filterIsInstance<UiState.Content<ReleaseData>>().map { it.data.release }, timecodes) { r, tcs -> playTarget(r, tcs) }
+            combine(_state.filterIsInstance<UiState.Content<ReleaseData>>().map { it.data.release }, timecodes, visible) { r, tcs, shown -> if (shown) playTarget(r, tcs) else null }
                 .distinctUntilChanged()
-                .collect { t -> if (t != null) warmup.warm(t.first, t.second) }
+                .collect { t -> if (t != null && visible.value) warmup.warm(t.first, t.second) }
         }
         // вошли уже на странице: подтягиваем оценку и прогресс
         viewModelScope.launch { session.onSignedIn.collect { onAccount() } }

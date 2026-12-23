@@ -92,6 +92,17 @@ class PlaybackWarmup @Inject constructor(
         }
     }
 
+    /**
+     * Начали смотреть или ушли со страницы: дальше качает сам плеер, а вдвоём они тянули бы одно и то же.
+     * Что успело лечь на диск, плеер возьмёт оттуда.
+     */
+    fun stop() = synchronized(this) {
+        // не доготовили — вернутся на страницу, начнём снова
+        if (job?.isActive == true) last = null
+        job?.cancel()
+        job = null
+    }
+
     private suspend fun run(ep: EpisodeDto, startSec: Int) {
         try {
             val q = PlaybackQuality.pick(ep, prefs.playerNow().quality, store.completeHeight(ep.id)) { PlaybackQuality.auto(context) } ?: return
@@ -118,8 +129,9 @@ class PlaybackWarmup @Inject constructor(
                 runInterruptible { writer.cache() }
             } finally {
                 handle.dispose()
+                // и начатое тоже: иначе обрывки копились бы до следующего запуска
+                remember(key)
             }
-            remember(key)
         } catch (e: CancellationException) {
             throw e
         } catch (e: Exception) {

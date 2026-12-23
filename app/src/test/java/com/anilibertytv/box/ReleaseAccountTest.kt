@@ -27,6 +27,7 @@ import com.anilibertytv.shared.account.AccountApi
 import com.anilibertytv.shared.api.AniLibertyApi
 import com.anilibertytv.shared.api.createHttpClient
 import com.anilibertytv.shared.mirror.MirrorManager
+import com.anilibertytv.shared.progress.LocalTimecode
 import io.ktor.client.engine.mock.MockEngine
 import io.ktor.client.engine.mock.respond
 import io.ktor.http.HttpHeaders
@@ -62,6 +63,8 @@ class ReleaseAccountTest {
     @Volatile private var onRating: suspend () -> Unit = {}
     @Volatile private var seen = "[]"
     private val favorites = CompletableDeferred<String>()
+    /** Сколько раз «быстрый старт» брал список серии. */
+    private val warmed = java.util.concurrent.atomic.AtomicInteger(0)
 
     private val client = createHttpClient(
         MockEngine { req ->
@@ -73,7 +76,7 @@ class ReleaseAccountTest {
                 path.endsWith("/recommended") -> respond("""[{"id":11,"alias":"a11"}]""", HttpStatusCode.OK, json)
                 "/franchises/release/" in path -> respond("""[{"id":"f1","name":"Франшиза"}]""", HttpStatusCode.OK, json)
                 path.endsWith("/favorites/ids") -> respond(favorites.await(), HttpStatusCode.OK, json)
-                path.endsWith("/anime/releases/9") -> respond("""{"id":9,"alias":"alias","added_in_users_favorites":$added,"episodes":[{"id":"e1","ordinal":1,"duration":1400}]}""", HttpStatusCode.OK, json)
+                path.endsWith("/anime/releases/9") -> respond("""{"id":9,"alias":"alias","added_in_users_favorites":$added,"episodes":[{"id":"e1","ordinal":1,"duration":1400,"hls_720":"https://cache.libria.fun/videos/media/ts/9/1/720/abc.m3u8"}]}""", HttpStatusCode.OK, json)
                 path.endsWith("/releases/9/rating") -> { val s = score; onRating(); respond("""{"release_id":9,"score":$s}""", HttpStatusCode.OK, json) }
                 path.endsWith("/releases/9/episodes/timecodes") -> respond(seen, HttpStatusCode.OK, json)
                 else -> respond("[]", HttpStatusCode.OK, json)
@@ -90,7 +93,10 @@ class ReleaseAccountTest {
         val session = SessionRepository(tokens, store, account)
         val progress = ProgressRepository(db.timecodes())
         val log = AppLog(context)
-        val noNet = OkHttpClient.Builder().addInterceptor { throw IOException("нет сети") }.build()
+        val noNet = OkHttpClient.Builder().addInterceptor {
+            if (it.request().url.encodedPath.endsWith(".m3u8")) warmed.incrementAndGet()
+            throw IOException("нет сети")
+        }.build()
         ReleaseViewModel(
             SavedStateHandle(mapOf("idOrAlias" to "9")), api, progress, ContentRepository(api, disk),
             LibraryRepository(account, session, disk), SyncRepository(context, progress, db.pending(), account, api, session), session,
@@ -144,6 +150,25 @@ class ReleaseAccountTest {
         try { vm.onShown() } finally { com.anilibertytv.box.core.util.Freshness.clock = System::currentTimeMillis }
         until("прогресс с телефона") { vm.timecodes.value["e1"]?.positionSec == 700 }
         until("оценка с телефона") { vm.account.value.rating == 5 }
+    }
+
+    /** Плеер пишет место каждые 5 с, а страница осталась под ним: «быстрый старт» качал всю серию второй раз. */
+    @Test fun nothingIsPreparedUnderPlayer() {
+        val seen = ProgressRepository(db.timecodes())
+        fun watchedTo(sec: Int) {
+            runBlocking { seen.save(LocalTimecode("e1", 9, "alias", "Аниме", null, "1", null, null, sec, 1400, false, System.currentTimeMillis())) }
+            until("место $sec") { vm.timecodes.value["e1"]?.positionSec == sec }
+            repeat(10) { shadowOf(Looper.getMainLooper()).idle(); Thread.sleep(20) }
+        }
+        until("страница") { vm.state.value is UiState.Content }
+        vm.onShown()
+        until("старт готовится") { warmed.get() == 1 }
+        vm.onHidden()
+        listOf(100, 105, 110, 115).forEach(::watchedTo)
+        assertEquals("под плеером", 1, warmed.get())
+        // вернулись: главная кнопка — уже с нового места
+        vm.onShown()
+        until("старт с нового места") { warmed.get() == 2 }
     }
 
     /** Оценку поставили раньше, чем пришла прежняя: новая остаётся. */

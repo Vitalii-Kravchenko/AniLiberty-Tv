@@ -557,6 +557,29 @@ class ReportsNetwork : ReportsDiskBase() {
                 "страница открылась сама через ${(SystemClock.elapsedRealtime() - t) / 1000} с, фокус: ${focusOnScreen("после ошибки").take(40)}"
             } finally { host("unblock") }
         }
+        item("58.1", "Серию включили со страницы аниме: она качается один раз") {
+            host("unblock"); home()
+            // три минуты: «Серии заранее» ещё молчат, качает только плеер
+            fun watch(): Pair<Double, Int> {
+                SystemClock.sleep(50_000)
+                val a = position(); val rate = speed(110_000)
+                return rate to position() - a
+            }
+            play(alias, ep3, 200, "серия")
+            val direct = watch()
+            stop()
+            link("anilibertytv://release/$alias")
+            need(By.textStartsWith("Продолжить"), "кнопка «Продолжить»", 60_000)
+            SystemClock.sleep(3_000)
+            check("Продолжить" in focusWords()) { "фокус: ${focusWords()}" }
+            tap(ok, 3_000)
+            awaitProgress(-3, 60_000)
+            val page = watch()
+            val text = "по ссылке %.1f Мбит/с (${direct.second} с серии), со страницы %.1f Мбит/с (${page.second} с)".format(direct.first, page.first)
+            check(direct.second > 90 && page.second > 90) { "серия стояла: $text" }
+            check(page.first < direct.first * 1.4) { "лишнее: $text" }
+            text
+        }
         item("47.3", "Медленный интернет: загрузка не мешает текущей серии") {
             host("unblock"); offline(); online()
             host("speed 5")

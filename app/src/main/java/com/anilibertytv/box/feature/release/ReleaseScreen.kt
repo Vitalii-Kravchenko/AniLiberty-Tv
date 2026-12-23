@@ -161,7 +161,7 @@ fun ReleaseScreen(
     }
     LifecycleResumeEffect(Unit) {
         viewModel.onShown()
-        onPauseOrDispose { }
+        onPauseOrDispose { viewModel.onHidden() }
     }
     ReleaseContent(state, tc, { viewModel.load(force = true) }, onPlay, onOpenRelease, onLogin, onEpisodes, onFranchise, onTeam, account, actions, menu)
 }
