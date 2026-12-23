@@ -1,6 +1,7 @@
 package com.anilibertytv.shared.api
 
 import com.anilibertytv.shared.catalog.CatalogFilter
+import com.anilibertytv.shared.catalog.tidy
 import com.anilibertytv.shared.mirror.MirrorCheck
 import com.anilibertytv.shared.mirror.MirrorManager
 import io.ktor.client.plugins.ResponseException
@@ -141,7 +142,7 @@ class AniLibertyApi(
         }
 
     /** Франшизы, в которые входит релиз (обычно одна или ни одной). */
-    suspend fun franchisesOf(releaseId: Int): List<FranchiseDto> = get("/anime/franchises/release/$releaseId")
+    suspend fun franchisesOf(releaseId: Int): List<FranchiseDto> = get<List<FranchiseDto>>("/anime/franchises/release/$releaseId").map { it.tidy() }
 
     // ── Этап 2: каталог, поиск, расписание, жанры, франшизы, видео, команда ──
 
@@ -208,7 +209,7 @@ class AniLibertyApi(
     suspend fun franchises(): List<FranchiseDto> = get("/anime/franchises")
 
     /** Франшиза со всеми частями по порядку. */
-    suspend fun franchise(id: String): FranchiseDto = get("/anime/franchises/$id")
+    suspend fun franchise(id: String): FranchiseDto = get<FranchiseDto>("/anime/franchises/$id").tidy()
 
     /** Ролики «Видео AniLiberty» (§4.3), новые сверху. */
     suspend fun videos(limit: Int = 20): List<VideoDto> = get("/media/videos") { parameter("limit", limit) }
