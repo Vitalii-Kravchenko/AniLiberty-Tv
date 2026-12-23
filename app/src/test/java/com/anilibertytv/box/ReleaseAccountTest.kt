@@ -62,6 +62,8 @@ class ReleaseAccountTest {
     @Volatile private var score = 8
     @Volatile private var onRating: suspend () -> Unit = {}
     @Volatile private var seen = "[]"
+    /** Запрос страницы аниме, пойманный здесь, ждёт — и падает, как только позволят. */
+    @Volatile private var stuck: CompletableDeferred<Unit>? = null
     private val favorites = CompletableDeferred<String>()
     /** Сколько раз «быстрый старт» брал список серии. */
     private val warmed = java.util.concurrent.atomic.AtomicInteger(0)
@@ -69,6 +71,7 @@ class ReleaseAccountTest {
     private val client = createHttpClient(
         MockEngine { req ->
             val path = req.url.encodedPath
+            if (path.endsWith("/anime/releases/9")) stuck?.also { stuck = null }?.let { it.await(); throw IOException("не дождались ответа") }
             if (!accountOnline && ("/users/me/" in path || path.endsWith("/rating"))) throw IOException("нет сети")
             val rest = path.endsWith("/recommended") || "/franchises/release/" in path
             if (!restOnline && rest) throw IOException("не ответил")
@@ -127,6 +130,22 @@ class ReleaseAccountTest {
         vm.toggleFavorite()
         until("♥ снято") { !vm.account.value.favorite }
         assertEquals(99, vm.account.value.favorites)
+    }
+
+    /** Wi-Fi пропал посреди запроса и вернулся: новый запрос ответил, а старый потом упал — «Нет соединения» не нужно. */
+    @Test fun lateFailureDoesNotShowOffline() {
+        fun page() = (vm.state.value as? UiState.Content)?.data
+        until("страница") { page() != null }
+        val old = CompletableDeferred<Unit>()
+        stuck = old
+        vm.load(force = true)
+        until("первый запрос ушёл") { stuck == null }
+        added = 200
+        vm.load(force = true)
+        until("второй ответил") { page()?.release?.favorites == 200 }
+        old.complete(Unit)
+        repeat(20) { shadowOf(Looper.getMainLooper()).idle(); Thread.sleep(20) }
+        assertEquals(false, page()?.offline)
     }
 
     /** Страницу перечитали, а «Похожие» и франшиза не ответили: ряды остаются, как были. */

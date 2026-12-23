@@ -60,6 +60,7 @@ import com.anilibertytv.shared.image.ImageUrlResolver
 import com.anilibertytv.shared.model.FranchiseDto
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -77,11 +78,15 @@ class FranchiseViewModel @Inject constructor(
     private val _state = MutableStateFlow<UiState<FranchiseDto>>(UiState.Loading)
     val state: StateFlow<UiState<FranchiseDto>> = _state.asStateFlow()
 
+    private var loading: Job? = null
+
     init { load() }
 
     fun load() {
         _state.value = UiState.Loading
-        viewModelScope.launch {
+        // новый запрос важнее прежнего: тот мог зависнуть без сети и упасть позже — уже после удачного ответа
+        loading?.cancel()
+        loading = viewModelScope.launch {
             val f = try {
                 api.franchise(id)
             } catch (e: CancellationException) {

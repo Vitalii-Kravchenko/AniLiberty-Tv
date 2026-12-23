@@ -82,6 +82,7 @@ import com.anilibertytv.shared.model.ScheduleItemDto
 import com.anilibertytv.shared.schedule.groupByDay
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -135,6 +136,8 @@ class ScheduleViewModel @Inject constructor(
     private val _offline = MutableStateFlow(false)
     val offline: StateFlow<Boolean> = _offline.asStateFlow()
 
+    private var loading: Job? = null
+
     init {
         load()
     }
@@ -142,7 +145,9 @@ class ScheduleViewModel @Inject constructor(
     /** Сначала из кеша на диске (свежий — до 1 ч — в сеть не ходит), затем из сети (§6.4). */
     fun load(force: Boolean = false) {
         if (_week.value !is UiState.Content) _week.value = UiState.Loading
-        viewModelScope.launch {
+        // новый запрос важнее прежнего: тот мог зависнуть без сети и упасть позже — уже после удачного ответа
+        loading?.cancel()
+        loading = viewModelScope.launch {
             val serializer = kotlinx.serialization.builtins.ListSerializer(ScheduleItemDto.serializer())
             if (_week.value !is UiState.Content) {
                 val saved = cache.read(KEY, serializer)

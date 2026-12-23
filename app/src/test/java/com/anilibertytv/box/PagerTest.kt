@@ -180,4 +180,35 @@ class PagerTest {
         assertEquals(30, pager.state.value.items.size)
         assertTrue(pager.state.value.end)
     }
+
+    /** «Повторить» нажали дважды и сразу сменили фильтр: ответ на старый запрос в новый список не попадает. */
+    @Test fun doubleRetryThenReset() = runTest {
+        var filter = 0
+        var online = false
+        val answers = mutableListOf<CompletableDeferred<Unit>>()
+        val pager = Pager<Int>(this, key = { it }) { p ->
+            val f = filter
+            if (!online) error("нет сети")
+            CompletableDeferred<Unit>().also { answers += it }.await()
+            page((0 until 10).map { f * 100 + it }, p, 1, total = 10)
+        }
+        pager.reset(); runCurrent()
+        assertNotNull(pager.state.value.error)
+        online = true
+        pager.retry(); pager.retry(); runCurrent()
+        filter = 1
+        pager.reset(); runCurrent()
+        answers.forEach { it.complete(Unit) }
+        runCurrent()
+        assertEquals((100 until 110).toList(), pager.state.value.items)
+    }
+
+    /** Тихое перечитывание не вышло, а показывать нечего: ошибка с «Повторить», а не «пусто». */
+    @Test fun failedRefreshOfNothingIsError() = runTest(UnconfinedTestDispatcher()) {
+        val pager = Pager<Int>(this, key = { it }) { error("нет сети") }
+        pager.reset()
+        pager.refresh()
+        assertFalse(pager.state.value.loading)
+        assertNotNull(pager.state.value.error)
+    }
 }

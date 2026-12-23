@@ -69,6 +69,8 @@ class StaleScreensTest {
     @Volatile private var episodes = """{"id":"e12","ordinal":12,"sort_order":12}"""
     /** Этот запрос не отвечает, остальные в порядке. */
     @Volatile private var failing = ""
+    /** Запрос расписания, пойманный здесь, ждёт — и падает, как только позволят. */
+    @Volatile private var stuck: kotlinx.coroutines.CompletableDeferred<Unit>? = null
     @Volatile private var onSearch: suspend (String) -> Unit = {}
     private val asked = java.util.concurrent.CopyOnWriteArrayList<String>()
 
@@ -77,6 +79,7 @@ class StaleScreensTest {
             val path = req.url.encodedPath.substringAfter("/v1")
             asked += path
             if (!online || path == failing) throw IOException("нет сети")
+            if (path == "/anime/schedule/week") stuck?.also { stuck = null }?.let { it.await(); throw IOException("не дождались ответа") }
             val r = """{"id":$release,"alias":"a$release","name":{"main":"Аниме $release"},"publish_day":{"value":3},"year":2020,"season":{"value":"spring"}}"""
             when (path) {
                 "/anime/releases/latest", "/anime/releases/recommended" -> respond("[$r]", headers = json)
@@ -262,6 +265,18 @@ class StaleScreensTest {
         vm.onShown()
         assertEquals("четверг", 4, vm.today.value)
         until("новое расписание") { ids() == listOf(2) }
+    }
+
+    /** Wi-Fi пропал посреди запроса и вернулся: новый запрос ответил, а старый потом упал — «Нет соединения» не нужно. */
+    @Test fun lateFailureDoesNotShowOffline() {
+        val old = kotlinx.coroutines.CompletableDeferred<Unit>()
+        stuck = old
+        val vm = ScheduleViewModel(api, prefs, disk, context, session, library)
+        until("первый запрос ушёл") { stuck == null }
+        vm.load(force = true)
+        until("расписание") { vm.week.value is UiState.Content }
+        old.complete(Unit); idle()
+        assertFalse(vm.offline.value)
     }
 
     /** «Повторить» со старым текстом ответило позже, чем уже набранный новый запрос. */

@@ -97,6 +97,7 @@ import com.anilibertytv.shared.progress.LocalTimecode
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
@@ -142,6 +143,8 @@ class EpisodesViewModel @Inject constructor(
 
     private val fresh = Freshness(DiskCache.RELEASE_TTL_MS)
 
+    private var loading: Job? = null
+
     init { load() }
 
     /** Список снова на экране: показан давно (телевизор выключали) — могла выйти новая серия. */
@@ -167,7 +170,9 @@ class EpisodesViewModel @Inject constructor(
      */
     fun load(force: Boolean = false) {
         if (_state.value !is UiState.Content) _state.value = UiState.Loading
-        viewModelScope.launch {
+        // новый запрос важнее прежнего: тот мог зависнуть без сети и упасть позже — уже после удачного ответа
+        loading?.cancel()
+        loading = viewModelScope.launch {
             if (_state.value !is UiState.Content) {
                 val page = disk.read(DiskCache.RELEASE_PREFIX + idOrAlias, ReleaseSnapshot.serializer())
                 val saved = page?.value?.release ?: disk.read(DiskCache.PLAYER_PREFIX + idOrAlias, ReleaseDto.serializer())?.value

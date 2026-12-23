@@ -96,7 +96,8 @@ class Pager<T>(
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
-                _state.update { it.copy(loading = false) }
+                // показывать нечего — это ошибка, а не «пусто»: список просто не пришёл
+                _state.update { it.copy(loading = false, error = if (it.items.isEmpty() && !it.end) e.text() else null) }
             }
             refreshing = false
             if (wanted) loadMore()
@@ -105,7 +106,8 @@ class Pager<T>(
 
     /** Повторить после ошибки. */
     fun retry() {
-        _state.update { it.copy(error = null) }
+        // нажали дважды: прежний запрос больше некому было бы отменить, и его ответ попал бы в список с новыми фильтрами
+        if (_state.value.error == null) return
         next()
     }
 
@@ -127,7 +129,7 @@ class Pager<T>(
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
-                if (last == null) _state.update { it.copy(loading = false, error = e.message ?: e::class.simpleName.orEmpty()) }
+                if (last == null) _state.update { it.copy(loading = false, error = e.text()) }
             }
             val pg = last?.meta?.pagination ?: return@launch
             _state.value = PagedState(items.distinctBy(key), total = pg.total, loading = false, end = last.data.isEmpty() || page >= pg.totalPages)
@@ -156,10 +158,12 @@ class Pager<T>(
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
-                _state.update { it.copy(loading = false, error = e.message ?: e::class.simpleName.orEmpty()) }
+                _state.update { it.copy(loading = false, error = e.text()) }
             }
         }
     }
+
+    private fun Exception.text() = message ?: this::class.simpleName.orEmpty()
 
     private companion object {
         /** Больше перечитывать долго: дальше список догрузится сам. */

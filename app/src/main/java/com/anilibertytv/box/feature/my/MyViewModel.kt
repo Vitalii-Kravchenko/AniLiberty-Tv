@@ -159,6 +159,8 @@ class MyViewModel @Inject constructor(
         return try {
             load().also {
                 disk.write(DiskCache.MY_PREFIX + key, serializer, it)
+                // сайт снова отвечает: вкладки, показанные из сохранённого, перечитаются, когда их откроют
+                if (_offline.value) stale += MyTab.entries - _tab.value
                 _offline.value = false
             }
         } catch (e: CancellationException) {

@@ -20,6 +20,7 @@ import com.anilibertytv.shared.progress.LocalTimecode
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.async
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -85,6 +86,8 @@ class ReleaseViewModel @Inject constructor(
 
     private val _state = MutableStateFlow<UiState<ReleaseData>>(UiState.Loading)
     val state: StateFlow<UiState<ReleaseData>> = _state.asStateFlow()
+
+    private var loading: Job? = null
 
     private val ownRating = MutableStateFlow<Int?>(null)
 
@@ -254,7 +257,9 @@ class ReleaseViewModel @Inject constructor(
      */
     fun load(force: Boolean = false) {
         if (_state.value !is UiState.Content) _state.value = UiState.Loading
-        viewModelScope.launch {
+        // новый запрос важнее прежнего: тот мог зависнуть без сети и упасть позже — уже после удачного ответа
+        loading?.cancel()
+        loading = viewModelScope.launch {
             val key = com.anilibertytv.box.core.data.DiskCache.RELEASE_PREFIX + idOrAlias
             if (_state.value !is UiState.Content) {
                 val saved = cache.read(key, ReleaseSnapshot.serializer())

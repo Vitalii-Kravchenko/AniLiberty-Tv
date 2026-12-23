@@ -88,6 +88,7 @@ import com.anilibertytv.shared.model.TeamUserDto
 import com.anilibertytv.shared.team.TeamDirectory
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -100,11 +101,15 @@ class TeamViewModel @Inject constructor(private val content: ContentRepository) 
     private val _state = MutableStateFlow<UiState<TeamDirectory>>(UiState.Loading)
     val state: StateFlow<UiState<TeamDirectory>> = _state.asStateFlow()
 
+    private var loading: Job? = null
+
     init { load() }
 
     fun load() {
         _state.value = UiState.Loading
-        viewModelScope.launch {
+        // новый запрос важнее прежнего: тот мог зависнуть без сети и упасть позже — уже после удачного ответа
+        loading?.cancel()
+        loading = viewModelScope.launch {
             _state.value = try {
                 UiState.Content(content.team())
             } catch (e: CancellationException) {
