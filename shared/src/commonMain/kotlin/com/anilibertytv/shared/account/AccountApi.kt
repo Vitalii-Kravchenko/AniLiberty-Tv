@@ -132,8 +132,10 @@ class AccountApi(
     /**
      * Сервер кэширует ответы аккаунта по адресу запроса (проверено 16.12.2026): сразу после
      * «♥», оценки или коллекции GET ещё минуту-другую отдаёт старое. Заголовки no-cache он
-     * не слушает, поэтому после каждого изменения к чтениям добавляется метка `_v` — новый адрес,
-     * свежий ответ. Без изменений метки нет и кэш сервера работает как обычно.
+     * не слушает, поэтому к чтениям добавляется метка `_v`: она своя у каждого запуска и меняется
+     * после каждого изменения — новый адрес, свежий ответ. Без метки первый запрос после перезапуска
+     * получал ответ прошлого запуска: не видел ♥, поставленное минуту назад, серию, досмотренную на
+     * телефоне, и закрытую сессию. Между изменениями кэш сервера работает как обычно.
      */
     private val session = Random.nextInt(1, Int.MAX_VALUE)
     private var writes = 0
@@ -141,7 +143,7 @@ class AccountApi(
     private suspend inline fun <reified T> authGet(path: String, noinline block: HttpRequestBuilder.() -> Unit = {}): T =
         call(HttpMethod.Get, path, auth = true) {
             block()
-            if (writes > 0) parameter("_v", "$session-$writes")
+            parameter("_v", "$session-$writes")
         }.body()
 
     private suspend fun authJson(method: HttpMethod, path: String, body: Any): HttpResponse =

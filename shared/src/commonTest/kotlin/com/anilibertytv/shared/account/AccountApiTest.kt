@@ -73,11 +73,14 @@ class AccountApiTest {
 
     private val refused = """{"message": "This action is unauthorized."}"""
 
-    /** Так сервер отвечает на закрытую сессию на самом деле: 403, а профиль без метки — ещё из кэша. */
+    /** Так сервер отвечает на закрытую сессию на самом деле: 403, а профиль по прежнему адресу — ещё из кэша. */
     @Test fun closedSessionForgetsToken() = runTest {
         val tokens = Tokens("old")
+        var cached: String? = null
         val a = api(tokens) { req ->
-            if (req.url.encodedPath.endsWith("/me/profile") && req.url.parameters["_v"] == null) respond("""{"id":42}""", HttpStatusCode.OK, json)
+            val address = req.url.toString()
+            if (cached == null) cached = address
+            if (address == cached) respond("""{"id":42}""", HttpStatusCode.OK, json)
             else respond(refused, HttpStatusCode.Forbidden, json)
         }
         assertEquals(42, a.profile().id)
@@ -186,9 +189,18 @@ class AccountApiTest {
         a.favoriteIds()
         a.removeFavorite(1)
         a.favoriteIds()
-        assertNull(versions[0])
-        assertTrue(versions[1] != null && versions[1] == versions[2])
-        assertTrue(versions[3] != null && versions[3] != versions[1])
+        assertTrue(versions.none { it == null })
+        assertTrue(versions[1] != versions[0] && versions[1] == versions[2])
+        assertTrue(versions[3] != versions[1])
+    }
+
+    /** Приложение перезапустили в ту же минуту: ответ прошлого запуска из кэша сервера не нужен. */
+    @Test fun restartBypassesServerCache() = runTest {
+        val versions = mutableListOf<String?>()
+        fun launch() = api { req -> versions += req.url.parameters["_v"]; respond("[1]", HttpStatusCode.OK, json) }
+        launch().favoriteIds()
+        launch().favoriteIds()
+        assertTrue(versions[0] != null && versions[1] != null && versions[0] != versions[1], versions.toString())
     }
 
     @Test fun ratingRoundTrip() = runTest {

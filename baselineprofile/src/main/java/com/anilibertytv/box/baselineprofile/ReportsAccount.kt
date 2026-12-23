@@ -168,14 +168,16 @@ class ReportsAccount : ReportsVideo() {
         }
         item("43.11", "История: фильтры по периоду и статусу") {
             home(); my("История")
-            fun marks() = texts().filter { it.startsWith("Эпизод ") && " · " in it }
+            // у недосмотренных — «Эпизод 3 · 12:40»; «просмотрен» под узким постером не помещается, остаётся «Эпизод 3»
+            fun marks() = texts().filter { it.startsWith("Эпизод ") }
+            fun hasTime(s: String) = Regex("\\d:\\d\\d").containsMatchIn(s)
             tap(up, 700)
             choose("Все эпизоды"); choose("Не досмотрены"); SystemClock.sleep(3_000)
             val half = server.ask("asked history"); val a = marks(); shot("43.11-unwatched")
-            check("status=unwatched" in half && a.isNotEmpty() && a.none { "просмотрен" in it }) { "$half; $a" }
+            check("status=unwatched" in half && a.isNotEmpty() && a.any(::hasTime) && a.none { "просмотрен" in it }) { "$half; $a" }
             choose("Не досмотрены"); choose("Просмотрены"); SystemClock.sleep(3_000)
             val done = server.ask("asked history"); val b = marks(); shot("43.11-watched")
-            check("status=watched" in done && b.isNotEmpty() && b.all { "просмотрен" in it }) { "$done; $b" }
+            check("status=watched" in done && b.isNotEmpty() && b.none(::hasTime)) { "$done; $b" }
             choose("За всё время"); choose("За неделю"); SystemClock.sleep(3_000)
             val week = server.ask("asked history")
             check("period=week" in week && "status=watched" in week && seconds(week) in 1..seconds(done)) { week }
