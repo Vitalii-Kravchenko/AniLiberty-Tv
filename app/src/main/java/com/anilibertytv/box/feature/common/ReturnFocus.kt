@@ -47,11 +47,9 @@ fun <T : Any> returnFocus(
     val at = remember { grid.firstVisibleItemIndex to grid.firstVisibleItemScrollOffset }
     val moves = remember { hold?.moves ?: 0 }
     val ready = !keys.isNullOrEmpty()
-    // до сборки карточек: метку для фокуса они берут, когда собираются
-    remember(ready) {
-        val key = memory.value
-        if (returning && ready && key != null && key !in keys) memory.value = keys[(at.first - before).coerceIn(keys.indices)]
-    }
+    // при сборке, а не после: метку для фокуса карточки берут, когда собираются сами
+    val left = memory.value
+    if (returning && ready && left != null && left !in keys) memory.value = keys[(at.first - before).coerceIn(keys.indices)]
     LaunchedEffect(ready) {
         if (placed) return@LaunchedEffect
         if (!returning) {

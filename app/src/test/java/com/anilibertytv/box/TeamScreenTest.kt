@@ -2,11 +2,13 @@ package com.anilibertytv.box
 
 import androidx.activity.ComponentActivity
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.semantics.getOrNull
 import androidx.compose.ui.test.SemanticsNodeInteraction
+import androidx.compose.ui.test.junit4.StateRestorationTester
 import androidx.compose.ui.test.hasContentDescription
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.isFocused
@@ -122,6 +124,23 @@ class TeamScreenTest {
     @Test fun startsOnAll() {
         showTeam()
         assertEquals(true, focused().startsWith("Все"))
+    }
+
+    /** Система закрыла приложение, вернулись: открыта та же лига, и фокус на ней. */
+    @Test fun sameTeamAfterProcessDeath() {
+        val again = StateRestorationTester(compose)
+        val state = mutableStateOf<UiState<TeamDirectory>>(UiState.Content(dir))
+        again.setContent { AniLibertyTheme { AppScaffold(RailItem.Settings, {}) { TeamContent(state.value, {}) } } }
+        compose.waitForIdle()
+        compose.onNode(hasText("II Лига")).requestFocus()
+        compose.waitForIdle()
+        val was = focused()
+        state.value = UiState.Loading
+        again.emulateSavedInstanceStateRestore()
+        state.value = UiState.Content(dir)
+        compose.waitForIdle()
+        compose.mainClock.advanceTimeBy(400)
+        assertEquals(was, focused())
     }
 
     @Test fun badgesAndMoreRoles() {

@@ -136,12 +136,13 @@ fun TeamContent(state: UiState<TeamDirectory>, onRetry: () -> Unit) {
     var team by rememberSaveable { mutableStateOf(ALL) }
     var role by rememberSaveable { mutableStateOf<String?>(null) }
     var rolesOpen by remember { mutableStateOf(false) }
-    val allTab = remember { FocusRequester() }
+    // открытая вкладка: после закрытия приложения системой экран собирается заново, а вкладка — прежняя
+    val openTab = remember { FocusRequester() }
     val tabs = rememberLazyListState()
     val grid = rememberTvGridState()
     val dir = (state as? UiState.Content)?.data
 
-    LaunchedEffect(dir != null) { if (dir != null) allTab.requestFocusAfterFrame() }
+    LaunchedEffect(dir != null) { if (dir != null) openTab.requestFocusAfterFrame() }
     StartOver(grid, "$team $role")
 
     Column(Modifier.fillMaxSize().padding(top = AppDimens.SafeV + 8.dp)) {
@@ -161,20 +162,20 @@ fun TeamContent(state: UiState<TeamDirectory>, onRetry: () -> Unit) {
                     state = tabs,
                     horizontalArrangement = Arrangement.spacedBy(10.dp),
                     contentPadding = PaddingValues(start = 36.dp, end = AppDimens.SafeH, top = 6.dp, bottom = 6.dp),
-                    modifier = Modifier.fillMaxWidth().edgeFade(tabs).focusRestorer(allTab).focusGroup(),
+                    modifier = Modifier.fillMaxWidth().edgeFade(tabs).focusRestorer(openTab).focusGroup(),
                 ) {
                     item(key = ALL) {
                         FilterChip(
                             stringResource(R.string.team_all), selected = team == ALL, onClick = { team = ALL },
                             trailingText = d.count(null, role).toString(),
-                            modifier = Modifier.focusRequester(allTab).onFocusChanged { if (it.isFocused) team = ALL },
+                            modifier = (if (team == ALL) Modifier.focusRequester(openTab) else Modifier).onFocusChanged { if (it.isFocused) team = ALL },
                         )
                     }
                     items(d.teams, key = { it.id }) { t ->
                         FilterChip(
                             t.title, selected = team == t.id, onClick = { team = t.id },
                             trailingText = d.count(t.id, role).toString(),
-                            modifier = Modifier.onFocusChanged { if (it.isFocused) team = t.id },
+                            modifier = (if (team == t.id) Modifier.focusRequester(openTab) else Modifier).onFocusChanged { if (it.isFocused) team = t.id },
                         )
                     }
                 }
