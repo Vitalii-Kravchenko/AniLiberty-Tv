@@ -553,7 +553,9 @@ class ReportsNetwork : ReportsDiskBase() {
             val both = stall(5 * 60_000L)
             val text = "без загрузки: паузы ${alone.first} с из ${alone.second}, %.1f Мбит/с; вместе с ней: ${both.first} с из ${both.second}, %.1f Мбит/с; $began → ${last()}".format(alone.third, both.third)
             check(alone.third < 8 && both.third < 8) { "интернет не замедлился: $text" }
-            check(both.first <= alone.first + 4) { "загрузка мешает: $text" }
+            // замеры разной длины: сравниваем паузы за минуту. Полторы секунды — разброс самого эмулятора
+            fun perMinute(x: Triple<Int, Long, Double>) = x.first * 60.0 / x.second.coerceAtLeast(1)
+            check(perMinute(both) <= perMinute(alone) + 1.5) { "загрузка мешает: $text" }
             text
         }
         runCatching { host("speed 0") }

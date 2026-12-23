@@ -11,7 +11,7 @@ import com.anilibertytv.box.feature.home.HomeViewModel
 import com.anilibertytv.shared.account.AccountApi
 import com.anilibertytv.shared.account.CollectionType
 import com.anilibertytv.shared.api.AniLibertyApi
-import com.anilibertytv.shared.catalog.seasonOngoingFilter
+import com.anilibertytv.shared.catalog.seasonOngoing
 import com.anilibertytv.shared.image.ImageUrlResolver
 import com.anilibertytv.shared.model.ReleaseDto
 import com.anilibertytv.shared.screensaver.SaverItem
@@ -95,7 +95,7 @@ class ScreensaverRepository @Inject constructor(
         val lastEpisode = local.groupBy { it.releaseId }.mapValues { (_, l) -> l.maxBy { it.updatedAtMs }.episodeNumber }
         val today = LocalDate.now()
         fun safe(block: suspend () -> List<ReleaseDto>) = async { runCatching { block() }.getOrDefault(emptyList()) }
-        val season = safe { api.catalog(seasonOngoingFilter(today.year, today.monthValue), page = 1, limit = 12).data }
+        val season = safe { api.seasonOngoing(today.year, today.monthValue, limit = 12) }
         val groups = if (user) {
             val watching = safe { account.collection(CollectionType.Watching, page = 1, limit = 12).data }
             val favorites = safe { account.favorites(page = 1, limit = 12).data }

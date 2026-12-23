@@ -35,7 +35,7 @@ import com.anilibertytv.shared.model.ReleaseDto
 import com.anilibertytv.shared.model.ScheduleItemDto
 import com.anilibertytv.shared.model.VideoDto
 import com.anilibertytv.shared.catalog.AnimeSeason
-import com.anilibertytv.shared.catalog.seasonOngoingFilter
+import com.anilibertytv.shared.catalog.seasonOngoing
 import java.time.LocalDate
 import com.anilibertytv.shared.progress.ContinueItem
 import dagger.hilt.android.lifecycle.HiltViewModel
@@ -327,7 +327,7 @@ class HomeViewModel @Inject constructor(
         val videos = async { runCatching { api.videos(12) }.getOrDefault(old.videos) }
         val now = LocalDate.now()
         val season = async {
-            runCatching { api.catalog(seasonOngoingFilter(now.year, now.monthValue), page = 1, limit = 20).data }.getOrDefault(old.season)
+            runCatching { api.seasonOngoing(now.year, now.monthValue, limit = 20) }.getOrDefault(old.season)
         }
         val franchises = async { runCatching { api.randomFranchises(12) }.getOrDefault(old.franchises) }
         val genres = async { runCatching { api.randomGenres(12) }.getOrDefault(old.genres) }
@@ -337,16 +337,21 @@ class HomeViewModel @Inject constructor(
         )
     }
 
+    /** Подпись ряда — по самим аниме: в начале сезона и из сохранённого показан ещё прошлый. */
+    private fun seasonKey(list: List<ReleaseDto>): SeasonKey? = list.firstNotNullOfOrNull { r ->
+        val season = AnimeSeason.entries.firstOrNull { it.value == r.season?.value } ?: return@firstNotNullOfOrNull null
+        r.year?.let { SeasonKey(season.ordinal, it) }
+    }
+
     private suspend fun build(s: HomeSnapshot): HomeData {
         last = s
         promos = s.promos
-        val now = LocalDate.now()
         return HomeData(
             slides(s.promos, s.latest, account = session.session.value.adAccount(), projectPromos = projectPromos()),
             s.latest, s.today, s.recommended,
             videos = s.videos,
             season = s.season,
-            seasonKey = SeasonKey(AnimeSeason.ofMonth(now.monthValue).ordinal, now.year),
+            seasonKey = seasonKey(s.season),
             franchises = s.franchises,
             genres = s.genres,
         )

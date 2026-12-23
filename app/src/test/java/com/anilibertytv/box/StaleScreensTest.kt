@@ -77,7 +77,7 @@ class StaleScreensTest {
             val path = req.url.encodedPath.substringAfter("/v1")
             asked += path
             if (!online || path == failing) throw IOException("нет сети")
-            val r = """{"id":$release,"alias":"a$release","name":{"main":"Аниме $release"},"publish_day":{"value":3}}"""
+            val r = """{"id":$release,"alias":"a$release","name":{"main":"Аниме $release"},"publish_day":{"value":3},"year":2020,"season":{"value":"spring"}}"""
             when (path) {
                 "/anime/releases/latest", "/anime/releases/recommended" -> respond("[$r]", headers = json)
                 "/anime/schedule/now" -> respond("""{"today":[{"release":$r}]}""", headers = json)
@@ -145,6 +145,13 @@ class StaleScreensTest {
         vm.onShown()
         until("новая главная") { vm.data?.latest?.map { it.id } == listOf(2) && vm.data?.today?.map { it.release.id } == listOf(2) }
         assertTrue("другой день — другие франшизы", vm.data?.franchises != shown)
+    }
+
+    /** Подпись ряда сезона — по самим аниме, а не по календарю: в начале сезона показан ещё прошлый. */
+    @Test fun seasonRowIsNamedByItsAnime() {
+        val vm = home()
+        until("главная") { vm.data?.season?.isNotEmpty() == true }
+        assertEquals(com.anilibertytv.box.feature.home.SeasonKey(1, 2020), vm.data?.seasonKey)
     }
 
     /** Тихое обновление в тот же день: случайные ряды под рукой не меняются. */

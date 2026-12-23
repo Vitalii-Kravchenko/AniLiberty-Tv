@@ -1,5 +1,9 @@
 package com.anilibertytv.shared.catalog
 
+import com.anilibertytv.shared.api.AniLibertyApi
+import com.anilibertytv.shared.model.ReleaseDto
+import kotlin.coroutines.cancellation.CancellationException
+
 import kotlinx.serialization.Serializable
 
 /**
@@ -73,3 +77,19 @@ fun seasonOngoingFilter(year: Int, month: Int): CatalogFilter = CatalogFilter(
     yearTo = year,
     publishStatuses = setOf("IS_ONGOING"),
 )
+
+/**
+ * Аниме текущего сезона. В первые дни сезона (1 января, 1 апреля…) в нём одна-две серии, а прошлый
+ * ещё выходит: ряд на главной сжимался до одного постера. Пока новых меньше [SEASON_MIN], показываем
+ * прошлый сезон.
+ */
+suspend fun AniLibertyApi.seasonOngoing(year: Int, month: Int, limit: Int): List<ReleaseDto> {
+    val now = catalog(seasonOngoingFilter(year, month), page = 1, limit = limit).data
+    if (now.size >= SEASON_MIN) return now
+    val before = seasonOngoingFilter(if (month <= 3) year - 1 else year, (month + 8) % 12 + 1)
+    // прошлый не ответил — показываем то, что есть
+    val last = try { catalog(before, page = 1, limit = limit).data } catch (e: CancellationException) { throw e } catch (_: Exception) { emptyList() }
+    return if (last.size > now.size) last else now
+}
+
+private const val SEASON_MIN = 6
