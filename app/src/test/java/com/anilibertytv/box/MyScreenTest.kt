@@ -2,6 +2,12 @@ package com.anilibertytv.box
 
 import androidx.activity.ComponentActivity
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.test.assertTextContains
+import androidx.compose.ui.test.isFocused
+import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.test.hasClickAction
@@ -113,6 +119,23 @@ class MyScreenTest {
     }
 
     /** Без сети — сохранённая первая страница, плашка в строке заголовка рядом с сортировкой (§6.4). */
+    /** Фокус на «Фильтры», сеть пропала, кнопка скрылась: фокус — на вкладке, а не потерян и не в меню. */
+    @Test fun filtersButtonHidesWithFocus() {
+        var offline by mutableStateOf(false)
+        compose.setContent {
+            AniLibertyTheme {
+                AppScaffold(RailItem.My, {}) { MyContent(true, watching.copy(tab = MyTab.Favorites), counts, FavoriteSort.FreshDesc, null, MyActions(), offline) }
+            }
+        }
+        compose.waitForIdle()
+        compose.onNodeWithText("Фильтры").requestFocus()
+        compose.waitForIdle()
+        offline = true
+        compose.mainClock.advanceTimeBy(1_000)
+        compose.waitForIdle()
+        compose.onNode(isFocused()).assertTextContains("Избранное", substring = true)
+    }
+
     @Test fun offlineFavorites() { my(watching.copy(tab = MyTab.Favorites), offline = true); shot("my-offline") }
 
     @Config(qualifiers = "ru-w960dp-h540dp-land-television-tvdpi")

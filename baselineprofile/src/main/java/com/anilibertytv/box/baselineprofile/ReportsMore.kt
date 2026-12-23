@@ -922,6 +922,7 @@ class ReportsUpgrade : ReportsDiskBase() {
             server.ask("confirm")
             need(By.text("Вы вошли"), "«Вы вошли»")
             val got = server.until("time $ep3", "прогресс гостя") { it != "none" }
+            home()
             memo.edit().putString("favorites", favorites()).commit()
             "вошли в ${version()}, в аккаунте прогресс $got; «Избранное»: ${kept("favorites")}"
         }
