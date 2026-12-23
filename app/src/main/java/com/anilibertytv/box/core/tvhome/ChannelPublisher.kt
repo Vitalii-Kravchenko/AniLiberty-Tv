@@ -94,14 +94,14 @@ class ChannelPublisher @Inject constructor(
                 .distinctUntilChanged()
                 .collect { ChannelWorker.runNow(context) }
         }
-        // недосмотренное в начале канала: пересобираем, когда меняется первая тройка
-        // (минутная точность — не дёргаем систему каждые 10 с таймкода)
+        // недосмотренное в начале канала: пересобираем, когда меняется первая тройка, с точностью до минуты.
+        // Пока серия идёт — раз в 10 минут: пересборка — это запрос к сайту и картинка с полосой
         scope.launch {
             @OptIn(FlowPreview::class)
-            combine(progress.continueWatching, prefs.watchNext, prefs.watchNextHidden) { items, on, hidden ->
-                WatchNextPlan.desired(items, hidden, on).take(ChannelPlan.CONTINUE_LIMIT).map { Triple(it.episodeId, it.positionSec / 60, it.next) }
+            combine(progress.continueWatching, prefs.watchNext, prefs.watchNextHidden, progress.watching) { items, on, hidden, watching ->
+                WatchNextPlan.Row(WatchNextPlan.desired(items, hidden, on).take(ChannelPlan.CONTINUE_LIMIT), watching)
             }
-                .distinctUntilChanged()
+                .distinctUntilChanged { old, new -> WatchNextPlan.same(old.cards, new.cards, slackSec = if (new.watching) 10 * 60 else 60) }
                 .drop(1)
                 .debounce(5_000)
                 .collect { ChannelWorker.runNow(context) }

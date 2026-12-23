@@ -1,6 +1,7 @@
 package com.anilibertytv.box.core.tvhome
 
 import com.anilibertytv.shared.progress.ContinueItem
+import kotlin.math.abs
 
 /**
  * Что должно лежать в ряду «Продолжить просмотр» Google TV (§6.6) и как к этому прийти от того,
@@ -71,12 +72,14 @@ object WatchNextPlan {
     }
 
     /**
-     * По чему видно, что ряд пора обновить. Пока серия идёт, полоска на карточке уточняется раз в минуту:
-     * плеер пишет место каждые 5 с, и каждый раз переписывать карточку в базе системы незачем. Пауза или
-     * выход — и на карточке точное место.
+     * Ряд, каким он нужен сейчас; [watching] — серия идёт. Плеер пишет место каждые 5 с, а главный экран
+     * в это время никто не видит: пока серия идёт, ряд обновляем редко, пауза или выход — сразу.
      */
-    fun stamp(cards: List<Card>, watching: Boolean): List<Card> =
-        if (!watching) cards else cards.map { it.copy(positionSec = it.positionSec / 60, engagedAtMs = 0) }
+    data class Row(val cards: List<Card>, val watching: Boolean)
+
+    /** Ряд прежний: те же серии в том же порядке, а место ушло меньше чем на [slackSec]. */
+    fun same(old: List<Card>, new: List<Card>, slackSec: Int): Boolean = old.size == new.size &&
+        old.zip(new).all { (a, b) -> a.episodeId == b.episodeId && a.next == b.next && abs(a.positionSec - b.positionSec) < slackSec }
 
     /** Карточки, которые зритель убрал, а с тех пор дальше не смотрел: releaseId → время просмотра. */
     fun removed(existing: List<Existing>, desired: List<Card>): Map<Int, Long> {

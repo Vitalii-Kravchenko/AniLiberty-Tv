@@ -1094,8 +1094,13 @@ fun ProblemScreen(ui: PlayerUi, problem: Problem, focus: PlayerFocus, actions: P
                 Text(title, style = AppType.H1)
                 Spacer(Modifier.height(10.dp))
                 Text(text, style = AppType.BodyL, color = AppColors.Muted)
-                if (problem is Problem.Load || problem is Problem.Playback) {
-                    val details = if (problem is Problem.Load) problem.message else (problem as Problem.Playback).message
+                // нет интернета — и так всё понятно: код ошибки зрителю ничего не добавит
+                val details = when (problem) {
+                    is Problem.Load -> problem.message
+                    is Problem.Playback -> problem.message.takeUnless { problem.offline }
+                    Problem.ExternalOnly -> null
+                }
+                if (details != null) {
                     Spacer(Modifier.height(6.dp))
                     Text(details, style = AppType.Caption, color = AppColors.Faint, maxLines = 2, overflow = TextOverflow.Ellipsis)
                 }

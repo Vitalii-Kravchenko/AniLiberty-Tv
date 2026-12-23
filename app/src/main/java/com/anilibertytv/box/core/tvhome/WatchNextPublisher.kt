@@ -49,7 +49,7 @@ import javax.inject.Singleton
  * карточке открывает плеер по ссылке `anilibertytv://release/…?episode=…&t=…&src=tvhome`.
  *
  * Обновление — в WorkManager через 2 с после последнего изменения прогресса (пока серия идёт — раз
- * в минуту, [WatchNextPlan.stamp]) и только разницей ([WatchNextPlan.diff]). Без системного TvProvider ничего не делаем, а переключатель скрыт.
+ * в минуту, [WatchNextPlan.same]) и только разницей ([WatchNextPlan.diff]). Без системного TvProvider ничего не делаем, а переключатель скрыт.
  */
 @Singleton
 class WatchNextPublisher @Inject constructor(
@@ -76,9 +76,9 @@ class WatchNextPublisher @Inject constructor(
             scope.launch {
                 @OptIn(FlowPreview::class)
                 combine(progress.continueWatching, prefs.watchNext, prefs.watchNextHidden, progress.watching) { items, on, hidden, watching ->
-                    WatchNextPlan.stamp(WatchNextPlan.desired(items, hidden, on), watching)
+                    WatchNextPlan.Row(WatchNextPlan.desired(items, hidden, on), watching)
                 }
-                    .distinctUntilChanged()
+                    .distinctUntilChanged { old, new -> if (new.watching) WatchNextPlan.same(old.cards, new.cards, slackSec = 60) else old.cards == new.cards }
                     .debounce(2_000)
                     .collect { WatchNextWorker.schedule(context) }
             }

@@ -3,6 +3,7 @@ package com.anilibertytv.box.baselineprofile
 import android.os.SystemClock
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.uiautomator.By
+import androidx.test.uiautomator.StaleObjectException
 import org.junit.Test
 import org.junit.runner.RunWith
 import kotlin.random.Random
@@ -56,8 +57,14 @@ open class ReportsWalk : ReportsVideo() {
             if (steps % 70 == 0) begin()
             steps++
             disturb()
-            val keys = step()
-            val why = problem(keys) ?: if (steps % 70 == 69) wayHome() else null
+            // элемент исчез с экрана, пока его спрашивали, — не сбой приложения: идём дальше
+            val why = try {
+                val keys = step()
+                problem(keys) ?: if (steps % 70 == 69) wayHome() else null
+            } catch (e: StaleObjectException) {
+                railWasOpen = runCatching { railIsOpen() }.getOrDefault(railWasOpen)
+                null
+            }
             if (why != null) {
                 log("путь | ${trail.joinToString(" ")}")
                 item("walk-${++found}", why) { error("шаг $steps; фокус: ${focusWords()}; на экране: ${texts().take(14)}") }
