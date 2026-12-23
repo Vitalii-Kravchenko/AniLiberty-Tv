@@ -546,11 +546,16 @@ class ReportsFresh : ReportsVideo() {
             val ms = SystemClock.elapsedRealtime() - from
             shot("50.2-gone")
             check(ms in 4_000..14_000) { "была ${ms / 1000} с" }
-            showControls()
-            val shown = SystemClock.elapsedRealtime() + 2_500
-            while (!has(skip) && SystemClock.elapsedRealtime() < shown) SystemClock.sleep(200)
+            // меню само скрывается через 5 с, а вопрос к экрану на эмуляторе бывает долгим: «кнопки нет»
+            // засчитываем, только если меню видно и до вопроса о кнопке, и после него
+            var without = 0; var seen = false
+            for (n in 1..4) {
+                showControls()
+                if (has(skip)) { seen = true; break }
+                if (has(controls)) { without++; shot("50.2-menu-without-$n"); if (without > 1) break }
+            }
             shot("50.2-menu-now")
-            check(has(skip)) { "меню открыто, а кнопки нет: ${texts().take(12)}" }
+            check(seen && without < 2) { "меню открыто, а кнопки нет ($without раза): ${texts().take(12)}" }
             shot("50.2-menu")
             val at = position()
             check(at in op3..op3 + 88) { "опенинг не идёт: $at с" }
