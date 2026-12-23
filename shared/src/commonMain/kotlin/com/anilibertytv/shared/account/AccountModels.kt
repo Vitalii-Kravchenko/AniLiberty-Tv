@@ -171,7 +171,11 @@ data class HistoryItemDto(
     @SerialName("updated_at") val updatedAt: String? = null,
     @SerialName("release_episode_id") val episodeId: String,
     @SerialName("release_episode") val episode: HistoryEpisodeDto? = null,
-)
+) {
+    /** Досмотрена: отметка сайта или остановились на последних титрах (как у нас). */
+    val done: Boolean
+        get() = isWatched || com.anilibertytv.shared.player.PlaybackRules.isWatched(time.toInt(), episode?.duration ?: 0, episode?.ending)
+}
 
 /** Эпизод в истории: те же поля, что у [EpisodeDto], плюс релиз. */
 @Serializable
@@ -180,6 +184,7 @@ data class HistoryEpisodeDto(
     val name: com.anilibertytv.shared.model.SiteText? = null,
     val ordinal: Double = 0.0,
     val duration: Int? = null,
+    val ending: com.anilibertytv.shared.model.SkipRangeDto? = null,
     val preview: com.anilibertytv.shared.model.ImageSetDto? = null,
     @SerialName("release_id") val releaseId: Int = 0,
     val release: ReleaseDto? = null,

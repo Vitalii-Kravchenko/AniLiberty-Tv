@@ -372,7 +372,7 @@ class MyViewModel @Inject constructor(
                 time = t.positionSec.toDouble(), isWatched = t.watched, episodeId = t.episodeId,
                 episode = if (t.episodeId == episodeId) ep else ep.copy(
                     id = t.episodeId, name = t.episodeName, ordinal = t.episodeNumber.toDoubleOrNull() ?: ep.ordinal,
-                    duration = t.durationSec.takeIf { it > 0 }, preview = null,
+                    duration = t.durationSec.takeIf { it > 0 }, ending = null, preview = null,
                 ),
             )
         }

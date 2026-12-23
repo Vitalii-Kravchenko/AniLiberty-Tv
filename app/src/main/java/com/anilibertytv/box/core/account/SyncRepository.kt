@@ -252,15 +252,13 @@ class SyncRepository(
         // для досмотренных последних эпизодов нужен следующий: релизы с эпизодами — одним запросом
         val latest = items.groupBy { h -> h.episode!!.release!!.id }
             .mapValues { (_, l) -> l.maxBy { parseMs(it.updatedAt) ?: 0L } }
-        val needNext = latest.filterValues { h ->
-            h.isWatched || PlaybackRules.isWatched(h.time.toInt(), h.episode?.duration ?: 0)
-        }.keys
+        val needNext = latest.filterValues { it.done }.keys
         val episodes = runCatching { content.releasesByIds(needNext, withEpisodes = true) }.getOrDefault(emptyList())
             .associate { it.id to PlaybackRules.ordered(it.episodes) }
         for (h in items) {
             val ep = h.episode ?: continue
             val rel = ep.release ?: continue
-            val remote = RemoteTimecode(h.episodeId, h.time.toInt(), h.isWatched, parseMs(h.updatedAt))
+            val remote = RemoteTimecode(h.episodeId, h.time.toInt(), h.done, parseMs(h.updatedAt))
             val old = local[h.episodeId]
             if (!TimecodeMerge.remoteWins(old, remote, h.episodeId in waiting)) continue
             val list = episodes[rel.id].orEmpty()
@@ -279,7 +277,7 @@ class SyncRepository(
                     preview = ep.preview?.best() ?: old?.preview,
                     positionSec = if (h.isWatched && dur > 0) dur else remote.positionSec,
                     durationSec = dur,
-                    watched = h.isWatched,
+                    watched = h.done,
                     updatedAtMs = remote.updatedAtMs ?: now,
                     nextEpisodeId = next?.id ?: old?.nextEpisodeId,
                     nextEpisodeNumber = next?.number ?: old?.nextEpisodeNumber,
@@ -330,7 +328,9 @@ class SyncRepository(
             val i = eps.indexOfFirst { it.id == v.episodeId }
             if (i < 0) continue
             val ep = eps[i]
-            val remote = RemoteTimecode(v.episodeId, v.time.toInt(), v.isWatched, parseMs(v.updatedAt))
+            // на сайте остановились на последних титрах — досмотрена, как и у нас
+            val done = v.isWatched || PlaybackRules.isWatched(v.time.toInt(), ep.duration ?: 0, ep.ending)
+            val remote = RemoteTimecode(v.episodeId, v.time.toInt(), done, parseMs(v.updatedAt))
             val old = local[v.episodeId]
             if (!TimecodeMerge.remoteWins(old, remote, v.episodeId in waiting)) continue
             val dur = ep.duration ?: old?.durationSec ?: 0
@@ -348,7 +348,7 @@ class SyncRepository(
                     preview = ep.preview?.best(),
                     positionSec = if (v.isWatched && dur > 0) dur else remote.positionSec,
                     durationSec = dur,
-                    watched = v.isWatched,
+                    watched = done,
                     updatedAtMs = remote.updatedAtMs ?: now,
                     nextEpisodeId = next?.id,
                     nextEpisodeNumber = next?.number,

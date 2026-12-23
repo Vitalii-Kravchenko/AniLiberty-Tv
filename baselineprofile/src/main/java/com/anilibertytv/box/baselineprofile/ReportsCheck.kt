@@ -669,6 +669,9 @@ class ReportsNav : ReportsBase() {
             for (ms in delays) {
                 tap(ok, ms); tap(back, 3_500)
                 if (!has(Section.Catalog.ready)) { if (has(Section.Home.ready)) opened(Section.Home); error("после $ms мс: ${texts().take(8)}") }
+                // медленный эмулятор мог ещё не закончить переход: важно, где фокус остался
+                val until = SystemClock.elapsedRealtime() + 4_000
+                while (focusWords() != card && SystemClock.elapsedRealtime() < until) SystemClock.sleep(400)
                 check(focusWords() == card) { "после $ms мс фокус ${focusWords()}, был $card" }
             }
             "${delays.size} раз, задержки 30–900 мс, фокус на «$card»"

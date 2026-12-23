@@ -275,6 +275,19 @@ class OfflineAccountTest {
         assertEquals(now - 60_000, progress.get("b")!!.updatedAtMs)
     }
 
+    /** С телефона остановились на последних титрах — серия досмотрена, предлагаем следующую. */
+    @Test fun creditsOnPhoneMeanWatched() = runBlocking {
+        history = """[{"release_episode_id":"a","time":1300,"is_watched":false,"updated_at":"2030-01-01T00:00:00+00:00",
+            "release_episode":{"id":"a","ordinal":1,"release_id":9,"duration":1400,"ending":{"start":1290,"stop":1380},"release":{"id":9,"alias":"alias","name":{"main":"Аниме"}}}},
+            {"release_episode_id":"b","time":1300,"is_watched":false,"updated_at":"2030-01-01T00:00:00+00:00",
+            "release_episode":{"id":"b","ordinal":1,"release_id":10,"duration":1400,"ending":{"start":null,"stop":null},"release":{"id":10,"alias":"other","name":{"main":"Аниме"}}}}]"""
+        val app = Launch()
+        until("вход") { app.session.session.value.isUser }
+        app.sync.pullRecent()
+        assertEquals(true, progress.get("a")!!.watched)
+        assertEquals(false, progress.get("b")!!.watched)
+    }
+
     /** Приложение подняли только ради отправки: токен ещё читается, а очередь уже спрашивают. */
     @Test fun queueWaitsForToken() = runBlocking {
         db.pending().upsert(listOf(PendingTimecodeEntity("c", 10, false, 1)))
