@@ -161,6 +161,25 @@ class EpisodeStoreTest {
         assertEquals("на диске ничего нет", null, store.offlineHeight("e9"))
     }
 
+    /** Питание пропало посреди загрузки: файл есть, а записано не всё — такой кусок скачанным не считается. */
+    @Test fun cutFilesAreForgotten() {
+        put(folder(1, 5) + "a_00000.ts", 1_000)
+        put(folder(1, 5) + "a_00001.ts", 2_000)
+        put(folder(1, 5) + "a_00002.ts", 3_000)
+        store.update { listOf(CachedRelease(1, "a", "Аниме", lastWatchedMs = System.currentTimeMillis(), episodes = listOf(CachedEpisode("e5", "5", 720, folder(1, 5), 3, complete = true, size = 6_000)))) }
+        fun cut(name: String, to: Long) = store.cache.getCachedSpans(folder(1, 5) + name).forEach { s ->
+            java.io.RandomAccessFile(s.file!!, "rw").use { it.setLength(to) }
+        }
+        cut("a_00001.ts", 0)
+        cut("a_00002.ts", 1_500)
+        assertEquals("кеш Media3 сам об обрезанном не знает", 3, store.completeSegments(folder(1, 5)))
+
+        store.cleanup()
+        assertEquals(1, store.completeSegments(folder(1, 5)))
+        assertEquals("серия уже не «целиком»", null, store.completeHeight("e5"))
+        assertEquals(1_000L, store.totalBytes())
+    }
+
     @Test fun indexSurvivesRestart() {
         store.update { listOf(CachedRelease(7, "x", "Аниме", episodes = listOf(CachedEpisode("e1", "1", 1080, folder(7, 1))))) }
         store.cache.release()

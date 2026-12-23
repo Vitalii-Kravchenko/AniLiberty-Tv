@@ -6,3 +6,5 @@
 # Ktor/OkHttp тянут необязательные классы
 -dontwarn org.slf4j.**
 -dontwarn java.lang.management.**
+# В журнал и отчёты пишется имя ошибки: после сжатия там стояло «нет интернета: sb»
+-keepnames class * extends java.lang.Throwable

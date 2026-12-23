@@ -238,12 +238,13 @@ class EpisodeStore @Inject constructor(@ApplicationContext private val context: 
      * узнаёт, только когда читает стёртый кусок, и до тех пор считает его скачанным: в «Памяти и кэше»
      * оставалась серия «0 %, 0 МБ», а «Авто» держалось качества, которого на диске уже нет. Забываем
      * стёртые куски; серия, от которой ничего не осталось, уходит из списка, неполная — уже не «целиком».
+     * То же после пропажи питания: файлы есть, но записаны не до конца (у стёртого файла длина 0).
      */
     fun dropLost() {
         val list = load()
         if (list.isEmpty()) return
         cache.keys.toList().forEach { key ->
-            cache.getCachedSpans(key).filter { it.file?.exists() == false }.forEach { runCatching { cache.removeSpan(it) } }
+            cache.getCachedSpans(key).filter { s -> s.file?.let { it.length() != s.length } == true }.forEach { runCatching { cache.removeSpan(it) } }
         }
         if (list.onDisk() != list) update { it.onDisk() }
     }
