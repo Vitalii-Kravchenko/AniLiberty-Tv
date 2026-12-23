@@ -235,12 +235,20 @@ private fun ReleaseLoaded(
     val titleRoom = with(LocalDensity.current) { 44.dp.toPx() }
 
     fun revealNow(k: String, extraTop: Float) {
-        val c = spans[k] ?: return
-        val l = listBox[0] ?: return
-        if (!c.isAttached || !l.isAttached) return
-        val b = l.localBoundingBoxOf(c, clipBounds = false)
         revealJob[0]?.cancel()
-        revealJob[0] = scope.launch { list.revealSpan(b.top, b.bottom, l.size.height.toFloat(), hold?.holding == true, margin, extraTop) }
+        revealJob[0] = scope.launch {
+            // очень быстрые ↓: ряд построен только что и ещё не на своём месте. Доехали — смотрим ещё раз;
+            // виден целиком — второй раз ничего не двигается
+            repeat(3) {
+                val c = spans[k]?.takeIf { it.isAttached }
+                val l = listBox[0]?.takeIf { it.isAttached }
+                if (c != null && l != null) {
+                    val b = l.localBoundingBoxOf(c, clipBounds = false)
+                    list.revealSpan(b.top, b.bottom, l.size.height.toFloat(), hold?.holding == true, margin, extraTop)
+                }
+                withFrameNanos { }
+            }
+        }
     }
 
     fun revealArea(k: String, extraTop: Float = 0f): Modifier =

@@ -40,26 +40,9 @@ object NoAutoScroll : BringIntoViewSpec {
 }
 
 /**
- * Показать элемент списка целиком, сдвинув минимально: если низ за краем — поднять,
- * если верх за краем — опустить. Верх элемента всегда остаётся видимым.
- */
-suspend fun LazyListState.reveal(key: Any, instant: Boolean, marginPx: Float = 0f) {
-    val info = layoutInfo
-    val item = info.visibleItemsInfo.firstOrNull { it.key == key } ?: return
-    val end = info.viewportEndOffset - info.afterContentPadding
-    val distance = when {
-        item.offset < 0 -> item.offset.toFloat()
-        item.offset + item.size + marginPx > end -> minOf(item.offset + item.size + marginPx - end, item.offset.toFloat())
-        else -> 0f
-    }
-    if (distance == 0f) return
-    if (instant) scrollBy(distance) else animateScrollBy(distance, tween(Motion.Medium, easing = Motion.Standard))
-}
-
-/**
  * Прокрутить так, чтобы ряд с границами [top]..[bottom] (в координатах видимой области списка)
- * был виден целиком с запасом [marginPx]. В отличие от [reveal] работает по самому ряду, а не по
- * элементу списка: элемент может быть выше экрана (франшиза + похожие) или уже целиком уйти за край.
+ * был виден целиком с запасом [marginPx]. Работает по самому ряду, а не по элементу списка: элемент
+ * может быть выше экрана (франшиза + похожие) или уже целиком уйти за край.
  */
 suspend fun LazyListState.revealSpan(top: Float, bottom: Float, height: Float, instant: Boolean, marginPx: Float, topExtraPx: Float = 0f) {
     val upper = top - marginPx - topExtraPx
@@ -72,9 +55,13 @@ suspend fun LazyListState.revealSpan(top: Float, bottom: Float, height: Float, i
     if (instant) scrollBy(distance) else animateScrollBy(distance, tween(Motion.Medium, easing = Motion.Standard))
 }
 
-/** Поставить элемент [key] в начало видимой области (под hero). */
-suspend fun LazyListState.toTop(key: Any, instant: Boolean) {
-    val item = layoutInfo.visibleItemsInfo.firstOrNull { it.key == key } ?: return
+/**
+ * Поставить элемент [key] в начало видимой области (под hero). [index] — его номер в списке: при быстрых ↓
+ * фокус уходит на ряд, до которого список ещё не доехал, и по видимым рядам его не найти.
+ */
+suspend fun LazyListState.toTop(key: Any, index: Int, instant: Boolean) {
+    val item = layoutInfo.visibleItemsInfo.firstOrNull { it.key == key }
+        ?: return if (instant) scrollToItem(index) else animateScrollToItem(index)
     val distance = item.offset.toFloat()
     if (distance == 0f) return
     if (instant) scrollBy(distance) else animateScrollBy(distance, tween(Motion.Medium, easing = Motion.Standard))

@@ -287,7 +287,9 @@ private fun HomeLoaded(
     val listState = rememberLazyListState()
 
     var slide by rememberSaveable { mutableIntStateOf(0) }
-    var heroFocused by remember { mutableStateOf(true) }
+    // вернулись к нижнему ряду: hero за краем экрана и сам о фокусе не скажет, а сверху нужно описание карточки
+    val returned = remember { booleanArrayOf(listState.firstVisibleItemIndex > 0) }
+    var heroFocused by remember { mutableStateOf(!returned[0]) }
     var cardInfo by remember { mutableStateOf<HeroInfo?>(null) }
     var shownCard by remember { mutableStateOf<HeroInfo?>(null) }
     // фокус возвращается туда, где был до перехода на релиз или в плеер (§6.5)
@@ -302,6 +304,11 @@ private fun HomeLoaded(
     val context = LocalContext.current
     val window = LocalWindowInfo.current.containerSize
     LaunchedEffect(cardInfo) {
+        if (returned[0] && cardInfo != null) {
+            returned[0] = false
+            shownCard = cardInfo
+            return@LaunchedEffect
+        }
         delay(120)
         if (hold?.holding != true) prefetchBackdrop(context, cardInfo?.let { backdropFor(it, covers.value).first }, window)
         delay(180)
@@ -399,7 +406,9 @@ private fun HomeLoaded(
 
     /** Поставить ряд [key] сразу под hero. При удержании стрелки — без анимации. */
     fun bringRow(key: String) {
-        scope.launch { listState.toTop(key, hold?.holding == true) }
+        // hero, затем ряды, в которых есть карточки
+        val index = 1 + cards.entries.filter { it.value.isNotEmpty() }.indexOfFirst { rowKey(it.key) == key }
+        scope.launch { listState.toTop(key, index, hold?.holding == true) }
     }
 
     fun focusMod(key: String, onFocus: () -> Unit = {}): Modifier =
@@ -454,11 +463,11 @@ private fun HomeLoaded(
                     )
                 }
                 if (loginHint) {
-                    item(key = "hint") {
+                    item(key = rowKey(null)) {
                         LoginHintBanner(
                             onLogin = onLogin,
                             onHide = onHideHint,
-                            modifier = Modifier.onFocusChanged { if (it.hasFocus) { cardInfo = null; bringRow("hint") } },
+                            modifier = Modifier.onFocusChanged { if (it.hasFocus) { cardInfo = null; bringRow(rowKey(null)) } },
                             focusMod = ::focusMod,
                         )
                     }
@@ -468,7 +477,7 @@ private fun HomeLoaded(
                     when (homeRow) {
                         HomeRow.Continue -> {
                             if (continueItems.isNotEmpty()) {
-                                row("continue", res.getString(R.string.home_row_continue), if (deviceOnly) res.getString(R.string.home_row_continue_hint) else null, ::bringRow,
+                                row(rowKey(homeRow), res.getString(R.string.home_row_continue), if (deviceOnly) res.getString(R.string.home_row_continue_hint) else null, ::bringRow,
                                     place = { continueItems.indexOfFirst { "c:${it.releaseId}" == lastFocus } }) { entry ->
                                     // ключ — аниме, а не серия: досмотрели — на той же карточке уже следующая
                                     itemsIndexed(continueItems, key = { _, c -> c.releaseId }) { i, c ->
@@ -479,7 +488,7 @@ private fun HomeLoaded(
                         }
                         HomeRow.Latest -> {
                             if (data.latest.isNotEmpty()) {
-                                row("latest", res.getString(R.string.home_row_latest), res.getString(R.string.home_row_latest_hint), ::bringRow) { entry ->
+                                row(rowKey(homeRow), res.getString(R.string.home_row_latest), res.getString(R.string.home_row_latest_hint), ::bringRow) { entry ->
                                     itemsIndexed(data.latest, key = { _, r -> r.id }) { i, r ->
                                         LatestCard(r, onOpenRelease, entry.item(i).then(focusMod("l:${r.id}") { cardInfo = r.latestInfo(res) }))
                                     }
@@ -488,7 +497,7 @@ private fun HomeLoaded(
                         }
                         HomeRow.Today -> {
                             if (data.today.isNotEmpty()) {
-                                row("today", res.getString(R.string.home_row_today), null, ::bringRow) { entry ->
+                                row(rowKey(homeRow), res.getString(R.string.home_row_today), null, ::bringRow) { entry ->
                                     itemsIndexed(data.today, key = { _, s -> s.release.id }) { i, s ->
                                         ScheduleCard(s, onOpenRelease, entry.item(i).then(focusMod("t:${s.release.id}") { cardInfo = heroOf(res, s.release, res.getString(R.string.home_over_today), HomeViewModel.backdropOf(s.release)) }))
                                     }
@@ -497,7 +506,7 @@ private fun HomeLoaded(
                         }
                         HomeRow.NewEpisodes -> {
                             if (newEpisodes.isNotEmpty()) {
-                                row("new", res.getString(R.string.home_row_new_episodes), res.getString(R.string.home_row_new_episodes_hint), ::bringRow) { entry ->
+                                row(rowKey(homeRow), res.getString(R.string.home_row_new_episodes), res.getString(R.string.home_row_new_episodes_hint), ::bringRow) { entry ->
                                     itemsIndexed(newEpisodes, key = { _, r -> r.id }) { i, r ->
                                         LatestCard(r, onOpenRelease, entry.item(i).then(focusMod("n:${r.id}") { cardInfo = r.latestInfo(res) }), newEpisode = true)
                                     }
@@ -506,7 +515,7 @@ private fun HomeLoaded(
                         }
                         HomeRow.Videos -> {
                             if (data.videos.isNotEmpty()) {
-                                row("videos", res.getString(R.string.home_row_videos), null, ::bringRow, icon = AppIcons.Video) { entry ->
+                                row(rowKey(homeRow), res.getString(R.string.home_row_videos), null, ::bringRow, icon = AppIcons.Video) { entry ->
                                     itemsIndexed(data.videos, key = { _, v -> v.id }) { i, v ->
                                         val views = Format.views(res, v.views)
                                         VideoCard(
@@ -536,7 +545,7 @@ private fun HomeLoaded(
                             val seasonKey = data.seasonKey
                             if (data.season.isNotEmpty() && seasonKey != null) {
                                 val seasonName = res.getStringArray(R.array.seasons)[seasonKey.index]
-                                row("season", res.getString(R.string.home_row_season, seasonName, seasonKey.year), res.getString(R.string.home_row_season_hint), ::bringRow) { entry ->
+                                row(rowKey(homeRow), res.getString(R.string.home_row_season, seasonName, seasonKey.year), res.getString(R.string.home_row_season_hint), ::bringRow) { entry ->
                                     itemsIndexed(data.season, key = { _, r -> r.id }) { i, r ->
                                         PosterCard(
                                             title = r.name.main,
@@ -552,7 +561,7 @@ private fun HomeLoaded(
                         }
                         HomeRow.FavoriteUpdates -> {
                             if (favoriteUpdates.isNotEmpty()) {
-                                row("favorites", res.getString(R.string.home_row_favorites), res.getString(R.string.home_row_favorites_hint), ::bringRow) { entry ->
+                                row(rowKey(homeRow), res.getString(R.string.home_row_favorites), res.getString(R.string.home_row_favorites_hint), ::bringRow) { entry ->
                                     itemsIndexed(favoriteUpdates, key = { _, r -> r.id }) { i, r ->
                                         PosterCard(
                                             title = r.name.main,
@@ -568,7 +577,7 @@ private fun HomeLoaded(
                         }
                         HomeRow.Franchises -> {
                             if (data.franchises.isNotEmpty()) {
-                                row("franchises", res.getString(R.string.home_row_franchises), null, ::bringRow) { entry ->
+                                row(rowKey(homeRow), res.getString(R.string.home_row_franchises), null, ::bringRow) { entry ->
                                     itemsIndexed(data.franchises, key = { _, f -> f.id }) { i, f ->
                                         FranchiseCard(
                                             f, FranchiseWidth,
@@ -581,7 +590,7 @@ private fun HomeLoaded(
                         }
                         HomeRow.Genres -> {
                             if (data.genres.isNotEmpty()) {
-                                row("genres", res.getString(R.string.home_row_genres), null, ::bringRow) { entry ->
+                                row(rowKey(homeRow), res.getString(R.string.home_row_genres), null, ::bringRow) { entry ->
                                     itemsIndexed(data.genres, key = { _, g -> g.id }) { i, g ->
                                         GenreTile(
                                             g, AppDimens.PosterW,
@@ -594,7 +603,7 @@ private fun HomeLoaded(
                         }
                         HomeRow.Recommended -> {
                             if (data.recommended.isNotEmpty()) {
-                                row("recommended", res.getString(R.string.home_row_recommended), null, ::bringRow) { entry ->
+                                row(rowKey(homeRow), res.getString(R.string.home_row_recommended), null, ::bringRow) { entry ->
                                     itemsIndexed(data.recommended, key = { _, r -> r.id }) { i, r ->
                                         PosterCard(
                                             title = r.name.main,
@@ -621,6 +630,9 @@ private fun HomeLoaded(
 
 private const val HERO_WATCH = "hero:watch"
 
+/** Ключ ряда в списке; null — подсказка «Войдите в аккаунт». */
+private fun rowKey(row: HomeRow?): String = row?.name ?: "hint"
+
 /** Карточки главной по рядам; ключи — те же, что у `focusMod`. */
 private fun cardKeys(
     rows: List<HomeRow>,
@@ -640,7 +652,7 @@ private fun cardKeys(
                 HomeRow.Today -> data.today.map { "t:${it.release.id}" }
                 HomeRow.NewEpisodes -> newEpisodes.map { "n:${it.id}" }
                 HomeRow.Videos -> data.videos.map { "v:${it.id}" }
-                HomeRow.Season -> data.season.map { "s:${it.id}" }
+                HomeRow.Season -> if (data.seasonKey != null) data.season.map { "s:${it.id}" } else emptyList()
                 HomeRow.FavoriteUpdates -> favoriteUpdates.map { "f:${it.id}" }
                 HomeRow.Recommended -> data.recommended.map { "r:${it.id}" }
                 HomeRow.Franchises -> data.franchises.map { "fr:${it.id}" }
