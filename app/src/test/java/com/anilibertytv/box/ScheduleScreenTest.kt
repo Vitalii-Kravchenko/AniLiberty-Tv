@@ -30,6 +30,7 @@ import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.onLast
 import androidx.compose.ui.test.performKeyInput
 import androidx.compose.ui.test.pressKey
+import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -70,6 +71,20 @@ class ScheduleScreenTest {
             }
         }
         compose.waitForIdle()
+    }
+
+    /** Приложение не закрывали до завтра: открыта новая вкладка «сегодня», и фокус на ней, а не на вчерашней. */
+    @Test fun nextDayOpensItsTab() {
+        var today by androidx.compose.runtime.mutableIntStateOf(2)
+        compose.setContent {
+            AniLibertyTheme { AppScaffold(RailItem.Schedule, {}) { ScheduleContent(UiState.Content(week), today = today, onOpen = {}, onRetry = {}) } }
+        }
+        compose.waitForIdle()
+        compose.onNode(hasText("Вторник · сегодня")).requestFocus()
+        compose.waitForIdle()
+        today = 3
+        compose.waitForIdle()
+        assertTrue("фокус: ${focused()}", "Среда · сегодня" in focused())
     }
 
     /** Ряд вкладок запоминает фокус (focusRestorer): входим через «сегодня», как с пульта, и уже внутри идём на нужный день. */

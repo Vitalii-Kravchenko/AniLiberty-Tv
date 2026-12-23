@@ -104,6 +104,9 @@ class ReportsWalk : ReportsVideo() {
     private fun problem(keys: List<Int>): String? {
         pidof().let { if (it != pid && device.currentPackageName == PACKAGE || it.isEmpty() && crashed()) return "приложение закрылось само (процесс $pid → $it)" }
         if (device.currentPackageName != PACKAGE) { returnToApp(); return null }
+        // вопрос о выходе — поверх экрана: меню под ним сворачивается, а «Остаться» возвращает фокус
+        // туда, где он был, — и в открытое меню тоже. Помним, каким оно было до вопроса
+        if (has(By.text("Выйти из AniLiberty?"))) { if (left in keys) railWasOpen = true; return null }
         val rail = railIsOpen()
         if (rail && !railWasOpen && left !in keys) return "меню раскрылось без ←"
         railWasOpen = rail

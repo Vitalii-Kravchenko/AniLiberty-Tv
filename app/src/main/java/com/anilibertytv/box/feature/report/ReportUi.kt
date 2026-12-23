@@ -161,7 +161,11 @@ class ReportViewModel @Inject constructor(
             else -> return
         }
         _step.value = ReportStep.Sending(draft.id)
-        viewModelScope.launch { _step.value = ReportStep.Done(repo.send(draft)) }
+        viewModelScope.launch {
+            val r = repo.send(draft)
+            // окно закрыли, не дождавшись ответа: само оно снова не открывается
+            if (_step.value == ReportStep.Sending(draft.id)) _step.value = ReportStep.Done(r)
+        }
     }
 
     fun dismiss() {

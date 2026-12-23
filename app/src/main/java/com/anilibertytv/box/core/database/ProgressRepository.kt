@@ -1,5 +1,7 @@
 package com.anilibertytv.box.core.database
 
+import android.database.SQLException
+import android.util.Log
 import com.anilibertytv.shared.progress.ContinueItem
 import com.anilibertytv.shared.progress.ContinueWatching
 import com.anilibertytv.shared.progress.LocalTimecode
@@ -8,11 +10,13 @@ import com.anilibertytv.shared.model.ReleaseDto
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.SharedFlow
 import kotlinx.coroutines.flow.asSharedFlow
 import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.retryWhen
 import kotlinx.coroutines.launch
 
 /** Что поменялось в прогрессе по действию зрителя — синхронизация повторяет это в аккаунте. */
@@ -32,18 +36,18 @@ sealed interface ProgressChange {
 class ProgressRepository(private val dao: TimecodeDao) {
 
     val continueWatching: Flow<List<ContinueItem>> =
-        dao.observeAll().map { list -> ContinueWatching.build(list.map { it.toModel() }) }
+        dao.observeAll().orEmpty().map { list -> ContinueWatching.build(list.map { it.toModel() }) }
 
     private val _changes = MutableSharedFlow<ProgressChange>(extraBufferCapacity = 64)
     /** Изменения от зрителя (не от синхронизации): плеер, меню эпизода, «Отметить все». */
     val changes: SharedFlow<ProgressChange> = _changes.asSharedFlow()
 
     /** releaseId → что видели; одна выборка GROUP BY на все постеры «Моё» и главной. */
-    val seen: Flow<Map<Int, ReleaseSeen>> = dao.observeSeen().map { list -> list.associateBy { it.releaseId } }
+    val seen: Flow<Map<Int, ReleaseSeen>> = dao.observeSeen().orEmpty().map { list -> list.associateBy { it.releaseId } }
 
     /** Таймкоды одного релиза: episodeId → таймкод. */
     fun release(releaseId: Int): Flow<Map<String, LocalTimecode>> =
-        dao.observeRelease(releaseId).map { list -> list.associate { it.episodeId to it.toModel() } }
+        dao.observeRelease(releaseId).orEmpty().map { list -> list.associate { it.episodeId to it.toModel() } }
 
     suspend fun get(episodeId: String): LocalTimecode? = dao.get(episodeId)?.toModel()
 
@@ -53,18 +57,20 @@ class ProgressRepository(private val dao: TimecodeDao) {
     suspend fun all(): List<LocalTimecode> = dao.all().map { it.toModel() }
 
     suspend fun save(t: LocalTimecode) {
-        dao.upsert(TimecodeEntity.from(t))
+        write { dao.upsert(TimecodeEntity.from(t)) } || return
         _changes.emit(ProgressChange.Saved(listOf(t)))
     }
 
     /** Несколько записей разом («Отметить все просмотренными»): в аккаунт уходят одним пакетом. */
     suspend fun saveAll(items: List<LocalTimecode>) {
-        items.forEach { dao.upsert(TimecodeEntity.from(it)) }
+        write { items.forEach { dao.upsert(TimecodeEntity.from(it)) } } || return
         _changes.emit(ProgressChange.Saved(items))
     }
 
     /** Запись, пришедшая из аккаунта: обратно в аккаунт не отправляется. */
-    suspend fun saveFromAccount(t: LocalTimecode) = dao.upsert(TimecodeEntity.from(t))
+    suspend fun saveFromAccount(t: LocalTimecode) {
+        write { dao.upsert(TimecodeEntity.from(t)) }
+    }
 
     /** Сохранение из плеера: не отменяется вместе с экраном (выход из плеера, onCleared). */
     fun saveInBackground(t: LocalTimecode) {
@@ -73,8 +79,32 @@ class ProgressRepository(private val dao: TimecodeDao) {
 
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
 
+    /**
+     * Запись, которой не страшен заполненный диск: false — не вышло, прогресс остался прежним.
+     * Раньше ошибка базы закрывала приложение: ловить её было некому.
+     */
+    private suspend fun write(block: suspend () -> Unit): Boolean = try {
+        block()
+        true
+    } catch (e: SQLException) {
+        Log.w("Progress", "не сохранилось: ${e.message}")
+        false
+    }
+
+    /**
+     * База не открылась (на диске нет места даже для её служебных файлов): экран работает без прогресса,
+     * а место появилось — прогресс возвращается сам.
+     */
+    private fun <T> Flow<List<T>>.orEmpty(): Flow<List<T>> = retryWhen { e, _ ->
+        if (e !is SQLException) return@retryWhen false
+        Log.w("Progress", "не читается: ${e.message}")
+        emit(emptyList())
+        delay(READ_AGAIN_MS)
+        true
+    }
+
     suspend fun delete(episodeId: String) {
-        dao.delete(episodeId)
+        write { dao.delete(episodeId) } || return
         _changes.emit(ProgressChange.Deleted(listOf(episodeId)))
     }
 
@@ -86,11 +116,13 @@ class ProgressRepository(private val dao: TimecodeDao) {
     }
 
     suspend fun resetRelease(releaseId: Int) {
-        val ids = dao.episodeIds(releaseId)
-        dao.deleteRelease(releaseId)
+        var ids = emptyList<String>()
+        write { ids = dao.episodeIds(releaseId); dao.deleteRelease(releaseId) } || return
         _changes.emit(ProgressChange.ReleaseReset(releaseId, ids))
     }
 }
+
+private const val READ_AGAIN_MS = 30_000L
 
 /** Таймкод эпизода [ep] релиза [r] со снимком названия и картинок для «Продолжить просмотр». */
 fun timecodeOf(r: ReleaseDto, ep: EpisodeDto, next: EpisodeDto?, positionSec: Int, durationSec: Int, watched: Boolean, atMs: Long) = LocalTimecode(

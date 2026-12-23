@@ -1,5 +1,6 @@
 package com.anilibertytv.box.feature.my
 
+import com.anilibertytv.box.core.util.Freshness
 import androidx.lifecycle.SavedStateHandle
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
@@ -137,6 +138,8 @@ class MyViewModel @Inject constructor(
     /** Вкладки, которые надо перечитать при следующем показе: что-то поменяли на другом экране. */
     private val stale = HashSet<MyTab>()
 
+    private val fresh = Freshness(Freshness.SHOWN_TTL_MS)
+
     /** Без сети вкладка показана из сохранённой первой страницы (§6.4). */
     private val _offline = MutableStateFlow(false)
     val offline: StateFlow<Boolean> = _offline
@@ -147,6 +150,7 @@ class MyViewModel @Inject constructor(
      */
     private suspend fun <T> firstPageCached(key: String, item: KSerializer<T>, page: Int, load: suspend () -> PageDto<T>): PageDto<T> {
         if (page != 1) return load()
+        fresh.loaded()
         val serializer = PageDto.serializer(item)
         return try {
             load().also {
@@ -302,6 +306,8 @@ class MyViewModel @Inject constructor(
     fun onShown() {
         viewModelScope.launch { runCatching { sync.pullRecent(force = false) } }
         viewModelScope.launch { runCatching { library.refreshIfNeeded() } }
+        // показано давно (телевизор выключали): могли выйти новые серии
+        if (fresh.stale()) { fresh.loaded(); stale += MyTab.entries }
         refreshIfStale()
     }
 

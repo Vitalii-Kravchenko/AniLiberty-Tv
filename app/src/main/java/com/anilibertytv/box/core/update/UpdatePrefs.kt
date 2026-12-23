@@ -3,11 +3,11 @@ package com.anilibertytv.box.core.update
 import android.content.Context
 import androidx.datastore.preferences.core.Preferences
 import androidx.datastore.preferences.core.booleanPreferencesKey
-import androidx.datastore.preferences.core.edit
 import androidx.datastore.preferences.core.intPreferencesKey
 import androidx.datastore.preferences.core.longPreferencesKey
 import androidx.datastore.preferences.core.stringPreferencesKey
 import com.anilibertytv.box.core.datastore.appPrefs
+import com.anilibertytv.box.core.datastore.save
 import com.anilibertytv.shared.update.UpdateChannel
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.first
@@ -70,6 +70,6 @@ class UpdatePrefs(private val context: Context) {
 
     private suspend fun <T> get(key: Preferences.Key<T>): T? = context.appPrefs.data.first()[key]
     private suspend fun edit(block: (androidx.datastore.preferences.core.MutablePreferences) -> Unit) {
-        context.appPrefs.edit { block(it) }
+        context.appPrefs.save { block(it) }
     }
 }

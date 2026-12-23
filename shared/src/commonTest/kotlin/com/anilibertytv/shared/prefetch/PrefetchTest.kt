@@ -57,6 +57,7 @@ class PrefetchTest {
         assertEquals(PrefetchRules.Keep.Nothing, PrefetchRules.onLeave(8 * 60_000L, finishedEpisode = false))
         assertEquals(PrefetchRules.Keep.CurrentAndCompleteNext, PrefetchRules.onLeave(8 * 60_000L, finishedEpisode = true))
         assertEquals(PrefetchRules.Keep.CurrentAndCompleteNext, PrefetchRules.onLeave(12 * 60_000L, finishedEpisode = false))
+        assertEquals(PrefetchRules.Keep.CurrentAndCompleteNext, PrefetchRules.onLeave(2 * 60_000L, finishedEpisode = false, hadBefore = true))
         assertTrue(PrefetchRules.stale(0, PrefetchRules.STALE_MS + 1))
     }
 

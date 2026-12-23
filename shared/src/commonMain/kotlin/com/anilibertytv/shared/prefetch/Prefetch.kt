@@ -111,8 +111,13 @@ object PrefetchRules {
         CurrentAndCompleteNext,
     }
 
-    fun onLeave(watchedMs: Long, finishedEpisode: Boolean): Keep =
-        if (watchedMs < TRY_MS && !finishedEpisode) Keep.Nothing else Keep.CurrentAndCompleteNext
+    /**
+     * [hadBefore] — серии этого аниме лежали на диске ещё до того, как его включили: значит, его уже
+     * смотрели и прошлый раз не бросили. Вчера следующая скачалась, сегодня её открыли на две минуты —
+     * это не «попробовал и закрыл», и стирать её нельзя.
+     */
+    fun onLeave(watchedMs: Long, finishedEpisode: Boolean, hadBefore: Boolean = false): Keep =
+        if (watchedMs < TRY_MS && !finishedEpisode && !hadBefore) Keep.Nothing else Keep.CurrentAndCompleteNext
 
     fun stale(lastWatchedMs: Long, now: Long) = now - lastWatchedMs > STALE_MS
 

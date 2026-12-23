@@ -234,7 +234,8 @@ class StorageViewModel @Inject constructor(
                 loader.diskCache?.clear()
                 runCatching { okHttp.cache?.evictAll() }
             }
-            disk.clear()
+            val downloaded = withContext(Dispatchers.IO) { episodes.load() }
+            disk.clear(keep = downloaded.flatMap { listOf(it.alias, it.id.toString()) })
             _state.value = measure()
         }
     }

@@ -59,6 +59,9 @@ class UpdateManager(
     /** «Установить» в окне, пока файла нет: после загрузки сразу ставим. */
     @Volatile private var installWhenReady = false
 
+    /** Версия, которую пропустили, пока её файл загружался: отменённая загрузка не предлагает её снова. */
+    @Volatile private var dropped = 0
+
     /** При запуске: подсказка после обновления. Автопроверка — [checkOnStart]. */
     fun onAppStart() = scope.launch {
         val previous = prefs.swapLastRunVersion(currentVersionCode)
@@ -89,6 +92,7 @@ class UpdateManager(
      */
     fun onReturn(awayMs: Long): Job? {
         if (awayMs < RETURN_AFTER_MS) return null
+        forgetInstall()
         dialogShown = false
         return checkOnStart()
     }
@@ -100,8 +104,19 @@ class UpdateManager(
      * версии снова можно показать.
      */
     fun onLaunch(): Job {
+        forgetInstall()
         dialogShown = false
         return checkOnStart()
+    }
+
+    /**
+     * Из системного окна «Обновить приложение?» ушли кнопкой «Домой»: ответа от системы не будет, и
+     * «Устанавливается…» оставалось до перезапуска процесса — без проверок и без окна о новой версии.
+     */
+    private fun forgetInstall() {
+        val info = (_state.value as? UpdateState.Installing)?.info ?: return
+        val apk = downloader.target(info.versionCode)
+        _state.value = if (apk.exists()) UpdateState.Ready(info, false, apk) else UpdateState.Available(info, false)
     }
 
     fun consumeJustUpdated() { _justUpdatedTo.value = null }
@@ -119,6 +134,7 @@ class UpdateManager(
         } catch (e: CancellationException) {
             throw e
         } catch (e: Exception) {
+            installWhenReady = false
             _state.value = UpdateState.Failed(UpdateState.Reason.Network)
             if (!manual) log(false, "не удалось проверить обновление: ${e.message ?: e::class.simpleName}")
             return@withLock
@@ -126,6 +142,7 @@ class UpdateManager(
         prefs.setLastCheck(now())
         when (result) {
             CheckResult.UpToDate -> {
+                installWhenReady = false
                 prefs.setKnownVersion(0)
                 _state.value = UpdateState.UpToDate(now())
             }
@@ -134,8 +151,10 @@ class UpdateManager(
                 prefs.setKnownVersion(result.info.versionCode)
                 val ready = downloader.target(result.info.versionCode)
                 when {
-                    ready.length() == result.info.size && verifier.verify(ready, result.info.size, result.info.sha256) ->
+                    ready.length() == result.info.size && verifier.verify(ready, result.info.size, result.info.sha256) -> {
                         _state.value = UpdateState.Ready(result.info, result.mandatory, ready)
+                        installIfAsked()
+                    }
                     // файл заранее качается в фоне, окно о версии показывается сразу — к «Установить» он уже готов
                     settings.autoDownload && installable -> startDownload(result.info, result.mandatory)
                     else -> _state.value = UpdateState.Available(result.info, result.mandatory)
@@ -154,6 +173,7 @@ class UpdateManager(
 
     private fun startDownload(info: VersionInfo, mandatory: Boolean) {
         if (downloadJob?.isActive == true) return
+        dropped = 0
         // состояние меняется сразу, чтобы экран не мигал «Доступна» между проверкой и загрузкой
         _state.value = UpdateState.Downloading(info, mandatory, 0, info.size)
         downloadJob = scope.launch {
@@ -173,7 +193,7 @@ class UpdateManager(
                 }
             } catch (e: CancellationException) {
                 downloader.clear()
-                UpdateState.Available(info, mandatory)
+                if (dropped == info.versionCode) UpdateState.UpToDate(now()) else UpdateState.Available(info, mandatory)
             } catch (e: ApkDownloader.NoSpaceException) {
                 log(false, "обновление ${info.versionName}: мало места для загрузки")
                 UpdateState.Failed(UpdateState.Reason.NoSpace, info)
@@ -181,29 +201,43 @@ class UpdateManager(
                 log(true, "обновление ${info.versionName}: загрузка не удалась: ${e.message ?: e::class.simpleName}")
                 UpdateState.Failed(UpdateState.Reason.Network, info)
             }
-            if (_state.value is UpdateState.Ready && installWhenReady) {
-                installWhenReady = false
-                install()
-            }
+            installIfAsked()
         }
+    }
+
+    /**
+     * Файл готов — ставим, если об этом просили. Не загрузился — просьба забыта: раньше она оставалась,
+     * и системное окно установки всплывало само, когда файл через часы докачивала фоновая проверка.
+     */
+    private fun installIfAsked() {
+        if (!installWhenReady) return
+        installWhenReady = false
+        if (_state.value is UpdateState.Ready) install()
     }
 
     fun cancelDownload() {
         downloadJob?.cancel()
     }
 
-    /** «Установить»: без разрешения — экран 41, иначе системное окно установки. */
+    /**
+     * «Установить»: без разрешения — экран 41, иначе системное окно установки. Из этого окна ушли
+     * кнопкой «Домой» — та же кнопка открывает его снова.
+     */
     fun install() {
-        val s = _state.value as? UpdateState.Ready ?: return
+        val (info, apk) = when (val s = _state.value) {
+            is UpdateState.Ready -> s.info to s.apk
+            is UpdateState.Installing -> s.info to downloader.target(s.info.versionCode)
+            else -> return
+        }
         if (!installable) return
         if (!installer.canInstall()) {
             _needsPermission.value = true
             return
         }
         _needsPermission.value = false
-        _state.value = UpdateState.Installing(s.info)
+        _state.value = UpdateState.Installing(info)
         scope.launch {
-            runCatching { installer.install(s.apk) }.onFailure { onInstallFailed(it.message) }
+            runCatching { installer.install(apk) }.onFailure { onInstallFailed(it.message) }
         }
     }
 
@@ -212,6 +246,8 @@ class UpdateManager(
         if (_state.value is UpdateState.Ready) { install(); return }
         installWhenReady = true
         download()
+        // загружать нечего (ошибка без версии) — просьбу не помним
+        if (_state.value !is UpdateState.Downloading && _state.value !is UpdateState.Checking) installWhenReady = false
     }
 
     /** Вернулись из системных настроек: если разрешили — сразу продолжаем. */
@@ -238,6 +274,8 @@ class UpdateManager(
 
     fun skipCurrent() = scope.launch {
         val info = _state.value.offer?.info ?: return@launch
+        dropped = info.versionCode
+        installWhenReady = false
         prefs.setSkipped(info.versionCode)
         cancelDownload()
         downloader.clear()

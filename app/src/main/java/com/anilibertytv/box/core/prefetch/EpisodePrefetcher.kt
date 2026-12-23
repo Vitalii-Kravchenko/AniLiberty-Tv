@@ -94,6 +94,8 @@ class EpisodePrefetcher @Inject constructor(
     @Volatile private var playing = false
     @Volatile private var watchedMs = 0L
     @Volatile private var finished = false
+    /** Серии этого аниме были на диске ещё до начала просмотра. Только в потоке загрузчика. */
+    private var hadBefore = false
     /** Только в потоке загрузчика. */
     private val speed = PrefetchSpeed()
     private var lastProgressAt = 0L
@@ -121,6 +123,7 @@ class EpisodePrefetcher @Inject constructor(
         if (old == null || old.release.id != s.release.id) {
             watchedMs = 0
             finished = false
+            scope.launch { hadBefore = store.load().any { it.id == s.release.id } }
         }
         session = s
         positionMs = 0
@@ -167,7 +170,7 @@ class EpisodePrefetcher @Inject constructor(
         val done = finished
         _progress.value = PrefetchProgress()
         scope.launch {
-            when (PrefetchRules.onLeave(watched, done)) {
+            when (PrefetchRules.onLeave(watched, done, hadBefore)) {
                 PrefetchRules.Keep.Nothing -> store.removeRelease(s.release.id)
                 PrefetchRules.Keep.CurrentAndCompleteNext -> {
                     store.load().firstOrNull { it.id == s.release.id }?.episodes

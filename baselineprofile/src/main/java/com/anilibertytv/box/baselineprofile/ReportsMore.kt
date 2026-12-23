@@ -475,6 +475,35 @@ class ReportsDisk : ReportsDiskBase() {
             check(texts().none { "загружено 0%" in it }) { "в списке серия, от которой ничего не осталось: ${texts().filter { "загружено" in it }}" }
             "$why → после освобождения: ${focusOnScreen("после «Проверить снова»")}"
         }
+        item("51.1", "На диске нет места совсем: приложение открывается, серия играет") {
+            // система, увидев полный диск, стирает кеши приложений — перед каждым шагом занимаем и это место
+            var n = 0
+            val rest = mutableListOf<String>()
+            fun full(): Long {
+                fill(left = 0)
+                rest += "/data/local/tmp/reports-rest-${n++}"
+                sh("dd if=/dev/zero of=${rest.last()} bs=4096")
+                return freeMb()
+            }
+            fun crashes() = sh("logcat -d -b crash").lines().filter { "Process: $PACKAGE," in it }.size
+            val before = crashes()
+            try {
+                stop()
+                val a = full()
+                home()
+                check(crashes() == before) { "падение при запуске: ${sh("logcat -d -b crash").lines().takeLast(12)}" }
+                val b = full()
+                play(alias, ep3, 60, "серия")
+                val p = position(); val q = awaitProgress(p + 10, 60_000)
+                check(crashes() == before) { "падение в плеере: ${sh("logcat -d -b crash").lines().takeLast(12)}" }
+                rest.forEach { sh("rm -f $it") }; release()
+                home()
+                check(crashes() == before) { "падение, когда место появилось: ${sh("logcat -d -b crash").lines().takeLast(12)}" }
+                "свободно $a и $b МБ; серия $p → $q с; место появилось — главная открылась"
+            } finally {
+                rest.forEach { sh("rm -f $it") }
+            }
+        }
         release()
     }
 }

@@ -335,7 +335,7 @@ private fun HomeOrderSheet(initial: List<Pair<HomeRow, Boolean>>, onDone: (List<
         // внутри окна: этот обработчик Назад главнее, чем закрытие окна
         BackHandler(enabled = moving != null) { moving = null }
         Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-            rows.forEachIndexed { i, (row, shown) ->
+            rows.forEach { (row, shown) ->
               // key: строка переезжает вместе со своим фокусом, а не остаётся на старом месте
               key(row) {
                 val held = moving == row
@@ -348,15 +348,18 @@ private fun HomeOrderSheet(initial: List<Pair<HomeRow, Boolean>>, onDone: (List<
                         .focusRequester(focus.getValue(row))
                         .onPreviewKeyEvent { e ->
                             if (!held || e.type != KeyEventType.KeyDown) return@onPreviewKeyEvent false
+                            // место — по списку, а не из кадра: ↓ держат, и второе нажатие приходит раньше,
+                            // чем строка перерисуется, — по старому номеру двигался бы сосед
+                            val at = rows.indexOfFirst { it.first == row }
                             val to = when (e.key) {
-                                Key.DirectionUp -> i - 1
-                                Key.DirectionDown -> i + 1
+                                Key.DirectionUp -> at - 1
+                                Key.DirectionDown -> at + 1
                                 // в сторону ряд не уходит, пока его держат
                                 Key.DirectionLeft, Key.DirectionRight -> return@onPreviewKeyEvent true
                                 else -> return@onPreviewKeyEvent false
                             }
                             if (to in rows.indices) {
-                                rows.add(to, rows.removeAt(i))
+                                rows.add(to, rows.removeAt(at))
                                 runCatching { focus.getValue(row).requestFocus() }
                             }
                             true

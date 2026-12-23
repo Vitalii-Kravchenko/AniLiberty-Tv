@@ -1,5 +1,7 @@
 package com.anilibertytv.box.feature.episodes
 
+import androidx.lifecycle.compose.LifecycleResumeEffect
+import com.anilibertytv.box.core.util.Freshness
 import dagger.hilt.android.qualifiers.ApplicationContext
 import com.anilibertytv.box.feature.release.ReleaseSnapshot
 import com.anilibertytv.box.feature.common.OnNetworkBack
@@ -135,7 +137,14 @@ class EpisodesViewModel @Inject constructor(
     private val _offline = MutableStateFlow(false)
     val offline: StateFlow<Boolean> = _offline.asStateFlow()
 
+    private val fresh = Freshness(DiskCache.RELEASE_TTL_MS)
+
     init { load() }
+
+    /** Список снова на экране: показан давно (телевизор выключали) — могла выйти новая серия. */
+    fun onShown() {
+        if (fresh.stale()) load(force = true)
+    }
 
     /**
      * Сюда приходят со страницы аниме, а она уже на диске: список показываем из неё сразу (только что
@@ -150,6 +159,7 @@ class EpisodesViewModel @Inject constructor(
                 val saved = page?.value?.release ?: disk.read(DiskCache.PLAYER_PREFIX + idOrAlias, ReleaseDto.serializer())?.value
                 if (saved != null) {
                     _state.value = UiState.Content(saved.copy(episodes = PlaybackRules.ordered(saved.episodes)))
+                    page?.let { fresh.loaded(it.savedAt) }
                     _offline.value = !isOnline(context)
                     if (!force && !_offline.value && page?.fresh(DiskCache.RELEASE_TTL_MS) == true) return@launch
                 }
@@ -157,6 +167,7 @@ class EpisodesViewModel @Inject constructor(
             try {
                 val r = api.release(idOrAlias)
                 _state.value = UiState.Content(r.copy(episodes = PlaybackRules.ordered(r.episodes)))
+                fresh.loaded()
                 _offline.value = false
             } catch (e: CancellationException) {
                 throw e
@@ -210,6 +221,10 @@ fun EpisodesScreen(onPlay: (PlayerRoute) -> Unit, viewModel: EpisodesViewModel =
         EpisodeMenuActions(setWatched = viewModel::setWatched, remove = viewModel::removeEpisode, resetRelease = viewModel::resetProgress)
     }
     val offline by viewModel.offline.collectAsStateWithLifecycle()
+    LifecycleResumeEffect(Unit) {
+        viewModel.onShown()
+        onPauseOrDispose { }
+    }
     EpisodesContent(state, tc, onPlay, { viewModel.load(force = true) }, viewModel::markAllWatched, viewModel::resetProgress, menu, signedIn, offline)
 }
 

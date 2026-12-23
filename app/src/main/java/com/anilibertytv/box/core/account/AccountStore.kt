@@ -5,9 +5,10 @@ import android.security.keystore.KeyGenParameterSpec
 import android.security.keystore.KeyProperties
 import android.util.Base64
 import androidx.datastore.preferences.core.Preferences
-import androidx.datastore.preferences.core.edit
 import androidx.datastore.preferences.core.stringPreferencesKey
 import androidx.datastore.preferences.preferencesDataStore
+import com.anilibertytv.box.core.datastore.ResetBroken
+import com.anilibertytv.box.core.datastore.save
 import com.anilibertytv.shared.account.ProfileDto
 import com.anilibertytv.shared.api.ApiJson
 import kotlinx.coroutines.flow.first
@@ -18,7 +19,7 @@ import javax.crypto.KeyGenerator
 import javax.crypto.SecretKey
 import javax.crypto.spec.GCMParameterSpec
 
-private val Context.accountPrefs by preferencesDataStore("account")
+private val Context.accountPrefs by preferencesDataStore("account", corruptionHandler = ResetBroken)
 
 /**
  * Данные входа (PLAN §7.1): токен, `device_id` для входа по коду, последний профиль
@@ -39,7 +40,7 @@ class AccountStore(private val context: Context, private val cipher: TokenCipher
 
     suspend fun token(): String? = prefs()[K.token]?.let { runCatching { cipher.decrypt(it) }.getOrNull() }
 
-    suspend fun setToken(token: String?) = context.accountPrefs.edit {
+    suspend fun setToken(token: String?) = context.accountPrefs.save {
         if (token == null) {
             it.remove(K.token)
             it.remove(K.profile)
@@ -55,20 +56,20 @@ class AccountStore(private val context: Context, private val cipher: TokenCipher
     suspend fun deviceId(): String {
         prefs()[K.deviceId]?.let { return it }
         val id = UUID.randomUUID().toString()
-        context.accountPrefs.edit { it[K.deviceId] = id }
+        context.accountPrefs.save { it[K.deviceId] = id }
         return id
     }
 
     suspend fun profile(): ProfileDto? =
         prefs()[K.profile]?.let { runCatching { ApiJson.decodeFromString<ProfileDto>(it) }.getOrNull() }
 
-    suspend fun setProfile(p: ProfileDto) = context.accountPrefs.edit {
+    suspend fun setProfile(p: ProfileDto) = context.accountPrefs.save {
         // почту и прочие личные поля на диск не кладём — для меню хватает ника и аватара
         it[K.profile] = ApiJson.encodeToString(ProfileDto.serializer(), p.copy(email = null, torrents = null))
     }
 
     suspend fun lastPull(): String? = prefs()[K.lastPull]
-    suspend fun setLastPull(iso: String) = context.accountPrefs.edit { it[K.lastPull] = iso }
+    suspend fun setLastPull(iso: String) = context.accountPrefs.save { it[K.lastPull] = iso }
 }
 
 interface TokenCipher {

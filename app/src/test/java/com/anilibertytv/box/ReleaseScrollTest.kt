@@ -92,6 +92,36 @@ class ReleaseScrollTest {
         }
     }
 
+    /**
+     * Случайный пульт на эмуляторе: текст 130 %, длинное название и плашка «Нет соединения» — шапка
+     * выше экрана, и описание в фокусе оставалось за нижним краем.
+     */
+    @Test fun tallHeaderIsScrolled() {
+        val long = Samples.release.copy(
+            name = Samples.release.name.copy(main = "Операция: Семейка Ёдзакура 2. Часть 2 и ещё одно длинное название"),
+            description = "Описание аниме, которое занимает несколько строк. ".repeat(12), members = members,
+        )
+        val data = Samples.releaseData.copy(release = long, franchise = franchise, similar = Samples.others.drop(2), offline = true)
+        compose.setContent {
+            val d = androidx.compose.ui.platform.LocalDensity.current
+            androidx.compose.runtime.CompositionLocalProvider(
+                androidx.compose.ui.platform.LocalDensity provides androidx.compose.ui.unit.Density(d.density, 1.3f),
+            ) {
+                AniLibertyTheme { AppScaffold(RailItem.Home, {}) { ReleaseContent(UiState.Content(data), Samples.timecodes, {}) } }
+            }
+        }
+        compose.waitForIdle()
+        val start = focusedBounds()
+        assertFocusedVisible("сначала")
+        repeat(8) { press(Key.DirectionDown); assertFocusedVisible("вниз #${it + 1}: ${focusedText().take(30)}") }
+        repeat(8) { press(Key.DirectionUp); assertFocusedVisible("вверх #${it + 1}: ${focusedText().take(30)}") }
+        // наверху страница снова с самого начала
+        repeat(3) { press(Key.DirectionLeft) }
+        press(Key.DirectionRight)
+        assertFocusedVisible("снова наверху")
+        assertEquals("страница не вернулась к началу", start.top, focusedBounds().top, 90f)
+    }
+
     /** Название карточки в фокусе (первый текст внутри). */
     private fun focusedText(): String =
         compose.onNode(isFocused()).fetchSemanticsNode().let { n ->

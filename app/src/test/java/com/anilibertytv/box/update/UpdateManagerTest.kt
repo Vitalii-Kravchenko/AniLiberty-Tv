@@ -23,7 +23,9 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.withTimeout
+import kotlinx.coroutines.withTimeoutOrNull
 import okhttp3.MediaType.Companion.toMediaType
 import okhttp3.OkHttpClient
 import okhttp3.Protocol
@@ -37,7 +39,10 @@ import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.annotation.Config
 import java.io.File
+import java.io.IOException
 import java.security.MessageDigest
+import java.util.concurrent.CountDownLatch
+import java.util.concurrent.TimeUnit
 
 /** Сценарии обновления (PLAN §6.9) без сети и без настоящей установки. */
 @RunWith(AndroidJUnit4::class)
@@ -51,6 +56,9 @@ class UpdateManagerTest {
     private var advertisedSha = sha
     private var apkRequests = 0
     private var spare = 1L shl 40
+    /** Сеть для файла: обрыв и «загрузка ещё идёт». */
+    @Volatile private var apkOffline = false
+    @Volatile private var apkGate: CountDownLatch? = null
 
     private class FakeInstaller : UpdateInstaller {
         var allowed = false
@@ -65,6 +73,8 @@ class UpdateManagerTest {
 
     @Before fun setUp() {
         dir = File(ctx.cacheDir, "updates-test").apply { deleteRecursively() }
+        // настройки общие на все тесты класса: «пропущена» и «Позже» из прошлого теста мешают
+        runBlocking { UpdatePrefs(ctx).run { setSkipped(0); snooze(0, 0); setKnownVersion(0); setLastCheck(0) } }
     }
 
     private fun manager(current: Int = 300, installable: Boolean = true): UpdateManager {
@@ -79,6 +89,8 @@ class UpdateManagerTest {
         // OkHttp без сети: отдаём «APK» из памяти
         val ok = OkHttpClient.Builder().addInterceptor { chain ->
             apkRequests++
+            apkGate?.await(10, TimeUnit.SECONDS)
+            if (apkOffline) throw IOException("нет сети")
             Response.Builder().request(chain.request()).protocol(Protocol.HTTP_1_1).code(200).message("OK")
                 .body(apkBytes.toResponseBody("application/vnd.android.package-archive".toMediaType())).build()
         }.build()
@@ -123,6 +135,66 @@ class UpdateManagerTest {
         withTimeout(5_000) { while (installer.installed.isEmpty()) kotlinx.coroutines.delay(20) }
         assertFalse(m.needsPermission.value)
         assertTrue(m.state.value is UpdateState.Installing)
+    }
+
+    private fun until(what: String, block: () -> Boolean) = runBlocking {
+        val ok = withTimeoutOrNull(5_000) { while (!block()) delay(20); true }
+        assertTrue("не дождались: $what", ok == true)
+    }
+
+    /** «Установить», загрузка сорвалась; через часы файл докачала фоновая проверка — сама она ничего не ставит. */
+    @Test fun failedDownloadForgetsInstallRequest() {
+        installer.allowed = true
+        apkOffline = true
+        val m = manager()
+        runBlocking { m.check(manual = false) }
+        assertTrue(m.awaitSettled() is UpdateState.Failed)
+        m.installOrDownload()
+        assertTrue(m.awaitSettled() is UpdateState.Failed)
+        apkOffline = false
+        runBlocking { m.check(manual = false) }
+        assertTrue(m.awaitSettled() is UpdateState.Ready)
+        Thread.sleep(200)
+        assertTrue("установка началась сама", installer.installed.isEmpty())
+    }
+
+    /** Файл ещё загружается, нажали «Установить» — ставится сразу после загрузки. */
+    @Test fun installWaitsForDownload() {
+        installer.allowed = true
+        val gate = CountDownLatch(1).also { apkGate = it }
+        val m = manager()
+        runBlocking { m.check(manual = false) }
+        m.installOrDownload()
+        assertTrue(installer.installed.isEmpty())
+        gate.countDown()
+        until("установка") { installer.installed.size == 1 }
+    }
+
+    /** Из окна системы ушли кнопкой «Домой»: «Установить» открывает его снова, новый запуск снова предлагает версию. */
+    @Test fun abandonedInstallCanBeRepeated() {
+        installer.allowed = true
+        val m = manager()
+        runBlocking { m.check(manual = true) }
+        m.awaitSettled()
+        m.install()
+        until("первое окно") { installer.installed.size == 1 }
+        m.install()
+        until("второе окно") { installer.installed.size == 2 }
+        m.onLaunch()
+        assertTrue("${m.state.value}", m.state.value !is UpdateState.Installing)
+        until("окно о версии") { runBlocking { m.shouldShowDialog() } }
+    }
+
+    /** «Пропустить версию», пока её файл ещё загружается: отменённая загрузка не возвращает её. */
+    @Test fun skipWhileDownloadingStays() {
+        val gate = CountDownLatch(1).also { apkGate = it }
+        val m = manager()
+        runBlocking { m.check(manual = false) }
+        until("загрузка") { apkRequests == 1 }
+        runBlocking { m.skipCurrent().join() }
+        gate.countDown()
+        repeat(20) { Thread.sleep(25) }
+        assertTrue("${m.state.value}", m.state.value is UpdateState.UpToDate)
     }
 
     @Test fun badChecksumDeletesFile() {

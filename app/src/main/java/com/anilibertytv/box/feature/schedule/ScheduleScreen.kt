@@ -1,5 +1,7 @@
 package com.anilibertytv.box.feature.schedule
 
+import androidx.lifecycle.compose.LifecycleResumeEffect
+import com.anilibertytv.box.core.util.Freshness
 import com.anilibertytv.box.feature.common.keepErrorWhileLoading
 import com.anilibertytv.box.feature.common.rememberTvGridState
 import androidx.compose.foundation.focusGroup
@@ -81,7 +83,6 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
-import java.time.LocalDate
 import javax.inject.Inject
 
 /** Неделя расписания: релизы по дням 1 (Пн) … 7 (Вс). */
@@ -100,8 +101,17 @@ class ScheduleViewModel @Inject constructor(
     private val _week = MutableStateFlow<UiState<Week>>(UiState.Loading)
     val week: StateFlow<UiState<Week>> = _week.asStateFlow()
 
-    /** Сегодня: 1 — понедельник … 7 — воскресенье. */
-    val today: Int = LocalDate.now().dayOfWeek.value
+    /** Сегодня: 1 — понедельник … 7 — воскресенье. Меняется, если приложение не закрывали до завтра. */
+    private val _today = MutableStateFlow(Freshness.today().dayOfWeek.value)
+    val today: StateFlow<Int> = _today.asStateFlow()
+
+    private val fresh = Freshness(com.anilibertytv.box.core.data.DiskCache.SCHEDULE_TTL_MS)
+
+    /** Расписание снова на экране. */
+    fun onShown() {
+        _today.value = Freshness.today().dayOfWeek.value
+        if (fresh.stale()) load(force = true)
+    }
 
     /**
      * «Мои» релизы для чипа «Только мои» (§4.9): избранное и коллекции «Смотрю» / «Запланировано».
@@ -135,6 +145,7 @@ class ScheduleViewModel @Inject constructor(
                 val saved = cache.read(KEY, serializer)
                 if (saved != null && saved.value.isNotEmpty()) {
                     _week.value = UiState.Content(groupByDay(saved.value))
+                    fresh.loaded(saved.savedAt)
                     // без сети плашка нужна и свежему расписанию — как на главной
                     _offline.value = !com.anilibertytv.box.core.util.isOnline(context)
                     if (!force && !_offline.value && saved.fresh(com.anilibertytv.box.core.data.DiskCache.SCHEDULE_TTL_MS)) return@launch
@@ -144,6 +155,7 @@ class ScheduleViewModel @Inject constructor(
                 val items = api.scheduleWeek()
                 if (items.isNotEmpty()) cache.write(KEY, serializer, items)
                 _week.value = UiState.Content(groupByDay(items))
+                fresh.loaded()
                 _offline.value = false
             } catch (e: CancellationException) {
                 throw e
@@ -165,7 +177,12 @@ fun ScheduleScreen(onOpenRelease: (String) -> Unit, viewModel: ScheduleViewModel
     val mine by viewModel.mine.collectAsStateWithLifecycle()
     val mineOnly by viewModel.mineOnly.collectAsStateWithLifecycle()
     val offline by viewModel.offline.collectAsStateWithLifecycle()
-    ScheduleContent(week, viewModel.today, onOpenRelease, { viewModel.load(force = true) }, mine, mineOnly, viewModel::toggleMine, offline)
+    val today by viewModel.today.collectAsStateWithLifecycle()
+    LifecycleResumeEffect(Unit) {
+        viewModel.onShown()
+        onPauseOrDispose { }
+    }
+    ScheduleContent(week, today, onOpenRelease, { viewModel.load(force = true) }, mine, mineOnly, viewModel::toggleMine, offline)
 }
 
 /**
@@ -203,8 +220,19 @@ fun ScheduleContent(
         todayTab.requestFocusAfterFrame()
     }
     LaunchedEffect(day) { grid.scrollToItem(0) }
+    // наступил другой день, а приложение не закрывали: открываем его вкладку. Фокус — на неё же:
+    // он стоял на вчерашней вкладке или на карточке, которой в новом дне нет
+    var known by rememberSaveable { mutableIntStateOf(today) }
+    var focused by remember { mutableStateOf(false) }
+    LaunchedEffect(today) {
+        if (today == known) return@LaunchedEffect
+        known = today
+        day = today
+        lastFocus = null
+        if (focused) todayTab.requestFocusAfterFrame()
+    }
 
-    Column(Modifier.fillMaxSize().padding(top = AppDimens.SafeV + 8.dp)) {
+    Column(Modifier.fillMaxSize().onFocusChanged { focused = it.hasFocus }.padding(top = AppDimens.SafeV + 8.dp)) {
         val all = (week as? UiState.Content)?.data
         // фильтр «Только мои»: считаем один раз на смену недели, списка или чипа, а не на каждый кадр
         val data = remember(all, mine, mineOnly) {

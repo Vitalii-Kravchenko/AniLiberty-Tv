@@ -87,7 +87,7 @@ class SyncRepository(
         scope.launch {
             // вышли или сессия закончилась: неотправленное остаётся в прогрессе на устройстве
             // и уйдёт в аккаунт при следующем входе как прогресс гостя
-            session.session.collect { if (it is Session.Guest) pending.clear() }
+            session.session.collect { if (it is Session.Guest) runCatching { pending.clear() } }
         }
     }
 
@@ -108,8 +108,8 @@ class SyncRepository(
                     flush()
                     // серии, которые смотрели на другом устройстве, а здесь их не было
                     val remote = runCatching { account.releaseTimecodes(c.releaseId).map { it.episodeId } }.getOrDefault(emptyList())
-                    val rest = remote - progress.getAll(remote).keys
-                    if (rest.isNotEmpty()) { enqueueDeleted(rest); flush() }
+                    val rest = remote - runCatching { progress.getAll(remote).keys }.getOrDefault(remote.toSet())
+                    if (rest.isNotEmpty()) { runCatching { enqueueDeleted(rest) }; flush() }
                 }
             }
         }
@@ -156,7 +156,8 @@ class SyncRepository(
         // процесс подняли только ради отправки ([SyncWorker]): токен ещё читается с диска
         val now = withTimeoutOrNull(SESSION_WAIT_MS) { session.session.first { it !is Session.Unknown } }
         if (now?.isUser != true) return@withLock true
-        val all = pending.all()
+        // база не читается (нет места на диске) — попробуем в другой раз
+        val all = runCatching { pending.all() }.getOrNull() ?: return@withLock false
         if (all.isEmpty()) return@withLock true
         val sentAt = all.maxOf { it.queuedAt }
         val (deleted, saved) = all.partition { it.deleted }

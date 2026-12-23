@@ -1,5 +1,6 @@
 package com.anilibertytv.box.feature.catalog
 
+import com.anilibertytv.box.core.util.Freshness
 import kotlinx.coroutines.Job
 import com.anilibertytv.box.core.data.LuckyReleases
 import androidx.lifecycle.ViewModel
@@ -49,7 +50,10 @@ class CatalogViewModel @Inject constructor(
     /** Фильтры, по которым загружена сетка. */
     private var applied = _filter.value
 
-    private val pager = Pager<ReleaseDto>(viewModelScope, key = { it.id }) { page -> api.catalog(applied, page) }
+    private val fresh = Freshness(Freshness.SHOWN_TTL_MS)
+    private val pager = Pager<ReleaseDto>(viewModelScope, key = { it.id }) { page ->
+        api.catalog(applied, page).also { if (page == 1) fresh.loaded() }
+    }
     val results: StateFlow<PagedState<ReleaseDto>> = pager.state
 
     private var luckyJob: Job? = null
@@ -92,6 +96,11 @@ class CatalogViewModel @Inject constructor(
     fun reset() = _filter.update { CatalogFilter() }
 
     fun loadMore() = pager.loadMore()
+
+    /** Каталог снова на экране: показан давно (телевизор выключали) — перечитываем, место остаётся. */
+    fun onShown() {
+        if (fresh.stale() && results.value.items.isNotEmpty()) pager.refresh()
+    }
 
     fun retry() {
         if (_refs.value is UiState.Error) loadRefs()

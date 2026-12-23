@@ -1,5 +1,6 @@
 package com.anilibertytv.box.feature.release
 
+import com.anilibertytv.box.core.util.Freshness
 import androidx.lifecycle.SavedStateHandle
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
@@ -102,6 +103,13 @@ class ReleaseViewModel @Inject constructor(
         .map { it.data.release.id }
         .flatMapLatest { id -> if (id > 0) progress.release(id) else emptyFlow() }
         .stateIn(viewModelScope, SharingStarted.Eagerly, emptyMap())
+
+    private val fresh = Freshness(com.anilibertytv.box.core.data.DiskCache.RELEASE_TTL_MS)
+
+    /** Страница снова на экране: показана давно (телевизор выключали) — могла выйти новая серия. */
+    fun onShown() {
+        if (fresh.stale()) load(force = true)
+    }
 
     private val releaseId: Int get() = (_state.value as? UiState.Content)?.data?.release?.id ?: 0
 
@@ -220,6 +228,7 @@ class ReleaseViewModel @Inject constructor(
                     // свежий кеш в сеть не ходит, но без сети плашка «Нет соединения» нужна и ему — как на главной
                     val offline = !com.anilibertytv.box.core.util.isOnline(context)
                     _state.value = UiState.Content(ReleaseData(saved.value.release, saved.value.franchise, saved.value.similar, team, offline = offline))
+                    fresh.loaded(saved.savedAt)
                     onAccount()
                     if (!force && !offline && saved.fresh(com.anilibertytv.box.core.data.DiskCache.RELEASE_TTL_MS)) return@launch
                 }
@@ -238,6 +247,7 @@ class ReleaseViewModel @Inject constructor(
                 cache.write(key, ReleaseSnapshot.serializer(), ReleaseSnapshot(data.release, data.franchise, data.similar))
                 val first = _state.value !is UiState.Content
                 favBefore = null // свежий счётчик уже с учётом нажатий
+                fresh.loaded()
                 _state.value = UiState.Content(data)
                 if (first || accountMissed) onAccount()
             } catch (e: CancellationException) {

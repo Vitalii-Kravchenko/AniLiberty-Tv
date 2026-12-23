@@ -1,0 +1,249 @@
+package com.anilibertytv.box
+
+import android.app.Application
+import android.os.Looper
+import androidx.room.Room
+import androidx.test.core.app.ApplicationProvider
+import androidx.test.ext.junit.runners.AndroidJUnit4
+import com.anilibertytv.box.core.account.AccountStore
+import com.anilibertytv.box.core.account.LibraryRepository
+import com.anilibertytv.box.core.account.SessionRepository
+import com.anilibertytv.box.core.account.SyncRepository
+import com.anilibertytv.box.core.account.TokenHolder
+import com.anilibertytv.box.core.data.CoverStore
+import com.anilibertytv.box.core.data.DiskCache
+import com.anilibertytv.box.core.data.FranchiseCovers
+import com.anilibertytv.box.core.database.ProgressRepository
+import com.anilibertytv.box.core.database.ProgressDatabase
+import com.anilibertytv.box.core.datastore.UiPrefs
+import com.anilibertytv.box.core.util.Freshness
+import com.anilibertytv.box.core.util.UiState
+import com.anilibertytv.box.feature.home.HomeViewModel
+import com.anilibertytv.box.feature.schedule.ScheduleViewModel
+import com.anilibertytv.box.feature.search.SearchViewModel
+import com.anilibertytv.shared.account.AccountApi
+import com.anilibertytv.shared.api.AniLibertyApi
+import com.anilibertytv.shared.api.createHttpClient
+import com.anilibertytv.shared.mirror.MirrorManager
+import io.ktor.client.engine.mock.MockEngine
+import io.ktor.client.engine.mock.respond
+import io.ktor.http.HttpHeaders
+import io.ktor.http.headersOf
+import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.runBlocking
+import org.junit.After
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
+import org.junit.Before
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.Shadows.shadowOf
+import org.robolectric.annotation.Config
+import java.io.IOException
+import java.time.LocalDateTime
+import java.time.ZoneId
+
+/**
+ * Приложение живёт в памяти и после выключения телевизора: назавтра главная и расписание должны
+ * обновиться сами, а не показывать вчерашнее до перезапуска.
+ */
+@RunWith(AndroidJUnit4::class)
+@Config(sdk = [35], application = Application::class)
+class StaleScreensTest {
+    private val context = ApplicationProvider.getApplicationContext<Application>()
+    private val disk = DiskCache(context)
+    private val prefs = UiPrefs(context)
+    private val db = Room.inMemoryDatabaseBuilder(context, ProgressDatabase::class.java).allowMainThreadQueries().build()
+    private val json = headersOf(HttpHeaders.ContentType, "application/json")
+
+    /** Среда, 23:50. */
+    private var now = at(2026, 12, 23, 23, 50)
+    private fun at(y: Int, m: Int, d: Int, h: Int, min: Int) = LocalDateTime.of(y, m, d, h, min).atZone(ZoneId.systemDefault()).toInstant().toEpochMilli()
+
+    @Volatile private var release = 1
+    @Volatile private var franchise = 1
+    @Volatile private var online = true
+    /** Этот запрос не отвечает, остальные в порядке. */
+    @Volatile private var failing = ""
+    @Volatile private var onSearch: suspend (String) -> Unit = {}
+    private val asked = java.util.concurrent.CopyOnWriteArrayList<String>()
+
+    private val client = createHttpClient(
+        MockEngine { req ->
+            val path = req.url.encodedPath.substringAfter("/v1")
+            asked += path
+            if (!online || path == failing) throw IOException("нет сети")
+            val r = """{"id":$release,"alias":"a$release","name":{"main":"Аниме $release"},"publish_day":{"value":3}}"""
+            when (path) {
+                "/anime/releases/latest", "/anime/releases/recommended" -> respond("[$r]", headers = json)
+                "/anime/schedule/now" -> respond("""{"today":[{"release":$r}]}""", headers = json)
+                "/anime/schedule/week" -> respond("""[{"release":$r}]""", headers = json)
+                "/anime/franchises/random" -> respond("""[{"id":"f${franchise++}","name":"Ф"}]""", headers = json)
+                "/anime/catalog/releases" -> respond("""{"data":[$r],"meta":{"pagination":{"total":1,"count":1,"per_page":20,"current_page":1,"total_pages":1}}}""", headers = json)
+                "/app/status" -> respond("{}", headers = json)
+                "/anime/releases/7" -> respond("""{"id":7,"alias":"a7","name":{"main":"Без кадра"}}""", headers = json)
+                "/app/search/releases" -> {
+                    val q = req.url.parameters["query"].orEmpty()
+                    onSearch(q)
+                    respond("""[{"id":${q.length},"alias":"$q","name":{"main":"$q"}}]""", headers = json)
+                }
+                else -> respond("[]", headers = json)
+            }
+        },
+        "test",
+    )
+    private val mirrors = MirrorManager(listOf("https://aniliberty.top"))
+    private val api = AniLibertyApi(client, mirrors)
+    private val store = AccountStore(context, PlainCipher)
+    private val tokens = TokenHolder(store)
+    private val account = AccountApi(client, mirrors, tokens)
+    private val session = SessionRepository(tokens, store, account)
+    private val library = LibraryRepository(account, session, disk)
+    private val progress = ProgressRepository(db.timecodes())
+
+    @Before fun clean() { runBlocking { disk.clear() }; Freshness.clock = { now } }
+    @After fun close() { Freshness.clock = System::currentTimeMillis; db.close() }
+
+    private fun until(what: String, block: () -> Boolean) {
+        val end = System.nanoTime() + 8_000_000_000
+        while (!block()) {
+            if (System.nanoTime() > end) throw AssertionError("не дождались: $what; запросы: $asked; главная: ${lastHome?.state?.value.toString().take(600)}")
+            shadowOf(Looper.getMainLooper()).idleFor(java.time.Duration.ofMillis(30)); Thread.sleep(10)
+        }
+    }
+
+    private fun idle() = repeat(20) { shadowOf(Looper.getMainLooper()).idleFor(java.time.Duration.ofMillis(30)); Thread.sleep(10) }
+
+    /** Для сообщения об ошибке: что было на главной, когда ждать перестали. */
+    private var lastHome: HomeViewModel? = null
+
+    private fun home() = HomeViewModel(
+        api, progress, prefs, session, SyncRepository(context, progress, db.pending(), account, api, session), library, account, disk,
+        CoverStore(api, disk), FranchiseCovers(api, disk), context,
+    ).also { lastHome = it }
+    private val HomeViewModel.data get() = (state.value as? UiState.Content)?.data
+
+    @Test fun homeIsRereadNextDay() {
+        val vm = home()
+        until("главная") { vm.data?.latest?.map { it.id } == listOf(1) && vm.data?.offline == false }
+        val shown = vm.data?.franchises
+        release = 2
+
+        // вернулись из плеера через 10 минут, ещё сегодня: лишнего запроса нет
+        now += 5 * 60_000
+        asked.clear()
+        vm.onShown(); idle()
+        assertFalse("лишний запрос: $asked", "/anime/releases/latest" in asked)
+
+        // включили телевизор назавтра
+        now = at(2026, 12, 24, 19, 0)
+        vm.onShown()
+        until("новая главная") { vm.data?.latest?.map { it.id } == listOf(2) && vm.data?.today?.map { it.release.id } == listOf(2) }
+        assertTrue("другой день — другие франшизы", vm.data?.franchises != shown)
+    }
+
+    /** Тихое обновление в тот же день: случайные ряды под рукой не меняются. */
+    @Test fun randomRowsStayTheSameDay() {
+        now = at(2026, 12, 23, 12, 0)
+        val vm = home()
+        until("главная") { vm.data?.franchises?.isNotEmpty() == true }
+        val shown = vm.data?.franchises?.map { it.id }
+        release = 2
+        now += 40 * 60_000
+        vm.onShown()
+        until("новая главная") { vm.data?.latest?.map { it.id } == listOf(2) }
+        assertEquals(shown, vm.data?.franchises?.map { it.id })
+    }
+
+    @Test fun staleHomeWithoutInternetStays() {
+        val vm = home()
+        until("главная") { vm.data != null }
+        online = false
+        now = at(2026, 12, 24, 19, 0)
+        vm.onShown()
+        until("плашка") { vm.data?.offline == true }
+        assertEquals(listOf(1), vm.data?.latest?.map { it.id })
+        assertEquals("вчерашнее «Сегодня в расписании»", emptyList<Int>(), vm.data?.today?.map { it.release.id })
+    }
+
+    /** Главная из вчерашнего кеша без сети: «Сегодня в расписании» в ней — вчерашнее, ряда нет. */
+    @Test fun savedYesterdayHasNoTodayRow() {
+        now = System.currentTimeMillis()
+        val first = home()
+        until("главная") { first.data?.today?.isNotEmpty() == true }
+        idle()
+        online = false
+        now += 26 * 60 * 60_000L
+        val vm = home()
+        until("плашка") { vm.data?.offline == true }
+        assertEquals(listOf(1), vm.data?.latest?.map { it.id })
+        assertEquals(emptyList<Int>(), vm.data?.today?.map { it.release.id })
+    }
+
+    /** Тихое обновление, и один из запросов не ответил: ряд остаётся прежним, а не исчезает. */
+    @Test fun rowStaysWhenItsRequestFails() {
+        now = at(2026, 12, 23, 12, 0)
+        val vm = home()
+        until("главная") { vm.data?.recommended?.isNotEmpty() == true }
+        release = 2
+        failing = "/anime/releases/recommended"
+        now += 40 * 60_000
+        vm.onShown()
+        until("новая главная") { vm.data?.latest?.map { it.id } == listOf(2) }
+        assertEquals(listOf(1), vm.data?.recommended?.map { it.id })
+        assertEquals(listOf(2), vm.data?.today?.map { it.release.id })
+    }
+
+    /** Широкий кадр релиза узнаём раз в неделю — и когда его нет, и когда он прежний; без сети — снова через 5 минут. */
+    @Test fun coverIsAskedOnceAWeek() {
+        val covers = CoverStore(api, disk)
+        fun count() = asked.count { it == "/anime/releases/7" }
+        fun ask(times: Int) { covers.request(7); until("запрос $times") { count() == times }; idle() }
+        online = false
+        ask(1)
+        covers.request(7); idle()
+        assertEquals("сразу снова", 1, count())
+        online = true
+        now += 6 * 60_000
+        ask(2)
+        now += 24 * 60 * 60_000L
+        covers.request(7); idle()
+        assertEquals("кадра нет — уже знаем", 2, count())
+        now += 8 * 24 * 60 * 60_000L
+        ask(3)
+        now += 24 * 60 * 60_000L
+        covers.request(7); idle()
+        assertEquals("проверили вчера", 3, count())
+    }
+
+    @Test fun scheduleMovesToNextDay() {
+        val vm = ScheduleViewModel(api, prefs, disk, context, session, library)
+        fun ids() = (vm.week.value as? UiState.Content)?.data?.values?.flatten()?.map { it.release.id }
+        until("расписание") { ids() == listOf(1) }
+        assertEquals("среда", 3, vm.today.value)
+        release = 2
+        now = at(2026, 12, 24, 0, 10)
+        vm.onShown()
+        assertEquals("четверг", 4, vm.today.value)
+        until("новое расписание") { ids() == listOf(2) }
+    }
+
+    /** «Повторить» со старым текстом ответило позже, чем уже набранный новый запрос. */
+    @Test fun lateRetryDoesNotReplaceResults() {
+        val vm = SearchViewModel(api, prefs)
+        online = false
+        vm.setText("ван")
+        until("ошибка") { vm.results.value.error != null }
+        online = true
+        val slow = CompletableDeferred<Unit>()
+        onSearch = { if (it == "ван") slow.await() }
+        vm.retry()
+        until("повтор ушёл") { asked.count { it == "/app/search/releases" } >= 2 }
+        vm.setText("ванпис")
+        until("новые результаты") { vm.results.value.query == "ванпис" && vm.results.value.items.isNotEmpty() }
+        slow.complete(Unit)
+        idle()
+        assertEquals("ванпис", vm.results.value.query)
+    }
+}

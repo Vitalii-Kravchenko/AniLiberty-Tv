@@ -16,7 +16,9 @@ import com.anilibertytv.shared.model.ReleaseDto
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.FlowPreview
+import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.merge
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -60,6 +62,9 @@ class SearchViewModel @Inject constructor(
     private val _results = MutableStateFlow(SearchResults())
     val results: StateFlow<SearchResults> = _results.asStateFlow()
 
+    /** «Повторить» для показанного запроса. */
+    private val again = MutableSharedFlow<String>(extraBufferCapacity = 1)
+
     private val _popular = MutableStateFlow<UiState<List<ReleaseDto>>>(UiState.Loading)
     /** «Популярное» без запроса: онгоинги с самым высоким рейтингом. */
     val popular: StateFlow<UiState<List<ReleaseDto>>> = _popular.asStateFlow()
@@ -75,11 +80,13 @@ class SearchViewModel @Inject constructor(
         }
         loadPopular()
         viewModelScope.launch {
-            _input
+            val typed = _input
                 .map { SearchHistory.normalize(it.text) }
                 .distinctUntilChanged()
                 .debounce { if (SearchRules.shouldSearch(it)) SearchRules.DELAY_MS else 0L }
-                .collectLatest { q -> search(q) }
+            // повтор — в той же очереди, что и набор: отдельный запрос со старым текстом мог ответить
+            // позже нового и подменить его результаты
+            merge(typed, again).collectLatest { q -> search(q) }
         }
     }
 
@@ -115,7 +122,7 @@ class SearchViewModel @Inject constructor(
     fun retry() {
         if (_popular.value is UiState.Error) loadPopular()
         val q = _results.value.query
-        if (q.isNotEmpty()) viewModelScope.launch { search(q) }
+        if (q.isNotEmpty()) again.tryEmit(q)
     }
 
     fun onKey(e: KeyboardEvent) {

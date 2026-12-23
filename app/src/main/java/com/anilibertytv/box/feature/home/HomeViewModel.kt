@@ -1,5 +1,6 @@
 package com.anilibertytv.box.feature.home
 
+import com.anilibertytv.box.core.util.Freshness
 import kotlinx.serialization.builtins.ListSerializer
 import androidx.annotation.StringRes
 import com.anilibertytv.box.R
@@ -118,6 +119,8 @@ class HomeViewModel @Inject constructor(
     @dagger.hilt.android.qualifiers.ApplicationContext private val context: android.content.Context,
 ) : ViewModel() {
 
+    private val fresh = Freshness(Freshness.SHOWN_TTL_MS)
+
     /** Широкие фоновые кадры релизов: hero показывает их вместо кадра эпизода. */
     val covers: StateFlow<Map<Int, com.anilibertytv.box.core.data.CoverEntry>> = coverStore.covers
 
@@ -231,12 +234,16 @@ class HomeViewModel @Inject constructor(
         // сеть вернулась и тут же вернулись на экран — хватит одного запроса
         loading?.cancel()
         loading = viewModelScope.launch {
-            val saved = if (_state.value is UiState.Content) null else cache.read(HOME_KEY, HomeSnapshot.serializer())
+            val shown = (_state.value as? UiState.Content)?.data
+            val saved = if (shown != null) null else cache.read(HOME_KEY, HomeSnapshot.serializer())
             if (saved != null && saved.value.latest.isNotEmpty()) {
                 // свежий кеш в сеть не ходит, но без сети плашка «Нет соединения» нужна и ему
                 // (жалоба с приставки: Wi-Fi выключен, а на главной ни слова)
                 val offline = !isOnline(context)
-                _state.value = UiState.Content(build(saved.value).copy(offline = offline))
+                fresh.loaded(saved.savedAt)
+                // сохранено вчера: «Сегодня в расписании» было бы вчерашним
+                val snap = if (fresh.anotherDay()) saved.value.copy(today = emptyList()) else saved.value
+                _state.value = UiState.Content(build(snap).copy(offline = offline))
                 completeFranchises()
                 if (!force && saved.fresh(DiskCache.HOME_TTL_MS) && !offline) return@launch
             }
@@ -245,14 +252,20 @@ class HomeViewModel @Inject constructor(
                 runCatching { api.appStatus() }
                 val snap = fetch()
                 if (snap.latest.isNotEmpty()) cache.write(HOME_KEY, HomeSnapshot.serializer(), snap)
-                val data = build(snap)
+                val built = build(snap)
+                // тихое обновление в тот же день: «Франшизы» и «Жанры» сервер отдаёт случайные,
+                // и карточки менялись бы под рукой
+                val data = if (shown == null || fresh.anotherDay()) built else built.copy(
+                    franchises = shown.franchises.ifEmpty { built.franchises }, genres = shown.genres.ifEmpty { built.genres },
+                )
+                fresh.loaded()
                 _state.value = if (data.latest.isEmpty() && data.slides.isEmpty()) UiState.Empty else UiState.Content(data)
                 completeFranchises()
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
-                val shown = _state.value as? UiState.Content
-                _state.value = if (shown != null) UiState.Content(shown.data.copy(offline = true))
+                val now = _state.value as? UiState.Content
+                _state.value = if (now != null) UiState.Content(now.data.copy(offline = true, today = if (fresh.anotherDay()) emptyList() else now.data.today))
                 else UiState.Error(e.message ?: e::class.simpleName.orEmpty())
             }
         }
@@ -282,23 +295,29 @@ class HomeViewModel @Inject constructor(
         refreshAccount()
     }
 
-    /** Без сети показана сохранённая главная: при возврате на экран пробуем снова. */
-    fun retryIfOffline() {
-        if ((_state.value as? UiState.Content)?.data?.offline == true) load(force = true)
+    /** Главная снова на экране: была без сети или показана давно — перечитываем. */
+    fun onShown() {
+        refreshAccount()
+        if ((_state.value as? UiState.Content)?.data?.offline == true || fresh.stale()) load(force = true)
     }
 
+    /** Ответы, из которых собрана показанная главная. */
+    private var last = HomeSnapshot()
+
+    /** Один из рядов не ответил — остаётся показанный: иначе при тихом обновлении он исчезал бы под рукой. */
     private suspend fun fetch(): HomeSnapshot = coroutineScope {
-        val promo = async { runCatching { api.promotions() }.getOrDefault(emptyList()) }
+        val old = if (fresh.anotherDay()) last.copy(today = emptyList()) else last
+        val promo = async { runCatching { api.promotions() }.getOrDefault(old.promos) }
         val latest = async { api.latestReleases(20) }
-        val today = async { runCatching { api.scheduleNow().today }.getOrDefault(emptyList()) }
-        val rec = async { runCatching { api.recommended(limit = 14) }.getOrDefault(emptyList()) }
-        val videos = async { runCatching { api.videos(12) }.getOrDefault(emptyList()) }
+        val today = async { runCatching { api.scheduleNow().today }.getOrDefault(old.today) }
+        val rec = async { runCatching { api.recommended(limit = 14) }.getOrDefault(old.recommended) }
+        val videos = async { runCatching { api.videos(12) }.getOrDefault(old.videos) }
         val now = LocalDate.now()
         val season = async {
-            runCatching { api.catalog(seasonOngoingFilter(now.year, now.monthValue), page = 1, limit = 20).data }.getOrDefault(emptyList())
+            runCatching { api.catalog(seasonOngoingFilter(now.year, now.monthValue), page = 1, limit = 20).data }.getOrDefault(old.season)
         }
-        val franchises = async { runCatching { api.randomFranchises(12) }.getOrDefault(emptyList()) }
-        val genres = async { runCatching { api.randomGenres(12) }.getOrDefault(emptyList()) }
+        val franchises = async { runCatching { api.randomFranchises(12) }.getOrDefault(old.franchises) }
+        val genres = async { runCatching { api.randomGenres(12) }.getOrDefault(old.genres) }
         HomeSnapshot(
             promo.await(), latest.await(), today.await(), rec.await(), videos.await(), season.await(),
             franchises.await(), genres.await(),
@@ -306,6 +325,7 @@ class HomeViewModel @Inject constructor(
     }
 
     private suspend fun build(s: HomeSnapshot): HomeData {
+        last = s
         promos = s.promos
         val now = LocalDate.now()
         return HomeData(

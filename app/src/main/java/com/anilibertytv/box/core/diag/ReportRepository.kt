@@ -6,10 +6,10 @@ import android.net.ConnectivityManager
 import android.net.NetworkCapabilities
 import android.os.Build
 import androidx.datastore.preferences.core.booleanPreferencesKey
-import androidx.datastore.preferences.core.edit
 import androidx.datastore.preferences.core.stringPreferencesKey
 import com.anilibertytv.box.BuildConfig
 import com.anilibertytv.box.core.datastore.appPrefs
+import com.anilibertytv.box.core.datastore.save
 import com.anilibertytv.shared.diag.DescribeResult
 import com.anilibertytv.shared.diag.DeviceInfo
 import com.anilibertytv.shared.diag.ReportApi
@@ -67,7 +67,7 @@ class ReportRepository @Inject constructor(
     val autoCrash: Flow<Boolean> = context.appPrefs.data.map { it[autoKey] == true }
 
     suspend fun setAutoCrash(on: Boolean) {
-        context.appPrefs.edit { it[autoKey] = on }
+        context.appPrefs.save { it[autoKey] = on }
     }
 
     suspend fun draft(crash: String? = null): ReportDraft = ReportDraft(Reports.newId(), device(), log.lines(), crash)
@@ -86,7 +86,7 @@ class ReportRepository @Inject constructor(
                 signature = d.crash?.let { Reports.signature(it.substringAfter('\n')) },
             )
             val answer = server.send(payload)
-            context.appPrefs.edit { it[sentKey] = (Reports.recent(sent, now) + now).joinToString(",") }
+            context.appPrefs.save { it[sentKey] = (Reports.recent(sent, now) + now).joinToString(",") }
             ReportResult.Sent(answer.id, answer.url)
         } catch (e: CancellationException) {
             throw e
@@ -140,7 +140,7 @@ class ReportRepository @Inject constructor(
     private suspend fun deviceId(): String {
         context.appPrefs.data.first()[deviceKey]?.let { return it }
         val id = UUID.randomUUID().toString().take(8)
-        context.appPrefs.edit { it[deviceKey] = id }
+        context.appPrefs.save { it[deviceKey] = id }
         return id
     }
 }

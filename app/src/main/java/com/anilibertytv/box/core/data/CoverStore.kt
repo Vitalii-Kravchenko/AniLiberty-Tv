@@ -1,5 +1,6 @@
 package com.anilibertytv.box.core.data
 
+import com.anilibertytv.box.core.util.Freshness
 import com.anilibertytv.shared.api.AniLibertyApi
 import com.anilibertytv.shared.model.ReleaseDto
 import kotlinx.coroutines.CancellationException
@@ -57,7 +58,8 @@ class CoverStore @Inject constructor(private val api: AniLibertyApi, private val
     val covers: StateFlow<Map<Int, CoverEntry>> = _covers.asStateFlow()
 
     private val lock = Mutex()
-    private val asked = HashSet<Int>()
+    /** Релиз → когда спрашивали: не ответил — снова не раньше чем через [RETRY_MS]. */
+    private val asked = HashMap<Int, Long>()
     private var loaded = false
     private var saveJob: Job? = null
 
@@ -68,8 +70,12 @@ class CoverStore @Inject constructor(private val api: AniLibertyApi, private val
     /** Полный релиз уже загружен (страница релиза): кадр берём из него, без запроса. */
     fun remember(r: ReleaseDto) {
         if (r.id <= 0) return
-        val e = CoverRules.entryOf(r, System.currentTimeMillis())
-        if (_covers.value[r.id]?.preview == e.preview && _covers.value[r.id]?.thumbnail == e.thumbnail) return
+        val now = Freshness.clock()
+        val e = CoverRules.entryOf(r, now)
+        val old = _covers.value[r.id]
+        // то же самое, но узнали давно (или кадра нет, и мы этого ещё не знали), — запоминаем, что
+        // проверили: иначе полный релиз спрашивали бы заново при каждом запуске
+        if (old != null && CoverRules.fresh(old, now) && old.preview == e.preview && old.thumbnail == e.thumbnail) return
         _covers.update { CoverRules.trim(it + (r.id to e)) }
         saveSoon()
     }
@@ -79,15 +85,18 @@ class CoverStore @Inject constructor(private val api: AniLibertyApi, private val
         if (id <= 0) return
         scope.launch {
             ensureLoaded()
-            val now = System.currentTimeMillis()
+            val now = Freshness.clock()
             if (CoverRules.fresh(_covers.value[id], now)) return@launch
-            synchronized(asked) { if (!asked.add(id)) return@launch }
+            synchronized(asked) {
+                if (asked[id]?.let { now - it in 0 until RETRY_MS } == true) return@launch
+                asked[id] = now
+            }
             try {
                 remember(api.release(id.toString()))
             } catch (e: CancellationException) {
                 throw e
             } catch (_: Exception) {
-                // без сети — фон как раньше; спросим снова при следующем запуске
+                // без сети — фон как раньше; спросим снова позже
             }
         }
     }
@@ -110,6 +119,7 @@ class CoverStore @Inject constructor(private val api: AniLibertyApi, private val
 
     private companion object {
         const val KEY = "covers:index"
+        const val RETRY_MS = 5 * 60_000L
         val Serializer = MapSerializer(Int.serializer(), CoverEntry.serializer())
     }
 }

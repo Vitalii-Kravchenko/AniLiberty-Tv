@@ -6,7 +6,6 @@ import android.os.StatFs
 import android.os.storage.StorageManager
 import android.util.Log
 import androidx.annotation.OptIn
-import androidx.datastore.preferences.core.edit
 import androidx.datastore.preferences.core.intPreferencesKey
 import androidx.datastore.preferences.core.longPreferencesKey
 import androidx.datastore.preferences.core.stringPreferencesKey
@@ -24,6 +23,7 @@ import androidx.media3.datasource.cache.NoOpCacheEvictor
 import androidx.media3.datasource.cache.SimpleCache
 import com.anilibertytv.box.BuildConfig
 import com.anilibertytv.box.core.datastore.appPrefs
+import com.anilibertytv.box.core.datastore.save
 import com.anilibertytv.shared.prefetch.HlsPlaylist
 import com.anilibertytv.shared.prefetch.PrefetchCapacity
 import com.anilibertytv.shared.prefetch.PrefetchMode
@@ -282,15 +282,15 @@ class EpisodeStore @Inject constructor(@ApplicationContext private val context: 
         )
     }
 
-    suspend fun setMode(m: PrefetchMode) = context.appPrefs.edit { it[K.mode] = m.name }
-    suspend fun setLimit(bytes: Long?) = context.appPrefs.edit { it[K.limit] = bytes ?: 0L }
+    suspend fun setMode(m: PrefetchMode) = context.appPrefs.save { it[K.mode] = m.name }
+    suspend fun setLimit(bytes: Long?) = context.appPrefs.save { it[K.limit] = bytes ?: 0L }
 
     suspend fun measured(height: Int): Long? = context.appPrefs.data.first()[avgKey(height)]
 
     /** Серия скачана целиком: её размер уточняет среднее для этого качества. */
     suspend fun recordSize(height: Int, bytes: Long) {
         if (bytes <= 0) return
-        context.appPrefs.edit {
+        context.appPrefs.save {
             val n = it[avgCount(height)] ?: 0
             it[avgKey(height)] = PrefetchSpace.average(it[avgKey(height)], n, bytes)
             it[avgCount(height)] = (n + 1).coerceAtMost(20)

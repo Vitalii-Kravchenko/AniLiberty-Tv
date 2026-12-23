@@ -48,8 +48,8 @@ interface CacheDao {
     @Query("DELETE FROM responses WHERE `key` LIKE :prefix || '%'")
     suspend fun removePrefix(prefix: String)
 
-    @Query("DELETE FROM responses")
-    suspend fun clear()
+    @Query("DELETE FROM responses WHERE `key` NOT IN (:keep)")
+    suspend fun clearExcept(keep: List<String>)
 }
 
 @Database(entities = [CachedResponse::class], version = 1, exportSchema = false)
@@ -101,8 +101,12 @@ class DiskCache @Inject constructor(@ApplicationContext private val context: Con
         io { db.cache().removePrefix(prefix) }
     }
 
-    suspend fun clear() {
-        io { db.cache().clear() }
+    /**
+     * Очистить всё, кроме страниц аниме [keep] (id и адреса): у них есть скачанные серии, а без страницы
+     * серию с диска без интернета не открыть.
+     */
+    suspend fun clear(keep: List<String> = emptyList()) {
+        io { db.cache().clearExcept(keep.flatMap { listOf(RELEASE_PREFIX + it, PLAYER_PREFIX + it) }) }
     }
 
     /** Размер на диске (для «Памяти и кэша»). */

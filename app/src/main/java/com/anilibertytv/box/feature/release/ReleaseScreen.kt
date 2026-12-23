@@ -1,5 +1,6 @@
 package com.anilibertytv.box.feature.release
 
+import androidx.lifecycle.compose.LifecycleResumeEffect
 import com.anilibertytv.box.feature.common.keepErrorWhileLoading
 import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.input.key.type
@@ -151,6 +152,10 @@ fun ReleaseScreen(
             resetRelease = viewModel::resetProgress,
         )
     }
+    LifecycleResumeEffect(Unit) {
+        viewModel.onShown()
+        onPauseOrDispose { }
+    }
     ReleaseContent(state, tc, { viewModel.load(force = true) }, onPlay, onOpenRelease, onLogin, onEpisodes, onFranchise, onTeam, account, actions, menu)
 }
 
@@ -234,6 +239,19 @@ private fun ReleaseLoaded(
     fun revealArea(k: String, extraTop: Float = 0f): Modifier =
         Modifier.onGloballyPositioned { spans[k] = it }.onFocusChanged { if (it.hasFocus) revealNow(k, extraTop) }
 
+    // Верх страницы виден от самого начала, пока элемент в фокусе помещается на экран. С крупным
+    // текстом и длинным названием шапка выше экрана: описание в фокусе оставалось за нижним краем
+    // (случайный пульт на эмуляторе, текст 130 %)
+    fun revealHead(k: String): Modifier = Modifier.onGloballyPositioned { spans[k] = it }.onFocusChanged {
+        if (!it.isFocused) return@onFocusChanged
+        val head = spans["header"]?.takeIf { c -> c.isAttached }
+        val c = spans[k]?.takeIf { c -> c.isAttached }
+        val bottom = if (head != null && c != null) head.localBoundingBoxOf(c, clipBounds = false).bottom else 0f
+        val offset = (bottom + margin - (listBox[0]?.size?.height ?: 0)).coerceAtLeast(0f)
+        revealJob[0]?.cancel()
+        revealJob[0] = scope.launch { list.animateScrollToItem(0, offset.toInt()) }
+    }
+
     // зритель уже жмёт кнопки — первый фокус больше не трогаем
     var pressed by remember { mutableStateOf(false) }
     LaunchedEffect(Unit) {
@@ -280,7 +298,7 @@ private fun ReleaseLoaded(
                         timecodes = timecodes,
                         playable = playable,
                         mainRequester = main,
-                        focusMod = ::focusMod,
+                        focusMod = { k -> focusMod(k).then(revealHead(k)) },
                         onPlay = onPlay,
                         onEpisodes = { onEpisodes(key) },
                         account = account,
@@ -288,7 +306,7 @@ private fun ReleaseLoaded(
                         onCollection = { ifUser { sheet = AccountSheet.Collection } },
                         onRate = { ifUser { sheet = AccountSheet.Rating } },
                         onDescription = { fullText = true },
-                        modifier = Modifier.onFocusChanged { if (it.hasFocus) scope.launch { list.animateScrollToItem(0) } },
+                        modifier = Modifier.onGloballyPositioned { spans["header"] = it },
                     )
                 }
                 if (r.episodes.isNotEmpty()) {

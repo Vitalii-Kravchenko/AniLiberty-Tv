@@ -52,6 +52,8 @@ import kotlinx.coroutines.flow.drop
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
 import java.util.concurrent.TimeUnit
@@ -115,13 +117,23 @@ class ChannelPublisher @Inject constructor(
      * Привести канал к нужному виду. false — данные не загрузились, WorkManager повторит позже;
      * канал при этом не трогаем: пусть лучше висят вчерашние серии, чем пустой ряд.
      */
-    suspend fun sync(): Boolean = withContext(Dispatchers.IO) {
-        if (!supported) return@withContext true
+    suspend fun sync(): Boolean = withContext(Dispatchers.IO) { if (supported) syncing.withLock { syncNow() } else true }
+
+    /**
+     * По одному обновлению за раз. Фоновое (раз в 3 ч) и «сейчас» — разные задачи WorkManager, и при
+     * первом запуске они идут одновременно: обе не находили канала, и каждая создавала свой.
+     */
+    private val syncing = Mutex()
+
+    private suspend fun syncNow(): Boolean {
         val helper = PreviewChannelHelper(context)
-        val existing = runCatching { ourChannel(helper) }.getOrNull()
+        val channels = runCatching { ourChannels(helper) }.getOrDefault(emptyList())
+        val existing = channels.firstOrNull()
+        // второй такой же канал остался от прошлых версий
+        channels.drop(1).forEach { ch -> runCatching { helper.deletePreviewChannel(ch.id) } }
         if (!prefs.tvChannel.first()) {
             existing?.let { ch -> runCatching { helper.deletePreviewChannel(ch.id) } }
-            return@withContext true
+            return true
         }
         val latest = try {
             api.latestReleases(ChannelPlan.LIMIT)
@@ -129,24 +141,24 @@ class ChannelPublisher @Inject constructor(
             throw e
         } catch (e: Exception) {
             Log.w(TAG, "latest releases", e)
-            return@withContext false
+            return false
         }
-        if (latest.isEmpty()) return@withContext true
+        if (latest.isEmpty()) return true
         val mine = mine(latest)
         val cards = ChannelPlan.withContinue(continueCards(), ChannelPlan.cards(latest, mine, ::describe))
-        val channelId = existing?.id ?: createChannel(helper) ?: return@withContext false
+        val channelId = existing?.id ?: createChannel(helper) ?: return false
         // проверка на эмуляторе читает канал отсюда: чужие карточки система из TvProvider не отдаёт
         if (BuildConfig.EMULATOR) {
             Log.i(TAG, "channel ${cards.size}")
             cards.forEach { Log.i(TAG, "card ${it.key} | ${it.title} | ${it.description} | ${it.poster} | ${it.link ?: "anilibertytv://release/${it.alias}"}") }
         }
         val ops = ChannelPlan.diff(programs(channelId), cards)
-        if (ops.isEmpty) return@withContext true
+        if (ops.isEmpty) return true
         ops.delete.forEach { id -> runCatching { helper.deletePreviewProgram(id) } }
         ops.update.forEach { (id, card) -> runCatching { helper.updatePreviewProgram(id, program(channelId, card)) } }
         ops.insert.forEach { card -> runCatching { helper.publishPreviewProgram(program(channelId, card)) } }
         art.cleanup()
-        true
+        return true
     }
 
     /**
@@ -208,8 +220,8 @@ class ChannelPublisher @Inject constructor(
     }
 
     @SuppressLint("RestrictedApi")
-    private fun ourChannel(helper: PreviewChannelHelper): PreviewChannel? =
-        helper.allChannels.firstOrNull { it.internalProviderId == CHANNEL_KEY }
+    private fun ourChannels(helper: PreviewChannelHelper): List<PreviewChannel> =
+        helper.allChannels.filter { it.internalProviderId == CHANNEL_KEY }
 
     @SuppressLint("RestrictedApi")
     private fun createChannel(helper: PreviewChannelHelper): Long? = runCatching {

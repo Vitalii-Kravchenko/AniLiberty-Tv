@@ -1,0 +1,173 @@
+package com.anilibertytv.box
+
+import android.app.Application
+import com.anilibertytv.box.core.diag.FrameCounter
+import com.anilibertytv.box.core.designsystem.AppMotion
+import com.anilibertytv.box.core.prefetch.EpisodePrefetcher
+import com.anilibertytv.box.core.prefetch.EpisodeStore
+import com.anilibertytv.box.core.database.ProgressRepository
+import android.net.ConnectivityManager
+import android.net.NetworkCapabilities
+import android.os.Looper
+import androidx.lifecycle.SavedStateHandle
+import androidx.media3.common.Player
+import androidx.room.Room
+import androidx.test.core.app.ApplicationProvider
+import androidx.test.ext.junit.runners.AndroidJUnit4
+import com.anilibertytv.box.core.account.AccountStore
+import com.anilibertytv.box.core.account.SessionRepository
+import com.anilibertytv.box.core.account.SyncRepository
+import com.anilibertytv.box.core.account.TokenHolder
+import com.anilibertytv.box.core.ads.AdsRepository
+import com.anilibertytv.box.core.data.DiskCache
+import com.anilibertytv.box.core.database.ProgressDatabase
+import com.anilibertytv.box.core.datastore.UiPrefs
+import com.anilibertytv.box.core.diag.AppLog
+import com.anilibertytv.box.feature.player.PlayerViewModel
+import com.anilibertytv.shared.account.AccountApi
+import com.anilibertytv.shared.api.AniLibertyApi
+import com.anilibertytv.shared.api.createHttpClient
+import com.anilibertytv.shared.mirror.MirrorManager
+import io.ktor.client.engine.mock.MockEngine
+import io.ktor.client.engine.mock.respond
+import io.ktor.http.HttpHeaders
+import io.ktor.http.headersOf
+import kotlinx.coroutines.runBlocking
+import com.anilibertytv.shared.progress.LocalTimecode
+import okhttp3.OkHttpClient
+import okhttp3.Protocol
+import okhttp3.Response
+import okhttp3.ResponseBody.Companion.toResponseBody
+import org.junit.After
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNull
+import org.junit.Before
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.Shadows.shadowOf
+import org.robolectric.annotation.Config
+import org.robolectric.shadows.ShadowNetworkCapabilities
+import java.time.Duration
+import java.util.concurrent.CountDownLatch
+import java.util.concurrent.TimeUnit
+
+/** Сервер видео сбоит: повтор ждёт 1–4 с, и за это время зритель успевает уйти или сменить серию. */
+@RunWith(AndroidJUnit4::class)
+@Config(sdk = [35], application = Application::class)
+class PlayerRetryTest {
+    private val context = ApplicationProvider.getApplicationContext<Application>()
+    private val db = Room.inMemoryDatabaseBuilder(context, ProgressDatabase::class.java).allowMainThreadQueries().build()
+    private val disk = DiskCache(context)
+    private val progress = ProgressRepository(db.timecodes())
+    private val prefs = UiPrefs(context)
+
+    /** Проверка рекламы: началась и чем кончится. */
+    private val probe = CountDownLatch(1)
+    private val vasts = CountDownLatch(1)
+    private var adsAllowed = false
+    private val adHttp by lazy { broken.newBuilder().apply { interceptors().add(0) { probe.countDown(); vasts.await(20, TimeUnit.SECONDS); it.proceed(it.request()) } }.build() }
+
+    private fun ep(id: String, n: Int) = """{"id":"$id","ordinal":$n,"duration":1400,"hls_720":"https://video.test/$id.m3u8"}"""
+    private val client = createHttpClient(
+        MockEngine { req ->
+            val body = if (req.url.encodedPath.endsWith("/anime/releases/alias")) """{"id":9,"alias":"alias","episodes":[${ep("a", 1)},${ep("b", 2)}]}""" else "[]"
+            respond(body, headers = headersOf(HttpHeaders.ContentType, "application/json"))
+        },
+        "test",
+    )
+
+    /** Вместо плейлиста — страница ошибки: плеер сразу сообщает о сбое. */
+    private val broken = OkHttpClient.Builder().addInterceptor {
+        Response.Builder().request(it.request()).protocol(Protocol.HTTP_1_1).code(200).message("OK").body("<html>".toResponseBody()).build()
+    }.build()
+
+    private lateinit var ads: AdsRepository
+    private val vm by lazy {
+        val mirrors = MirrorManager(listOf("https://aniliberty.top"))
+        val api = AniLibertyApi(client, mirrors)
+        val store = AccountStore(context, PlainCipher)
+        val tokens = TokenHolder(store)
+        val account = AccountApi(client, mirrors, tokens)
+        val session = SessionRepository(tokens, store, account)
+        val log = AppLog(context)
+        ads = AdsRepository(context, api, adHttp, session, log)
+        if (adsAllowed) { ads.probeSoon(); check(probe.await(8, TimeUnit.SECONDS)) { "проверка рекламы не началась" } }
+        else runBlocking { ads.markWatched() } // реклама сейчас не положена
+        val episodes = EpisodeStore(context)
+        PlayerViewModel(
+            SavedStateHandle(mapOf("release" to "alias", "episodeId" to "a", "startSec" to -1, "fromBeginning" to false, "exitOnBack" to false)),
+            context, api, progress, prefs, ads, SyncRepository(context, progress, db.pending(), account, api, session), broken, log,
+            EpisodePrefetcher(context, episodes, broken, log), episodes, disk, AppMotion(context, prefs), FrameCounter(),
+        )
+    }
+
+    @Before fun wifi() {
+        runBlocking { disk.clear() }
+        val cm = context.getSystemService(ConnectivityManager::class.java)
+        val caps = ShadowNetworkCapabilities.newInstance()
+        shadowOf(caps).addCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET)
+        shadowOf(cm).setNetworkCapabilities(cm.activeNetwork, caps)
+    }
+
+    @After fun close() { vm.onStop(); db.close() }
+
+    private fun run(ms: Long) = repeat((ms / 50).toInt()) { shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(50)); Thread.sleep(3) }
+    private fun until(what: String, block: () -> Boolean) {
+        val end = System.nanoTime() + 10_000_000_000
+        while (!block()) {
+            if (System.nanoTime() > end) throw AssertionError("не дождались: $what; ${vm.ui.value.problem} ${vm.player.value?.playbackState} ${vm.player.value?.playerError}")
+            shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(20)); Thread.sleep(3)
+        }
+    }
+
+    private val failed get() = vm.player.value?.playerError != null && vm.player.value?.playbackState == Player.STATE_IDLE
+
+    @Test fun retryDoesNotStartInBackground() {
+        until("сбой") { failed }
+        vm.onStop() // Home
+        assertNull(vm.player.value)
+        run(6_000)
+        assertNull("плеер ожил в фоне", vm.player.value)
+    }
+
+    @Test fun retryDoesNotReturnPreviousEpisode() {
+        until("сбой") { failed }
+        vm.playNext()
+        until("вторая серия") { vm.player.value?.currentMediaItem?.mediaId == "b" }
+        repeat(40) { run(50); assertEquals("вернулась прежняя серия", "b", vm.player.value?.currentMediaItem?.mediaId) }
+        assertEquals("b", vm.ui.value.episode?.id)
+    }
+
+    @Test fun retryKeepsPause() {
+        until("сбой") { failed }
+        vm.pause()
+        until("повтор") { vm.player.value?.playbackState == Player.STATE_BUFFERING }
+        assertEquals(false, vm.player.value?.playWhenReady)
+    }
+
+    /** Вопрос «Продолжить с …» на экране, а нажали ▶ пульта: серия шла под окном, прогресс не писался. */
+    @Test fun playKeyAnswersQuestion() {
+        runBlocking { progress.save(LocalTimecode("a", 9, "alias", "Аниме", null, "1", null, null, 600, 1400, false, 1, "b", "2")) }
+        until("вопрос") { vm.ui.value.resumeAsk == 600 && vm.player.value?.currentMediaItem != null }
+        assertEquals(false, vm.player.value?.playWhenReady)
+        vm.togglePlay()
+        until("ответ") { vm.ui.value.resumeAsk == null }
+        assertEquals(true, vm.player.value?.playWhenReady)
+        assertEquals(600_000L, vm.player.value?.currentPosition)
+    }
+
+    /** Ещё решаем, нужна ли реклама, а зритель уже ответил «Сначала»: серия играет, и с начала. */
+    @Test fun answerBeforePlayerIsKept() {
+        adsAllowed = true
+        runBlocking {
+            progress.save(LocalTimecode("a", 9, "alias", "Аниме", null, "1", null, null, 600, 1400, false, 1, "b", "2"))
+        }
+        until("вопрос") { vm.ui.value.resumeAsk == 600 }
+        assertNull("плеера ещё нет", vm.player.value)
+        vm.answerResume(fromStart = true)
+        vasts.countDown()
+        until("плеер") { vm.player.value?.currentMediaItem != null }
+        assertEquals("на паузе", true, vm.player.value?.playWhenReady)
+        assertEquals("не с начала", 0L, vm.player.value?.currentPosition)
+    }
+}

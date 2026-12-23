@@ -25,6 +25,8 @@ import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.platform.LocalContext
 import androidx.core.content.ContextCompat
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.compose.LifecycleEventEffect
 import com.anilibertytv.shared.input.VoiceAction
 import com.anilibertytv.shared.input.VoiceError
 import com.anilibertytv.shared.input.VoicePolicy
@@ -99,6 +101,7 @@ class VoiceController internal constructor(
 
     private var recognizer: SpeechRecognizer? = null
     private var noSound: Job? = null
+    private var later: Job? = null
     private var heard = false
 
     /**
@@ -140,8 +143,9 @@ class VoiceController internal constructor(
     /** Back — отменить. */
     override fun cancel() {
         noSound?.cancel()
-        runCatching { recognizer?.cancel() }
+        later?.cancel()
         ui = VoiceUi.Idle
+        runCatching { recognizer?.cancel() }
     }
 
     override fun closePanel() {
@@ -165,8 +169,14 @@ class VoiceController internal constructor(
         }
     }
 
+    /** Приложение ушло с экрана: микрофон не держим. Окно разрешения экран не закрывает. */
+    internal fun onStop() {
+        if ((ui as? VoiceUi.Listening)?.permission == false) cancel()
+    }
+
     internal fun release() {
         noSound?.cancel()
+        later?.cancel()
         runCatching { recognizer?.destroy() }
         recognizer = null
     }
@@ -208,7 +218,7 @@ class VoiceController internal constructor(
         noSound?.cancel()
         when (policy.onError(e, systemDialogAvailable)) {
             VoiceAction.ListenAgain -> listen(again = true)
-            VoiceAction.RetryLater -> scope.launch {
+            VoiceAction.RetryLater -> later = scope.launch {
                 delay(VoicePolicy.BUSY_RETRY_MS)
                 listen(again = false)
             }
@@ -234,8 +244,14 @@ class VoiceController internal constructor(
 
         override fun onBufferReceived(buffer: ByteArray?) = Unit
         override fun onEndOfSpeech() = Unit
-        override fun onError(error: Int) = handle(VoicePolicy.classify(error))
+        // после «Назад» распознаватель ещё может ответить: раньше ошибка («не расслышали») включала
+        // прослушивание снова, а запоздалая фраза меняла запрос
+        override fun onError(error: Int) {
+            if (ui is VoiceUi.Listening) handle(VoicePolicy.classify(error))
+        }
+
         override fun onResults(results: Bundle?) {
+            if (ui !is VoiceUi.Listening) return
             noSound?.cancel()
             val text = results?.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION)?.firstOrNull()?.trim()
             if (text.isNullOrEmpty()) {
@@ -248,6 +264,7 @@ class VoiceController internal constructor(
         }
 
         override fun onPartialResults(partialResults: Bundle?) {
+            if (ui !is VoiceUi.Listening) return
             val text = partialResults?.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION)?.firstOrNull()?.trim()
             if (!text.isNullOrEmpty()) {
                 heard = true
@@ -290,5 +307,6 @@ fun rememberVoiceController(policy: VoicePolicy, onPartial: (String) -> Unit, on
         controller.launchSystemDialog = { intent -> runCatching { system.launch(intent) }.isSuccess }
     }
     DisposableEffect(controller) { onDispose { controller.release() } }
+    LifecycleEventEffect(Lifecycle.Event.ON_STOP) { controller.onStop() }
     return controller
 }

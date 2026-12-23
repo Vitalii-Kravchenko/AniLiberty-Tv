@@ -227,6 +227,11 @@ class PlayerViewModel @Inject constructor(
     private var lastSaveMs = 0L
     private var savedWatched = false
     private var retries = 0
+    /**
+     * Повтор после сбоя, пока ждёт своей паузы (до 4 с). Свернули приложение, вышли или сменили серию —
+     * отменяется: раньше плеер создавался заново уже в фоне и играл оттуда, а новую серию сменяла прежняя.
+     */
+    private var retryJob: Job? = null
     private val rebuffers = ArrayDeque<Long>()
     private var lastSeekAtMs = 0L
     private var hadPlayed = false
@@ -379,6 +384,7 @@ class PlayerViewModel @Inject constructor(
     /** Эпизод запускается после рекламы, если она положена по правилу сайта (§7.6). */
     private fun startContent(start: PendingStart) {
         adJob?.cancel()
+        retryJob?.cancel()
         pending = start
         // прежний эпизод больше не играет и не пишет таймкод, пока решаем про рекламу.
         // Сначала stop(): пустой список у подготовленного плеера — это STATE_ENDED, и раньше
@@ -388,9 +394,10 @@ class PlayerViewModel @Inject constructor(
         if (stopped) return
         adJob = viewModelScope.launch {
             showAdIfNeeded(start.ep)
-            if (pending !== start) return@launch
+            // на «Продолжить с …» могли ответить, пока решали про рекламу ([answerResume])
+            val ready = pending?.takeIf { it.ep.id == start.ep.id } ?: return@launch
             pending = null
-            if (!stopped) prepare(start.ep, start.quality, start.positionMs, start.playWhenReady)
+            if (!stopped) prepare(ready.ep, ready.quality, ready.positionMs, ready.playWhenReady)
         }
     }
 
@@ -545,6 +552,13 @@ class PlayerViewModel @Inject constructor(
     }
 
     private val listener = object : Player.Listener {
+        /** «Продолжить с …» на экране, а нажали ▶ пульта или сказали «включи»: это тот же ответ «Продолжить». */
+        override fun onPlayWhenReadyChanged(playWhenReady: Boolean, reason: Int) {
+            if (!playWhenReady || _ui.value.resumeAsk == null) return
+            playAfterStart = true
+            _ui.update { it.copy(resumeAsk = null) }
+        }
+
         override fun onIsPlayingChanged(isPlaying: Boolean) {
             if (isPlaying) {
                 hadPlayed = true
@@ -581,9 +595,12 @@ class PlayerViewModel @Inject constructor(
             if (again) {
                 val wait = 1000L shl retries
                 retries++
-                viewModelScope.launch {
+                retryJob?.cancel()
+                retryJob = viewModelScope.launch {
                     delay(wait)
-                    prepare(ep, q, pos, playWhenReady = true)
+                    // за эту паузу могли перемотать или поставить на паузу
+                    val now = _player.value
+                    prepare(ep, q, now?.currentPosition ?: pos, playWhenReady = now?.playWhenReady ?: true)
                 }
             } else {
                 saveNow()
@@ -759,6 +776,8 @@ class PlayerViewModel @Inject constructor(
         val p = _player.value
         _ui.update { it.copy(resumeAsk = null) }
         playAfterStart = true
+        // плеера ещё нет: серия ждёт решения про рекламу и иначе осталась бы на паузе и не с того места
+        pending = pending?.let { it.copy(positionMs = if (fromStart) 0 else it.positionMs, playWhenReady = true) }
         if (fromStart) {
             resumeAfterStartMs = 0
             p?.seekTo(0)
@@ -806,6 +825,7 @@ class PlayerViewModel @Inject constructor(
         val pos = p?.currentPosition ?: resumeAfterStartMs
         val play = p?.playWhenReady ?: true
         _ui.update { it.copy(playing = q, problem = null) }
+        retryJob?.cancel()
         lastSeekAtMs = System.currentTimeMillis()
         if (!stopped) prepare(ep, q, pos, play)
     }
@@ -866,6 +886,8 @@ class PlayerViewModel @Inject constructor(
         val ep = ui.episode ?: return
         if (ui.problem != null || ui.finished) return
         val q = ui.playing ?: return
+        // загрузка после возвращения — не остановка из-за медленной сети: качество за неё не снижаем
+        lastSeekAtMs = System.currentTimeMillis()
         prepare(ep, q, resumeAfterStartMs, playWhenReady = playAfterStart && ui.resumeAsk == null)
     }
 
@@ -876,6 +898,7 @@ class PlayerViewModel @Inject constructor(
      */
     fun onLeaving() {
         saveNow()
+        retryJob?.cancel()
         _adPlayer.value?.pause()
         _player.value?.let {
             it.pause()
@@ -900,6 +923,7 @@ class PlayerViewModel @Inject constructor(
 
     private fun releasePlayer() {
         tickJob?.cancel()
+        retryJob?.cancel()
         session?.release()
         session = null
         _player.value?.let {

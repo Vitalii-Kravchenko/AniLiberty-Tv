@@ -179,10 +179,10 @@ fun HomeScreen(
     val favoriteUpdates by viewModel.favoriteUpdates.collectAsStateWithLifecycle()
     // State, а не значение: новый кадр перерисовывает только фон, а не всю главную
     val covers = viewModel.covers.collectAsStateWithLifecycle()
-    // вернулись на главную (из плеера, с сайта) — свежий «Продолжить просмотр» аккаунта, не чаще раза в 2 мин
+    // вернулись на главную (из плеера, с сайта, включили телевизор) — свежий «Продолжить просмотр»
+    // аккаунта, не чаще раза в 2 мин, и сама главная, если показана давно
     LifecycleResumeEffect(Unit) {
-        viewModel.refreshAccount()
-        viewModel.retryIfOffline()
+        viewModel.onShown()
         onPauseOrDispose { }
     }
     // пока идёт вступление заставки, главная под ней не собирается: данные грузятся,

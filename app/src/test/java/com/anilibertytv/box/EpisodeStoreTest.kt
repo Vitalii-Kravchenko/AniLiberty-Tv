@@ -2,6 +2,7 @@ package com.anilibertytv.box
 
 import android.app.Application
 import android.net.Uri
+import android.os.Looper
 import androidx.annotation.OptIn
 import androidx.media3.common.util.UnstableApi
 import androidx.media3.datasource.ByteArrayDataSource
@@ -13,13 +14,23 @@ import androidx.media3.datasource.cache.CacheDataSource
 import androidx.media3.datasource.cache.CacheWriter
 import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
+import com.anilibertytv.box.core.data.DiskCache
+import com.anilibertytv.box.core.datastore.UiPrefs
+import com.anilibertytv.box.core.diag.AppLog
 import com.anilibertytv.box.core.prefetch.CachedEpisode
 import com.anilibertytv.box.core.prefetch.CachedRelease
+import com.anilibertytv.box.core.prefetch.EpisodePrefetcher
 import com.anilibertytv.box.core.prefetch.EpisodeStore
+import com.anilibertytv.box.core.prefetch.PlaySession
 import com.anilibertytv.box.core.player.PlaybackQuality
+import com.anilibertytv.box.feature.settings.StorageViewModel
+import com.anilibertytv.shared.model.EpisodeDto
+import com.anilibertytv.shared.model.ReleaseDto
 import com.anilibertytv.shared.player.Quality
 import com.anilibertytv.shared.prefetch.HlsPlaylist
 import com.anilibertytv.shared.prefetch.PrefetchRules
+import kotlinx.coroutines.runBlocking
+import okhttp3.OkHttpClient
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -27,6 +38,7 @@ import org.junit.Assert.assertThrows
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.runner.RunWith
+import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
 import java.io.IOException
 
@@ -74,6 +86,57 @@ class EpisodeStoreTest {
         assertTrue(store.releases.value.isEmpty())
         assertFalse(store.isComplete(folder(1, 5) + "a_00000.ts"))
         assertEquals(0L, store.totalBytes())
+    }
+
+    /** «Картинки и данные» очистили: страница аниме со скачанной серией остаётся — без неё серию без интернета не открыть. */
+    @Test fun clearingDataKeepsPagesOfDownloaded() {
+        val disk = DiskCache(context)
+        put(folder(1, 5) + "a_00000.ts", 1_000)
+        store.update { listOf(CachedRelease(1, "a", "Скачано", episodes = listOf(CachedEpisode("e5", "5", 720, folder(1, 5), 1, complete = true, size = 1_000)))) }
+        fun saved(key: String) = runBlocking { disk.read(key, ReleaseDto.serializer()) } != null
+        val keys = listOf("player:a", "player:1", "player:b", "release:b", "home")
+        runBlocking { keys.forEach { disk.write(it, ReleaseDto.serializer(), ReleaseDto(1, alias = "a")) } }
+        assertTrue(keys.all(::saved))
+
+        val vm = StorageViewModel(context, OkHttpClient(), store, UiPrefs(context), disk)
+        vm.clearCache()
+        val end = System.nanoTime() + 8_000_000_000
+        while (vm.state.value.clearing || !vm.state.value.loaded) {
+            check(System.nanoTime() < end) { "не дождались очистки" }
+            shadowOf(Looper.getMainLooper()).idle(); Thread.sleep(10)
+        }
+        assertEquals(listOf("player:a", "player:1"), keys.filter(::saved))
+        assertEquals(listOf(1), vm.state.value.prefetch.items.map { it.id })
+    }
+
+    /** Вчера следующая серия скачалась, сегодня её открыли на пару минут и вышли: она остаётся. А новое аниме — «попробовал и закрыл». */
+    @Test fun downloadedYesterdaySurvivesShortVisit() {
+        val prefetcher = EpisodePrefetcher(context, store, OkHttpClient(), AppLog(context))
+        fun open(id: Int) = prefetcher.begin(
+            PlaySession(ReleaseDto(id, alias = "a$id"), EpisodeDto("e$id-6"), EpisodeDto("e$id-7"), Quality.P720),
+        )
+        fun downloaded(id: Int, complete: Boolean = true) = store.update {
+            it + CachedRelease(id, "a$id", "Аниме", lastWatchedMs = 1, episodes = listOf(CachedEpisode("e$id-6", "6", 720, folder(id, 6), 1, complete, 1_000)))
+        }
+        fun until(what: String, block: () -> Boolean) {
+            val end = System.nanoTime() + 8_000_000_000
+            while (!block()) { check(System.nanoTime() < end) { "не дождались: $what" }; Thread.sleep(10) }
+        }
+        put(folder(1, 6) + "a_00000.ts", 1_000)
+        downloaded(1)
+        open(1)
+        prefetcher.leave()
+        // уборка после выхода отмечает время просмотра — значит, она уже прошла
+        until("уборка") { store.load().none { it.id == 1 && it.lastWatchedMs == 1L } }
+        open(2)
+        until("просмотр") { prefetcher.progress.value.episodeId == "e2-6" }
+        Thread.sleep(200)
+        put(folder(2, 6) + "b_00000.ts", 1_000)
+        downloaded(2, complete = false)
+        prefetcher.leave()
+        until("новое удалено") { store.load().none { it.id == 2 } }
+        assertEquals("скачанное вчера", listOf(1), store.load().map { it.id })
+        assertTrue(store.isComplete(folder(1, 6) + "a_00000.ts"))
     }
 
     /** Память кончилась, и Android сам стёр кеш приложения: стёртое больше не числится скачанным. */

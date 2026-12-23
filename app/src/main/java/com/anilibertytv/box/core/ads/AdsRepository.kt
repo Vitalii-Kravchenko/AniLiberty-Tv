@@ -4,11 +4,11 @@ import android.content.Context
 import android.net.ConnectivityManager
 import android.net.Network
 import android.webkit.WebSettings
-import androidx.datastore.preferences.core.edit
 import androidx.datastore.preferences.core.longPreferencesKey
 import com.anilibertytv.box.BuildConfig
 import com.anilibertytv.box.core.account.SessionRepository
 import com.anilibertytv.box.core.datastore.appPrefs
+import com.anilibertytv.box.core.datastore.save
 import com.anilibertytv.box.core.diag.DiagQuiet
 import com.anilibertytv.shared.ads.AdAccount
 import com.anilibertytv.shared.ads.AdCreativePlayer
@@ -97,7 +97,7 @@ class AdsRepository @Inject constructor(
                     if (previous == null || previous == network) return
                     probeScope.launch {
                         val hadPause = context.appPrefs.data.first()[noFillKey] != null
-                        context.appPrefs.edit { it.remove(noFillKey); it.remove(probeKey) }
+                        context.appPrefs.save { it.remove(noFillKey); it.remove(probeKey) }
                         if (hadPause) log.i("ads", "сеть сменилась — пауза «роликов нет» снята, проверка рекламы заново")
                         runCatching { probeIfStale() }
                     }
@@ -118,11 +118,11 @@ class AdsRepository @Inject constructor(
 
     /** Водопад кончился без единого ролика (§7.6): время хранится на диске, перезапуск паузу не сбрасывает. */
     suspend fun markNoFill(nowMs: Long = System.currentTimeMillis()) {
-        context.appPrefs.edit { it[noFillKey] = nowMs }
+        context.appPrefs.save { it[noFillKey] = nowMs }
     }
 
     suspend fun markWatched(nowMs: Long = System.currentTimeMillis()) {
-        context.appPrefs.edit { it[lastKey] = nowMs }
+        context.appPrefs.save { it[lastKey] = nowMs }
     }
 
     /**
@@ -153,7 +153,7 @@ class AdsRepository @Inject constructor(
             if (last != null && nowMs >= last && nowMs - last < PROBE_EVERY_MS) return
             if (!shouldWatch(nowMs)) return
             // время — до проверки: сбой или выход из приложения не превращаются в повторы подряд
-            context.appPrefs.edit { it[probeKey] = nowMs }
+            context.appPrefs.save { it[probeKey] = nowMs }
             val ua = userAgent()
             val manifest = api.adManifestUrl()
             val base = manifest.substringBefore("/api/")
@@ -179,7 +179,7 @@ class AdsRepository @Inject constructor(
                     log.i("ads", "проверка рекламы: роликов нет, час без рекламы: ${probe.trace.joinToString("; ").ifEmpty { "без подробностей" }}")
                 }
                 // сети нет совсем — судить нельзя; попробуем при следующем случае
-                AdProbeResult.Unknown -> context.appPrefs.edit { it.remove(probeKey) }
+                AdProbeResult.Unknown -> context.appPrefs.save { it.remove(probeKey) }
             }
         } finally {
             probing.unlock()

@@ -37,6 +37,8 @@ import kotlinx.coroutines.flow.drop
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import javax.inject.Inject
 import javax.inject.Singleton
@@ -90,11 +92,15 @@ class WatchNextPublisher @Inject constructor(
     }
 
     /** Привести наши карточки к нужному набору. */
-    suspend fun sync() = withContext(Dispatchers.IO) {
-        if (!supported) return@withContext
+    suspend fun sync() = withContext(Dispatchers.IO) { if (supported) syncing.withLock { syncNow() } }
+
+    /** По одному за раз: новая задача сменяет прежнюю, а та ещё дописывает карточки. */
+    private val syncing = Mutex()
+
+    private suspend fun syncNow() {
         val desired = WatchNextPlan.desired(progress.continueWatching.first(), prefs.watchNextHidden.first(), prefs.watchNext.first())
         val ops = WatchNextPlan.diff(existing(), desired)
-        if (ops.isEmpty) return@withContext
+        if (ops.isEmpty) return
         val helper = PreviewChannelHelper(context)
         ops.delete.forEach { id -> runCatching { context.contentResolver.delete(TvContractCompat.buildWatchNextProgramUri(id), null, null) } }
         ops.update.forEach { (id, card) -> runCatching { helper.updateWatchNextProgram(program(card), id) } }

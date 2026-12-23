@@ -135,7 +135,8 @@ jobs:
           merge-multiple: true
       - run: |
           sudo apt-get install -y imagemagick > /dev/null
-          find reports -name '*.png' -print0 | xargs -0 -r -n 8 -P 4 mogrify -format jpg -quality 85 -resize '2560x>'
+          # «обрыв питания» может оборвать и запись снимка: такой пропускаем, остальные публикуем
+          find reports -name '*.png' -print0 | xargs -0 -r -n 8 -P 4 mogrify -format jpg -quality 85 -resize '2560x>' || echo "::warning::часть снимков повреждена"
           find reports -name '*.png' -delete
           mv reports new
           mkdir reports

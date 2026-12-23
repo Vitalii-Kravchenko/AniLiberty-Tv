@@ -5,7 +5,6 @@ import com.anilibertytv.box.R
 import android.content.Context
 import androidx.datastore.preferences.core.MutablePreferences
 import androidx.datastore.preferences.core.booleanPreferencesKey
-import androidx.datastore.preferences.core.edit
 import androidx.datastore.preferences.core.floatPreferencesKey
 import androidx.datastore.preferences.core.intPreferencesKey
 import androidx.datastore.preferences.core.stringPreferencesKey
@@ -317,6 +316,6 @@ class UiPrefs(private val context: Context) {
     suspend fun setSearchLatin(v: Boolean) = edit { it[K.searchLatin] = v }
 
     private suspend fun edit(block: (MutablePreferences) -> Unit) {
-        context.appPrefs.edit { block(it) }
+        context.appPrefs.save { block(it) }
     }
 }

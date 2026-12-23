@@ -194,7 +194,8 @@ class AccountSettingsViewModel @Inject constructor(
                 FormError(res = R.string.account_error_network)
             }
             if (error == null) {
-                _form.update { it?.copy(busy = false, done = true) }
+                // форму закрыли, пока шёл запрос, или уже открыли другую — её ответ не трогает
+                _form.update { cur -> if (cur?.busy == true) cur.copy(busy = false, done = true) else cur }
                 _notice.value = when (f.kind) {
                     AccountEdit.Nickname -> AccountNotice.Nickname
                     AccountEdit.Login -> AccountNotice.Login
@@ -202,7 +203,7 @@ class AccountSettingsViewModel @Inject constructor(
                 }
             } else {
                 _form.update { cur ->
-                    val base = cur ?: f
+                    val base = cur?.takeIf { it.busy } ?: return@update cur
                     // неверный текущий пароль — стираем его, как в форме входа
                     val cleared = if (f.kind == AccountEdit.Password && error.field == 0 && error.text != null) {
                         base.copy(fields = base.fields.mapIndexed { i, t -> if (i == 0) t.clear() else t })
