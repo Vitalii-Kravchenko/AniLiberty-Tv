@@ -264,6 +264,9 @@ class PlayerViewModel @Inject constructor(
     /** Объявлен до init: без сети сохранённая серия может открыться прямо оттуда. */
     private val listener = PlayerListener()
 
+    /** Кто начал смотреть: место пишется в его историю, даже если сессию закроют посреди серии. */
+    private var viewer: Int? = null
+
     init {
         // отметка перемотки сдвинулась — кадр из кеша сразу, иначе после паузы в нажатиях
         viewModelScope.launch {
@@ -297,6 +300,7 @@ class PlayerViewModel @Inject constructor(
                 val settings = prefs.playerNow()
                 val r = release()
                 val episodes = PlaybackRules.ordered(r.episodes)
+                if (viewer == null) viewer = progress.viewer()
                 val before = route.episodeId?.let { progress.get(it) }
                 if (isOnline(context)) sync.beforePlay(r)
                 val tcs = progress.release(r.id).first()
@@ -1103,7 +1107,7 @@ class PlayerViewModel @Inject constructor(
             nextEpisodeId = next?.id,
             nextEpisodeNumber = next?.number,
         )
-        progress.saveInBackground(t)
+        progress.saveInBackground(t, viewer)
     }
 
     companion object {

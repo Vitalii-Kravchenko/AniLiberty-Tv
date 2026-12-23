@@ -1,5 +1,6 @@
 package com.anilibertytv.box.core.account
 
+import com.anilibertytv.box.core.database.Viewer
 import com.anilibertytv.box.core.util.Freshness
 import java.util.concurrent.atomic.AtomicInteger
 import com.anilibertytv.shared.account.AccountApi
@@ -20,7 +21,9 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asSharedFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.emitAll
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.receiveAsFlow
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.update
@@ -95,19 +98,40 @@ class SessionRepository(
     private val api: AccountApi,
 ) {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
-    private val profile = MutableStateFlow<ProfileDto?>(null)
+
+    /** Профиль вместе с токеном, к которому он относится: ник и история прежнего аккаунта новому не достаются. */
+    private class Named(val token: String, val profile: ProfileDto)
+
+    private val profile = MutableStateFlow<Named?>(null)
 
     val session: StateFlow<Session> = combine(tokens.state, profile, ::sessionOf)
         .stateIn(scope, SharingStarted.Eagerly, Session.Unknown)
 
-    private fun sessionOf(t: TokenHolder.State, p: ProfileDto?): Session = when {
+    private fun sessionOf(t: TokenHolder.State, p: Named?): Session = when {
         !t.loaded -> Session.Unknown
         t.token == null -> Session.Guest
-        else -> Session.User(p)
+        else -> Session.User(p?.takeIf { it.token == t.token }?.profile)
     }
 
     /** Токен и сохранённый профиль прочитаны с диска. */
     private val restored = CompletableDeferred<Unit>()
+
+    /**
+     * Чья сейчас история просмотра ([Viewer]): гость, id аккаунта или вошли, но профиль ещё не пришёл.
+     * null — токен и профиль ещё читаются с диска.
+     */
+    val viewer: StateFlow<Int?> = flow {
+        restored.await()
+        emitAll(
+            combine(tokens.state, profile) { t, p ->
+                when (val s = sessionOf(t, p)) {
+                    Session.Unknown -> null
+                    Session.Guest -> Viewer.GUEST
+                    is Session.User -> s.profile?.id ?: Viewer.UNNAMED
+                }
+            },
+        )
+    }.stateIn(scope, SharingStarted.Eagerly, null)
 
     /**
      * Кто сейчас у телевизора — с ожиданием диска (обычно доли секунды). Для разовых решений сразу
@@ -123,7 +147,7 @@ class SessionRepository(
     val expired: Flow<Unit> get() = tokens.expired
 
     private val _signedIn = MutableSharedFlow<Boolean>(replay = 1, extraBufferCapacity = 1)
-    /** true — только что вошли (перенести прогресс гостя), false — сессия восстановлена при запуске. */
+    /** true — только что вошли, false — сессия восстановлена при запуске. */
     val onSignedIn: SharedFlow<Boolean> = _signedIn.asSharedFlow()
 
     private val fresh = Freshness(Freshness.SHOWN_TTL_MS)
@@ -135,9 +159,10 @@ class SessionRepository(
     init {
         scope.launch {
             tokens.state.first { it.loaded }
-            if (tokens.token() != null) {
+            val token = tokens.token()
+            if (token != null) {
                 try {
-                    profile.value = store.profile()
+                    profile.value = store.profile()?.let { Named(token, it) }
                 } finally {
                     restored.complete(Unit)
                 }
@@ -183,7 +208,7 @@ class SessionRepository(
         // пока шёл ответ, вышли или вошли в другой аккаунт — это уже чужой ник; или сменили ник и
         // рекламу в настройках — тогда этот ответ старше и вернул бы переключатель назад
         if (p == null || tokens.token() != asked || applied.get() != before) return
-        profile.value = p
+        profile.value = Named(asked, p)
         fresh.loaded()
         store.setProfile(p)
     }
@@ -193,13 +218,13 @@ class SessionRepository(
 
     /** Профиль из ответа настроек (никнейм, логин, реклама): сразу на экраны, без лишнего запроса. */
     suspend fun applyProfile(p: ProfileDto) {
-        if (tokens.token() == null) return
+        val token = tokens.token() ?: return
         applied.incrementAndGet()
-        profile.value = p
+        profile.value = Named(token, p)
         store.setProfile(p)
     }
 
-    /** Выход: сессия на сервере закрывается, токен забывается; прогресс на устройстве остаётся. */
+    /** Выход: сессия на сервере закрывается, токен забывается; история аккаунта ждёт на устройстве, но видна только в нём. */
     suspend fun signOut() {
         // сервер не отвечает — выходим всё равно: на этом устройстве токен забыт
         withTimeoutOrNull(LOGOUT_WAIT_MS) { api.logout() }

@@ -66,7 +66,7 @@ class EpisodesOfflineTest {
         val account = AccountApi(client, mirrors, tokens)
         val session = SessionRepository(tokens, store, account)
         val api = AniLibertyApi(client, mirrors)
-        val progress = ProgressRepository(db.timecodes())
+        val progress = ProgressRepository(db.timecodes(), viewers = session.viewer)
         val sync = SyncRepository(context, progress, db.pending(), account, api, session)
         return EpisodesViewModel(SavedStateHandle(mapOf("idOrAlias" to "alias")), api, progress, session, sync, disk, context)
     }

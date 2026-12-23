@@ -78,6 +78,7 @@ class ReleaseAccountTest {
             when {
                 path.endsWith("/recommended") -> respond("""[{"id":11,"alias":"a11"}]""", HttpStatusCode.OK, json)
                 "/franchises/release/" in path -> respond("""[{"id":"f1","name":"Франшиза"}]""", HttpStatusCode.OK, json)
+                path.endsWith("/me/profile") -> respond("""{"id":7,"nickname":"Animeshnik"}""", HttpStatusCode.OK, json)
                 path.endsWith("/favorites/ids") -> respond(favorites.await(), HttpStatusCode.OK, json)
                 path.endsWith("/anime/releases/9") -> respond("""{"id":9,"alias":"alias","added_in_users_favorites":$added,"episodes":[{"id":"e1","ordinal":1,"duration":1400,"hls_720":"https://cache.libria.fun/videos/media/ts/9/1/720/abc.m3u8"}]}""", HttpStatusCode.OK, json)
                 path.endsWith("/releases/9/rating") -> { val s = score; onRating(); respond("""{"release_id":9,"score":$s}""", HttpStatusCode.OK, json) }
@@ -88,13 +89,14 @@ class ReleaseAccountTest {
         "test",
     )
 
+    private lateinit var progress: ProgressRepository
     private val vm by lazy {
         val mirrors = MirrorManager(listOf("https://aniliberty.top"))
         val api = AniLibertyApi(client, mirrors)
         val tokens = TokenHolder(store)
         val account = AccountApi(client, mirrors, tokens)
         val session = SessionRepository(tokens, store, account)
-        val progress = ProgressRepository(db.timecodes())
+        progress = ProgressRepository(db.timecodes(), viewers = session.viewer)
         val log = AppLog(context)
         val noNet = OkHttpClient.Builder().addInterceptor {
             if (it.request().url.encodedPath.endsWith(".m3u8")) warmed.incrementAndGet()
@@ -173,9 +175,8 @@ class ReleaseAccountTest {
 
     /** Плеер пишет место каждые 5 с, а страница осталась под ним: «быстрый старт» качал всю серию второй раз. */
     @Test fun nothingIsPreparedUnderPlayer() {
-        val seen = ProgressRepository(db.timecodes())
         fun watchedTo(sec: Int) {
-            runBlocking { seen.save(LocalTimecode("e1", 9, "alias", "Аниме", null, "1", null, null, sec, 1400, false, System.currentTimeMillis())) }
+            runBlocking { progress.save(LocalTimecode("e1", 9, "alias", "Аниме", null, "1", null, null, sec, 1400, false, System.currentTimeMillis())) }
             until("место $sec") { vm.timecodes.value["e1"]?.positionSec == sec }
             repeat(10) { shadowOf(Looper.getMainLooper()).idle(); Thread.sleep(20) }
         }

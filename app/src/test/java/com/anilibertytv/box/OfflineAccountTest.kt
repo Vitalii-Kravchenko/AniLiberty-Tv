@@ -15,6 +15,7 @@ import com.anilibertytv.box.core.data.DiskCache
 import com.anilibertytv.box.core.database.PendingTimecodeEntity
 import com.anilibertytv.box.core.database.ProgressDatabase
 import com.anilibertytv.box.core.database.ProgressRepository
+import com.anilibertytv.shared.account.ProfileDto
 import com.anilibertytv.shared.account.AccountApi
 import com.anilibertytv.shared.account.CollectionType
 import com.anilibertytv.shared.api.AniLibertyApi
@@ -36,6 +37,7 @@ import kotlinx.coroutines.cancelAndJoin
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withTimeout
@@ -57,7 +59,8 @@ class OfflineAccountTest {
     private val store = AccountStore(context, PlainCipher)
     private val disk = DiskCache(context)
     private val db = Room.inMemoryDatabaseBuilder(context, ProgressDatabase::class.java).allowMainThreadQueries().build()
-    private val progress = ProgressRepository(db.timecodes())
+    /** История аккаунта 7 мимо приложения: что было на приставке до запуска и что стало. */
+    private val progress = ProgressRepository(db.timecodes(), viewers = flowOf(7))
 
     @Volatile private var online = true
     /** Сессию закрыли на сайте. */
@@ -114,6 +117,7 @@ class OfflineAccountTest {
         private val api = AccountApi(client, MirrorManager(listOf("https://aniliberty.top")), tokens)
         val session = SessionRepository(tokens, store, api)
         val library by lazy { LibraryRepository(api, session, disk, back) }
+        val progress = ProgressRepository(db.timecodes(), viewers = session.viewer)
         val sync by lazy { SyncRepository(context, progress, db.pending(), api, AniLibertyApi(client, MirrorManager(listOf("https://aniliberty.top"))), session) }
     }
 
@@ -121,7 +125,7 @@ class OfflineAccountTest {
     @After fun close() = db.close()
 
     private suspend fun until(what: String, block: suspend () -> Boolean) = runCatching { withTimeout(8_000) { while (!block()) delay(20) } }
-        .getOrElse { throw AssertionError("не дождались: $what; ушло $sent, в очереди ${db.pending().all()}") }
+        .getOrElse { throw AssertionError("не дождались: $what; ушло $sent, в очереди ${db.pending().all(7)}") }
 
     private fun code(id: String, at: Long = System.currentTimeMillis()) =
         LocalTimecode(id, 9, "alias", "Аниме", null, "1", null, null, 600, 1400, false, at)
@@ -233,13 +237,13 @@ class OfflineAccountTest {
         fun item(id: String, sec: Int, hoursAgo: Long) = """{"release_episode_id":"$id","time":$sec,"is_watched":false,"updated_at":"${
             java.time.Instant.ofEpochMilli(System.currentTimeMillis() - hoursAgo * 60 * 60_000)}","release_episode":{"id":"$id","ordinal":1,"duration":1400,"release_id":9,"release":{"id":9,"alias":"alias","name":{"main":"Аниме"}}}}"""
         for (id in listOf("a", "b")) {
-            db.timecodes().upsert(com.anilibertytv.box.core.database.TimecodeEntity.from(code(id, yesterday)))
-            db.pending().upsert(listOf(com.anilibertytv.box.core.database.PendingTimecodeEntity(id, 600, false, yesterday)))
+            db.timecodes().upsert(com.anilibertytv.box.core.database.TimecodeEntity.from(code(id, yesterday), 7))
+            db.pending().upsert(listOf(com.anilibertytv.box.core.database.PendingTimecodeEntity(7, id, 600, false, yesterday)))
         }
         // «a» с телефона ушла дальше, «b» смотрели ещё до телевизора
         history = "[${item("a", 1100, 2)},${item("b", 300, 40)}]"
         Launch().sync.flush()
-        until("очередь пуста") { db.pending().all().isEmpty() }
+        until("очередь пуста") { db.pending().all(7).isEmpty() }
         assertEquals(1100, progress.get("a")?.positionSec)
         assertEquals(600, progress.get("b")?.positionSec)
         assertEquals("ушло только своё", listOf("POST b"), sent.toList())
@@ -258,13 +262,14 @@ class OfflineAccountTest {
     }
 
     @Test fun resetWithoutInternetIsNotLost() = runBlocking {
+        store.setProfile(ProfileDto(7))
         online = false
         val app = Launch(); app.sync
         delay(300)
-        progress.save(code("a")); progress.save(code("b"))
-        until("прогресс в очереди") { db.pending().ids().toSet() == setOf("a", "b") }
-        progress.delete("a")
-        until("удаление в очереди") { db.pending().all().any { it.episodeId == "a" && it.deleted } }
+        app.progress.save(code("a")); app.progress.save(code("b"))
+        until("прогресс в очереди") { db.pending().ids(7).toSet() == setOf("a", "b") }
+        app.progress.delete("a")
+        until("удаление в очереди") { db.pending().all(7).any { it.episodeId == "a" && it.deleted } }
 
         // в аккаунте «a» ещё есть: пока удаление ждёт сети, оно не возвращается
         history = """[{"release_episode_id":"a","time":600,"is_watched":false,"updated_at":"2030-01-01T00:00:00+00:00",
@@ -276,11 +281,11 @@ class OfflineAccountTest {
         assertNull("сброшенное вернулось", progress.get("a"))
         assertTrue(app.sync.flush())
         assertEquals(listOf("DELETE a", "POST b"), sent.toList())
-        assertEquals(0, db.pending().count())
+        assertEquals(emptyList<String>(), db.pending().ids(7))
     }
 
-    /** Прогресс гостя после входа: у сервера он весь «сейчас», а порядок «Продолжить» остаётся прежним. */
-    @Test fun signInKeepsContinueOrder() = runBlocking {
+    /** Наш же прогресс, вернувшийся с сервера: там он весь «сейчас», а порядок «Продолжить» остаётся прежним. */
+    @Test fun ownRecordsKeepContinueOrder() = runBlocking {
         val now = System.currentTimeMillis()
         progress.save(code("a", now - 86_400_000)); progress.save(code("b", now - 60_000).copy(releaseId = 10))
         fun row(ep: String, rel: Int, sec: Int) = """{"release_episode_id":"$ep","time":600,"is_watched":false,"updated_at":"2030-01-01T00:00:0$sec+00:00",
@@ -308,12 +313,12 @@ class OfflineAccountTest {
 
     /** Приложение подняли только ради отправки: токен ещё читается, а очередь уже спрашивают. */
     @Test fun queueWaitsForToken() = runBlocking {
-        db.pending().upsert(listOf(PendingTimecodeEntity("c", 10, false, 1)))
+        db.pending().upsert(listOf(PendingTimecodeEntity(7, "c", 10, false, 1)))
         val slow = object : TokenCipher by PlainCipher {
             override fun decrypt(stored: String): String { Thread.sleep(700); return stored }
         }
         assertTrue(Launch(slow).sync.flush())
-        assertEquals(0, db.pending().count())
+        assertEquals(emptyList<String>(), db.pending().ids(7))
         assertTrue("POST c" in sent)
     }
 
@@ -361,16 +366,17 @@ class OfflineAccountTest {
     }
 
     @Test fun refusedRecordDoesNotHoldOthers() = runBlocking {
-        db.pending().upsert(listOf("d", "e", "gone", "f", "g").mapIndexed { i, id -> PendingTimecodeEntity(id, 10, false, i + 1L) })
+        db.pending().upsert(listOf("d", "e", "gone", "f", "g").mapIndexed { i, id -> PendingTimecodeEntity(7, id, 10, false, i + 1L) })
         assertTrue(Launch().sync.flush())
         assertEquals(setOf("d", "e", "f", "g"), sent.flatMap { it.split(" ").drop(1) }.toSet())
-        assertEquals(0, db.pending().count())
+        assertEquals(emptyList<String>(), db.pending().ids(7))
     }
 
     @Test fun withoutInternetQueueStays() = runBlocking {
+        store.setProfile(ProfileDto(7))
         online = false
-        db.pending().upsert(listOf(PendingTimecodeEntity("h", 10, false, 1)))
+        db.pending().upsert(listOf(PendingTimecodeEntity(7, "h", 10, false, 1)))
         assertEquals(false, Launch().sync.flush())
-        assertEquals(listOf("h"), db.pending().ids())
+        assertEquals(listOf("h"), db.pending().ids(7))
     }
 }

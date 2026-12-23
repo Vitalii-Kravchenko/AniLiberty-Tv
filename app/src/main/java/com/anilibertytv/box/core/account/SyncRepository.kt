@@ -15,6 +15,7 @@ import com.anilibertytv.box.core.database.PendingDao
 import com.anilibertytv.box.core.database.PendingTimecodeEntity
 import com.anilibertytv.box.core.database.ProgressChange
 import com.anilibertytv.box.core.database.ProgressRepository
+import com.anilibertytv.box.core.database.Viewer
 import com.anilibertytv.shared.account.AccountApi
 import com.anilibertytv.shared.account.NotLoggedInException
 import com.anilibertytv.shared.account.RemoteTimecode
@@ -38,6 +39,9 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
@@ -53,7 +57,8 @@ import java.util.concurrent.TimeUnit
  *   в очередь `pending_timecodes` и уходит на сервер пакетом через 30 с, сразу — при «просмотрено».
  *   Плеер дополнительно вызывает [flushSoon] на паузе, при выходе и смене эпизода.
  * - Без сети очередь ждёт; [SyncWorker] отправит её, когда сеть появится.
- * - После входа прогресс гостя отправляется в аккаунт (слияние «новее побеждает»).
+ * - История у каждого своя ([Viewer]): в аккаунт уходит только то, что смотрели в нём. Просмотр гостя
+ *   и другого аккаунта остаётся у них.
  * - Из аккаунта: последние просмотры (история, страница 1) при запуске и на главной,
  *   прогресс релиза — при открытии релиза. Интерфейс всегда читает Room и никогда не ждёт сеть.
  */
@@ -74,48 +79,55 @@ class SyncRepository(
     private val recent = Freshness(PULL_INTERVAL_MS)
     private val pulled = ConcurrentHashMap<Int, Freshness>()
 
-    private val isUser: Boolean get() = session.session.value.isUser
+    /** Кто сейчас у телевизора; null — сессия сменилась, а записи прежнего ещё не переложены. */
+    private val current: Flow<Int?> = combine(session.viewer, progress.current) { who, whose -> who.takeIf { it == whose } }.distinctUntilChanged()
+
+    /** Аккаунт, в котором сейчас вошли; null — гость или сервер ещё не сказал, чей это вход. */
+    private suspend fun account(): Int? = withTimeoutOrNull(SESSION_WAIT_MS) {
+        current.first { it != null && it != Viewer.UNNAMED }
+    }?.takeIf { it != Viewer.GUEST }
+
+    /** Пока ждали сеть, вышли или вошли в другой аккаунт: чужое не отправляем и не записываем. */
+    private fun still(owner: Int) = session.viewer.value == owner
 
     init {
         scope.launch { progress.changes.collect { runCatching { onChange(it) } } }
         scope.launch {
-            session.onSignedIn.collect { fresh ->
-                // вход только что прошёл, но сервер мог не ответить именно сейчас: прогресс гостя
-                // переносится один раз, поэтому пробуем ещё
-                if (fresh) for (pause in listOf(5_000L, 30_000L, 0L)) {
-                    if (runCatching { transferGuest() }.isSuccess) break
-                    delay(pause)
+            current.collect { who ->
+                // полученное для прежнего аккаунта про этот ничего не говорит
+                recent.reset()
+                pulled.clear()
+                if (who != null && who > 0) scope.launch {
+                    flush()
+                    runCatching { pullRecent() }
                 }
-                flush()
-                runCatching { pullRecent() }
             }
-        }
-        scope.launch {
-            // вышли или сессия закончилась: неотправленное остаётся в прогрессе на устройстве
-            // и уйдёт в аккаунт при следующем входе как прогресс гостя
-            session.session.collect { if (it is Session.Guest) runCatching { pending.clear() } }
         }
     }
 
     private suspend fun onChange(c: ProgressChange) {
-        if (!isUser) return
+        if (c.owner == Viewer.GUEST) return
         when (c) {
             is ProgressChange.Saved -> {
-                enqueue(c.items.map { it.toUpload() })
+                enqueue(c.owner, c.items.map { it.toUpload() })
+                progress.settle(c.owner)
                 if (c.items.any { it.toUpload().watched }) flushSoon() else scheduleFlush()
             }
             is ProgressChange.Deleted -> {
-                enqueueDeleted(c.episodeIds)
+                enqueueDeleted(c.owner, c.episodeIds)
+                progress.settle(c.owner)
                 scope.launch { flush() }
             }
             is ProgressChange.ReleaseReset -> {
-                enqueueDeleted(c.episodeIds)
+                enqueueDeleted(c.owner, c.episodeIds)
+                progress.settle(c.owner)
                 scope.launch {
                     flush()
+                    if (!still(c.owner)) return@launch
                     // серии, которые смотрели на другом устройстве, а здесь их не было
                     val remote = runCatching { account.releaseTimecodes(c.releaseId).map { it.episodeId } }.getOrDefault(emptyList())
-                    val rest = remote - runCatching { progress.getAll(remote).keys }.getOrDefault(remote.toSet())
-                    if (rest.isNotEmpty()) { runCatching { enqueueDeleted(rest) }; flush() }
+                    val rest = remote - runCatching { progress.getAll(remote, c.owner).keys }.getOrDefault(remote.toSet())
+                    if (rest.isNotEmpty()) { runCatching { enqueueDeleted(c.owner, rest) }; flush() }
                 }
             }
         }
@@ -125,14 +137,14 @@ class SyncRepository(
      * Сброс прогресса идёт через ту же очередь, что и сам прогресс. Раньше удаление уходило одним
      * запросом: без сети он пропадал, и при следующей синхронизации сброшенное возвращалось.
      */
-    private suspend fun enqueueDeleted(episodeIds: List<String>) {
+    private suspend fun enqueueDeleted(owner: Int, episodeIds: List<String>) {
         val now = System.currentTimeMillis()
-        pending.upsert(episodeIds.map { PendingTimecodeEntity.deleted(it, now) })
+        pending.upsert(episodeIds.map { PendingTimecodeEntity.deleted(owner, it, now) })
     }
 
-    private suspend fun enqueue(items: List<TimecodeUpload>) {
+    private suspend fun enqueue(owner: Int, items: List<TimecodeUpload>) {
         val now = System.currentTimeMillis()
-        pending.upsert(items.map { PendingTimecodeEntity(it.episodeId, it.time, it.watched, now) })
+        pending.upsert(items.map { PendingTimecodeEntity(owner, it.episodeId, it.time, it.watched, now) })
     }
 
     /** Отправка через 30 с после первого изменения: плеер пишет каждые 5 с, а сервер ждёт не чаще 10 с. */
@@ -160,10 +172,9 @@ class SyncRepository(
      */
     suspend fun flush(): Boolean = flushLock.withLock {
         // процесс подняли только ради отправки ([SyncWorker]): токен ещё читается с диска
-        val now = withTimeoutOrNull(SESSION_WAIT_MS) { session.session.first { it !is Session.Unknown } }
-        if (now?.isUser != true) return@withLock true
+        val owner = account() ?: return@withLock !session.session.value.isUser
         // база не читается (нет места на диске) — попробуем в другой раз
-        var all = runCatching { pending.all() }.getOrNull() ?: return@withLock false
+        var all = runCatching { pending.all(owner) }.getOrNull() ?: return@withLock false
         // ждало долго (не было интернета): серию могли досмотреть с телефона — сначала узнаём,
         // иначе наше старое место легло бы поверх нового
         val old = System.currentTimeMillis() - TimecodeMerge.CLOCK_SLACK_MS
@@ -175,18 +186,18 @@ class SyncRepository(
             } catch (_: Exception) {
                 // не ответил — своё место важнее
             }
-            all = runCatching { pending.all() }.getOrNull() ?: return@withLock false
+            all = runCatching { pending.all(owner) }.getOrNull() ?: return@withLock false
         }
         if (all.isEmpty()) return@withLock true
         val sentAt = all.maxOf { it.queuedAt }
         val (deleted, saved) = all.partition { it.deleted }
         try {
             for (ids in deleted.map { it.episodeId }.chunked(TimecodeQueue.SAFE_BATCH)) {
-                send(ids, sentAt, { it }) { account.deleteTimecodes(it) }
+                send(owner, ids, sentAt, { it }) { account.deleteTimecodes(it) }
             }
             for ((i, batch) in TimecodeQueue.batches(saved.map { TimecodeUpload(it.episodeId, it.time, it.watched) }).withIndex()) {
                 if (i > 0) delay(BATCH_PAUSE_MS)
-                send(batch, sentAt, { it.episodeId }) { account.saveTimecodes(it) }
+                send(owner, batch, sentAt, { it.episodeId }) { account.saveTimecodes(it) }
             }
             true
         } catch (e: CancellationException) {
@@ -206,17 +217,18 @@ class SyncRepository(
      * пополам, пока она не останется одна, и выбрасываем её — завтра она не пройдёт тоже.
      * Серию, убранную с сайта, сервер принимает молча (200, проверено 2026-12-23).
      */
-    private suspend fun <T> send(items: List<T>, sentAt: Long, id: (T) -> String, request: suspend (List<T>) -> Unit) {
+    private suspend fun <T> send(owner: Int, items: List<T>, sentAt: Long, id: (T) -> String, request: suspend (List<T>) -> Unit) {
+        if (!still(owner)) return
         try {
             request(items)
         } catch (e: ClientRequestException) {
             if (e.response.status.value != REFUSED) throw e
             if (items.size > 1) {
-                items.chunked((items.size + 1) / 2).forEach { send(it, sentAt, id, request) }
+                items.chunked((items.size + 1) / 2).forEach { send(owner, it, sentAt, id, request) }
                 return
             }
         }
-        pending.deleteSent(items.map(id), sentAt)
+        pending.deleteSent(owner, items.map(id), sentAt)
     }
 
     /**
@@ -235,33 +247,26 @@ class SyncRepository(
 
     /**
      * Перед выходом отправляем, что успеем: сервер молчит или очередь большая (пакет в минуту) —
-     * «Выйти» не ждёт. Неотправленное остаётся на устройстве и уйдёт при следующем входе.
+     * «Выйти» не ждёт. Неотправленное остаётся на устройстве и уйдёт, когда войдут в этот же аккаунт.
      */
     private suspend fun flushBeforeSignOut() {
         withTimeoutOrNull(SIGN_OUT_WAIT_MS) { runCatching { flush() } }
     }
 
-    /** После входа: прогресс гостя, который новее аккаунта, — в очередь (§3.8 п.2). */
-    private suspend fun transferGuest() {
-        val local = progress.all()
-        if (local.isEmpty()) return
-        val remote = account.timecodes().associateBy { it.episodeId }
-        enqueue(TimecodeMerge.guestUploads(local, remote))
-    }
-
     /** Последние просмотры аккаунта → «Продолжить просмотр» (раз в 2 мин, если не [force]). */
     suspend fun pullRecent(force: Boolean = true) {
-        if (!isUser) return
+        val owner = account() ?: return
         if (!force && recent.fresh()) return
         val now = System.currentTimeMillis()
         // что ждало отправки к началу запроса: пока идёт ответ, очередь могла уйти, а ответ — ещё старый
-        val before = pending.ids()
+        val before = pending.ids(owner)
         val items = account.history(page = 1, limit = 40).data.filter { it.episode?.release != null }
+        if (!still(owner)) return
         // не раньше ответа: без сети следующая попытка ждала бы 2 мин, хотя сеть уже вернулась
         recent.loaded()
         if (items.isEmpty()) return
-        val local = progress.getAll(items.map { it.episodeId })
-        val waiting = (before + pending.ids()).toSet()
+        val local = progress.getAll(items.map { it.episodeId }, owner)
+        val waiting = (before + pending.ids(owner)).toSet()
         // для досмотренных последних эпизодов нужен следующий: релизы с эпизодами — одним запросом
         val latest = items.groupBy { h -> h.episode!!.release!!.id }
             .mapValues { (_, l) -> l.maxBy { parseMs(it.updatedAt) ?: 0L } }
@@ -278,7 +283,7 @@ class SyncRepository(
             val next = list.getOrNull(list.indexOfFirst { it.id == ep.id } + 1).takeIf { list.any { it.id == ep.id } }
             val dur = ep.duration ?: old?.durationSec ?: 0
             keep(
-                old,
+                owner, old,
                 LocalTimecode(
                     episodeId = h.episodeId,
                     releaseId = rel.id,
@@ -325,23 +330,25 @@ class SyncRepository(
      * Записать пришедшее из аккаунта; ничего не изменилось — базу и экраны не трогаем. Наше место ждало
      * отправки ([waiting]) — больше не ждёт, если только после [askedAt] серию не включили снова.
      */
-    private suspend fun keep(old: LocalTimecode?, new: LocalTimecode, waiting: Boolean, askedAt: Long) {
-        if (waiting) pending.deleteSent(listOf(new.episodeId), askedAt)
+    private suspend fun keep(owner: Int, old: LocalTimecode?, new: LocalTimecode, waiting: Boolean, askedAt: Long) {
+        if (waiting) pending.deleteSent(owner, listOf(new.episodeId), askedAt)
         val merged = TimecodeMerge.merged(old, new)
-        if (merged != old) progress.saveFromAccount(merged)
+        if (merged != old) progress.saveFromAccount(merged, owner)
     }
 
     /** Прогресс эпизодов релиза из аккаунта (страница релиза, «Все эпизоды»): один запрос. */
     suspend fun pullRelease(release: ReleaseDto) {
-        if (!isUser || release.episodes.isEmpty()) return
+        if (release.episodes.isEmpty()) return
+        val owner = account() ?: return
         val now = System.currentTimeMillis()
-        val before = pending.ids()
+        val before = pending.ids(owner)
         val views = account.releaseTimecodes(release.id)
+        if (!still(owner)) return
         pulled.getOrPut(release.id) { Freshness(PULL_INTERVAL_MS) }.loaded()
         if (views.isEmpty()) return
         val eps = PlaybackRules.ordered(release.episodes)
-        val local = progress.getAll(views.map { it.episodeId })
-        val waiting = (before + pending.ids()).toSet()
+        val local = progress.getAll(views.map { it.episodeId }, owner)
+        val waiting = (before + pending.ids(owner)).toSet()
         for (v in views) {
             val i = eps.indexOfFirst { it.id == v.episodeId }
             if (i < 0) continue
@@ -354,7 +361,7 @@ class SyncRepository(
             val dur = ep.duration ?: old?.durationSec ?: 0
             val next = eps.getOrNull(i + 1)
             keep(
-                old,
+                owner, old,
                 LocalTimecode(
                     episodeId = ep.id,
                     releaseId = release.id,

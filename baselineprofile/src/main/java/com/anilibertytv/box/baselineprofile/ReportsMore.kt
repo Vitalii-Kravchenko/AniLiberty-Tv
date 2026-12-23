@@ -189,8 +189,11 @@ class ReportsScreens : ReportsBase() {
                     // на кнопке — порядок, который сейчас: свежая серия должна быть первой
                     if (has(By.text("Сначала первые"))) pick("Сначала первые")
                     SystemClock.sleep(1_500)
+                    fun date() = texts().firstOrNull { Regex("(сегодня|вчера) в \\d\\d:\\d\\d").containsMatchIn(it) }
+                    // первыми могут идти ещё не вышедшие серии, у них даты нет
+                    for (i in 0 until 12) { if (date() != null) break; tap(down, 700) }
                     shot("44.6-${id.substringAfter('/')}")
-                    val label = checkNotNull(texts().firstOrNull { Regex("(сегодня|вчера) в \\d\\d:\\d\\d").containsMatchIn(it) }) { "нет даты у серии: ${texts().take(15)}" }
+                    val label = checkNotNull(date()) { "нет даты у серии: ${texts().take(15)}" }
                     seen += "$id: $label"
                     val m = checkNotNull(Regex("(сегодня|вчера) в (\\d\\d:\\d\\d)").find(label))
                     val zone = ZoneId.of(id)

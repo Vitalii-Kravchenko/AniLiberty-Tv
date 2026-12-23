@@ -158,7 +158,8 @@ class MyViewModel @Inject constructor(
         val serializer = PageDto.serializer(item)
         return try {
             load().also {
-                disk.write(DiskCache.MY_PREFIX + key, serializer, it)
+                // пока шёл ответ, вышли — страница уже ничья, и следующий аккаунт её видеть не должен
+                if (signedIn.value == true) disk.write(DiskCache.MY_PREFIX + key, serializer, it)
                 // сайт снова отвечает: вкладки, показанные из сохранённого, перечитаются, когда их откроют
                 if (_offline.value) stale += MyTab.entries - _tab.value
                 _offline.value = false

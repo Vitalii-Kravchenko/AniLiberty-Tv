@@ -448,30 +448,6 @@ class TimecodeMergeTest {
     private fun local(ep: String, pos: Int, dur: Int = 1400, watched: Boolean = false, at: Long = 1000) =
         LocalTimecode(ep, 1, "a", "A", null, "1", null, null, pos, dur, watched, at)
 
-    @Test fun guestUploadsOnlyWhatIsNewer() {
-        val remote = mapOf(
-            "same" to RemoteTimecode("same", 300, false),
-            "remoteDone" to RemoteTimecode("remoteDone", 1400, true),
-            "behind" to RemoteTimecode("behind", 100, false),
-            "dated" to RemoteTimecode("dated", 900, false, updatedAtMs = 5000),
-        )
-        val ups = TimecodeMerge.guestUploads(
-            listOf(
-                local("same", 302),
-                local("remoteDone", 600),
-                local("behind", 700),
-                local("new", 50),
-                local("doneHere", 1350),
-                local("dated", 1000, at = 4000),
-            ),
-            remote,
-        )
-        assertEquals(
-            listOf(TimecodeUpload("behind", 700, false), TimecodeUpload("new", 50, false), TimecodeUpload("doneHere", 1350, true)),
-            ups,
-        )
-    }
-
     @Test fun remoteDoesNotOverwritePending() {
         val r = RemoteTimecode("e", 10, false)
         assertFalse(TimecodeMerge.remoteWins(local("e", 500), r, pending = true))

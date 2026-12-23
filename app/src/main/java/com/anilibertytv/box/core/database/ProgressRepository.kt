@@ -10,37 +10,93 @@ import com.anilibertytv.shared.model.EpisodeDto
 import com.anilibertytv.shared.model.ReleaseDto
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharedFlow
+import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asSharedFlow
+import kotlinx.coroutines.flow.filterNotNull
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.retryWhen
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 
-/** Что поменялось в прогрессе по действию зрителя — синхронизация повторяет это в аккаунте. */
+/** Что поменялось в прогрессе по действию зрителя [owner] — синхронизация повторяет это в его аккаунте. */
 sealed interface ProgressChange {
-    data class Saved(val items: List<LocalTimecode>) : ProgressChange
-    data class Deleted(val episodeIds: List<String>) : ProgressChange
+    val owner: Int
+
+    data class Saved(override val owner: Int, val items: List<LocalTimecode>) : ProgressChange
+    data class Deleted(override val owner: Int, val episodeIds: List<String>) : ProgressChange
 
     /** «Сбросить прогресс» релиза: в аккаунте могут быть эпизоды, которых нет на устройстве. */
-    data class ReleaseReset(val releaseId: Int, val episodeIds: List<String>) : ProgressChange
+    data class ReleaseReset(override val owner: Int, val releaseId: Int, val episodeIds: List<String>) : ProgressChange
 }
 
 /**
  * Прогресс просмотра на устройстве: ряд «Продолжить просмотр», прогресс эпизодов, сохранение из плеера.
  * Это источник правды для экранов и у гостя, и у вошедшего зрителя: аккаунт синхронизируется
  * с этой таблицей в фоне (§5.3), поэтому интерфейс никогда не ждёт сеть.
+ *
+ * История у каждого своя: гость и каждый аккаунт видят и пишут только свои записи. Кто сейчас у
+ * телевизора, говорит [viewers] (null — ещё не знаем: экраны и запись ждут).
  */
-class ProgressRepository(private val dao: TimecodeDao, private val clock: BoxClock = BoxClock.Trusted) {
+@OptIn(ExperimentalCoroutinesApi::class)
+class ProgressRepository(
+    private val dao: TimecodeDao,
+    private val clock: BoxClock = BoxClock.Trusted,
+    viewers: Flow<Int?>? = null,
+) {
+    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+
+    private val _viewer = MutableStateFlow(if (viewers == null) Viewer.GUEST else null)
+
+    /** Запись и смена владельца записей — по очереди: иначе место, записанное в этот миг, осталось бы ничьим. */
+    private val owning = Mutex()
+
+    init {
+        if (viewers != null) scope.launch {
+            viewers.collect { v ->
+                if (v != null) owning.withLock {
+                    write {
+                        // общая история до 0.8.30 — тому, кто сейчас вошёл: в его аккаунт она уже отправлена
+                        if (v != Viewer.UNNAMED) dao.move(Viewer.BEFORE, v)
+                        if (v == Viewer.GUEST) {
+                            dao.forgetPending(v)
+                            dao.forget(Viewer.UNNAMED)
+                        } else if (v > 0) dao.move(Viewer.UNNAMED, v)
+                    }
+                    _viewer.value = v
+                } else {
+                    _viewer.value = null
+                }
+            }
+        }
+    }
+
+    /** Чья история сейчас; null — ещё не знаем. */
+    val current: StateFlow<Int?> get() = _viewer
+
+    /** Запись в очередь опоздала: номер аккаунта [Viewer.UNNAMED] уже известен — она его. */
+    suspend fun settle(owner: Int) {
+        if (owner != Viewer.UNNAMED) return
+        owning.withLock { _viewer.value?.takeIf { it > 0 }?.let { v -> write { dao.move(owner, v) } } }
+    }
+
+    /** Чья история сейчас. Плеер спрашивает один раз: сессию закрыли посреди серии — место остаётся в аккаунте. */
+    suspend fun viewer(): Int = _viewer.filterNotNull().first()
+
+    private fun <T> mine(block: (Int) -> Flow<List<T>>): Flow<List<T>> = _viewer.filterNotNull().flatMapLatest { block(it).orEmpty() }
 
     val continueWatching: Flow<List<ContinueItem>> =
-        dao.observeLatest().orEmpty().map { list -> ContinueWatching.build(list.map { it.toModel() }) }
+        mine(dao::observeLatest).map { list -> ContinueWatching.build(list.map { it.toModel() }) }
 
     private val _changes = MutableSharedFlow<ProgressChange>(extraBufferCapacity = 64)
     /** Изменения от зрителя (не от синхронизации): плеер, меню эпизода, «Отметить все». */
@@ -50,16 +106,16 @@ class ProgressRepository(private val dao: TimecodeDao, private val clock: BoxClo
     val watching = MutableStateFlow(false)
 
     /** releaseId → что видели; одна выборка GROUP BY на все постеры «Моё» и главной. */
-    val seen: Flow<Map<Int, ReleaseSeen>> = dao.observeSeen().orEmpty().map { list -> list.associateBy { it.releaseId } }
+    val seen: Flow<Map<Int, ReleaseSeen>> = mine(dao::observeSeen).map { list -> list.associateBy { it.releaseId } }
 
     /** releaseId → последнее, что смотрели на этой приставке. */
-    val latest: Flow<Map<Int, LocalTimecode>> = dao.observeLatest().orEmpty()
+    val latest: Flow<Map<Int, LocalTimecode>> = mine(dao::observeLatest)
         .map { list -> list.associate { it.releaseId to it.toModel() } }
         .flowOn(Dispatchers.Default)
 
     /** Таймкоды одного релиза: episodeId → таймкод. */
     fun release(releaseId: Int): Flow<Map<String, LocalTimecode>> =
-        dao.observeRelease(releaseId).orEmpty().map { list -> list.associate { it.episodeId to it.toModel() } }
+        mine { dao.observeRelease(it, releaseId) }.map { list -> list.associate { it.episodeId to it.toModel() } }
 
     /** Аниме, где досмотрели последнюю вышедшую серию; смотревшиеся до [sinceMs] не считаем. */
     suspend fun waitingNext(sinceMs: Long): List<Int> =
@@ -68,59 +124,69 @@ class ProgressRepository(private val dao: TimecodeDao, private val clock: BoxClo
 
     /** Вышла следующая серия: аниме возвращается в «Продолжить просмотр» и на главный экран ТВ. */
     suspend fun learnNext(releases: List<ReleaseDto>) {
+        val owner = viewer()
         val seen = latest.first()
         for (r in releases) {
             val t = seen[r.id] ?: continue
             val fresh = ContinueWatching.withNext(t, r.episodes)
-            if (fresh !== t) write { dao.setNext(t.episodeId, fresh.nextEpisodeId!!, fresh.nextEpisodeNumber.orEmpty()) }
+            if (fresh !== t) write { dao.setNext(owner, t.episodeId, fresh.nextEpisodeId!!, fresh.nextEpisodeNumber.orEmpty()) }
         }
     }
 
     /** База не открылась — серия просто начнётся без сохранённого места. */
     suspend fun get(episodeId: String): LocalTimecode? = try {
-        dao.get(episodeId)?.toModel()
+        dao.get(viewer(), episodeId)?.toModel()
     } catch (e: SQLException) {
         Log.w("Progress", "не читается: ${e.message}")
         null
     }
 
-    suspend fun getAll(ids: List<String>): Map<String, LocalTimecode> =
-        if (ids.isEmpty()) emptyMap() else ids.chunked(500).flatMap { dao.getAll(it) }.associate { it.episodeId to it.toModel() }
+    suspend fun getAll(ids: List<String>, owner: Int): Map<String, LocalTimecode> =
+        if (ids.isEmpty()) emptyMap() else ids.chunked(500).flatMap { dao.getAll(owner, it) }.associate { it.episodeId to it.toModel() }
 
-    suspend fun all(): List<LocalTimecode> = dao.all().map { it.toModel() }
+    suspend fun all(): List<LocalTimecode> = dao.all(viewer()).map { it.toModel() }
 
-    suspend fun save(t: LocalTimecode) {
+    suspend fun save(t: LocalTimecode, owner: Int? = null) {
         var saved = t
-        write { saved = t.copy(updatedAtMs = stamp(t.updatedAtMs)); dao.upsert(TimecodeEntity.from(saved)) } || return
-        _changes.emit(ProgressChange.Saved(listOf(saved)))
+        val of = own(owner) { saved = t.copy(updatedAtMs = stamp(t.updatedAtMs)); dao.upsert(TimecodeEntity.from(saved, it)) } ?: return
+        _changes.emit(ProgressChange.Saved(of, listOf(saved)))
     }
 
     /** Несколько записей разом («Отметить все просмотренными»): в аккаунт уходят одним пакетом. */
     suspend fun saveAll(items: List<LocalTimecode>) {
         var saved = items
-        write {
+        val of = own {
             // по одной: порядок серий сохраняется и при отставших часах
             var last: Long? = null
             saved = items.map { t -> t.copy(updatedAtMs = clock.stamp(t.updatedAtMs) { last ?: dao.lastAt() ?: 0L }).also { last = it.updatedAtMs } }
-            saved.forEach { dao.upsert(TimecodeEntity.from(it)) }
-        } || return
-        _changes.emit(ProgressChange.Saved(saved))
+            saved.forEach { t -> dao.upsert(TimecodeEntity.from(t, it)) }
+        } ?: return
+        _changes.emit(ProgressChange.Saved(of, saved))
     }
 
     /** Часы приставки отстали — запись всё равно самая свежая. */
     private suspend fun stamp(at: Long): Long = clock.stamp(at) { dao.lastAt() ?: 0L }
 
-    /** Запись, пришедшая из аккаунта: обратно в аккаунт не отправляется. */
-    suspend fun saveFromAccount(t: LocalTimecode) {
-        write { dao.upsert(TimecodeEntity.from(t)) }
+    /** Запись, пришедшая из аккаунта [owner]: обратно в аккаунт не отправляется. */
+    suspend fun saveFromAccount(t: LocalTimecode, owner: Int) {
+        write { dao.upsert(TimecodeEntity.from(t, owner)) }
     }
 
-    /** Сохранение из плеера: не отменяется вместе с экраном (выход из плеера, onCleared). */
-    fun saveInBackground(t: LocalTimecode) {
-        scope.launch { runCatching { save(t) } }
+    /** Сохранение из плеера: не отменяется вместе с экраном (выход из плеера, onCleared). [owner] — кто начал смотреть. */
+    fun saveInBackground(t: LocalTimecode, owner: Int?) {
+        scope.launch { runCatching { save(t, owner) } }
     }
 
-    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+    /** Запись в историю [owner] (null — того, кто сейчас у телевизора). Возвращает, в чью, или null — не вышло. */
+    private suspend fun own(owner: Int? = null, block: suspend (Int) -> Unit): Int? {
+        val now = viewer()
+        return owning.withLock {
+            // серию начали, когда номер аккаунта ещё не пришёл, а теперь он известен
+            val of = if (owner == null || owner == Viewer.UNNAMED) _viewer.value ?: now else owner
+            // закончилась и сессия: чья это была история, уже не узнать, а гостю она чужая
+            if (owner == Viewer.UNNAMED && of == Viewer.GUEST) null else of.takeIf { write { block(of) } }
+        }
+    }
 
     /**
      * Запись, которой не страшен заполненный диск: false — не вышло, прогресс остался прежним.
@@ -147,8 +213,8 @@ class ProgressRepository(private val dao: TimecodeDao, private val clock: BoxClo
     }
 
     suspend fun delete(episodeId: String) {
-        write { dao.delete(episodeId) } || return
-        _changes.emit(ProgressChange.Deleted(listOf(episodeId)))
+        val of = own { dao.delete(it, episodeId) } ?: return
+        _changes.emit(ProgressChange.Deleted(of, listOf(episodeId)))
     }
 
     /** «Просмотрено» / «Не просмотрено» из меню эпизода (§4.4): уходит в аккаунт как обычный таймкод. */
@@ -160,8 +226,8 @@ class ProgressRepository(private val dao: TimecodeDao, private val clock: BoxClo
 
     suspend fun resetRelease(releaseId: Int) {
         var ids = emptyList<String>()
-        write { ids = dao.episodeIds(releaseId); dao.deleteRelease(releaseId) } || return
-        _changes.emit(ProgressChange.ReleaseReset(releaseId, ids))
+        val of = own { ids = dao.episodeIds(it, releaseId); dao.deleteRelease(it, releaseId) } ?: return
+        _changes.emit(ProgressChange.ReleaseReset(of, releaseId, ids))
     }
 }
 

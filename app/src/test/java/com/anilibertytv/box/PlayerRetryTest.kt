@@ -61,7 +61,12 @@ class PlayerRetryTest {
     private val context = ApplicationProvider.getApplicationContext<Application>()
     private val db = Room.inMemoryDatabaseBuilder(context, ProgressDatabase::class.java).allowMainThreadQueries().build()
     private val disk = DiskCache(context)
-    private val progress = ProgressRepository(db.timecodes())
+    private val mirrors = MirrorManager(listOf("https://aniliberty.top"))
+    private val account by lazy { AccountApi(client, mirrors, tokens) }
+    private val tokens by lazy { TokenHolder(AccountStore(context, PlainCipher)) }
+    private val session by lazy { SessionRepository(tokens, AccountStore(context, PlainCipher), account) }
+    /** История того, кто вошёл: первое обращение — после входа в самом тесте. */
+    private val progress by lazy { ProgressRepository(db.timecodes(), viewers = session.viewer) }
     private val prefs = UiPrefs(context)
 
     /** Проверка рекламы: началась и чем кончится. */
@@ -101,12 +106,7 @@ class PlayerRetryTest {
     private val handle by lazy { SavedStateHandle(mapOf("release" to "alias", "episodeId" to "a", "startSec" to card, "fromBeginning" to false, "exitOnBack" to (card > 0 && fromTv))) }
     private val episodes by lazy { EpisodeStore(context) }
     private fun player(handle: SavedStateHandle): PlayerViewModel {
-        val mirrors = MirrorManager(listOf("https://aniliberty.top"))
         val api = AniLibertyApi(client, mirrors)
-        val store = AccountStore(context, PlainCipher)
-        val tokens = TokenHolder(store)
-        val account = AccountApi(client, mirrors, tokens)
-        val session = SessionRepository(tokens, store, account)
         val log = AppLog(context)
         ads = AdsRepository(context, api, adHttp, session, log)
         if (adsAllowed) { ads.probeSoon(); check(probe.await(8, TimeUnit.SECONDS)) { "проверка рекламы не началась" } }
@@ -283,7 +283,7 @@ class PlayerRetryTest {
         vm.player.value!!.seekTo(600_000)
         vm.onStop()
         // и очередь пуста: пока ответ не пришёл, место на приставке ещё считается новее
-        until("прогресс в аккаунте") { sent.any { "\"time\":600" in it } && runBlocking { db.pending().all() }.isEmpty() }
+        until("прогресс в аккаунте") { sent.any { "\"time\":600" in it } && runBlocking { db.pending().all(7) }.isEmpty() }
         phone = fromPhone(1100)
         com.anilibertytv.box.core.util.Freshness.clock = { System.currentTimeMillis() + 10 * 60_000 }
         try {

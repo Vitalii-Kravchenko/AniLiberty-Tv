@@ -41,24 +41,6 @@ object TimecodeQueue {
  * побеждает дальняя позиция. Так прогресс не теряется ни в одну сторону.
  */
 object TimecodeMerge {
-    /** Локальная запись новее или «полнее», чем в аккаунте. */
-    fun localWins(local: LocalTimecode, remote: RemoteTimecode?): Boolean {
-        if (remote == null) return true
-        val localDone = local.watched || PlaybackRules.isWatched(local.positionSec, local.durationSec)
-        remote.updatedAtMs?.let { return local.updatedAtMs > it && differs(local, localDone, remote) }
-        return when {
-            remote.watched -> false
-            localDone -> true
-            else -> local.positionSec > remote.positionSec + POSITION_SLACK_SEC
-        }
-    }
-
-    /** Что отправить в аккаунт после входа: прогресс гостя, который новее аккаунта. */
-    fun guestUploads(local: List<LocalTimecode>, remote: Map<String, RemoteTimecode>): List<TimecodeUpload> =
-        local.sortedBy { it.updatedAtMs }
-            .filter { localWins(it, remote[it.episodeId]) }
-            .map { it.toUpload() }
-
     /**
      * Нужно ли заменить локальную запись присланной из аккаунта.
      * Пока локальное изменение ждёт отправки ([pending]), оно новее — его не трогаем, если только
@@ -84,8 +66,8 @@ object TimecodeMerge {
 
     /**
      * Запись аккаунта вместо [old]. Место то же самое — это наша же запись, вернувшаяся с сервера: время
-     * у неё — когда её получили, а не когда смотрели. После входа оно было бы одним на весь прогресс
-     * гостя, и «Продолжить просмотр» перемешивался, а убранные с главного экрана карточки возвращались.
+     * у неё — когда её получили, а не когда смотрели. Иначе оно было бы одним на всё, что смотрели
+     * подряд, и «Продолжить просмотр» перемешивался, а убранные с главного экрана карточки возвращались.
      */
     fun merged(old: LocalTimecode?, new: LocalTimecode): LocalTimecode {
         if (old == null) return new

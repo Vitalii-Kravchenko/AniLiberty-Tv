@@ -107,7 +107,7 @@ class StaleScreensTest {
     private val account = AccountApi(client, mirrors, tokens)
     private val session = SessionRepository(tokens, store, account)
     private val library = LibraryRepository(account, session, disk)
-    private val progress = ProgressRepository(db.timecodes())
+    private val progress = ProgressRepository(db.timecodes(), viewers = session.viewer)
 
     @Before fun clean() { runBlocking { disk.clear() }; Freshness.clock = { now } }
     @After fun close() { Freshness.clock = System::currentTimeMillis; db.close() }

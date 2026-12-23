@@ -78,6 +78,20 @@ class State:
             "permissions": [], "created_at": "2026-12-16T19:59:30+00:00", "is_with_video_ads": True, "is_with_content_ads": True, "is_with_video_ads_always": False,
         }
 
+        self.second = None   # второй аккаунт сайта: свой профиль, избранное и история
+
+    OWN = ("profile", "favorites", "collections", "ratings", "views")
+
+    def switch(self):
+        """Дальше входят в другой аккаунт: у него всё своё."""
+        mine = {k: getattr(self, k) for k in self.OWN}
+        new = self.second or {
+            "profile": {**self.profile, "id": 43, "login": "second", "nickname": "Second"}, "favorites": {}, "collections": {}, "ratings": {}, "views": {},
+        }
+        for k, v in new.items():
+            setattr(self, k, v)
+        self.second = mine
+
     def seed(self):
         """Избранное и «Смотрю» — на две страницы, история — на две: 40 релизов каталога."""
         items = []
@@ -320,6 +334,8 @@ def command(parts):
         state.accept = True
     elif name == "close":
         state.tokens = {t: False for t in state.tokens}
+    elif name == "switch":
+        state.switch()
     elif name == "watch":
         state.view(a[0], int(a[1]), False)
     elif name == "time":

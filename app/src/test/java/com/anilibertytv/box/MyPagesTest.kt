@@ -63,6 +63,7 @@ class MyPagesTest {
         MockEngine { req ->
             val path = req.url.encodedPath
             when {
+                path.endsWith("/me/profile") -> respond("""{"id":7,"nickname":"Animeshnik"}""", HttpStatusCode.OK, json)
                 path.endsWith("/favorites/ids") -> respond(ids.toString(), HttpStatusCode.OK, json)
                 path.endsWith("/favorites/releases") -> {
                     val page = req.url.parameters["page"]!!.toInt()
@@ -82,7 +83,7 @@ class MyPagesTest {
     private val mirrors = MirrorManager(listOf("https://aniliberty.top"))
     private lateinit var session: SessionRepository
     private lateinit var library: LibraryRepository
-    private val progress = ProgressRepository(db.timecodes())
+    private lateinit var progress: ProgressRepository
     private val vm by lazy { model() }
 
     private fun model(saved: SavedStateHandle = SavedStateHandle()): MyViewModel {
@@ -90,6 +91,7 @@ class MyPagesTest {
         val account = AccountApi(client, mirrors, tokens)
         session = SessionRepository(tokens, store, account)
         library = LibraryRepository(account, session, disk)
+        progress = ProgressRepository(db.timecodes(), viewers = session.viewer)
         return MyViewModel(
             saved, account, library,
             SyncRepository(context, progress, db.pending(), account, AniLibertyApi(client, mirrors), session), progress, session, disk,

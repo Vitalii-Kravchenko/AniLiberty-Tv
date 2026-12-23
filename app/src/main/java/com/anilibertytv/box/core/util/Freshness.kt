@@ -15,6 +15,9 @@ class Freshness(private val ttlMs: Long) {
     /** Показали загруженное в момент [atMs]: только что из сети или из кеша на диске. */
     fun loaded(atMs: Long = clock()) { at = atMs }
 
+    /** Полученное больше не годится. */
+    fun reset() { at = 0L }
+
     /** Ещё ничего не показали — не устарело: первая загрузка идёт сама. */
     fun stale(): Boolean {
         if (at == 0L) return false

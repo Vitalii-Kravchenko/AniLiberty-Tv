@@ -112,7 +112,7 @@ class ColdStartAccountTest {
     /** Системная заставка показывает «Моё», а не список гостя. */
     @Test fun saverShowsMine() {
         val session = session()
-        val saver = ScreensaverRepository(api, account, session, ProgressRepository(db.timecodes()), DiskCache(context), context)
+        val saver = ScreensaverRepository(api, account, session, ProgressRepository(db.timecodes(), viewers = session.viewer), DiskCache(context), context)
         val items = runBlocking { saver.items(frames = false) }
         assertEquals(items.toString(), listOf(SaverSource.Favorite, SaverSource.Season), items.map { it.source })
     }

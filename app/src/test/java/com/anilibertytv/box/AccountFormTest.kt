@@ -54,7 +54,7 @@ class AccountFormTest {
         val account = AccountApi(client, mirrors, tokens)
         val session = SessionRepository(tokens, store, account)
         val api = AniLibertyApi(client, mirrors)
-        AccountSettingsViewModel(session, account, SyncRepository(context, ProgressRepository(db.timecodes()), db.pending(), account, api, session))
+        AccountSettingsViewModel(session, account, SyncRepository(context, ProgressRepository(db.timecodes(), viewers = session.viewer), db.pending(), account, api, session))
     }
 
     @After fun close() = db.close()

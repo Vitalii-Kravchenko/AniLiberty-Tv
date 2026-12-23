@@ -17,7 +17,6 @@ import androidx.work.OneTimeWorkRequestBuilder
 import androidx.work.WorkManager
 import androidx.work.WorkerParameters
 import com.anilibertytv.box.R
-import com.anilibertytv.box.core.account.SessionRepository
 import com.anilibertytv.box.core.database.ProgressRepository
 import com.anilibertytv.box.core.datastore.UiPrefs
 import com.anilibertytv.shared.image.ImageUrlResolver
@@ -33,9 +32,7 @@ import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.debounce
 import kotlinx.coroutines.flow.distinctUntilChanged
-import kotlinx.coroutines.flow.drop
 import kotlinx.coroutines.flow.first
-import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
@@ -49,14 +46,14 @@ import javax.inject.Singleton
  * карточке открывает плеер по ссылке `anilibertytv://release/…?episode=…&t=…&src=tvhome`.
  *
  * Обновление — в WorkManager через 2 с после последнего изменения прогресса (пока серия идёт — раз
- * в минуту, [WatchNextPlan.same]) и только разницей ([WatchNextPlan.diff]). Без системного TvProvider ничего не делаем, а переключатель скрыт.
+ * в минуту, [WatchNextPlan.same]) и только разницей ([WatchNextPlan.diff]). Вошли или вышли — карточки меняются
+ * вместе с историей: у гостя и у каждого аккаунта она своя. Без системного TvProvider ничего не делаем, а переключатель скрыт.
  */
 @Singleton
 class WatchNextPublisher @Inject constructor(
     @ApplicationContext private val context: Context,
     private val progress: ProgressRepository,
     private val prefs: UiPrefs,
-    session: SessionRepository,
 ) {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
 
@@ -81,16 +78,6 @@ class WatchNextPublisher @Inject constructor(
                     .distinctUntilChanged { old, new -> if (new.watching) WatchNextPlan.same(old.cards, new.cards, slackSec = 60) else old.cards == new.cards }
                     .debounce(2_000)
                     .collect { WatchNextWorker.schedule(context) }
-            }
-            // вышли из аккаунта — карточки уходят; вернутся, когда релиз снова начнут смотреть
-            scope.launch {
-                session.session.map { it.isUser }.distinctUntilChanged().drop(1).collect { user ->
-                    if (!user) {
-                        val now = System.currentTimeMillis()
-                        // часы приставки отстали (после отключения питания) — просмотр «новее» момента, когда убрали
-                        prefs.hideWatchNext(progress.continueWatching.first().associate { it.releaseId to maxOf(now, it.updatedAtMs) })
-                    }
-                }
             }
         }
     }

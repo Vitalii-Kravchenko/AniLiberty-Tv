@@ -124,13 +124,19 @@ class ReportsAccount : ReportsVideo() {
         return seen.joinToString("; ")
     }
 
+    /** Этот зритель аниме не смотрел: на странице «Смотреть», а не «Продолжить». */
+    private fun notStarted(alias: String) {
+        home(); link("anilibertytv://release/$alias"); need(By.text("Смотреть"), "«Смотреть»"); SystemClock.sleep(3_000)
+        check(!has(By.textStartsWith("Продолжить"))) { "чужой прогресс: ${texts().take(12)}" }
+    }
+
     @Test fun accountEverything() {
         val alias = checkNotNull(args.getString("alias")); val ep3 = checkNotNull(args.getString("ep3"))
         val season = checkNotNull(args.getString("season")); val last = checkNotNull(args.getString("last"))
         fun seconds(answer: String) = answer.substringBefore(' ').toIntOrNull() ?: -1
         home() // первый запуск: вопрос о краях экрана
 
-        item("46.3", "Вход по коду: прогресс гостя переходит в аккаунт") {
+        item("46.3", "Вход по коду: просмотр гостя в аккаунт не переходит") {
             play(alias, ep3, 300, "серия")
             val at = position()
             device.pressHome(); SystemClock.sleep(3_000)
@@ -139,9 +145,10 @@ class ReportsAccount : ReportsVideo() {
             need(By.text("Ждём подтверждения на сайте…"), "код"); shot("46.3-code")
             server.ask("confirm")
             need(By.text("Вы вошли"), "«Вы вошли»"); shot("46.3-welcome")
-            val got = server.until("time $ep3", "прогресс гостя") { it != "none" }
-            check(seconds(got) in at - 15..at + 30) { "смотрели до $at с, на сервере $got" }
-            "гостем до $at с, в аккаунте $got"
+            SystemClock.sleep(40_000) // очередь уходит через 30 с
+            check(server.ask("time $ep3") == "none") { "просмотр гостя ушёл в аккаунт: ${server.ask("time $ep3")}" }
+            notStarted(alias); shot("46.3-own")
+            "гостем до $at с, в аккаунте и на экране — ничего"
         }
         item("41.3a", "«Моё»: при прокрутке вниз подгружаются новые страницы, фокус не теряется") {
             home(); my("Избранное")
@@ -294,7 +301,7 @@ class ReportsAccount : ReportsVideo() {
             home(); my("Избранное"); val first = walkDown(1)
             "вошли; первая карточка ${first.first().take(40)}"
         }
-        item("54.8", "Выход: «Моё» и карточки главного экрана ТВ пусты, прогресс на телевизоре остался") {
+        item("54.8", "Выход: «Моё» пусто, на экранах и главном экране ТВ — только просмотр гостя") {
             scope.open(Section.Login); SystemClock.sleep(2_000)
             scrollTo("Выйти из аккаунта"); choose("Выйти из аккаунта"); shot("54.8-ask"); confirm("Выйти из аккаунта?", "Выйти из аккаунта")
             check(device.wait(Until.gone(By.text("Сменить никнейм")), 15_000) == true) { "профиль не закрылся: ${texts().take(12)}" }
@@ -303,7 +310,25 @@ class ReportsAccount : ReportsVideo() {
             check(has(guest)) { "«Моё» не гостя: ${texts().take(12)}" }
             link("anilibertytv://release/$alias?episode=$ep3")
             need(By.textStartsWith("Продолжить с "), "прогресс на устройстве", 60_000)
-            texts().first { it.startsWith("Продолжить с ") }
+            val asked = texts().first { it.startsWith("Продолжить с ") }
+            stop(); start(); SystemClock.sleep(25_000)
+            val cards = programs().filter { it.startsWith("c:") }
+            check(cards.size == 1 && ep3 in cards.first()) { "карточки не гостя: $cards" }
+            asked
+        }
+        item("54.9", "Другой аккаунт: истории гостя и первого аккаунта в нём нет") {
+            server.ask("switch")
+            home(); scope.open(Section.Login)
+            need(By.text("Ждём подтверждения на сайте…"), "код")
+            server.ask("confirm")
+            need(By.text("Вы вошли"), "«Вы вошли»"); SystemClock.sleep(40_000)
+            check(server.ask("sizes") == "0 0 0") { "в новый аккаунт что-то ушло: ${server.ask("sizes")}" }
+            notStarted(alias); shot("54.9-second")
+            home(); scope.open(Section.My); SystemClock.sleep(3_000)
+            check(!has(guest)) { "не вошли: ${texts().take(12)}" }
+            val cards = programs().filter { it.startsWith("c:") }
+            check(cards.isEmpty()) { "карточки чужие: $cards" }
+            "избранное, коллекции и просмотр пусты"
         }
     }
 }

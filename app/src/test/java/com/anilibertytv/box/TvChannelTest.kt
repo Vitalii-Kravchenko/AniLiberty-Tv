@@ -109,11 +109,11 @@ class TvChannelTest {
         val tokens = TokenHolder(store)
         val account = AccountApi(client, mirrors, tokens)
         val session = SessionRepository(tokens, store, account)
-        val progress = ProgressRepository(db.timecodes())
+        val progress = ProgressRepository(db.timecodes(), viewers = session.viewer)
         val prefs = UiPrefs(context)
         ChannelPublisher(
             context, AniLibertyApi(client, mirrors), session, LibraryRepository(account, session, DiskCache(context)), progress, prefs,
-            ContinueArt(context), WatchNextPublisher(context, progress, prefs, session),
+            ContinueArt(context), WatchNextPublisher(context, progress, prefs),
         )
     }
 
