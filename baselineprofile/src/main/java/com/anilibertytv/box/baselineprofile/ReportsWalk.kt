@@ -41,7 +41,7 @@ open class ReportsWalk : ReportsVideo() {
     protected open fun disturb() = Unit
 
     /** Приложение вернулось на экран, возможно, новым процессом. */
-    protected fun returned() { pid = pidof(); railWasOpen = railIsOpen() }
+    protected fun returned() { pid = pidof().substringBefore(" "); railWasOpen = railIsOpen() }
 
     @Test fun walk() {
         val blocked = sh("ping -c 1 -W 2 aniliberty-tv-reports.vitalii-kravchenko-work.workers.dev").lines().firstOrNull().orEmpty()
@@ -79,7 +79,7 @@ open class ReportsWalk : ReportsVideo() {
         trail.clear()
         home()
         runCatching { prepareWalk() }.onFailure { log("подготовка сорвалась: ${it.message?.take(200)}"); home() }
-        pid = pidof()
+        pid = pidof().substringBefore(" ")
         runCatching {
             when (random.nextInt(4)) {
                 0 -> { val a = listOf("alias", "season", "announce", "fresh").random(random).let { args.getString(it) }; note("ссылка $a"); link("anilibertytv://release/$a"); SystemClock.sleep(4_000) }
@@ -118,7 +118,8 @@ open class ReportsWalk : ReportsVideo() {
     }
 
     private fun problem(keys: List<Int>): String? {
-        pidof().let { if (it != pid && device.currentPackageName == PACKAGE || it.isEmpty() && crashed()) return "приложение закрылось само (процесс $pid → $it)" }
+        // на миг процессов бывает два: система отделила от приложения свой служебный — само оно живо
+        pidof().let { if (pid !in it.split(" ") && device.currentPackageName == PACKAGE || it.isEmpty() && crashed()) return "приложение закрылось само (процесс $pid → $it)" }
         if (device.currentPackageName != PACKAGE) { returnToApp(); return null }
         // вопрос о выходе — поверх экрана: меню под ним сворачивается, а «Остаться» возвращает фокус
         // туда, где он был, — и в открытое меню тоже. Помним, каким оно было до вопроса
@@ -150,7 +151,7 @@ open class ReportsWalk : ReportsVideo() {
     private fun returnToApp() {
         note("[${device.currentPackageName}]")
         launcherTips()
-        repeat(3) { start(); SystemClock.sleep(3_000); if (device.currentPackageName == PACKAGE) { pid = pidof(); railWasOpen = railIsOpen(); return } }
+        repeat(3) { start(); SystemClock.sleep(3_000); if (device.currentPackageName == PACKAGE) { pid = pidof().substringBefore(" "); railWasOpen = railIsOpen(); return } }
         begin()
     }
 
