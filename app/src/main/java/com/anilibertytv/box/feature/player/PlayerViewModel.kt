@@ -731,7 +731,7 @@ class PlayerViewModel @Inject constructor(
                 val before = if (ui.settings.autoNext) ceil(ui.settings.nextCountdownSec * ui.speed).toInt() else PlaybackRules.NEXT_CARD_BEFORE_END_SEC
                 val nextFrom = PlaybackRules.nextCardFrom((dur / 1000).toInt(), ep?.ending, before) * 1000L
                 val showNext = ui.next != null && !nextDismissed && dur > 0 && pos >= nextFrom && ui.resumeAsk == null
-                prefetcher.progress(pos, dur, (p.bufferedPosition - pos).coerceAtLeast(0), p.isPlaying)
+                prefetcher.progress(pos, dur, (p.bufferedPosition - pos).coerceAtLeast(0), p.isPlaying, p.playWhenReady, p.isLoading)
                 val pf = prefetcher.progress.value
                 _tick.update {
                     it.copy(

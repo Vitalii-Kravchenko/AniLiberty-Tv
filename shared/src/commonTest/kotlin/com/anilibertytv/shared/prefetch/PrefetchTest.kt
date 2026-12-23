@@ -95,6 +95,31 @@ class PrefetchTest {
         assertEquals("https://h/x.ts", HlsPlaylist.key("https://h/x.ts?expires=1&extra=2"))
     }
 
+    /** Что плеер уже держит в памяти, второй раз не качаем: на медленном интернете загрузчик шёл за ним след в след. */
+    @Test fun bufferedIsNotDownloadedTwice() {
+        val s = List(12) { HlsSegment("https://h/$it.ts", it * 10_000L, 10_000) }
+        fun order(at: Long, ahead: Long, loading: Boolean, skip: List<LongRange> = emptyList()) = PrefetchRules.order(s, at, ahead, loading, skip)
+        // идёт 25-я секунда, в буфере до 60-й, плеер отдыхает: с 60-й, а начатое — напоследок
+        assertEquals(listOf(6, 7, 8, 9, 10, 11, 2, 3, 4, 5), order(25_000, 35_000, loading = false))
+        assertEquals(6, order(25_000, 35_040, loading = false).first(), "край буфера чуть дальше границы")
+        // плеер качает: 5-й — уже у него, 6-й будет следующим, наш — 7-й
+        assertEquals(7, order(25_000, 28_000, loading = true).first())
+        assertEquals(8, order(25_000, 35_000, loading = false, skip = listOf(60_000L..80_000L)).first(), "без опенинга")
+        assertEquals(listOf(10, 11), order(105_000, 15_000, loading = false), "буфер до конца")
+        assertEquals(0, order(0, 0, loading = false).first(), "плеер ещё ничего не показал")
+    }
+
+    /** Серия встала на загрузку — это не пауза зрителя: загрузчик ждёт. */
+    @Test fun playerIsFirst() {
+        fun first(active: Boolean, at: Long, ahead: Long) = PrefetchRules.playerFirst(active, at, 1_400_000, ahead)
+        assertTrue(first(active = true, at = 600_000, ahead = 0))
+        assertTrue(first(active = true, at = 600_000, ahead = 19_000))
+        assertFalse(first(active = true, at = 600_000, ahead = 21_000))
+        assertFalse(first(active = false, at = 600_000, ahead = 5_000), "пауза")
+        assertFalse(first(active = true, at = 1_390_000, ahead = 10_000), "до конца серии всё в буфере")
+        assertTrue(PrefetchRules.playerFirst(true, 0, 0, 0), "новая серия ещё открывается")
+    }
+
     /** Замер на эмуляторе: 16 сегментов по 1–8 с и один за 13 с — интернет успевает, следующую качаем дальше. */
     @Test fun oneSlowSegmentDoesNotStopNext() {
         val speed = PrefetchSpeed()

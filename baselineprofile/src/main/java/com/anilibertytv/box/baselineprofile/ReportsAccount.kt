@@ -104,8 +104,10 @@ class ReportsAccount : ReportsVideo() {
             tap(back, 1_500)
             val answer = server.until("asked $list", "фильтр «$chosen»") { "$kind=" in it }
             val n = answer.substringBefore(' ').toInt()
-            check(n in 1..all) { "«$chosen»: $answer из $all" }
             SystemClock.sleep(2_000)
+            // значения фильтров у коллекций общие для всех пяти (так их отдаёт сайт): в этой может не быть ничего
+            val nothing = n == 0 && list == "collections" && has(By.textContains("Ничего не нашлось"))
+            check(n in 1..all || nothing) { "«$chosen»: $answer из $all; ${texts().take(12)}" }
             check(has(By.text("1"))) { "на кнопке нет числа фильтров: ${texts().take(12)}" }
             if (kind == "years") {
                 val other = texts().filter { Regex("\\d{4} • .*").matches(it) && !it.startsWith(chosen) }

@@ -537,9 +537,11 @@ class ReportsNetwork : ReportsDiskBase() {
         item("57.1", "Интернет есть, а сайт не отвечает: так и написано, ожил — всё открывается само") {
             home(); stop()
             try {
+                // свежая главная (до 10 минут) сайт не спрашивает: сначала плашка без интернета, потом он вернулся
+                offline(); start()
+                need(By.textContains("Нет соединения"), "плашка без интернета", 60_000)
                 host("block aniliberty.top"); host("block anilibria.top")
-                offline(); online(); SystemClock.sleep(10_000)
-                start()
+                online()
                 need(By.textContains("Сайт не отвечает"), "плашка на главной", 90_000)
                 shot("57.1-home")
                 check(!has(By.textContains("Нет соединения"))) { "две плашки: ${texts().take(12)}" }

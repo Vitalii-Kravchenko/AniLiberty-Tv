@@ -69,7 +69,7 @@ data class PrefetchProgress(val episodeId: String? = null, val cachedToMs: Long 
 
 /**
  * «Серии заранее» (§5.5): один загрузчик, один сегмент за раз, по порядку. Сначала текущая серия
- * от места просмотра до конца, потом следующая. Плеер всегда первый: при буфере ниже 20 с загрузка
+ * от конца буфера плеера до конца, потом следующая. Плеер всегда первый: при буфере ниже 20 с загрузка
  * ждёт. Только пока плеер этого аниме открыт и приложение на экране — в фоне не качаем никогда.
  */
 @OptIn(UnstableApi::class)
@@ -94,6 +94,9 @@ class EpisodePrefetcher @Inject constructor(
     @Volatile private var durationMs = 0L
     @Volatile private var bufferedAheadMs = 0L
     @Volatile private var playing = false
+    /** Играет или хочет играть: встал на загрузку — всё ещё да. */
+    @Volatile private var wants = false
+    @Volatile private var loading = false
     @Volatile private var watchedMs = 0L
     @Volatile private var finished = false
     /** Серии этого аниме были на диске ещё до начала просмотра. Только в потоке загрузчика. */
@@ -129,13 +132,18 @@ class EpisodePrefetcher @Inject constructor(
         }
         session = s
         positionMs = 0
+        durationMs = 0
+        bufferedAheadMs = 0
         _progress.value = PrefetchProgress(s.episode.id)
         scope.launch { keepOnly(s) }
         start()
     }
 
-    /** Из тика плеера: позиция, длительность, буфер вперёд и идёт ли воспроизведение. */
-    fun progress(position: Long, duration: Long, bufferedAhead: Long, isPlaying: Boolean) {
+    /**
+     * Из тика плеера: позиция, длительность, буфер вперёд, идёт ли воспроизведение ([isPlaying] — нет и
+     * тогда, когда серия встала на загрузку), не на паузе ли ([wantsPlay]) и качает ли плеер сам ([isLoading]).
+     */
+    fun progress(position: Long, duration: Long, bufferedAhead: Long, isPlaying: Boolean, wantsPlay: Boolean = isPlaying, isLoading: Boolean = false) {
         val now = System.currentTimeMillis()
         if (isPlaying && playing && lastProgressAt > 0) watchedMs += (now - lastProgressAt).coerceIn(0, 1_000)
         lastProgressAt = now
@@ -143,7 +151,11 @@ class EpisodePrefetcher @Inject constructor(
         durationMs = duration
         bufferedAheadMs = bufferedAhead
         playing = isPlaying
+        wants = wantsPlay
+        loading = isLoading
     }
+
+    private fun playerFirst(below: Long) = PrefetchRules.playerFirst(wants || loading, positionMs, durationMs, bufferedAheadMs, below)
 
     /** Серию досмотрели до конца: «попробовал и закрыл» уже не про этот случай. */
     fun episodeFinished() {
@@ -228,8 +240,8 @@ class EpisodePrefetcher @Inject constructor(
                 continue
             }
             // плеер первый: буфер упал — ждём, пока наберётся снова
-            if (playing && bufferedAheadMs < PrefetchRules.PAUSE_BELOW_MS) {
-                while (session === s && playing && bufferedAheadMs < RESUME_AT_MS) delay(500)
+            if (playerFirst(PrefetchRules.PAUSE_BELOW_MS)) {
+                while (session === s && playerFirst(RESUME_AT_MS)) delay(500)
                 continue
             }
             val target = try {
@@ -267,10 +279,10 @@ class EpisodePrefetcher @Inject constructor(
 
     private data class Target(val ep: EpisodeDto, val quality: Quality, val seg: HlsSegment, val folder: String, val durationMs: Long)
 
-    /** Следующий сегмент: текущая серия от места просмотра, потом следующая с начала. */
+    /** Следующий сегмент: текущая серия — от конца буфера плеера, потом следующая с начала. */
     private suspend fun target(s: PlaySession, mode: PrefetchMode, capacity: PrefetchCapacity): Target? {
         val cur = segments(s.episode, s.quality) ?: return null
-        PrefetchRules.wanted(cur, positionMs, s.skip).map { cur[it] }.firstOrNull { !store.isComplete(it.key()) }
+        PrefetchRules.order(cur, positionMs, bufferedAheadMs, loading, s.skip).map { cur[it] }.firstOrNull { !store.isComplete(it.key()) }
             ?.let { return Target(s.episode, s.quality, it, HlsPlaylist.folder(cur.first().url), it.durationMs).also { t -> register(s, t) } }
         val curFolder = HlsPlaylist.folder(cur.first().url)
         if (PrefetchRules.wanted(cur, 0, s.skip).all { store.isComplete(cur[it].key()) }) completed(s, s.episode, s.quality, curFolder, s.skip.isEmpty())
@@ -387,9 +399,10 @@ class EpisodePrefetcher @Inject constructor(
 
     private suspend fun publish(s: PlaySession) {
         val cur = playlists[s.quality.url(s.episode)] ?: return
-        var to = positionMs
+        // ближайшее — в памяти плеера, дальше — на диске
+        var to = positionMs + bufferedAheadMs
         for (seg in cur) {
-            if (seg.startMs + seg.durationMs <= positionMs) continue
+            if (seg.startMs + seg.durationMs <= to) continue
             if (!store.isComplete(seg.key())) break
             to = seg.startMs + seg.durationMs
         }

@@ -147,6 +147,30 @@ object PrefetchRules {
             val s = segments[i]
             s.startMs + s.durationMs > fromMs && skip.none { r -> s.startMs >= r.first && s.startMs + s.durationMs <= r.last }
         }
+
+    /**
+     * То же по порядку загрузки. Ближайшие [bufferedAheadMs] плеер уже держит в памяти: начинать с места
+     * просмотра — качать их второй раз, и на медленном интернете загрузчик не догонял плеер никогда.
+     * Плеер сейчас качает сам ([loading]) — его следующий сегмент тоже его. Остальное — в конце: чтобы
+     * серия с этого места была на диске вся.
+     */
+    fun order(segments: List<HlsSegment>, positionMs: Long, bufferedAheadMs: Long, loading: Boolean, skip: List<LongRange>): List<Int> {
+        val edge = positionMs + bufferedAheadMs
+        val next = segments.indexOfFirst { it.startMs + EDGE_SLACK_MS >= edge }.let { if (it < 0) segments.size else it }
+        val from = if (bufferedAheadMs > 0 && loading) next + 1 else next
+        val (ahead, behind) = wanted(segments, positionMs, skip).partition { it >= from }
+        return ahead + behind
+    }
+
+    /**
+     * Интернет сейчас нужен плееру: в буфере меньше [below], а серия ещё не вся. [active] — плеер играет, хочет
+     * играть или качает: серия, вставшая на загрузку, — не пауза, и как раз тут загрузчик мешал бы больше всего.
+     */
+    fun playerFirst(active: Boolean, positionMs: Long, durationMs: Long, bufferedAheadMs: Long, below: Long = PAUSE_BELOW_MS): Boolean =
+        active && bufferedAheadMs < below && (durationMs <= 0 || positionMs + bufferedAheadMs < durationMs - EDGE_SLACK_MS)
+
+    /** Граница буфера плеера и сегмента расходятся на доли секунды. */
+    private const val EDGE_SLACK_MS = 1_000L
 }
 
 /**
