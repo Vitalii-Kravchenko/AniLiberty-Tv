@@ -89,5 +89,8 @@ echo "=== журнал приложения ==="
 adb logcat -d -v time -s AppLog:I > "$out/applog.txt"; grep -vE " (I|W) (ads|startup)" "$out/applog.txt" | tail -60 | cut -c1-260
 echo "=== падения и зависания приложения ==="
 adb logcat -d -b crash | grep -A25 "com.anilibertytv.box" | grep -v baselineprofile | head -60 | tee "$out/crash.txt"
-adb logcat -d -s ActivityManager:E | grep "ANR in com.anilibertytv.box" | head | tee -a "$out/crash.txt"
+adb logcat -d -s ActivityManager:E | grep -A4 "ANR in com.anilibertytv.box" | head -40 | tee -a "$out/crash.txt"
+# чем был занят главный поток, когда система сочла приложение зависшим
+adb shell dumpsys dropbox --print data_app_anr 2> /dev/null < /dev/null > "$out/anr.txt"
+grep -a -m 3 -A45 '^"main"' "$out/anr.txt" | cut -c1-200
 exit $code

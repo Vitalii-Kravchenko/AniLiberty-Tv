@@ -51,7 +51,8 @@ open class ReportsWalk : ReportsVideo() {
         log("случайный пульт, номер $seed, текст $scale")
         val end = now() + (args.getString("minutes")?.toLongOrNull() ?: 30L) * 60_000
         var steps = 0
-        while (now() < end && found < 12) {
+        // проверка сорвалась сама (главная не открылась…): без этой строки в журнале не было и причины
+        val broken = runCatching { while (now() < end && found < 12) {
             if (steps % 70 == 0) begin()
             steps++
             disturb()
@@ -62,6 +63,10 @@ open class ReportsWalk : ReportsVideo() {
                 item("walk-${++found}", why) { error("шаг $steps; фокус: ${focusWords()}; на экране: ${texts().take(14)}") }
                 begin()
             }
+        } }.exceptionOrNull()
+        if (broken != null) {
+            log("путь | ${trail.joinToString(" ")}")
+            item("walk-0", "Проверка сорвалась") { error("шаг $steps: ${broken.message ?: broken}; на экране: ${texts().take(14)}") }
         }
         item("walk", "Случайный пульт: приложение не падает, фокус виден, «Назад» ведёт на главную") {
             check(found == 0) { "нарушений: $found, шагов: $steps" }
