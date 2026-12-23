@@ -136,6 +136,7 @@ class HomeViewModel @Inject constructor(
         viewModelScope.launch { runCatching { sync.pullRecent(force = false) } }
         // ♥ и коллекции, поставленные с телефона: приложение живёт в памяти днями
         viewModelScope.launch { runCatching { library.refreshIfNeeded() } }
+        viewModelScope.launch { session.refreshIfOld() }
         if (signedIn.value && System.currentTimeMillis() - favoritesAt > FAVORITES_EVERY_MS) loadFavorites()
     }
 

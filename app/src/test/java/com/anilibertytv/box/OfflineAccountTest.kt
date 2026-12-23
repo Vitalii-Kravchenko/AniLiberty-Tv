@@ -195,6 +195,38 @@ class OfflineAccountTest {
         assertEquals(setOf(1, 2), app.library.favorites.value)
     }
 
+    private val com.anilibertytv.box.core.account.SessionRepository.nick get() = (session.value as? com.anilibertytv.box.core.account.Session.User)?.profile?.nickname
+
+    /** Ник сменили в настройках, пока шёл старый ответ о профиле: новый не возвращается к прежнему. */
+    @Test fun lateProfileDoesNotReplaceChanged() = runBlocking {
+        val app = Launch()
+        until("профиль") { app.session.nick == "Animeshnik" }
+        onProfile = { delay(400) }
+        val late = launch(kotlinx.coroutines.Dispatchers.Default) { app.session.refreshProfile() }
+        delay(100)
+        app.session.applyProfile(com.anilibertytv.shared.account.ProfileDto(id = 7, nickname = "Новый"))
+        late.join()
+        until("ник") { app.session.nick != null }
+        delay(200)
+        assertEquals("Новый", app.session.nick)
+    }
+
+    /** Без интернета при запуске и через полчаса работы профиль спрашивается снова. */
+    @Test fun oldProfileIsAskedAgain() = runBlocking {
+        val asked = java.util.concurrent.atomic.AtomicInteger()
+        onProfile = { asked.incrementAndGet() }
+        val app = Launch()
+        until("профиль") { app.session.nick == "Animeshnik" && asked.get() == 1 }
+        app.session.refreshIfOld()
+        assertEquals("лишний запрос", 1, asked.get())
+        com.anilibertytv.box.core.util.Freshness.clock = { System.currentTimeMillis() + 40 * 60_000 }
+        try { app.session.refreshIfOld() } finally { com.anilibertytv.box.core.util.Freshness.clock = System::currentTimeMillis }
+        assertEquals(2, asked.get())
+        online = false; app.session.refreshProfile(); online = true
+        app.session.refreshIfOld()
+        assertEquals("после неудачи", 3, asked.get())
+    }
+
     /** ♥ поставили с телефона, а приложение живёт в памяти со вчера. */
     @Test fun heartFromPhoneAppearsWithoutRestart() = runBlocking {
         val app = Launch()

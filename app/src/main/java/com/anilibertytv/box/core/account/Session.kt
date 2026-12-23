@@ -1,5 +1,7 @@
 package com.anilibertytv.box.core.account
 
+import com.anilibertytv.box.core.util.Freshness
+import java.util.concurrent.atomic.AtomicInteger
 import com.anilibertytv.shared.account.AccountApi
 import com.anilibertytv.shared.account.ProfileDto
 import com.anilibertytv.shared.account.TokenSource
@@ -124,6 +126,12 @@ class SessionRepository(
     /** true — только что вошли (перенести прогресс гостя), false — сессия восстановлена при запуске. */
     val onSignedIn: SharedFlow<Boolean> = _signedIn.asSharedFlow()
 
+    private val fresh = Freshness(Freshness.SHOWN_TTL_MS)
+    @Volatile private var missed = false
+
+    /** Растёт, когда профиль поменяли здесь. */
+    private val applied = AtomicInteger()
+
     init {
         scope.launch {
             tokens.state.first { it.loaded }
@@ -169,16 +177,24 @@ class SessionRepository(
 
     suspend fun refreshProfile() {
         val asked = tokens.token() ?: return
-        val p = runCatching { api.profile() }.getOrNull() ?: return
-        // пока шёл ответ, вышли или вошли в другой аккаунт — это уже чужой ник
-        if (tokens.token() != asked) return
+        val before = applied.get()
+        val p = runCatching { api.profile() }.getOrNull()
+        missed = p == null
+        // пока шёл ответ, вышли или вошли в другой аккаунт — это уже чужой ник; или сменили ник и
+        // рекламу в настройках — тогда этот ответ старше и вернул бы переключатель назад
+        if (p == null || tokens.token() != asked || applied.get() != before) return
         profile.value = p
+        fresh.loaded()
         store.setProfile(p)
     }
+
+    /** Профиль не пришёл при запуске или получен давно: рекламу и ник могли поменять на сайте. */
+    suspend fun refreshIfOld() { if (missed || fresh.stale()) refreshProfile() }
 
     /** Профиль из ответа настроек (никнейм, логин, реклама): сразу на экраны, без лишнего запроса. */
     suspend fun applyProfile(p: ProfileDto) {
         if (tokens.token() == null) return
+        applied.incrementAndGet()
         profile.value = p
         store.setProfile(p)
     }
