@@ -353,6 +353,9 @@ class EpisodePrefetcher @Inject constructor(
             throw e
         } catch (e: Exception) {
             if (coroutineContext.isActive) log.w("prefetch", "сегмент ${t.seg.url.substringAfterLast('/')}: ${e.javaClass.simpleName}")
+            // список кусков мог устареть (подпись адресов вышла, пока стояли на паузе, файлы переложили):
+            // с прежним отказ повторялся бы до конца просмотра. Берём свежий
+            t.quality.url(t.ep)?.let { playlists.remove(it); playlistTexts.remove(it) }
             null
         } finally {
             handle.dispose()

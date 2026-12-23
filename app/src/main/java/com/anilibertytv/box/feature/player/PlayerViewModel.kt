@@ -954,6 +954,8 @@ class PlayerViewModel @Inject constructor(
         saveNow()
         rememberPlace()
         releasePlayer()
+        // декодер кадров для перемотки в фоне ни к чему: чем меньше занимаем, тем реже нас закрывают
+        closePreview()
         // свернули: загрузка серий останавливается, скачанное остаётся
         prefetcher.pause(this)
     }

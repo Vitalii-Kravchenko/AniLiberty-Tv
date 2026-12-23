@@ -236,6 +236,32 @@ class EpisodeStoreTest {
         assertEquals(0L, store.totalBytes())
     }
 
+    /** Долго стояли на паузе, подпись адресов вышла: загрузка берёт свежий плейлист и продолжается. */
+    @Test fun expiredLinksAreRefreshed() {
+        org.robolectric.shadows.ShadowStatFs.registerStats(context.filesDir.path, 8_000_000, 6_000_000, 6_000_000)
+        val cm = context.getSystemService(android.net.ConnectivityManager::class.java)
+        shadowOf(cm).setActiveNetworkInfo(cm.getNetworkInfo(android.net.ConnectivityManager.TYPE_WIFI))
+        val valid = java.util.concurrent.atomic.AtomicInteger(2)
+        val issued = java.util.concurrent.atomic.AtomicInteger(0)
+        val http = OkHttpClient.Builder().addInterceptor { chain ->
+            val url = chain.request().url
+            val (code, body) = if (url.encodedPath.endsWith(".m3u8")) {
+                val n = issued.incrementAndGet()
+                200 to "#EXTM3U\n#EXT-X-TARGETDURATION:10\n#EXTINF:10.0,\na_00000.ts?expires=$n\n#EXTINF:10.0,\na_00001.ts?expires=$n\n#EXT-X-ENDLIST\n"
+            } else if (url.queryParameter("expires")!!.toInt() >= valid.get()) 200 to "видео" else 403 to ""
+            okhttp3.Response.Builder().request(chain.request()).protocol(okhttp3.Protocol.HTTP_1_1).code(code).message("-")
+                .body(okhttp3.ResponseBody.create(null, body)).build()
+        }.build()
+        val ep = Samples.release.episodes.first().copy(id = "e5", hls480 = null, hls720 = folder(1, 5) + "abc.m3u8", hls1080 = null)
+        val prefetcher = EpisodePrefetcher(context, store, http, AppLog(context))
+        prefetcher.begin(PlaySession(Samples.release, ep, null, Quality.P720, emptyList(), emptyList(), nextQuality = { null }))
+        EpisodePrefetcher::class.java.getDeclaredField("watchedMs").apply { isAccessible = true }.setLong(prefetcher, PrefetchRules.STALE_MS)
+        val until = System.currentTimeMillis() + 30_000
+        while (store.completeSegments(folder(1, 5)) < 2 && System.currentTimeMillis() < until) Thread.sleep(100)
+        prefetcher.leave()
+        assertEquals("списков взято: ${issued.get()}", 2, store.completeSegments(folder(1, 5)))
+    }
+
     /** Без сети играет то, что на диске: и скачанное не целиком, и не в том качестве, что выбрал человек. */
     @Test fun offlinePlaysWhatIsOnDisk() {
         val ep = Samples.release.episodes.first().copy(id = "e4", hls480 = "https://x/480.m3u8", hls720 = "https://x/720.m3u8", hls1080 = "https://x/1080.m3u8")

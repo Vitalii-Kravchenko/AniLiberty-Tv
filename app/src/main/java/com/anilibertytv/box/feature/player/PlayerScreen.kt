@@ -106,6 +106,9 @@ private class VmActions(private val vm: PlayerViewModel) : PlayerActions {
     override fun clearToast() = vm.clearToast()
 }
 
+/** Серия стоит столько без ответа зрителя — телевизору снова можно погасить экран. */
+private const val SCREEN_OFF_MS = 30 * 60_000L
+
 /** Боковые панели плеера. */
 enum class PlayerPanel { Episodes, Quality, Speed, Frame }
 
@@ -369,14 +372,20 @@ fun PlayerContent(
     // заставка на паузе через 5 мин; через 30 мин отдаём экран системной заставке (§5.2)
     val paused = !isPlaying && !buffering && !blocking && !dialog
     var keepOn by remember { mutableStateOf(true) }
-    LaunchedEffect(paused, ui.settings.pauseScreensaver) {
-        if (paused) {
+    LaunchedEffect(paused, dialog, ui.settings.pauseScreensaver) {
+        if (dialog) {
+            // открыли серию и уснули, не ответив «Продолжить с …»: вопрос горел на экране всю ночь
+            saver = false
+            keepOn = true
+            delay(SCREEN_OFF_MS)
+            keepOn = false
+        } else if (paused) {
             if (ui.settings.pauseScreensaver) {
                 delay(5 * 60_000L)
                 saver = true
-                delay(25 * 60_000L)
+                delay(SCREEN_OFF_MS - 5 * 60_000L)
             } else {
-                delay(30 * 60_000L)
+                delay(SCREEN_OFF_MS)
             }
             keepOn = false
         } else {
