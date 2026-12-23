@@ -1,5 +1,6 @@
 package com.anilibertytv.box
 
+import android.annotation.SuppressLint
 import android.app.SearchManager
 import android.content.Context
 import android.content.Intent
@@ -98,6 +99,7 @@ class MainActivity : ComponentActivity() {
     private val ok = OkGuard()
 
     /** OK отпустили у нас, а нажали в окне, которое уже закрылось (клавиатура, диалог): это не нажатие. */
+    @SuppressLint("RestrictedApi") // запрет — на ComponentActivity из androidx.core; сам метод — открытый метод Activity
     override fun dispatchKeyEvent(event: KeyEvent): Boolean = ok.isStray(event) || super.dispatchKeyEvent(event)
 
     override fun attachBaseContext(newBase: Context) = super.attachBaseContext(AppLocale.wrap(newBase))

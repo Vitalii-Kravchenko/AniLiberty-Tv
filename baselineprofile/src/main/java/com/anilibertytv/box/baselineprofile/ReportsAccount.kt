@@ -222,6 +222,13 @@ class ReportsAccount : ReportsVideo() {
             check(Regex("Продолжить с (15:0\\d|14:5\\d)").matches(asked)) { "на другом устройстве 15:00, а предлагает «$asked»" }
             asked
         }
+        item("54.3b", "Смотрели на другом устройстве — карточка главного экрана ТВ включает с нового места") {
+            stop(); server.ask("watch $last 1100"); SystemClock.sleep(2_000)
+            link("anilibertytv://release/$season?episode=$last&t=900&src=tvhome")
+            val from = awaitProgress(1_000, 60_000)
+            check(from in 1_095..1_250) { "на другом устройстве 18:20, а серия идёт с $from с" }
+            "на карточке 15:00, на другом устройстве 18:20, серия идёт с $from с"
+        }
         item("54.4a", "Без интернета: «Моё» и отметки на месте, сеть вернулась — плашка уходит") {
             home(); my("Избранное"); SystemClock.sleep(2_000)
             tap(down, 700); val card = focusWords()

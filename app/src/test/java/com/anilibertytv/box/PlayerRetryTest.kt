@@ -68,6 +68,8 @@ class PlayerRetryTest {
     private val probe = CountDownLatch(1)
     private val vasts = CountDownLatch(1)
     private var adsAllowed = false
+    /** Прогресс серий этого аниме в аккаунте: смотрели с телефона. */
+    @Volatile private var phone = "[]"
     /** Прогресс, который ушёл в аккаунт. */
     private val sent = CopyOnWriteArrayList<String>()
     /** Место на карточке «Продолжить» главного экрана ТВ; −1 — открыли из приложения. */
@@ -80,7 +82,7 @@ class PlayerRetryTest {
     private val client = createHttpClient(
         MockEngine { req ->
             if (req.url.encodedPath.endsWith("/views/timecodes") && req.method == HttpMethod.Post) sent += (req.body as OutgoingContent.ByteArrayContent).bytes().decodeToString()
-            val body = if (req.url.encodedPath.endsWith("/me/profile")) """{"id":7,"nickname":"Animeshnik"}""" else if (req.url.encodedPath.endsWith("/anime/releases/alias")) """{"id":9,"alias":"alias","episodes":[${ep("a", 1)},${ep("b", 2)}]}""" else "[]"
+            val body = if (req.url.encodedPath.endsWith("/me/profile")) """{"id":7,"nickname":"Animeshnik"}""" else if (req.url.encodedPath.endsWith("/anime/releases/alias")) """{"id":9,"alias":"alias","episodes":[${ep("a", 1)},${ep("b", 2)}]}""" else if (req.url.encodedPath.endsWith("/releases/9/episodes/timecodes")) phone else "[]"
             respond(body, headers = headersOf(HttpHeaders.ContentType, "application/json"))
         },
         "test",
@@ -221,6 +223,47 @@ class PlayerRetryTest {
         vm.onStop()
         run(400)
         assertEquals("место откатилось", 1200, place())
+    }
+
+    private fun fromPhone(sec: Int, watched: Boolean = false) =
+        """[{"release_episode_id":"a","time":$sec,"is_watched":$watched,"updated_at":"2030-01-01T00:00:00+00:00"}]"""
+
+    /** Вошли в аккаунт; после проверки — снова гость: вход общий для тестов этого процесса. */
+    private fun signedIn(block: () -> Unit) {
+        runBlocking { AccountStore(context, PlainCipher).setToken("t") }
+        try { block() } finally { runBlocking { AccountStore(context, PlainCipher).setToken(null) } }
+    }
+
+    private fun onBox(sec: Int) = runBlocking { progress.save(LocalTimecode("a", 9, "alias", "Аниме", null, "1", null, null, sec, 1400, false, 1, "b", "2")) }
+
+    /** На приставке 5:00, на телефоне досмотрели до 15:00: с карточки главного экрана ТВ — с 15:00, а не поверх. */
+    @Test fun cardTakesPhonePlace() = signedIn {
+        card = 300; onBox(300); phone = fromPhone(900)
+        until("серия") { vm.player.value?.currentMediaItem != null }
+        assertEquals(900_000L, vm.player.value?.currentPosition)
+    }
+
+    /** То же из «Продолжить» в приложении; досмотрели до конца — идёт следующая. */
+    @Test fun inAppCardTakesPhonePlace() = signedIn {
+        card = 300; fromTv = false; onBox(300); phone = fromPhone(1400, watched = true)
+        until("серия") { vm.player.value?.currentMediaItem != null }
+        assertEquals("b", vm.ui.value.episode?.id)
+    }
+
+    /** Плеер остался открытым, телевизор выключили, серию смотрели с телефона, телевизор включили. */
+    @Test fun wokenPlayerTakesPhonePlace() = signedIn {
+        card = 300
+        until("серия") { vm.player.value?.currentMediaItem != null }
+        vm.player.value!!.seekTo(600_000)
+        vm.onStop()
+        until("прогресс в аккаунте") { sent.any { "\"time\":600" in it } }
+        phone = fromPhone(1100)
+        com.anilibertytv.box.core.util.Freshness.clock = { System.currentTimeMillis() + 10 * 60_000 }
+        try {
+            vm.onStart()
+            until("серия снова идёт") { vm.player.value?.currentMediaItem != null }
+        } finally { com.anilibertytv.box.core.util.Freshness.clock = System::currentTimeMillis }
+        assertEquals(1_100_000L, vm.player.value?.currentPosition)
     }
 
     /** Свернули кнопкой «Домой»: прогресс уходит в аккаунт сразу, а не через 30 с — в фоне приложение замораживают. */

@@ -645,7 +645,8 @@ class ReportsFresh : ReportsVideo() {
             start(); SystemClock.sleep(6_000)
             val now = awaitProgress(at - 10, 60_000)
             showControls(); shot("53.1-back")
-            check(has(By.textContains("Эпизод 4"))) { "не 4-я серия: ${texts().take(12)}" }
+            // пока снимали экран, управление могло погаснуть
+            check((0..2).any { showControls(); has(By.textContains("Эпизод 4")) }) { "не 4-я серия: ${texts().take(12)}" }
             check(now in at - 10..at + 120) { "остановились на $at с, а серия идёт с $now с" }
             "4-я серия: было $at с, вернулись на $now с"
         }

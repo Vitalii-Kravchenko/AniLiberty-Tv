@@ -1,5 +1,8 @@
 package com.anilibertytv.box.core.account
 
+import java.util.concurrent.ConcurrentHashMap
+import com.anilibertytv.box.core.util.Freshness
+import com.anilibertytv.box.core.util.isOnline
 import android.content.Context
 import androidx.work.Constraints
 import androidx.work.CoroutineWorker
@@ -66,7 +69,10 @@ class SyncRepository(
     private val flushLock = Mutex()
     private var scheduled: Job? = null
     private var leaving: Job? = null
-    @Volatile private var lastPullMs = 0L
+
+    /** Прогресс получен из аккаунта: последние просмотры и по каждому аниме (releaseId). */
+    private val recent = Freshness(PULL_INTERVAL_MS)
+    private val pulled = ConcurrentHashMap<Int, Freshness>()
 
     private val isUser: Boolean get() = session.session.value.isUser
 
@@ -233,13 +239,13 @@ class SyncRepository(
     /** Последние просмотры аккаунта → «Продолжить просмотр» (раз в 2 мин, если не [force]). */
     suspend fun pullRecent(force: Boolean = true) {
         if (!isUser) return
+        if (!force && recent.fresh()) return
         val now = System.currentTimeMillis()
-        if (!force && now - lastPullMs < PULL_INTERVAL_MS) return
         // что ждало отправки к началу запроса: пока идёт ответ, очередь могла уйти, а ответ — ещё старый
         val before = pending.ids()
         val items = account.history(page = 1, limit = 40).data.filter { it.episode?.release != null }
         // не раньше ответа: без сети следующая попытка ждала бы 2 мин, хотя сеть уже вернулась
-        lastPullMs = now
+        recent.loaded()
         if (items.isEmpty()) return
         val local = progress.getAll(items.map { it.episodeId })
         val waiting = (before + pending.ids()).toSet()
@@ -281,11 +287,33 @@ class SyncRepository(
         }
     }
 
+    /**
+     * Перед запуском серии. Дальше могли досмотреть с телефона, а плеер, начав со старого места,
+     * записал бы его поверх нового — и в аккаунт тоже. Спрашивали недавно — не ждём; сервер медлит или
+     * сети ещё нет (телевизор только что включили) — ждём не дольше [waitMs]: серия важнее.
+     */
+    suspend fun beforePlay(release: ReleaseDto, waitMs: Long = PLAY_WAIT_MS) {
+        withTimeoutOrNull(waitMs) {
+            // открыли карточкой с главного экрана ТВ: вход ещё читается с диска
+            if (!session.session.first { it !is Session.Unknown }.isUser) return@withTimeoutOrNull
+            if (recent.fresh() || pulled[release.id]?.fresh() == true) return@withTimeoutOrNull
+            while (!isOnline(context)) delay(200)
+            try {
+                pullRelease(release)
+            } catch (e: CancellationException) {
+                throw e
+            } catch (_: Exception) {
+                // не ответил — играем с места на приставке
+            }
+        }
+    }
+
     /** Прогресс эпизодов релиза из аккаунта (страница релиза, «Все эпизоды»): один запрос. */
     suspend fun pullRelease(release: ReleaseDto) {
         if (!isUser || release.episodes.isEmpty()) return
         val before = pending.ids()
         val views = account.releaseTimecodes(release.id)
+        pulled.getOrPut(release.id) { Freshness(PULL_INTERVAL_MS) }.loaded()
         if (views.isEmpty()) return
         val eps = PlaybackRules.ordered(release.episodes)
         val local = progress.getAll(views.map { it.episodeId })
@@ -324,6 +352,9 @@ class SyncRepository(
         const val FLUSH_DELAY_MS = 30_000L
         const val BATCH_PAUSE_MS = 60_000L
         const val PULL_INTERVAL_MS = 120_000L
+        private const val PLAY_WAIT_MS = 2_000L
+        /** Телевизор просыпается: Wi-Fi подключается через несколько секунд после экрана. */
+        const val WAKE_WAIT_MS = 5_000L
         private const val SESSION_WAIT_MS = 10_000L
         private const val SIGN_OUT_WAIT_MS = 5_000L
         /** «Такое не приму»: повторять без толку. 404 и прочее — сбой на той стороне: очередь ждёт. */

@@ -1,5 +1,6 @@
 package com.anilibertytv.box.feature.player
 
+import com.anilibertytv.box.core.util.Freshness
 import com.anilibertytv.box.core.diag.FrameCounter
 import com.anilibertytv.box.core.util.DeviceProfile
 import com.anilibertytv.box.core.util.isOnline
@@ -223,6 +224,9 @@ class PlayerViewModel @Inject constructor(
     private var stopped = false
     private var resumeAfterStartMs: Long = 0
     private var playAfterStart = true
+
+    /** Давно ли свернули: через пару минут место в аккаунте могло стать новее. */
+    private val away = Freshness(SyncRepository.PULL_INTERVAL_MS)
     private var tickJob: Job? = null
     private var seekJob: Job? = null
     private var lastSaveMs = 0L
@@ -291,6 +295,8 @@ class PlayerViewModel @Inject constructor(
                 val settings = prefs.playerNow()
                 val r = release()
                 val episodes = PlaybackRules.ordered(r.episodes)
+                val before = route.episodeId?.let { progress.get(it) }
+                if (isOnline(context)) sync.beforePlay(r)
                 val tcs = progress.release(r.id).first()
                 _ui.update {
                     it.copy(
@@ -315,8 +321,10 @@ class PlayerViewModel @Inject constructor(
                 // Home: точное место знает приставка, старое затёрло бы прогресс
                 val card = route.exitOnBack && route.startSec > 0
                 val place = route.episodeId?.let { tcs[it] }
+                // серию смотрели с телефона: место, с которым открыли плеер, уже старое
+                val moved = place != null && place != before
                 // серию с карточки уже досмотрели — включаем ту, что идёт за ней
-                val finished = card && place?.watched == true
+                val finished = (card || moved && route.startSec > 0) && place?.watched == true
                 val cont = if (route.episodeId == null || finished) ContinueWatching.forRelease(tcs.values.toList(), r.id, episodes) else null
                 val ep = episodes.firstOrNull { it.id == (cont?.episodeId ?: route.episodeId) }
                     ?: episodes.firstOrNull { it.hasHls }
@@ -329,7 +337,7 @@ class PlayerViewModel @Inject constructor(
                     route.fromBeginning -> 0
                     finished -> cont?.positionSec
                     card -> place?.positionSec?.takeIf { it > 0 } ?: route.startSec
-                    route.startSec >= 0 -> route.startSec
+                    route.startSec >= 0 -> if (moved && place != null) place.positionSec else route.startSec
                     cont?.isNext == true -> 0
                     else -> null
                 }
@@ -921,10 +929,28 @@ class PlayerViewModel @Inject constructor(
         val ui = _ui.value
         val ep = ui.episode ?: return
         if (ui.problem != null || ui.finished) return
-        val q = ui.playing ?: return
+        ui.playing ?: return
+        if (!away.stale()) { playAgain(ep); return }
+        // телевизор был выключен: эту серию могли досмотреть с телефона
+        val leftAt = savedState.get<Long>(AT_TIME) ?: 0
+        viewModelScope.launch {
+            ui.release?.let { sync.beforePlay(it, SyncRepository.WAKE_WAIT_MS) }
+            val newer = progress.get(ep.id)?.takeIf { it.updatedAtMs > leftAt }?.positionSec
+            val now = _ui.value
+            if (_player.value != null || now.episode?.id != ep.id) return@launch
+            // на вопрос «Продолжить с …» ответили, пока ждали: ответ важнее
+            if (newer != null && now.resumeAsk == ui.resumeAsk) {
+                resumeAfterStartMs = newer * 1000L
+                if (now.resumeAsk != null) _ui.update { it.copy(resumeAsk = newer) }
+            }
+            if (!stopped) playAgain(ep)
+        }
+    }
+
+    private fun playAgain(ep: EpisodeDto) {
         // загрузка после возвращения — не остановка из-за медленной сети: качество за неё не снижаем
         lastSeekAtMs = System.currentTimeMillis()
-        prepare(ep, q, resumeAfterStartMs, playWhenReady = playAfterStart && ui.resumeAsk == null)
+        prepare(ep, _ui.value.playing ?: return, resumeAfterStartMs, playWhenReady = playAfterStart && _ui.value.resumeAsk == null)
     }
 
     /**
@@ -975,6 +1001,7 @@ class PlayerViewModel @Inject constructor(
         savedState[AT_SEC] = if (ui.resumeAsk != null) -1 else ((pending?.positionMs ?: resumeAfterStartMs) / 1000).toInt()
         savedState[AT_PLAYING] = playAfterStart
         savedState[AT_TIME] = System.currentTimeMillis()
+        away.loaded()
     }
 
     private fun releasePlayer() {

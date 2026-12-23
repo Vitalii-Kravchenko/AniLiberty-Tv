@@ -10,7 +10,7 @@ import java.time.ZoneId
  * запуске. Экран снова виден и показанному больше [ttlMs] или наступил другой день — перечитываем тихо.
  */
 class Freshness(private val ttlMs: Long) {
-    private var at = 0L
+    @Volatile private var at = 0L
 
     /** Показали загруженное в момент [atMs]: только что из сети или из кеша на диске. */
     fun loaded(atMs: Long = clock()) { at = atMs }
@@ -21,6 +21,9 @@ class Freshness(private val ttlMs: Long) {
         val now = clock()
         return now - at !in 0 until ttlMs || anotherDay()
     }
+
+    /** Загрузили и ещё не устарело. */
+    fun fresh(): Boolean = at != 0L && !stale()
 
     /** Показанное загрузили не сегодня. */
     fun anotherDay(): Boolean = at != 0L && day(clock()) != day(at)
