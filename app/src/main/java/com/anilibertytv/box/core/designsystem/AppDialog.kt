@@ -35,9 +35,7 @@ fun AppDialog(onDismissRequest: () -> Unit, content: @Composable () -> Unit) {
  * Кнопку нажали, когда её ещё получал экран, а отпустили уже в окне диалога.
  * - «Назад»: Android считает его по отпусканию, но только если то же окно видело и нажатие, — и кнопка
  *   пропадала впустую. Закрываем сами.
- * - OK: кнопки срабатывают на отпускание, не спрашивая, где было нажатие. Меню серии открывается, пока
- *   OK держат, и отпускание тут же нажимало в нём «Отметить просмотренным» (проверка на эмуляторе, 54.4b).
- *   Такое нажатие — не этому окну: ждём следующего.
+ * - OK: наоборот, срабатывал сам — [OkGuard].
  */
 @Composable
 private fun HalfPress(onBack: () -> Unit) {
@@ -47,19 +45,13 @@ private fun HalfPress(onBack: () -> Unit) {
         val base = window.callback
         window.callback = object : Window.Callback by base {
             private var backDown = false
-            private var okDown = false
+            private val ok = OkGuard()
             override fun dispatchKeyEvent(event: KeyEvent): Boolean {
-                val down = event.action == KeyEvent.ACTION_DOWN
-                when (event.keyCode) {
-                    KeyEvent.KEYCODE_BACK ->
-                        if (down) backDown = true
-                        else if (!backDown && !event.isCanceled) { latest(); return true }
-                        else backDown = false
-                    KeyEvent.KEYCODE_DPAD_CENTER, KeyEvent.KEYCODE_ENTER, KeyEvent.KEYCODE_NUMPAD_ENTER -> {
-                        if (down && event.repeatCount == 0) okDown = true
-                        if (!okDown) return true
-                        if (!down) okDown = false
-                    }
+                if (ok.isStray(event)) return true
+                if (event.keyCode == KeyEvent.KEYCODE_BACK) {
+                    if (event.action == KeyEvent.ACTION_DOWN) backDown = true
+                    else if (!backDown && !event.isCanceled) { latest(); return true }
+                    else backDown = false
                 }
                 return base.dispatchKeyEvent(event)
             }

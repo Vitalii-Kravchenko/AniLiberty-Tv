@@ -74,7 +74,7 @@ abstract class ReportsBase {
 
     // ── пульт ──
 
-    private fun event(action: Int, code: Int, down: Long, repeat: Int) = inst.uiAutomation.injectInputEvent(
+    protected fun event(action: Int, code: Int, down: Long, repeat: Int) = inst.uiAutomation.injectInputEvent(
         KeyEvent(down, SystemClock.uptimeMillis(), action, code, repeat, 0, KeyCharacterMap.VIRTUAL_KEYBOARD, 0, KeyEvent.FLAG_FROM_SYSTEM, InputDevice.SOURCE_KEYBOARD), true,
     )
 
@@ -672,6 +672,16 @@ class ReportsNav : ReportsBase() {
                 check(focusWords() == card) { "после $ms мс фокус ${focusWords()}, был $card" }
             }
             "${delays.size} раз, задержки 30–900 мс, фокус на «$card»"
+        }
+        item("41.12", "OK нажали в другом окне, а отпустили у нас — ничего не открывается") {
+            home(); tap(down, 1_500)
+            val was = focusWords()
+            event(KeyEvent.ACTION_UP, ok, SystemClock.uptimeMillis() - 300, 0); SystemClock.sleep(3_000)
+            check(has(Section.Home.ready) && focusWords() == was) { "был фокус «$was», на экране: ${texts().take(8)}" }
+            tap(ok, 5_000)
+            check(!has(Section.Home.ready)) { "и обычное OK не открыло «$was»" }
+            home()
+            "фокус «$was»; обычное OK открывает"
         }
         item("41.3", "Каталог: удержание ↓ 10 с, страницы подгружаются, ↑ — та же колонка") {
             scope.open(Section.Catalog); tap(right, 1_000); repeat(2) { tap(right) }

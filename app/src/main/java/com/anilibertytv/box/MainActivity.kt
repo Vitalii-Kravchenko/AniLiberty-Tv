@@ -5,6 +5,8 @@ import android.content.Context
 import android.content.Intent
 import android.os.Bundle
 import android.os.SystemClock
+import android.view.KeyEvent
+import com.anilibertytv.box.core.designsystem.OkGuard
 import com.anilibertytv.box.core.datastore.InputPrefs
 import com.anilibertytv.box.core.datastore.LocalInputPrefs
 import androidx.activity.ComponentActivity
@@ -92,6 +94,11 @@ class MainActivity : ComponentActivity() {
         // вернулись из системных настроек «Установка неизвестных приложений» — продолжаем установку
         updates.onPermissionScreenResumed()
     }
+
+    private val ok = OkGuard()
+
+    /** OK отпустили у нас, а нажали в окне, которое уже закрылось (клавиатура, диалог): это не нажатие. */
+    override fun dispatchKeyEvent(event: KeyEvent): Boolean = ok.isStray(event) || super.dispatchKeyEvent(event)
 
     override fun attachBaseContext(newBase: Context) = super.attachBaseContext(AppLocale.wrap(newBase))
 
