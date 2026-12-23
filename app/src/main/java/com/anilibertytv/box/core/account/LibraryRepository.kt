@@ -124,8 +124,11 @@ class LibraryRepository(
         repeat(REFRESH_TRIES) {
             if (!session.session.value.isUser) return
             val before = edits.get()
+            val who = session.viewer.value
             val favorites = api.favoriteIds()
             val collections = api.collectionIds()
+            // пока шёл ответ, вышли или вошли в другой аккаунт: это ♥ прежнего
+            if (!session.still(who)) return@repeat
             // пока шёл ответ, нажали ♥: он уже старый и вернул бы всё назад — спрашиваем ещё раз
             if (edits.get() != before) return@repeat
             val same = loaded && favorites == _favorites.value && collections == _collections.value

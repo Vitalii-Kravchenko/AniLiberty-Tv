@@ -133,6 +133,13 @@ class SessionRepository(
         )
     }.stateIn(scope, SharingStarted.Eagerly, null)
 
+    /** Ответ аккаунта, спрошенный при [before], ещё нужен: за это время не вышли и не вошли в другой. */
+    fun still(before: Int?): Boolean = when (val now = viewer.value) {
+        null -> true
+        Viewer.GUEST -> false
+        else -> before == null || before == Viewer.UNNAMED || before == now
+    }
+
     /**
      * Кто сейчас у телевизора — с ожиданием диска (обычно доли секунды). Для разовых решений сразу
      * после запуска: карточка серии на главном экране ТВ и системная заставка поднимают приложение с

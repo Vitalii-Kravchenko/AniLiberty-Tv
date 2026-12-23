@@ -151,17 +151,18 @@ class HomeViewModel @Inject constructor(
 
     private fun loadFavorites() {
         favoritesAt = System.currentTimeMillis()
+        val who = session.viewer.value
         viewModelScope.launch {
             val serializer = ListSerializer(ReleaseDto.serializer())
             val list = try {
-                account.favorites(1, FAVORITES_LIMIT, FavoriteSort.FreshDesc).data.also { if (signedIn.value) cache.write(UPDATES_KEY, serializer, it) }
+                account.favorites(1, FAVORITES_LIMIT, FavoriteSort.FreshDesc).data.also { if (session.still(who)) cache.write(UPDATES_KEY, serializer, it) }
             } catch (e: CancellationException) {
                 throw e
             } catch (_: Exception) {
                 favoritesAt = 0L // сеть вернётся — спросим сразу, не через 2 мин
                 _favoriteUpdates.value.ifEmpty { cache.read(UPDATES_KEY, serializer)?.value } ?: return@launch
             }
-            if (signedIn.value) _favoriteUpdates.value = list
+            if (signedIn.value && session.still(who)) _favoriteUpdates.value = list
         }
     }
 

@@ -49,20 +49,22 @@ class ScreensaverRepository @Inject constructor(
     private val lock = Mutex()
     private var cached: Cached? = null
 
-    private class Cached(val items: List<SaverItem>, val withFrames: Boolean, val user: Boolean, val at: Long)
+    private class Cached(val items: List<SaverItem>, val withFrames: Boolean, val viewer: Int, val at: Long)
 
     suspend fun items(frames: Boolean, now: Long = System.currentTimeMillis()): List<SaverItem> = lock.withLock {
         // системная заставка поднимает приложение с нуля: аккаунт ещё читается с диска
         val user = session.known().isUser
         // сети нет — и список в памяти не годится: его постеры могли не успеть загрузиться
         if (!isOnline(context)) return@withLock offline(user)
+        // чей список: раньше различали только «вошёл или гость», и другой аккаунт видел «Моё» прежнего
+        val viewer = progress.viewer()
         cached?.let { c ->
-            val fresh = now - c.at < SaverPlan.REFRESH_MS && c.user == user && c.items.isNotEmpty()
+            val fresh = now - c.at < SaverPlan.REFRESH_MS && c.viewer == viewer && c.items.isNotEmpty()
             if (fresh && (c.withFrames || !frames)) return@withLock c.items
         }
         val items = load(user, frames)
         if (items.isEmpty()) return@withLock offline(user)
-        cached = Cached(items, frames, user, now)
+        cached = Cached(items, frames, viewer, now)
         disk.write(savedKey(user), Saved, items)
         items
     }

@@ -1,17 +1,22 @@
 package com.anilibertytv.box
 
 import android.app.Application
+import android.net.ConnectivityManager
+import android.net.NetworkCapabilities
 import androidx.room.Room
 import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.anilibertytv.box.core.account.AccountStore
+import com.anilibertytv.box.core.account.LibraryRepository
 import com.anilibertytv.box.core.account.SessionRepository
 import com.anilibertytv.box.core.account.SyncRepository
 import com.anilibertytv.box.core.account.TokenHolder
 import com.anilibertytv.box.core.database.PendingTimecodeEntity
 import com.anilibertytv.box.core.database.ProgressDatabase
 import com.anilibertytv.box.core.database.ProgressRepository
+import com.anilibertytv.box.core.data.DiskCache
 import com.anilibertytv.box.core.database.Viewer
+import com.anilibertytv.box.feature.screensaver.ScreensaverRepository
 import com.anilibertytv.shared.account.AccountApi
 import com.anilibertytv.shared.api.AniLibertyApi
 import com.anilibertytv.shared.mirror.MirrorManager
@@ -34,7 +39,9 @@ import org.junit.Assert.assertEquals
 import org.junit.Before
 import org.junit.Test
 import org.junit.runner.RunWith
+import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
+import org.robolectric.shadows.ShadowNetworkCapabilities
 import java.io.IOException
 import java.util.concurrent.ConcurrentHashMap
 
@@ -61,6 +68,8 @@ class OwnHistoryTest {
     @Volatile private var onProfile: suspend () -> Unit = {}
     @Volatile private var onHistory: suspend (String) -> Unit = {}
 
+    @Volatile private var onFavorites: suspend () -> Unit = {}
+
     private val client = createHttpClient(
         MockEngine { req ->
             if (!online) throw IOException("нет сети")
@@ -86,6 +95,11 @@ class OwnHistoryTest {
                     onHistory(who)
                     respond("""{"data":[$data],"meta":{"pagination":{"total":1,"current_page":1,"total_pages":1}}}""", HttpStatusCode.OK, json)
                 }
+                path.endsWith("/favorites/ids") -> { onFavorites(); respond("[${ids[who]}]", HttpStatusCode.OK, json) }
+                path.endsWith("/me/favorites/releases") -> respond(
+                    """{"data":[{"id":${ids[who]},"alias":"$who","poster":{"src":"/$who.jpg"}}],"meta":{"pagination":{"total":1,"current_page":1,"total_pages":1}}}""",
+                    HttpStatusCode.OK, json,
+                )
                 else -> respond("[]", HttpStatusCode.OK, json)
             }
         },
@@ -97,9 +111,12 @@ class OwnHistoryTest {
         private val tokens = TokenHolder(store)
         private val mirrors = MirrorManager(listOf("https://aniliberty.top"))
         private val api = AccountApi(client, mirrors, tokens)
+        private val content = AniLibertyApi(client, mirrors)
         val session = SessionRepository(tokens, store, api)
         val progress = ProgressRepository(db.timecodes(), viewers = session.viewer)
-        val sync = SyncRepository(context, progress, db.pending(), api, AniLibertyApi(client, mirrors), session)
+        val sync = SyncRepository(context, progress, db.pending(), api, content, session)
+        val library by lazy { LibraryRepository(api, session, DiskCache(context)) }
+        val saver by lazy { ScreensaverRepository(content, api, session, progress, DiskCache(context), context) }
 
         /** «Продолжить просмотр» на экране. */
         suspend fun row() = progress.continueWatching.first().map { it.episodeId }.toSet()
@@ -243,6 +260,40 @@ class OwnHistoryTest {
         delay(500)
         assertEquals(emptySet<String>(), app.row())
         assertEquals(emptySet<String>(), site.getValue("boris").keys.toSet())
+    }
+
+    /** Список ♥ пришёл, когда уже вышли: у гостя ♥ нет. */
+    @Test fun lateFavoritesAreNotForGuest() = runBlocking {
+        val asked = CompletableDeferred<Unit>()
+        val answer = CompletableDeferred<Unit>()
+        val app = Launch()
+        app.library
+        app.signIn("anna")
+        until("♥ аккаунта") { app.library.favorites.value == setOf(7) }
+        onFavorites = { onFavorites = {}; asked.complete(Unit); answer.await() }
+        app.library.launch { refresh() }
+        withTimeout(8_000) { asked.await() }
+        app.signOut()
+        until("♥ убраны") { app.library.favorites.value.isEmpty() }
+        answer.complete(Unit)
+        delay(500)
+        assertEquals(emptySet<Int>(), app.library.favorites.value)
+        app.signIn("boris")
+        until("♥ другого") { app.library.favorites.value == setOf(8) }
+    }
+
+    /** Заставка держит список час: после смены аккаунта она не показывает «Моё» прежнего. */
+    @Test fun saverFollowsAccount() = runBlocking {
+        val cm = context.getSystemService(ConnectivityManager::class.java)
+        val caps = ShadowNetworkCapabilities.newInstance()
+        shadowOf(caps).addCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET)
+        shadowOf(cm).setNetworkCapabilities(cm.activeNetwork, caps)
+        val app = Launch()
+        app.signIn("anna")
+        assertEquals(listOf(7), app.saver.items(frames = false).map { it.releaseId })
+        app.signOut()
+        app.signIn("boris")
+        assertEquals(listOf(8), app.saver.items(frames = false).map { it.releaseId })
     }
 
     /** После перезапуска приложения — тот же зритель и та же история, даже без интернета. */

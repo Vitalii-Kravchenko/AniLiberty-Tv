@@ -235,13 +235,14 @@ class ReportsSaver : ReportsBase() {
             check(style in focusWords()) { "не выбралась: ${focusWords()}" }
             home(); tap(down, 1_000)
             val was = focusWords()
+            val under = texts().toSet() // главная остаётся под заставкой: её карточки уходят за край
             SystemClock.sleep(5 * 60_000L + 8_000)
             need(By.textContains(hint), "заставка", 30_000)
             shot("$id-1")
             val w = device.displayWidth; val h = device.displayHeight
             val out = device.findObjects(By.pkg(PACKAGE).text(Pattern.compile(".+"))).filter {
                 val r = it.visibleBounds; r.left < w / 20 - 2 || r.top < h / 20 - 2 || r.right > w * 19 / 20 + 2 || r.bottom > h * 19 / 20 + 2
-            }.map { "«${it.text}» ${it.visibleBounds}" }
+            }.filter { it.text !in under }.map { "«${it.text}» ${it.visibleBounds}" }
             check(out.isEmpty()) { "вне безопасной зоны: $out" }
             val first = texts()
             SystemClock.sleep(17_000)
