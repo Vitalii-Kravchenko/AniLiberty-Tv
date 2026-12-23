@@ -251,8 +251,17 @@ private fun ReleaseLoaded(
         }
     }
 
-    fun revealArea(k: String, extraTop: Float = 0f): Modifier =
-        Modifier.onGloballyPositioned { spans[k] = it }.onFocusChanged { if (it.hasFocus) revealNow(k, extraTop) }
+    // ряд, где фокус, и запас над ним; null — фокус в шапке или не на странице
+    val inFocus = remember { arrayOfNulls<Pair<String, Float>>(1) }
+
+    fun revealArea(k: String, extraTop: Float = 0f): Modifier = Modifier.onGloballyPositioned { spans[k] = it }.onFocusChanged {
+        if (it.hasFocus) { inFocus[0] = k to extraTop; revealNow(k, extraTop) } else if (inFocus[0]?.first == k) inFocus[0] = null
+    }
+    // «Нет соединения» появилось в шапке или страница обновилась — ряд с фокусом сдвинулся вниз, за край
+    LaunchedEffect(data) {
+        withFrameNanos { }
+        inFocus[0]?.let { (k, extraTop) -> revealNow(k, extraTop) }
+    }
 
     // Верх страницы виден от самого начала, пока элемент в фокусе помещается на экран. С крупным
     // текстом и длинным названием шапка выше экрана: описание в фокусе оставалось за нижним краем
@@ -690,7 +699,7 @@ private fun Episodes(
         Spacer(Modifier.height(4.dp))
         // своя прокрутка у каждого диапазона: иначе после 40-й серии «51–100» начинался с 90-й
         val entry = key(range) { rememberRowEntry() }
-        PivotRow(pivot = AppDimens.SafeH, state = entry.state) {
+        PivotRow(pivot = AppDimens.SafeH, entry = entry) {
             LazyRow(
                 state = entry.state,
                 contentPadding = PaddingValues(horizontal = AppDimens.SafeH, vertical = 12.dp),
@@ -808,7 +817,7 @@ private fun PosterRow(
         RowHeader(title, subtitle)
         Spacer(Modifier.height(4.dp))
         val entry = rememberRowEntry()
-        PivotRow(pivot = AppDimens.SafeH, state = entry.state) {
+        PivotRow(pivot = AppDimens.SafeH, entry = entry) {
             LazyRow(
                 state = entry.state,
                 contentPadding = PaddingValues(horizontal = AppDimens.SafeH, vertical = 12.dp),

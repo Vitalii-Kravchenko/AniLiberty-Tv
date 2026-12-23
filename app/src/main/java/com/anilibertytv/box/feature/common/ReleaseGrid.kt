@@ -80,6 +80,7 @@ import com.anilibertytv.box.core.designsystem.yearAndType
 import com.anilibertytv.shared.image.ImageUrlResolver
 import com.anilibertytv.shared.model.ReleaseDto
 import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.first
 
 /** Не меньше 5 колонок (§4.7); с крупным текстом — 4, иначе названия под постерами не читаются. */
 @Composable
@@ -210,6 +211,10 @@ fun EdgeGrid(
             info.visibleItemsInfo.none { it.offset.y < info.viewportStartOffset - 4 && it.offset.y + it.size.height > info.viewportStartOffset + 4 }
         }
     }
+    // карточка, на которой фокус (или был последним), и в сетке ли он сейчас. Ключ, а не номер: в «Истории»
+    // аниме после просмотра встаёт первым, и по номеру было бы уже другое
+    val focused = remember { arrayOfNulls<Any>(1) }
+    val inside = remember { booleanArrayOf(false) }
     // страховка: прокрутка закончилась, а сверху виден край ряда (хвосты подписей прежнего ряда
     // или обрезанная карточка, #9) — доводим сетку до края ряда. Почти скрытый ряд прячем,
     // заметную часть — показываем целиком
@@ -224,8 +229,9 @@ fun EdgeGrid(
             if (scrolling) return@collectLatest
             if (own) { own = false; return@collectLatest }
             delay(80)
-            if (hold?.holding == true) return@collectLatest
-            val d = rowAlignCorrection(state.layoutInfo, roomPx)
+            // кнопку ещё держат — ждём, пока отпустят: едет дальше — эта проверка отменится сама
+            snapshotFlow { hold?.holding == true }.first { !it }
+            val d = rowAlignCorrection(state.layoutInfo, roomPx, focused[0].takeIf { inside[0] })
             if (d == 0f || (d > 0f && !state.canScrollForward) || (d < 0f && !state.canScrollBackward)) return@collectLatest
             own = true
             // отдельно от collectLatest: начало этой же прокрутки отменяло бы её саму
@@ -236,8 +242,6 @@ fun EdgeGrid(
     // для ↑ последнюю карточку ряда выше, для ↓ первую ниже, и фокус перескакивал на крайнюю
     // (жалоба с приставки: удержание ↑ с третьей карточки уводило вправо). Сами прокручиваем
     // на ряд и ставим фокус на карточку той же колонки
-    // ключ, а не номер: в «Истории» аниме после просмотра встаёт первым, и по номеру было бы уже другое
-    val focused = remember { arrayOfNulls<Any>(1) }
     val requesters = remember { HashMap<Int, FocusRequester>() }
     val busy = remember { booleanArrayOf(false) }
     val scope = rememberCoroutineScope()
@@ -308,12 +312,17 @@ fun EdgeGrid(
         Modifier.focusRequester(req).onFocusChanged { if (it.hasFocus) focused[0] = currentKeys.getOrNull(i) }
     }
     // карточка в фокусе переехала за край экрана — сетка едет за ней: иначе рамки фокуса нигде не видно
-    val inside = remember { booleanArrayOf(false) }
-    val place = keys.indexOf(focused[0])
-    LaunchedEffect(place) {
+    LaunchedEffect(keys) {
         withFrameNanos { }
+        // сетка ещё едет к прежнему месту карточки: пусть остановится. Фокус за это время мог уйти на соседнюю
+        do {
+            snapshotFlow { state.isScrollInProgress }.first { !it }
+            withFrameNanos { }
+            snapshotFlow { hold?.holding == true }.first { !it }
+        } while (busy[0] || state.isScrollInProgress)
         val key = focused[0]
-        if (place < 0 || !inside[0] || state.isScrollInProgress) return@LaunchedEffect
+        val place = keys.indexOf(key)
+        if (place < 0 || !inside[0]) return@LaunchedEffect
         val info = state.layoutInfo
         val seen = info.visibleItemsInfo.firstOrNull { it.key == key }
         if (seen != null && seen.offset.y >= info.viewportStartOffset && seen.offset.y + seen.size.height <= info.viewportEndOffset) return@LaunchedEffect
@@ -409,16 +418,24 @@ fun GridSkeleton(
 /**
  * На сколько докрутить остановившуюся сетку, чтобы сверху не было видно края ряда (#9).
  * 0 — всё ровно. Координаты — от верхнего края сетки (с отступом), [roomPx] — запас над рядом.
+ * [focused] — ключ карточки в фокусе: она важнее ровного верха, и её ряд не прячем (случайные стрелки,
+ * текст 130 %: у конца списка сетка возвращалась к верхнему ряду, и ряд с фокусом уходил за нижний край).
+ * Быстрые ↑ и ↓: сетка ехала к верхнему ряду, а фокус уже снова внизу, — доезжаем до него.
  */
-internal fun rowAlignCorrection(info: LazyGridLayoutInfo, roomPx: Float): Float {
+internal fun rowAlignCorrection(info: LazyGridLayoutInfo, roomPx: Float, focused: Any? = null): Float {
     val before = info.beforeContentPadding
     val rows = info.visibleItemsInfo.groupBy { it.offset.y }
         .map { (y, list) -> (y + before).toFloat() to (y + before + list.maxOf { it.size.height }).toFloat() }
         .sortedBy { it.first }
+    val at = info.visibleItemsInfo.firstOrNull { it.key == focused }
+    if (at != null && at.offset.y + at.size.height > info.viewportEndOffset + 1) return at.offset.y + before - roomPx
     val cut = rows.firstOrNull { (top, bottom) -> top < -1f && bottom > 1f } ?: return 0f
     val (top, bottom) = cut
     val next = rows.firstOrNull { it.first >= bottom }
     val visible = bottom / (bottom - top)
+    val onCut = at != null && (at.offset.y + before).toFloat() == top
     // почти скрыт (хвосты подписей) — прячем, следующий ряд встаёт к верху; иначе показываем целиком
-    return if (visible < 0.4f && next != null) next.first - roomPx else top - roomPx
+    if (visible < 0.4f && next != null && !onCut) return next.first - roomPx
+    val back = top - roomPx
+    return if (at != null && at.offset.y + at.size.height - back > info.viewportEndOffset) 0f else back
 }

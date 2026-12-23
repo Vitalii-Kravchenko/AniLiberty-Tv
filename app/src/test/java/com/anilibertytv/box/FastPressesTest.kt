@@ -2,6 +2,9 @@ package com.anilibertytv.box
 
 import androidx.activity.ComponentActivity
 import androidx.compose.runtime.Composable
+import androidx.compose.ui.unit.Density
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.saveable.rememberSaveableStateHolder
 import androidx.compose.ui.input.key.Key
@@ -101,6 +104,53 @@ class FastPressesTest {
     }
 
     @Test fun home() = check(6) { HomeContent(UiState.Content(Samples.homeAll), emptyList(), false, {}) }
+
+    /** Быстрые → и ← в ряду: карточка в фокусе снова на своём месте, а не наполовину за левым краем. */
+    @Test fun rowFollowsQuickReturn() {
+        compose.setContent { AniLibertyTheme { AppScaffold(RailItem.Home, {}) { HomeContent(UiState.Content(Samples.homeAll), emptyList(), false, {}) } } }
+        compose.waitForIdle()
+        compose.mainClock.autoAdvance = false
+        fun left() = compose.onNode(isFocused()).fetchSemanticsNode().positionInRoot.x.toInt()
+        val bad = mutableListOf<String>()
+        for (row in 1..7) {
+            fast(Key.DirectionDown, 1, 1_500)
+            for (steps in 1..3) for (a in 0L..240L step 16) for (b in listOf(16L, 80L, 160L)) {
+                val from = left()
+                fast(Key.DirectionRight, steps, a)
+                fast(Key.DirectionLeft, steps, b)
+                compose.mainClock.advanceTimeBy(1_500)
+                if (kotlin.math.abs(left() - from) > 4) bad += "ряд $row, →×$steps через $a, ← через $b: $from → ${left()} ${focusTop()}"
+                if (left() != from) { fast(Key.DirectionRight, 1, 1_500); fast(Key.DirectionLeft, 1, 1_500) }
+            }
+        }
+        assertTrue("${bad.size}\n" + bad.take(20).joinToString("\n"), bad.isEmpty())
+    }
+
+    /** Быстрые ↑ и ↓ в сетке: сетка возвращается к карточке, на которой фокус. */
+    @Test fun gridFollowsQuickReturn() {
+        val grid = (0 until 90).map { i -> Samples.others[i % Samples.others.size].copy(id = 1000 + i, alias = "h$i") }
+        compose.setContent {
+            CompositionLocalProvider(LocalDensity provides Density(LocalDensity.current.density, 1.3f)) {
+                AniLibertyTheme { AppScaffold(RailItem.Home, {}) { GenreContent("Драма", PagedState(grid, total = grid.size, loading = false), {}, {}, {}) } }
+            }
+        }
+        compose.waitForIdle()
+        compose.mainClock.autoAdvance = false
+        val bad = mutableListOf<String>()
+        fun check(what: String) {
+            compose.mainClock.advanceTimeBy(2_000)
+            val n = compose.onNode(isFocused()).fetchSemanticsNode()
+            if (n.boundsInRoot.height < n.size.height - 4) bad += "$what: ${focusTop()}"
+        }
+        for (row in 1..8) {
+            fast(Key.DirectionDown, 1, 1_500)
+            for (a in 0L..240L step 16) for (b in listOf(16L, 80L, 160L)) {
+                fast(Key.DirectionUp, 1, a); fast(Key.DirectionDown, 1, b); check("ряд $row, ↑ через $a, ↓ через $b")
+                fast(Key.DirectionDown, 1, a); fast(Key.DirectionUp, 1, b); check("ряд $row, ↓ через $a, ↑ через $b")
+            }
+        }
+        assertTrue("${bad.size}\n" + bad.take(20).joinToString("\n"), bad.isEmpty())
+    }
 
     @Test fun release() {
         val members = listOf("voicing" to "Озвучка" to 5, "timing" to "Работа со звуком" to 1, "translating" to "Перевод" to 2)

@@ -6,10 +6,12 @@ import androidx.compose.animation.core.snap
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.gestures.BringIntoViewSpec
 import androidx.compose.foundation.gestures.LocalBringIntoViewSpec
+import androidx.compose.foundation.gestures.animateScrollBy
 import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.grid.LazyGridState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.Stable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -17,6 +19,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshotFlow
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.input.key.KeyEventType
@@ -112,9 +115,19 @@ fun Modifier.dpadHold(state: DpadHoldState): Modifier = onPreviewKeyEvent { e ->
  * сам не даёт прокрутить дальше края. При удержании кнопки — без анимации.
  */
 @Composable
-fun PivotRow(pivot: Dp, state: LazyListState? = null, content: @Composable () -> Unit) {
+fun PivotRow(pivot: Dp, entry: RowEntry, content: @Composable () -> Unit) {
+    val state = entry.state
     val hold = LocalDpadHold.current
     val pivotPx = with(LocalDensity.current) { pivot.toPx() }
+    // быстрые → и ←: прежняя карточка ещё не сдвинулась, её просьбу показать себя Compose пропускал,
+    // а ряд доезжал до соседней — и карточка в фокусе оставалась наполовину за левым краем
+    LaunchedEffect(entry, pivotPx) {
+        snapshotFlow { state.isScrollInProgress || hold?.holding == true }.collect { moving ->
+            if (moving) return@collect
+            val d = entry.offPivot(pivotPx)
+            if (d != 0f) launch { state.animateScrollBy(d, tween(Motion.Medium, easing = Motion.Standard)) }
+        }
+    }
     val spec = remember(hold, pivotPx, state) {
         object : BringIntoViewSpec {
             private val smooth: AnimationSpec<Float> = tween(Motion.Medium, easing = Motion.Standard)
@@ -138,7 +151,7 @@ fun PivotRow(pivot: Dp, state: LazyListState? = null, content: @Composable () ->
                 // положение по раскладке ряда — без увеличения и рамки фокуса (они рисуются поверх
                 // и соседей не двигают, а границы для прокрутки приходят уже увеличенными). Элемент
                 // узнаём по центру: при увеличении он не смещается. Без состояния ряда — по [plain]
-                val left = state?.let { exactStart(it, offset + size / 2) } ?: (offset + (size - plain) / 2)
+                val left = exactStart(state, offset + size / 2) ?: (offset + (size - plain) / 2)
                 val d = left - pivotPx
                 return if (kotlin.math.abs(d) < 1f) 0f else d
             }

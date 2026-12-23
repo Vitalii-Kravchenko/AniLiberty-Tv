@@ -51,8 +51,23 @@ class RowEntry(val state: LazyListState) {
         else visible.firstOrNull { it.offset >= info.viewportStartOffset }?.index ?: state.firstVisibleItemIndex
     }
 
+    private var inside = false
+
+    /**
+     * На сколько карточка в фокусе не доехала до [pivotPx] от края ряда; 0 — стоит на месте, фокус не
+     * в ряду или ряд упёрся в конец.
+     */
+    fun offPivot(pivotPx: Float): Float {
+        val info = state.layoutInfo
+        val key = lastKey
+        val at = info.visibleItemsInfo.firstOrNull { if (key != null) it.key == key else it.index == last }
+        if (!inside || at == null) return 0f
+        val d = at.offset + info.beforeContentPadding - pivotPx
+        return if (kotlin.math.abs(d) < 1f || (d > 0f && !state.canScrollForward) || (d < 0f && !state.canScrollBackward)) 0f else d
+    }
+
     /** Для LazyRow: ↑/↓ в ряд — на [entryIndex], а не на карточку «на той же высоте». */
-    val rowModifier: Modifier = Modifier.focusProperties {
+    val rowModifier: Modifier = Modifier.onFocusChanged { inside = it.hasFocus }.focusProperties {
         onEnter = {
             if (requestedFocusDirection == FocusDirection.Up || requestedFocusDirection == FocusDirection.Down) {
                 runCatching { requester.requestFocus() }

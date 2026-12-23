@@ -73,6 +73,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -404,11 +405,27 @@ private fun HomeLoaded(
 
     val underText by remember { derivedStateOf { listState.firstVisibleItemIndex > 0 || listState.firstVisibleItemScrollOffset > 0 } }
 
+    val rowInFocus = remember { arrayOfNulls<String>(1) }
+
     /** Поставить ряд [key] сразу под hero. При удержании стрелки — без анимации. */
     fun bringRow(key: String) {
+        rowInFocus[0] = key
         // hero, затем ряды, в которых есть карточки
         val index = 1 + cards.entries.filter { it.value.isNotEmpty() }.indexOfFirst { rowKey(it.key) == key }
+        if (index == 0) return
         scope.launch { listState.toTop(key, index, hold?.holding == true) }
+    }
+
+    // ряды над карточкой в фокусе появились или исчезли, пока список ехал («Продолжить» после просмотра,
+    // тихое обновление): он приехал бы не к тому ряду. Остановился — проверяем, что ряд с фокусом на месте
+    LaunchedEffect(cards) {
+        withFrameNanos { }
+        snapshotFlow { listState.isScrollInProgress }.collect { moving ->
+            val key = rowInFocus[0]
+            if (moving || key == null || !pageFocused[0]) return@collect
+            val at = listState.layoutInfo.visibleItemsInfo.firstOrNull { it.key == key }?.offset
+            if (at == null || (at > 1 && listState.canScrollForward) || (at < -1 && listState.canScrollBackward)) bringRow(key)
+        }
     }
 
     fun focusMod(key: String, onFocus: () -> Unit = {}): Modifier =
@@ -447,7 +464,10 @@ private fun HomeLoaded(
                         watchRequester = watch,
                         modifier = Modifier.onFocusChanged {
                             heroFocused = it.hasFocus
-                            if (it.hasFocus) scope.launch { listState.animateScrollToItem(0) }
+                            if (it.hasFocus) {
+                                rowInFocus[0] = null
+                                scope.launch { listState.animateScrollToItem(0) }
+                            }
                         },
                         focusMod = ::focusMod,
                         promo = onSlide?.promo,
@@ -692,7 +712,7 @@ private fun LazyListScope.row(
         Column(Modifier.onFocusChanged { if (it.hasFocus) bring(key) }) {
             RowHeader(title, subtitle, icon)
             Spacer(Modifier.height(4.dp))
-            PivotRow(pivot = AppDimens.SafeH, state = entry.state) {
+            PivotRow(pivot = AppDimens.SafeH, entry = entry) {
                 LazyRow(
                     state = entry.state,
                     // запас сверху/снизу, чтобы увеличенная карточка и рамка не обрезались
