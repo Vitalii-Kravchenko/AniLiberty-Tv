@@ -552,7 +552,8 @@ class ReportsPlayer : ReportsVideo() {
             card.substringBefore(" | content").take(200)
         }
         item("42.9", "Перемотка в эндинг, OK, и ещё раз OK на карточке — следующая серия") {
-            play(alias, ep3, 1290, "серия")
+            // 4-я: у 3-й после эндинга ещё минута, и карточка с 0.8.25 ждёт конца серии
+            play(alias, "a315a4b7-69f1-4292-bb6b-087387dbb24a", 1290, "серия")
             tap(back, 1_500) // управление скрыто: → перематывает сразу
             repeat(5) { tap(right, 150) }
             tap(ok, 2_500)
@@ -561,8 +562,8 @@ class ReportsPlayer : ReportsVideo() {
             check(has(By.textContains("Далее"))) { "нет карточки: ${card.take(12)}" }
             check("Смотреть сейчас" in focusWords()) { "фокус: ${focusWords()}; ${card.take(12)}" }
             tap(ok, 4_000)
-            showControls(); check(has(By.textContains("Эпизод 4"))) { "второе OK не сработало: ${texts().take(12)}" }
-            "${card.filter { "Далее" in it || "Эпизод" in it }} → ${awaitProgress(0, 30_000)} с 4-й серии"
+            showControls(); check(has(By.textContains("Эпизод 5"))) { "второе OK не сработало: ${texts().take(12)}" }
+            "${card.filter { "Далее" in it || "Эпизод" in it }} → ${awaitProgress(0, 30_000)} с 5-й серии"
         }
         item("46.5", "«Продолжить» в канале: карточка с плашкой и полосой, OK — с того же места") {
             play(alias, ep3, 700, "серия")
