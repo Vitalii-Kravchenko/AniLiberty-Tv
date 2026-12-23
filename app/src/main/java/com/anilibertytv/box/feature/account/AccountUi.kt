@@ -21,18 +21,21 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyListScope
+import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.Stable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -57,7 +60,9 @@ import com.anilibertytv.box.core.designsystem.AppColors
 import com.anilibertytv.box.core.designsystem.AppDimens
 import com.anilibertytv.box.core.designsystem.AppIcons
 import com.anilibertytv.box.core.designsystem.AppType
+import com.anilibertytv.box.core.designsystem.DpadHoldState
 import com.anilibertytv.box.core.designsystem.KeyboardEvent
+import com.anilibertytv.box.core.designsystem.LocalDpadHold
 import com.anilibertytv.shared.input.KeyboardTrailing
 import com.anilibertytv.box.core.designsystem.RowTrailing
 import com.anilibertytv.box.core.designsystem.SectionHeader
@@ -173,6 +178,62 @@ fun LazyListScope.adToggleItems(profile: ProfileDto?, state: AdToggleState, onTo
 // ── Сессии (макет 25, справа) ──
 
 /**
+ * Фокус в списке входов. Закрыли чужой вход — его строка уходит, и фокус встаёт на соседнюю (Compose
+ * уводил его наверх, на «Видеорекламу», и следующий OK переключал её). Список вырос — экран едет за
+ * кнопкой под ним. Если с тех пор нажимали стрелки, фокус не трогаем.
+ */
+@Stable
+class SessionsFocus internal constructor(internal val list: LazyListState, internal val hold: DpadHoldState?) {
+    internal val requester = FocusRequester()
+    internal var target by mutableStateOf<String?>(null)
+    internal var order = emptyList<String>()
+    private var at: String? = null
+    private var inside = false
+    private var moves = 0
+
+    internal fun row(id: String): Modifier = (if (id == target) Modifier.focusRequester(requester) else Modifier).onFocusChanged {
+        if (it.hasFocus) {
+            at = id
+            inside = true
+            moves = hold?.moves ?: 0
+        } else if (at == id) {
+            inside = false
+        }
+    }
+
+    internal suspend fun follow(now: List<String>) {
+        val was = order
+        order = now
+        val from = was.indexOf(at)
+        if (from < 0 || now.isEmpty()) return
+        val stays = was[from] in now
+        // строка на месте — следим, пока фокус на ней; ушла — встаём на соседнюю, если стрелок не нажимали
+        if (if (stays) !inside else moves != (hold?.moves ?: 0)) return
+        val next = if (stays) was[from] else now[from.coerceAtMost(now.lastIndex)]
+        target = next
+        withFrameNanos { }
+        val info = list.layoutInfo
+        // список входов — последний на экране: строки, а под ними кнопка
+        val index = info.totalItemsCount - now.size + now.indexOf(next)
+        val seen = info.visibleItemsInfo.firstOrNull { it.index == index }
+        if (seen == null || seen.offset < info.viewportStartOffset || seen.offset + seen.size > info.viewportEndOffset) list.scrollToItem(index)
+        if (!stays) requester.requestFocusAfterFrame()
+    }
+}
+
+@Composable
+fun rememberSessionsFocus(sessions: UiState<List<UserSessionDto>>, list: LazyListState): SessionsFocus {
+    val hold = LocalDpadHold.current
+    val focus = remember(list, hold) { SessionsFocus(list, hold) }
+    val data = (sessions as? UiState.Content)?.data
+    LaunchedEffect(focus, data) {
+        val others = data?.filterNot { it.isCurrent }?.map { it.id } ?: return@LaunchedEffect
+        focus.follow(if (others.isEmpty()) others else others + AccountSettingsViewModel.OTHERS)
+    }
+    return focus
+}
+
+/**
  * Список сессий: текущая — со значком «Текущая» и без кнопки, остальные закрываются по OK
  * (с подтверждением, как на сайте). [onAsk] получает id сессии или [AccountSettingsViewModel.OTHERS].
  */
@@ -181,11 +242,12 @@ fun LazyListScope.sessionItems(
     closing: String?,
     onAsk: (String) -> Unit,
     onRetry: () -> Unit,
+    focus: SessionsFocus? = null,
 ) {
     when (sessions) {
         is UiState.Content -> {
             items(sessions.data, key = { "s:" + it.id }, contentType = { "session" }) { s ->
-                SessionRow(s, closing == s.id) { onAsk(s.id) }
+                SessionRow(s, closing == s.id, focus?.row(s.id) ?: Modifier) { onAsk(s.id) }
             }
             item(key = "others", contentType = "others") {
                 val others = sessions.data.any { !it.isCurrent }
@@ -196,6 +258,7 @@ fun LazyListScope.sessionItems(
                             onClick = { onAsk(AccountSettingsViewModel.OTHERS) },
                             icon = AppIcons.Logout,
                             iconTint = AppColors.BrandSoft,
+                            modifier = focus?.row(AccountSettingsViewModel.OTHERS) ?: Modifier,
                         )
                         Text(
                             stringResource(R.string.account_others_text),
@@ -245,7 +308,7 @@ fun sessionsHeader(sessions: UiState<List<UserSessionDto>>): String {
 }
 
 @Composable
-private fun SessionRow(s: UserSessionDto, closing: Boolean, onClose: () -> Unit) {
+private fun SessionRow(s: UserSessionDto, closing: Boolean, modifier: Modifier, onClose: () -> Unit) {
     val shape = RoundedCornerShape(AppDimens.RadiusCard)
     val title = s.title ?: stringResource(if (s.isCurrent) R.string.account_session_this_tv else R.string.account_session_unknown)
     val res = LocalResources.current
@@ -296,7 +359,7 @@ private fun SessionRow(s: UserSessionDto, closing: Boolean, onClose: () -> Unit)
         Surface(
             interactionSource = rememberInteractions(),
             onClick = onClose,
-            modifier = Modifier
+            modifier = modifier
                 .padding(bottom = 8.dp)
                 .fillMaxWidth()
                 .onFocusChanged { focused = it.isFocused },

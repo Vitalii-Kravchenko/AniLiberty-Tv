@@ -12,6 +12,7 @@ import com.anilibertytv.box.feature.account.AccountRows
 import com.anilibertytv.box.feature.account.AccountSettingsViewModel
 import com.anilibertytv.box.feature.account.NoAccountActions
 import com.anilibertytv.box.feature.account.adToggleItems
+import com.anilibertytv.box.feature.account.rememberSessionsFocus
 import com.anilibertytv.box.feature.account.sessionItems
 import com.anilibertytv.box.feature.account.sessionsHeader
 import com.anilibertytv.box.feature.common.ConfirmDialog
@@ -310,6 +311,7 @@ private fun AccountPane(account: SettingsAccount, actions: AccountPaneActions, o
     LaunchedEffect(Unit) { actions.retrySessions() }
     val p = account.profile
     val list = rememberLazyListState()
+    val sessionsFocus = rememberSessionsFocus(account.pane.sessions, list)
     LazyColumn(Modifier.fillMaxSize().edgeKeys(list), state = list, contentPadding = PaddingValues(bottom = AppDimens.SafeV)) {
         item(key = "who") {
             Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(start = 16.dp, bottom = 8.dp)) {
@@ -323,7 +325,7 @@ private fun AccountPane(account: SettingsAccount, actions: AccountPaneActions, o
         }
         item(key = "rows") { AccountRows(p, actions::edit, onSignOut = { confirm = true }, rowFocus = actions::rowFocus) }
         item(key = "sessions-header") { SectionHeader(sessionsHeader(account.pane.sessions), Modifier.padding(start = 16.dp, top = 10.dp)) }
-        sessionItems(account.pane.sessions, account.pane.closing, actions::askClose, actions::retrySessions)
+        sessionItems(account.pane.sessions, account.pane.closing, actions::askClose, actions::retrySessions, sessionsFocus)
     }
     if (confirm) {
         ConfirmDialog(

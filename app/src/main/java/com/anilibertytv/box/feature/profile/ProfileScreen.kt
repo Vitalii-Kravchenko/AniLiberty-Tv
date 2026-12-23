@@ -66,7 +66,9 @@ import com.anilibertytv.box.feature.account.AccountRows
 import com.anilibertytv.box.feature.account.AccountSettingsViewModel
 import com.anilibertytv.box.feature.account.NoAccountActions
 import com.anilibertytv.box.feature.account.adToggleItems
+import com.anilibertytv.box.feature.account.rememberSessionsFocus
 import com.anilibertytv.box.feature.account.sessionItems
+import androidx.compose.foundation.lazy.rememberLazyListState
 import com.anilibertytv.box.feature.account.sessionsHeader
 import com.anilibertytv.box.core.designsystem.SectionHeader
 import androidx.compose.foundation.layout.PaddingValues
@@ -189,8 +191,11 @@ fun ProfileContent(
             Spacer(Modifier.height(14.dp))
             AccountRows(profile, actions::edit, onSignOut = { confirm = true }, firstModifier = Modifier.focusRequester(first), rowFocus = actions::rowFocus)
         }
+        val list = rememberLazyListState()
+        val sessionsFocus = rememberSessionsFocus(account.sessions, list)
         LazyColumn(
             Modifier.weight(1f).fillMaxHeight(),
+            state = list,
             contentPadding = PaddingValues(bottom = AppDimens.SafeV),
         ) {
             item(key = "ads-header") { SectionHeader(stringResource(R.string.account_ads_header), Modifier.padding(start = 16.dp)) }
@@ -198,7 +203,7 @@ fun ProfileContent(
             item(key = "sessions-header") {
                 SectionHeader(sessionsHeader(account.sessions), Modifier.padding(start = 16.dp, top = 10.dp))
             }
-            sessionItems(account.sessions, account.closing, actions::askClose, actions::retrySessions)
+            sessionItems(account.sessions, account.closing, actions::askClose, actions::retrySessions, sessionsFocus)
         }
     }
     if (confirm) {

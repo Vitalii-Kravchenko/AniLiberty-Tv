@@ -3,6 +3,7 @@ package com.anilibertytv.box
 import androidx.activity.ComponentActivity
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.MutableState
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.remember
@@ -445,6 +446,83 @@ class AccountScreensTest {
         compose.waitForIdle()
         assertEquals(null, f())
         compose.onNode(hasText("Сменить пароль") and isFocused()).assertExists()
+    }
+
+    /** Профиль со списком входов [list]: закрытые входы из него уходят, как после ответа сервера. */
+    private fun liveSessions(list: MutableState<UiState<List<UserSessionDto>>>) {
+        val none = object : AccountFormActions {
+            override fun onKey(e: KeyboardEvent) = Unit
+            override fun focusField(i: Int) = Unit
+            override fun setText(text: String) = Unit
+            override fun toggleShow() = Unit
+            override fun next() = Unit
+            override fun submit() = Unit
+            override fun close() = Unit
+        }
+        compose.setContent {
+            AniLibertyTheme {
+                AppScaffold(RailItem.Account, {}, account = RailAccount(true, "Animeshnik")) {
+                    AccountHostLayout(
+                        form = null, pane = AccountPaneState(list.value), notice = null, formActions = none,
+                        onEdit = {}, onToggleAd = {}, onRetrySessions = {}, onNoticeDone = {},
+                        onCloseSession = { id ->
+                            val now = (list.value as UiState.Content).data
+                            list.value = UiState.Content(now.filter { it.isCurrent || (id != AccountSettingsViewModel.OTHERS && it.id != id) })
+                        },
+                    ) { pane, a -> ProfileContent(adsProfile, ProfileStats(favorites = 18), onSignOut = {}, account = pane, actions = a) }
+                }
+            }
+        }
+        compose.waitForIdle()
+    }
+
+    private fun focusLeft(): Float {
+        val f = compose.onAllNodes(isFocused()).fetchSemanticsNodes()
+        assertEquals("в фокусе ровно одно", 1, f.size)
+        assertTrue("фокус виден целиком: ${f[0].boundsInRoot}", f[0].boundsInRoot.height >= f[0].size.height - 1)
+        return f[0].boundsInRoot.left
+    }
+
+    /** Закрыли чужой вход — строка ушла, а фокус остался в списке входов, а не в меню. */
+    @Test fun closedSessionKeepsFocusInList() {
+        liveSessions(mutableStateOf(UiState.Content(sessions)))
+        val row = compose.onNode(hasText("Закрыть", substring = true) and hasText("Windows", substring = true))
+        row.requestFocus()
+        compose.waitForIdle()
+        val left = focusLeft()
+        key(Key.DirectionCenter)
+        compose.mainClock.advanceTimeBy(600)
+        compose.onNode(hasText("Да, закрыть")).requestFocus()
+        key(Key.DirectionCenter)
+        compose.mainClock.advanceTimeBy(1_000)
+        compose.waitForIdle()
+        assertEquals(left, focusLeft(), 1f)
+        compose.onNode(hasText("iPhone", substring = true) and isFocused()).assertExists()
+    }
+
+    @Test fun closedOthersKeepsFocus() {
+        liveSessions(mutableStateOf(UiState.Content(sessions)))
+        compose.onNode(hasText("Выйти на других устройствах")).requestFocus()
+        compose.waitForIdle()
+        key(Key.DirectionCenter)
+        compose.mainClock.advanceTimeBy(600)
+        compose.onNode(hasText("Да, закрыть")).requestFocus()
+        key(Key.DirectionCenter)
+        compose.mainClock.advanceTimeBy(1_000)
+        compose.waitForIdle()
+        focusLeft()
+    }
+
+    /** Список обновился сам, пока фокус на кнопке под ним. */
+    @Test fun grownListKeepsButtonVisible() {
+        val list = mutableStateOf<UiState<List<UserSessionDto>>>(UiState.Content(sessions))
+        liveSessions(list)
+        compose.onNode(hasText("Выйти на других устройствах")).requestFocus()
+        compose.waitForIdle()
+        list.value = UiState.Content(sessions + (0 until 5).map { sessions[1].copy(id = "x$it") })
+        compose.mainClock.advanceTimeBy(1_000)
+        compose.waitForIdle()
+        focusLeft()
     }
 
     private fun form(kind: AccountEdit, fontScale: Float = 1f, prepare: (AccountForm) -> AccountForm = { it }): () -> AccountForm {

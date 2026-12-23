@@ -317,6 +317,8 @@ class ReportsOffline : ReportsBase() {
             SystemClock.sleep(3_000)
             shot("47.8a-release")
             check(has(By.textContains("Нет соединения"))) { "нет плашки: ${texts().take(12)}" }
+            // медленный запуск: система отдаёт фокус первому эпизоду раньше страницы
+            check("Смотреть" in focusWords() || "Продолжить" in focusWords()) { "фокус не на «Смотреть»: ${focusWords()}" }
             "открылся, плашка есть, фокус ${focusWords()}"
         }
         item("56.4", "Плеер без сети: ошибка, «Повторить» несколько раз, кнопки живые") {

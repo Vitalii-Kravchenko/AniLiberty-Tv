@@ -72,6 +72,7 @@ import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.SubcomposeLayout
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalWindowInfo
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.dp
@@ -282,36 +283,44 @@ private fun ReleaseLoaded(
     val rowEntries = remember { HashMap<String, RowEntry>() }
     // зритель уже жмёт кнопки — первый фокус больше не трогаем
     var pressed by remember { mutableStateOf(false) }
+    // откуда ушли — при сборке экрана, а не в эффекте: на медленном запуске система успевает отдать фокус
+    // первому эпизоду раньше, и он принимался за место, с которого ушли
+    val left = remember { lastFocus }
+    val window = LocalWindowInfo.current
     LaunchedEffect(Unit) {
         // фокус — туда, где был до плеера; иначе на главную кнопку
-        val left = lastFocus
         var target = restore
+        var there: (String) -> Boolean = { it == left }
         if (left == null || !restore.requestFocusAfterFrame()) {
             // пока нас не было, «Похожие» сменились (сайт каждый раз советует другие) — фокус остаётся в том же
             // ряду. Раньше его не было нигде: «Смотреть» — за верхним краем
-            val row = left?.let { rowEntries[it.substringBeforeLast(':')]?.requester }
-            if (row != null && row.requestFocusAfterFrame()) target = row
-            else {
+            val row = left?.substringBeforeLast(':')
+            val entry = rowEntries[row]?.requester
+            if (entry != null && entry.requestFocusAfterFrame()) {
+                target = entry
+                there = { it.startsWith("$row:") }
+            } else {
                 target = main
+                val mainKey = if (r.episodes.any { it.hasHls }) "play" else if (r.episodes.isNotEmpty()) "episodesBtn" else "fav"
+                there = { it == "play" || it == mainKey }
                 if (left != null) list.scrollToItem(0)
                 main.requestFocusAfterFrame()
             }
         }
         // страховка (жалоба с приставки, 0.8.11): аниме с главного экрана ТВ — окно в эти же кадры
         // снова получает фокус, и общий запасной путь каркаса мог отдать его первому, что найдёт, —
-        // эпизоду. Около секунды, пока зритель ничего не нажал, возвращаем фокус на свою кнопку
-        // свой запрос не встал (кнопки ещё нет) — просим снова, пока не встанет
-        var want = lastFocus
+        // эпизоду. Пока зритель ничего не нажал, возвращаем фокус на свою кнопку, пока он не простоит
+        // на ней треть секунды при открытом окне (не дольше трёх секунд)
         var stable = 0
-        repeat(60) {
+        repeat(180) {
             withFrameNanos { }
             if (pressed) return@LaunchedEffect
-            if (want == null) {
-                if (runCatching { target.requestFocus() }.getOrDefault(false)) want = lastFocus
-            } else if (lastFocus != want) {
+            if (lastFocus?.let(there) != true) {
                 stable = 0
                 runCatching { target.requestFocus() }
-            } else if (++stable >= 20) return@LaunchedEffect
+            } else if (window.isWindowFocused && ++stable >= 20) {
+                return@LaunchedEffect
+            }
         }
     }
 

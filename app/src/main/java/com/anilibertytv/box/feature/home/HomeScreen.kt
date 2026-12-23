@@ -350,25 +350,27 @@ private fun HomeLoaded(
     }
     // ряды, которые сейчас собраны
     val rowEntries = remember { HashMap<String, RowEntry>() }
+    // откуда ушли — при сборке экрана, а не в эффекте: на медленном запуске система успевает отдать фокус
+    // первой карточке раньше, и она принималась за место, с которого ушли
+    val left = remember { lastFocus }
     LaunchedEffect(Unit) {
         // фокус — туда, где был до релиза или плеера; иначе на «Смотреть»
-        val key = lastFocus
-        if (key != null && restore.requestFocusAfterFrame()) return@LaunchedEffect
+        if (left != null && restore.requestFocusAfterFrame()) return@LaunchedEffect
         // Карточки не видно: пока нас не было, система закрыла приложение или главная обновилась, и в ряду уже
         // другие аниме (жанры и советы каждый раз случайные). Встаём на неё, где бы она ни была, а если её
         // больше нет — на первую видимую в том же ряду. Раньше фокуса не было нигде: «Смотреть» — за верхним краем
-        val row = if (key == null) null else rowOf(cards, key)
+        val row = if (left == null) null else rowOf(cards, left)
         if (row != null) {
             if (rowEntries[row] == null) listState.scrollToItem(1 + cards.entries.filter { it.value.isNotEmpty() }.indexOfFirst { rowKey(it.key) == row })
             if (restore.requestFocusAfterFrame()) return@LaunchedEffect
             val entry = rowEntries[row]
             if (entry != null) {
-                val at = cards.entries.first { rowKey(it.key) == row }.value.indexOf(key)
+                val at = cards.entries.first { rowKey(it.key) == row }.value.indexOf(left)
                 if (at >= 0) { entry.state.scrollToItem(at); if (restore.requestFocusAfterFrame()) return@LaunchedEffect }
                 if (entry.requester.requestFocusAfterFrame()) return@LaunchedEffect
             }
         }
-        if (key != null) listState.scrollToItem(0)
+        if (left != null) listState.scrollToItem(0)
         watch.requestFocusAfterFrame()
     }
     // «Главная» выбрана в боковом меню (§4.2): наверх, первый слайд, фокус на «Смотреть»

@@ -1,12 +1,17 @@
 package com.anilibertytv.box
 
 import androidx.activity.ComponentActivity
+import androidx.compose.foundation.layout.Box
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.saveable.rememberSaveableStateHolder
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.focus.FocusDirection
 import androidx.compose.ui.input.key.Key
+import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.semantics.getOrNull
 import androidx.compose.ui.test.ExperimentalTestApi
@@ -22,6 +27,7 @@ import com.anilibertytv.box.core.util.UiState
 import com.anilibertytv.box.feature.episodes.EpisodesContent
 import com.anilibertytv.box.feature.genres.GenreContent
 import com.anilibertytv.box.feature.home.HomeContent
+import com.anilibertytv.box.feature.release.ReleaseContent
 import com.anilibertytv.box.navigation.AppScaffold
 import com.anilibertytv.box.navigation.RailItem
 import com.anilibertytv.shared.model.GenreDto
@@ -118,4 +124,26 @@ class ReturnFocusTest {
         closedBySystem(400) { data = data.copy(genres = genres(100)) }
         assertTrue(focused(), "Жанр 10" in focused())
     }
+
+    /**
+     * Первое открытие, а приставка медленная: система отдала фокус первой попавшейся карточке, ещё до того как
+     * экран попросил свою. Она не место, с которого ушли: фокус — на «Смотреть».
+     */
+    private fun stolenAtStart(down: Int, content: @Composable () -> Unit) {
+        var stolen = false
+        compose.setContent {
+            val focus = LocalFocusManager.current
+            AniLibertyTheme {
+                AppScaffold(RailItem.Home, {}) {
+                    Box(Modifier.onGloballyPositioned { if (!stolen) stolen = focus.moveFocus(FocusDirection.Next) && (1..down).all { focus.moveFocus(FocusDirection.Down) } }) { content() }
+                }
+            }
+        }
+        settle(1_500)
+        assertTrue("фокус не отдавали", stolen)
+        assertTrue("фокус: ${focused()}", "Смотреть" in focused())
+    }
+
+    @Test fun releaseStartsOnWatch() = stolenAtStart(down = 3) { ReleaseContent(UiState.Content(Samples.releaseData), emptyMap(), {}) }
+    @Test fun homeStartsOnWatch() = stolenAtStart(down = 1) { HomeContent(UiState.Content(Samples.homeAll), Samples.continueItems, false, {}) }
 }

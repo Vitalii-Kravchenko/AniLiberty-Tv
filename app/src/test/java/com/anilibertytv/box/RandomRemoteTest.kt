@@ -29,7 +29,16 @@ import com.anilibertytv.box.feature.home.HomeContent
 import com.anilibertytv.box.feature.my.*
 import com.anilibertytv.box.feature.release.ReleaseContent
 import com.anilibertytv.box.feature.schedule.ScheduleContent
+import com.anilibertytv.box.feature.account.AccountPaneState
+import com.anilibertytv.box.feature.profile.ProfileContent
+import com.anilibertytv.box.feature.profile.ProfileStats
+import com.anilibertytv.box.feature.settings.SettingsAccount
 import com.anilibertytv.box.feature.settings.SettingsContent
+import com.anilibertytv.box.feature.settings.SettingsSection
+import com.anilibertytv.box.feature.team.TeamContent
+import com.anilibertytv.shared.account.ProfileDto
+import com.anilibertytv.shared.account.UserSessionDto
+import com.anilibertytv.shared.team.TeamDirectory
 import com.anilibertytv.box.feature.update.UpdateActions
 import com.anilibertytv.box.core.update.*
 import com.anilibertytv.box.feature.search.KeyboardState
@@ -212,6 +221,26 @@ class RandomRemoteTest {
     }
     @Test fun settings() = check(leave = Regex("нет")) { SettingsContent(UpdateState.UpToDate(0), UpdateSettings(), true, UpdateActions(), {}, {}, {}) }
     @Test fun settingsBig() = check(1.3f, seed0 = 3, leave = Regex("нет")) { SettingsContent(UpdateState.UpToDate(0), UpdateSettings(), true, UpdateActions(), {}, {}, {}) }
+
+    // ——— команда и аккаунт: уйти на другой экран здесь некуда, но система закрывает приложение и тут ———
+
+    @Composable private fun Team() {
+        val teams = (0 until 9).map { TeamDto("t$it", "Лига номер $it", sortOrder = it) }
+        val roles = (0 until 12).map { TeamRoleDto("r$it", "Роль $it", sortOrder = it) }
+        val users = (0 until 140 + rev % 4).map { i -> TeamUserDto("u$i", if (i % 7 == 0) "Очень_длинный_ник_участника_$i" else "ник$i", sortOrder = i, team = teams[i * i % 9], roles = listOf(roles[i % 12]) , isVacation = i % 11 == 0) }
+        TeamContent(content(TeamDirectory(teams, roles, users))) {}
+    }
+    @Test fun team() = check(leave = Regex("Лига.*")) { Team() }
+    @Test fun teamBig() = check(1.3f, seed0 = 6, leave = Regex("Лига.*")) { Team() }
+
+    private val profile = ProfileDto(id = 1, login = "animeshnik", nickname = "Animeshnik", createdAt = "2019-05-01T00:00:00+00:00")
+    @Composable private fun pane() = AccountPaneState(content((0 until 3 + rev % 6).map { UserSessionDto("s$it", isCurrent = it == 0, lastActive = "2026-12-17T10:00:00+00:00") }))
+    @Composable private fun Profile() = ProfileContent(profile.takeIf { !cold }, ProfileStats(favorites = 18), onSignOut = {}, account = pane())
+    @Test fun profile() = check(leave = Regex("нет")) { Profile() }
+    @Test fun profileBig() = check(1.3f, seed0 = 6, leave = Regex("нет")) { Profile() }
+    @Test fun settingsAccount() = check(leave = Regex("нет")) {
+        SettingsContent(UpdateState.UpToDate(0), UpdateSettings(), true, UpdateActions(), {}, {}, {}, initial = SettingsSection.Account, account = SettingsAccount(true, profile, pane()))
+    }
 
     /** Уйти на другой экран можно только с карточки аниме. */
     private val card = Regex(".*(Аниме \\d|Очень длинное).*")
