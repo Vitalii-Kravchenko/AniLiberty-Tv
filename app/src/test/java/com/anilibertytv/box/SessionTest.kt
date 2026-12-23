@@ -13,6 +13,7 @@ import com.anilibertytv.shared.mirror.MirrorManager
 import io.ktor.client.engine.mock.MockEngine
 import io.ktor.client.engine.mock.respond
 import io.ktor.http.HttpHeaders
+import io.ktor.http.HttpStatusCode
 import io.ktor.http.headersOf
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.async
@@ -20,7 +21,9 @@ import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withTimeout
+import kotlinx.coroutines.withTimeoutOrNull
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNull
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.annotation.Config
@@ -65,5 +68,26 @@ class SessionTest {
             }
         }.count { it.await() }
         assertEquals("сколько раз из 2000 показали «гость»", 0, guests)
+    }
+
+    /**
+     * Сессию закрыли на сайте, пока телевизор был выключен: выясняется это сразу при запуске, экрана ещё
+     * нет. «Сессия закончилась» его дожидается, и второй раз не показывается.
+     */
+    @Test fun closedSessionIsToldToTheLateScreen() = runBlocking(Dispatchers.Default) {
+        val closed = createHttpClient(
+            MockEngine { respond("""{"message":"This action is unauthorized."}""", HttpStatusCode.Forbidden, headersOf(HttpHeaders.ContentType, "application/json")) }, "test",
+        )
+        val store = AccountStore(context, PlainCipher)
+        store.setToken("t")
+        try {
+            val tokens = TokenHolder(store)
+            val repo = SessionRepository(tokens, store, AccountApi(closed, MirrorManager(listOf("https://aniliberty.top")), tokens))
+            withTimeout(20_000) { repo.session.first { it is Session.Guest } }
+            withTimeout(5_000) { repo.expired.first() }
+            assertNull(withTimeoutOrNull(300) { repo.expired.first() })
+        } finally {
+            store.setToken(null)
+        }
     }
 }

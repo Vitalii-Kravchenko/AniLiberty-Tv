@@ -3,6 +3,7 @@ package com.anilibertytv.shared.account
 import com.anilibertytv.shared.api.createHttpClient
 import com.anilibertytv.shared.mirror.MirrorManager
 import com.anilibertytv.shared.progress.LocalTimecode
+import io.ktor.client.plugins.ClientRequestException
 import io.ktor.client.engine.mock.MockEngine
 import io.ktor.client.engine.mock.MockRequestHandleScope
 import io.ktor.client.engine.mock.respond
@@ -24,7 +25,7 @@ import kotlin.test.assertFalse
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
 
-/** Запросы аккаунта: заголовок токена, разбор кортежей, коды ответов входа, 401. */
+/** Запросы аккаунта: заголовок токена, разбор кортежей, коды ответов входа, закрытая сессия. */
 class AccountApiTest {
     private val json = headersOf(HttpHeaders.ContentType, "application/json")
 
@@ -68,6 +69,50 @@ class AccountApiTest {
         assertFailsWith<SessionExpiredException> { a.profile() }
         assertEquals(1, tokens.expired)
         assertNull(tokens.value)
+    }
+
+    private val refused = """{"message": "This action is unauthorized."}"""
+
+    /** Так сервер отвечает на закрытую сессию на самом деле: 403, а профиль без метки — ещё из кэша. */
+    @Test fun closedSessionForgetsToken() = runTest {
+        val tokens = Tokens("old")
+        val a = api(tokens) { req ->
+            if (req.url.encodedPath.endsWith("/me/profile") && req.url.parameters["_v"] == null) respond("""{"id":42}""", HttpStatusCode.OK, json)
+            else respond(refused, HttpStatusCode.Forbidden, json)
+        }
+        assertEquals(42, a.profile().id)
+        assertFailsWith<SessionExpiredException> { a.favoriteIds() }
+        assertEquals(1, tokens.expired)
+        assertNull(tokens.value)
+    }
+
+    /** Закрыто что-то одно или отвечает Cloudflare — сессия жива, из аккаунта не выходим. */
+    @Test fun otherForbiddenKeepsSession() = runTest {
+        for (body in listOf(refused, "<html>Sorry, you have been blocked</html>")) {
+            val tokens = Tokens("tok")
+            val a = api(tokens) { req ->
+                if (req.url.encodedPath.endsWith("/me/profile")) respond("""{"id":42}""", HttpStatusCode.OK, json)
+                else respond(body, HttpStatusCode.Forbidden, json)
+            }
+            assertFailsWith<ClientRequestException> { a.favoriteIds() }
+            assertEquals(0, tokens.expired)
+        }
+        // Cloudflare закрыл всё подряд: профиль тоже не отвечает, но это не ответ про сессию
+        val tokens = Tokens("tok")
+        val a = api(tokens) { respond("<html>blocked</html>", HttpStatusCode.Forbidden) }
+        assertFailsWith<ClientRequestException> { a.favoriteIds() }
+        assertEquals("tok", tokens.value)
+    }
+
+    /** Ответ на старый токен пришёл, когда уже вошли заново: новый вход остаётся. */
+    @Test fun lateAnswerKeepsNewSession() = runTest {
+        for (code in listOf(HttpStatusCode.Unauthorized, HttpStatusCode.Forbidden)) {
+            val tokens = Tokens("old")
+            val a = api(tokens) { tokens.value = "new"; respond(refused, code, json) }
+            assertFailsWith<SessionExpiredException> { a.favoriteIds() }
+            assertEquals("new", tokens.value)
+            assertEquals(0, tokens.expired)
+        }
     }
 
     @Test fun collectionTuples() = runTest {

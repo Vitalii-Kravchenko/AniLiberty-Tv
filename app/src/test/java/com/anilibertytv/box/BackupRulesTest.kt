@@ -47,4 +47,8 @@ class BackupRulesTest {
 
     /** Флаг сборки для эмуляторов CI (без рекламы и окна обновления) в обычной сборке выключен. */
     @Test fun emulatorFlagIsOffInRealBuilds() = assertFalse(BuildConfig.EMULATOR)
+
+    /** Незашифрованный HTTP разрешён только там же: он нужен серверу проверки аккаунта. */
+    @Test fun cleartextIsOffInRealBuilds() =
+        assertEquals(0, context.applicationInfo.flags and android.content.pm.ApplicationInfo.FLAG_USES_CLEARTEXT_TRAFFIC)
 }

@@ -24,6 +24,7 @@ import io.ktor.http.HttpHeaders
 import io.ktor.http.HttpMethod
 import io.ktor.http.HttpStatusCode
 import io.ktor.http.contentType
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.async
 import kotlinx.coroutines.coroutineScope
 import kotlinx.serialization.json.JsonArray
@@ -32,14 +33,14 @@ import kotlin.random.Random
 /** Токена нет: действие доступно только после входа. */
 class NotLoggedInException : Exception("Нужен вход в аккаунт")
 
-/** Сервер ответил 401 на запрос с токеном: сессию закрыли (выход на сайте, «Закрыть все сессии»). */
+/** Сервер больше не принимает токен: сессию закрыли (выход на сайте, «Закрыть все сессии»). */
 class SessionExpiredException(cause: Throwable? = null) : Exception("Сессия закончилась", cause)
 
 /** Источник токена. Хранит его приложение (зашифрованно), здесь только чтение и сброс. */
 interface TokenSource {
     fun token(): String?
 
-    /** Вызывается при 401 на запрос с токеном: приложение забывает токен и показывает «Войти». */
+    /** Сессия закрыта на сервере: приложение забывает токен и показывает «Войти». */
     fun onSessionExpired()
 }
 
@@ -89,13 +90,44 @@ class AccountApi(
                 }
             }
         } catch (e: ClientRequestException) {
-            if (auth && e.response.status == HttpStatusCode.Unauthorized) {
-                tokens.onSessionExpired()
-                throw SessionExpiredException(e)
-            }
-            throw e
+            if (token == null || !sessionClosed(e, token)) throw e
+            // пока шёл ответ, могли войти заново: новый вход не трогаем
+            if (tokens.token() == token) tokens.onSessionExpired()
+            throw SessionExpiredException(e)
         }
     }
+
+    /**
+     * Сессию закрыли на сайте? Сервер отвечает на такой токен не 401, а 403 «This action is
+     * unauthorized» (проверено 23.12.2026) — раньше приложение этого не понимало: телевизор считал
+     * себя вошедшим, а ♥, «Моё» и прогресс молча не работали. Тем же 403 сервер или Cloudflare могут
+     * закрыть и что-то одно, поэтому переспрашиваем профиль — его отдают любому живому токену.
+     */
+    private suspend fun sessionClosed(e: ClientRequestException, token: String): Boolean = when {
+        e.response.status == HttpStatusCode.Unauthorized -> true
+        !refused(e) -> false
+        tokens.token() != token -> true
+        else -> try {
+            mirrors.execute { base ->
+                client.request(base + ApiConfig.API_PREFIX + "/accounts/users/me/profile") {
+                    bearerAuth(token)
+                    header(HttpHeaders.CacheControl, "no-store")
+                    // без метки сервер ещё минуту отдаёт профиль и закрытой сессии — из своего кэша
+                    parameter("_v", "$session-${Random.nextInt(1, Int.MAX_VALUE)}")
+                }
+            }
+            false
+        } catch (p: ClientRequestException) {
+            p.response.status == HttpStatusCode.Unauthorized || refused(p)
+        } catch (p: CancellationException) {
+            throw p
+        } catch (p: Exception) {
+            false
+        }
+    }
+
+    private suspend fun refused(e: ClientRequestException): Boolean =
+        e.response.status == HttpStatusCode.Forbidden && runCatching { e.response.bodyAsText() }.getOrDefault("").contains("unauthorized", ignoreCase = true)
 
     /**
      * Сервер кэширует ответы аккаунта по адресу запроса (проверено 16.12.2026): сразу после

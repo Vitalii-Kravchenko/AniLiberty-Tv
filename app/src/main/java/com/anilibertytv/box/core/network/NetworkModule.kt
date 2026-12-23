@@ -3,6 +3,7 @@ package com.anilibertytv.box.core.network
 import com.anilibertytv.box.core.util.hasInternet
 import com.anilibertytv.box.core.diag.LoadFailure
 import android.content.Context
+import android.provider.Settings
 import com.anilibertytv.box.BuildConfig
 import com.anilibertytv.box.core.datastore.DataStoreMirrorStore
 import com.anilibertytv.box.core.diag.AppLog
@@ -53,10 +54,17 @@ object NetworkModule {
     @Singleton
     fun mirrors(@ApplicationContext context: Context, store: MirrorStore, log: AppLog): MirrorManager =
         MirrorManager(
-            ApiConfig.defaultMirrors, store,
+            testServer(context)?.let(::listOf) ?: ApiConfig.defaultMirrors, store,
             onSwitch = { from, to -> log.w("mirror", "$from не отвечает, теперь $to") },
             onFailed = { e -> LoadFailure.write(log, e, online = hasInternet(context)) },
         )
+
+    /**
+     * Проверка аккаунта на эмуляторе (`.github/scripts/fake_account.py`): вместо сайта — сервер на машине
+     * с эмулятором. Только в сборке для эмуляторов: в релизе адрес подменить нельзя.
+     */
+    private fun testServer(context: Context): String? =
+        if (BuildConfig.EMULATOR) Settings.Global.getString(context.contentResolver, "aniliberty_api")?.ifBlank { null } else null
 
     @Provides
     @Singleton

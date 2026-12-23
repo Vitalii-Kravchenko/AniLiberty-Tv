@@ -15,7 +15,7 @@ import kotlin.random.Random
  * Настоящих отчётов и входов в аккаунт не бывает: такие кнопки пропускаются, а адрес отчётов ещё и закрыт.
  */
 @RunWith(AndroidJUnit4::class)
-class ReportsWalk : ReportsVideo() {
+open class ReportsWalk : ReportsVideo() {
     private val seed = args.getString("seed")?.toLongOrNull() ?: 1L
     private val random = Random(seed)
     private val trail = ArrayDeque<String>()
@@ -33,6 +33,9 @@ class ReportsWalk : ReportsVideo() {
     private fun playing() = player().isNotEmpty() && "state=NONE" !in player()
 
     private fun press(code: Int, pause: Long) { note(names.getValue(code)); tap(code, pause) }
+
+    /** Перед каждым новым началом: приложение уже на главной. */
+    protected open fun prepareWalk() = Unit
 
     @Test fun walk() {
         val blocked = sh("ping -c 1 -W 2 aniliberty-tv-reports.vitalii-kravchenko-work.workers.dev").lines().firstOrNull().orEmpty()
@@ -63,6 +66,7 @@ class ReportsWalk : ReportsVideo() {
     private fun begin() {
         trail.clear()
         home()
+        runCatching { prepareWalk() }.onFailure { log("подготовка сорвалась: ${it.message?.take(200)}"); home() }
         pid = pidof()
         runCatching {
             when (random.nextInt(4)) {

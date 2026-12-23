@@ -49,6 +49,8 @@ android {
         // сборка для эмуляторов CI (-Paniliberty.x86=true): без рекламы, чтобы проверки не накручивали
         // показы рекламодателям, и без окна обновления, которое перехватило бы пульт. В релиз не попадает
         buildConfigField("boolean", "EMULATOR", providers.gradleProperty("aniliberty.x86").isPresent.toString())
+        // незашифрованный HTTP — только эмуляторам: там сервер проверки аккаунта стоит на соседней машине
+        manifestPlaceholders["cleartext"] = providers.gradleProperty("aniliberty.x86").isPresent
     }
 
     // интерфейс только на русском (§3.4): переводы библиотек на другие языки в APK не нужны

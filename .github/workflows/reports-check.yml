@@ -1,5 +1,6 @@
 # Проверка по отчётам: пункты из отчётов пользователей и docs/device-checklist.md, которые можно
-# проверить без приставки, — пультом на эмуляторах Android TV с живыми данными сайта (гость).
+# проверить без приставки, — пультом на эмуляторах Android TV с живыми данными сайта (гость;
+# аккаунт — с подставным сервером, .github/scripts/fake_account.py).
 # Каждый пункт — строка «OK» или «НЕТ» в журнале задания; снимки экранов уходят в ветку
 # `reports-check` (перезаписывается). Что проверяется: baselineprofile/…/ReportsCheck.kt.
 # Запуск: Actions → «Проверка по отчётам» → Run workflow; эмуляторы работают одновременно, около
@@ -41,6 +42,9 @@ jobs:
           - { name: "Зеркала, медленный интернет", class: ReportsNetwork, profile: tv_1080p, scale: "1.0", disk: "24G" }
           - { name: "Окно обновления", class: ReportsUpdate, profile: tv_1080p, scale: "1.0" }
           - { name: "Обновление, обрыв питания", class: ReportsUpgrade, profile: tv_1080p, scale: "1.0", disk: "24G" }
+          # вход, «Моё», ♥ и прогресс — с подставным сервером (fake_account.py), без настоящего аккаунта
+          - { name: "Аккаунт", class: ReportsAccount, profile: tv_1080p, scale: "1.0" }
+          - { name: "Случайный пульт, аккаунт", class: ReportsAccountWalk, profile: tv_1080p, scale: "1.0" }
           - { name: "Память", class: ReportsMemory, profile: tv_1080p, scale: "1.0" }
           - { name: "Случайный пульт 1080p", class: ReportsWalk, profile: tv_1080p, scale: "1.0" }
           - { name: "Случайный пульт 720p", class: ReportsWalk, profile: tv_720p, scale: "1.0" }

@@ -12,8 +12,8 @@ import com.anilibertytv.box.core.datastore.UiPrefs
 import com.anilibertytv.box.core.datastore.UiSettings
 import kotlinx.coroutines.flow.first
 import dagger.hilt.android.lifecycle.HiltViewModel
+import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
-import kotlinx.coroutines.flow.SharedFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -61,7 +61,7 @@ class RootViewModel @Inject constructor(
     val session: StateFlow<Session> = account.session
 
     /** Сервер закрыл сессию — подсказка «Войдите снова». */
-    val expired: SharedFlow<Unit> = account.expired
+    val expired: Flow<Unit> = account.expired
 
 
     /** «Анимации» для настроек (§3.5 п.10). */

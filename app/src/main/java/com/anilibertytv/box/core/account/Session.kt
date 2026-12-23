@@ -7,6 +7,9 @@ import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.async
+import kotlinx.coroutines.channels.Channel
+import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharedFlow
@@ -16,9 +19,9 @@ import kotlinx.coroutines.flow.asSharedFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.receiveAsFlow
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.update
-import kotlinx.coroutines.async
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withTimeoutOrNull
 
@@ -50,9 +53,12 @@ class TokenHolder(private val store: AccountStore) : TokenSource {
     private val _state = MutableStateFlow(State(loaded = false, token = null))
     val state: StateFlow<State> = _state.asStateFlow()
 
-    private val _expired = MutableSharedFlow<Unit>(extraBufferCapacity = 1)
-    /** Сервер закрыл сессию (401): показать «Сессия закончилась, войдите снова». */
-    val expired: SharedFlow<Unit> = _expired.asSharedFlow()
+    private val _expired = Channel<Unit>(Channel.CONFLATED)
+    /**
+     * Сервер закрыл сессию: показать «Сессия закончилась, войдите снова». Ждёт, пока подсказку заберут:
+     * чаще всего это выясняется сразу при запуске, когда экрана ещё нет, и сообщение терялось.
+     */
+    val expired: Flow<Unit> = _expired.receiveAsFlow()
 
     init {
         scope.launch {
@@ -71,7 +77,7 @@ class TokenHolder(private val store: AccountStore) : TokenSource {
     override fun onSessionExpired() {
         if (token() == null) return
         _state.value = State(loaded = true, token = null)
-        _expired.tryEmit(Unit)
+        _expired.trySend(Unit)
         scope.launch { store.setToken(null) }
     }
 }
@@ -112,7 +118,7 @@ class SessionRepository(
         return sessionOf(tokens.state.value, profile.value)
     }
 
-    val expired: SharedFlow<Unit> get() = tokens.expired
+    val expired: Flow<Unit> get() = tokens.expired
 
     private val _signedIn = MutableSharedFlow<Boolean>(replay = 1, extraBufferCapacity = 1)
     /** true — только что вошли (перенести прогресс гостя), false — сессия восстановлена при запуске. */
