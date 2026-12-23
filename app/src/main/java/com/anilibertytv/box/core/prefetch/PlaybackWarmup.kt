@@ -103,6 +103,8 @@ class PlaybackWarmup @Inject constructor(
                     r.body.string()
                 }
             }
+            // серию скачала прошлая версия, которая плейлист не сохраняла, — дополняем, пока сеть есть
+            if (store.has(url)) store.savePlaylist(url, text)
             // на диск — только если «Серии заранее» не выключены и сеть не лимитная
             if (store.settings.first().mode == PrefetchMode.Off || restricted()) return
             val plan = WarmupRules.plan(HlsPlaylist.parse(text, url), startSec * 1000L) ?: return

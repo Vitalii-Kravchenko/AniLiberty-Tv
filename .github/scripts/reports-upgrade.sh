@@ -9,7 +9,8 @@ part() {
   echo "=== $1 ==="
   adb shell am instrument -w -e class "com.anilibertytv.box.baselineprofile.ReportsUpgrade#$1" -e reports 1 \
     -e androidx.benchmark.suppressErrors EMULATOR,LOW-BATTERY,DEBUGGABLE \
-    -e alias romelia-senki -e ep3 a3059470-3701-4fda-8775-10874faf7fdd $RUNNER < /dev/null > part.txt 2>&1
+    -e alias romelia-senki -e ep3 a3059470-3701-4fda-8775-10874faf7fdd \
+    -e season kanojo-okarishimasu -e last 95d43834-789e-11ec-ae92-0242ac120002 $RUNNER < /dev/null > part.txt 2>&1
   grep -E "^OK \(|FAILURES|Не прошли|Exception" part.txt | head -5
   grep -q "^OK (" part.txt || code=1
 }

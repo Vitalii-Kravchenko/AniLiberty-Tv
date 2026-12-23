@@ -129,6 +129,9 @@ class EpisodeStore @Inject constructor(@ApplicationContext private val context: 
         }
     }
 
+    /** Есть ли на диске серия, которой принадлежит этот плейлист. */
+    fun has(playlistUrl: String): Boolean = HlsPlaylist.folder(playlistUrl).let { f -> load().any { r -> r.episodes.any { it.folder == f } } }
+
     fun savedPlaylist(url: String): String? {
         val key = HlsPlaylist.key(url)
         if (!isComplete(key)) return null

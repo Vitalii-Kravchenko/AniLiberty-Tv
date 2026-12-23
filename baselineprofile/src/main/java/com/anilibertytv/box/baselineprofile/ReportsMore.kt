@@ -778,7 +778,8 @@ class ReportsUpgrade : ReportsDiskBase() {
         item("48.2d", "После обновления серия продолжается с того же места, и без интернета") {
             stop(); link("anilibertytv://release/$alias")
             need(By.textStartsWith("Продолжить"), "кнопка «Продолжить»")
-            SystemClock.sleep(1_500); shot("48.2d-release")
+            // серию скачала прошлая версия: её плейлист сохраняется сейчас, пока страница открыта с сетью
+            SystemClock.sleep(6_000); shot("48.2d-release")
             offline()
             try {
                 check("Продолжить" in focusWords()) { "фокус: ${focusWords()}" }

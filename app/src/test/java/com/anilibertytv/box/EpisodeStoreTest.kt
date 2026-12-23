@@ -125,6 +125,8 @@ class EpisodeStoreTest {
         val text = "#EXTM3U\n#EXTINF:10,\na_00000.ts\n#EXT-X-ENDLIST"
         put(folder(1, 5) + "a_00000.ts", 1_000)
         store.update { listOf(CachedRelease(1, "a", "Аниме", lastWatchedMs = System.currentTimeMillis(), episodes = listOf(CachedEpisode("e5", "5", 720, folder(1, 5), 1)))) }
+        assertTrue(store.has(url))
+        assertFalse(store.has(folder(1, 6) + "abc.m3u8"))
         store.savePlaylist(url, text)
         assertEquals(text, store.savedPlaylist(url))
         assertEquals("размер серии — только видео", 1_000L, store.bytes(folder(1, 5)))
