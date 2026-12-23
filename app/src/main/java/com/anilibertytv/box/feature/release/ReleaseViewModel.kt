@@ -194,6 +194,11 @@ class ReleaseViewModel @Inject constructor(
         viewModelScope.launch { progress.resetRelease(id) }
     }
 
+    /** Страницу ещё не открывали, но аниме смотрели (с главного экрана ТВ): без сети показываем то, что сохранил плеер. */
+    private suspend fun fromPlayer(): ReleaseData? =
+        cache.read(com.anilibertytv.box.core.data.DiskCache.PLAYER_PREFIX + idOrAlias, ReleaseDto.serializer())
+            ?.let { ReleaseData(it.value.copy(episodes = PlaybackRules.ordered(it.value.episodes)), null, emptyList(), null) }
+
     /**
      * Релиз (§4.4, §6.4): сначала из кеша на диске, затем из сети; свежий кеш (до 30 мин) в сеть
      * не ходит. Без сети остаётся сохранённая страница с плашкой «Нет соединения».
@@ -231,8 +236,8 @@ class ReleaseViewModel @Inject constructor(
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
-                val shown = _state.value as? UiState.Content
-                _state.value = if (shown != null) UiState.Content(shown.data.copy(offline = true))
+                val shown = (_state.value as? UiState.Content)?.data ?: fromPlayer()
+                _state.value = if (shown != null) UiState.Content(shown.copy(offline = true))
                 else UiState.Error(e.message ?: e::class.simpleName.orEmpty())
             }
         }

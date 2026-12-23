@@ -23,19 +23,23 @@ mkdir -p "$out"
 adb logcat -d -v raw -s REPORTS:I | tee "$out/result.txt"
 adb logcat -d -v time -s Prefetch:I > "$out/prefetch-before.txt"; tail -2 "$out/prefetch-before.txt"
 adb logcat -d -b crash | grep -A25 "com.anilibertytv.box" | grep -v baselineprofile | head -60 | tee "$out/crash.txt"
-echo "=== обрыв питания: ядро перезапускается сразу, несохранённое на диск пропадает ==="
+echo "=== обрыв питания: эмулятор убит на ходу (kill -9) и включён снова с тем же диском ==="
 boot=$(adb shell cat /proc/sys/kernel/random/boot_id | tr -d '\r')
-adb root > /dev/null 2>&1; adb wait-for-device
-timeout 10 adb shell "echo 1 > /proc/sys/kernel/sysrq; echo b > /proc/sysrq-trigger" || true
-sleep 5
-for _ in $(seq 1 60); do
+pid=$(pgrep -f 'qemu-system.* -avd ' | head -1)
+mapfile -d '' -t cmd < "/proc/$pid/cmdline"
+echo "процесс $pid: ${cmd[*]:1}"
+kill -9 "$pid"; sleep 3
+find "${ANDROID_AVD_HOME:-$HOME/.android/avd}" -name '*.lock' -exec rm -rf {} + 2> /dev/null
+nohup "$ANDROID_HOME/emulator/emulator" "${cmd[@]:1}" > emulator.log 2>&1 < /dev/null &
+sleep 10
+for _ in $(seq 1 80); do
   now=$(timeout 10 adb shell cat /proc/sys/kernel/random/boot_id 2> /dev/null | tr -d '\r')
   [ -n "$now" ] && [ "$now" != "$boot" ] && [ "$(timeout 10 adb shell getprop sys.boot_completed | tr -d '\r')" = 1 ] && break
   sleep 3
 done
 echo "загрузка $boot → ${now:-нет ответа}"
-if [ -z "$now" ] || [ "$now" = "$boot" ]; then echo "НЕТ | 47.8 | эмулятор не перезагрузился"; code=1; else
-  sleep 20; settle; adb shell input keyevent 82
+if [ -z "$now" ] || [ "$now" = "$boot" ]; then echo "НЕТ | 47.8 | эмулятор не перезагрузился"; tail -20 emulator.log; code=1; else
+  sleep 30; settle; adb shell input keyevent 82
   part afterPowerLoss
   adb logcat -d -v raw -s REPORTS:I | tee -a "$out/result.txt"
   adb logcat -d -v time -s Prefetch:I > "$out/prefetch.txt"; head -5 "$out/prefetch.txt"

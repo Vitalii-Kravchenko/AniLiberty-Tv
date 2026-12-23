@@ -92,6 +92,7 @@ class DiskCache @Inject constructor(@ApplicationContext private val context: Con
         io {
             db.cache().deleteOlder(now - maxAgeMs)
             db.cache().trim(RELEASE_PREFIX, KEEP_RELEASES)
+            db.cache().trim(PLAYER_PREFIX, KEEP_RELEASES)
         }
     }
 
@@ -119,6 +120,8 @@ class DiskCache @Inject constructor(@ApplicationContext private val context: Con
 
     companion object {
         const val RELEASE_PREFIX = "release:"
+        /** Аниме, каким его в последний раз открыл плеер: серия с диска запускается без сети (§5.5). */
+        const val PLAYER_PREFIX = "player:"
         /** Первые страницы вкладок «Моё»: личные, стираются при выходе из аккаунта. */
         const val MY_PREFIX = "my:"
         const val KEEP_RELEASES = 60

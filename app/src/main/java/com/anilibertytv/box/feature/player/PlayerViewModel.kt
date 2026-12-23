@@ -23,7 +23,11 @@ import androidx.media3.datasource.okhttp.OkHttpDataSource
 import androidx.media3.exoplayer.DefaultLoadControl
 import androidx.media3.exoplayer.DefaultRenderersFactory
 import androidx.media3.exoplayer.ExoPlayer
+import androidx.media3.exoplayer.hls.HlsDataSourceFactory
 import androidx.media3.exoplayer.hls.HlsMediaSource
+import com.anilibertytv.box.core.data.Cached
+import com.anilibertytv.box.core.data.DiskCache
+import com.anilibertytv.box.feature.release.ReleaseSnapshot
 import com.anilibertytv.box.core.player.PlaybackQuality
 import androidx.media3.exoplayer.trackselection.DefaultTrackSelector
 import com.anilibertytv.box.core.prefetch.EpisodePrefetcher
@@ -168,6 +172,7 @@ class PlayerViewModel @Inject constructor(
     private val log: AppLog,
     private val prefetcher: EpisodePrefetcher,
     private val episodeStore: EpisodeStore,
+    private val disk: DiskCache,
     private val motion: AppMotion,
     internal val frames: FrameCounter,
 ) : ViewModel() {
@@ -202,7 +207,14 @@ class PlayerViewModel @Inject constructor(
     private val dataSource = OkHttpDataSource.Factory(okHttp.newBuilder().cache(null).build())
         .setUserAgent(ApiConfig.userAgent(BuildConfig.VERSION_NAME))
     // серия читается с диска, если «Серии заранее» её уже скачали (§5.5); реклама — всегда из сети
-    private val mediaSourceFactory = HlsMediaSource.Factory(episodeStore.playerSource(dataSource)).setAllowChunklessPreparation(true)
+    private val mediaSourceFactory = HlsMediaSource.Factory(videoSource()).setAllowChunklessPreparation(true)
+
+    private fun videoSource(): HlsDataSourceFactory {
+        val video = episodeStore.playerSource(dataSource)
+        return HlsDataSourceFactory { type ->
+            if (type == C.DATA_TYPE_MANIFEST) episodeStore.playlistSource(dataSource.createDataSource()) else video.createDataSource()
+        }
+    }
 
     /** Докуда серия на диске и готова ли следующая (§5.5 п.6). */
     val prefetch: StateFlow<PrefetchProgress> = prefetcher.progress
@@ -266,7 +278,7 @@ class PlayerViewModel @Inject constructor(
         viewModelScope.launch {
             try {
                 val settings = prefs.playerNow()
-                val r = api.release(route.release)
+                val r = release()
                 val episodes = PlaybackRules.ordered(r.episodes)
                 val tcs = progress.release(r.id).first()
                 _ui.update {
@@ -297,6 +309,26 @@ class PlayerViewModel @Inject constructor(
             } catch (e: Exception) {
                 _ui.update { it.copy(problem = Problem.Load(e.message ?: e::class.simpleName.orEmpty())) }
             }
+        }
+    }
+
+    /**
+     * Аниме: из сети, без неё — сохранённое. Раньше плеер спрашивал только сервер, и серия, которая
+     * целиком лежит на диске, без интернета не открывалась (проверка обновления на эмуляторе, 48.2d).
+     */
+    private suspend fun release(): ReleaseDto {
+        val key = DiskCache.PLAYER_PREFIX + route.release
+        suspend fun saved(): ReleaseDto? = listOfNotNull(
+            disk.read(key, ReleaseDto.serializer()),
+            disk.read(DiskCache.RELEASE_PREFIX + route.release, ReleaseSnapshot.serializer())?.let { Cached(it.value.release, it.savedAt) },
+        ).maxByOrNull { it.savedAt }?.value
+        if (!isOnline(context)) saved()?.let { return it }
+        return try {
+            api.release(route.release).also { r -> viewModelScope.launch { disk.write(key, ReleaseDto.serializer(), r) } }
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            saved() ?: throw e
         }
     }
 
@@ -364,6 +396,8 @@ class PlayerViewModel @Inject constructor(
 
     private suspend fun showAdIfNeeded(ep: EpisodeDto): AdOutcome {
         // проверка заранее ещё идёт — её итог («роликов нет» → час без рекламы) решит, нужен ли показ
+        // без сети ролику взяться неоткуда: серия с диска идёт сразу, без экрана «Реклама загружается»
+        if (!isOnline(context)) return AdOutcome.None
         ads.awaitProbe()
         if (!ads.shouldWatch()) return AdOutcome.None
         // одновременно работает один декодер: основной плеер освобождаем на время рекламы
@@ -423,8 +457,11 @@ class PlayerViewModel @Inject constructor(
         log.w("ads", "реклама не показана (${outcome.name}${code?.let { ", код $it" } ?: ""}): $why")
     }
 
-    private fun pickQuality(ep: EpisodeDto): Quality? =
-        PlaybackQuality.pick(ep, _ui.value.quality, episodeStore.completeHeight(ep.id), ::autoQuality)
+    private fun pickQuality(ep: EpisodeDto): Quality? {
+        val offline = !isOnline(context)
+        val onDisk = if (offline) episodeStore.offlineHeight(ep.id) else episodeStore.completeHeight(ep.id)
+        return PlaybackQuality.pick(ep, _ui.value.quality, onDisk, offline, ::autoQuality)
+    }
 
     /**
      * «Авто» уже снизило качество из-за остановок ([onRebuffer]): следующие серии идут в нём же, а не

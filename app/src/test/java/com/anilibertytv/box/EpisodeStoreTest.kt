@@ -1,10 +1,14 @@
 package com.anilibertytv.box
 
 import android.app.Application
+import android.net.Uri
 import androidx.annotation.OptIn
 import androidx.media3.common.util.UnstableApi
 import androidx.media3.datasource.ByteArrayDataSource
+import androidx.media3.datasource.DataSource
+import androidx.media3.datasource.DataSourceUtil
 import androidx.media3.datasource.DataSpec
+import androidx.media3.datasource.PlaceholderDataSource
 import androidx.media3.datasource.cache.CacheDataSource
 import androidx.media3.datasource.cache.CacheWriter
 import androidx.test.core.app.ApplicationProvider
@@ -19,10 +23,12 @@ import com.anilibertytv.shared.prefetch.PrefetchRules
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertThrows
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.annotation.Config
+import java.io.IOException
 
 /** Серии на диске (§5.5): ключи без подписи, удаление по аниме, уборка давно не смотренного и обрывков. */
 @OptIn(UnstableApi::class)
@@ -111,6 +117,46 @@ class EpisodeStoreTest {
         assertEquals("выбор человека важнее", Quality.P1080, pick(Quality.P1080, Quality.P1080))
         copies(CachedEpisode("e5", "5", 720, folder(7, 5), 142, complete = true))
         assertEquals("скачана другая серия", Quality.P1080, pick(null, Quality.P1080))
+    }
+
+    /** Плейлист лежит вместе с серией: плеер берёт его, когда сеть не отвечает, а удаляется он вместе с ней. */
+    @Test fun playlistIsKeptWithEpisode() {
+        val url = folder(1, 5) + "abc.m3u8?countryIso=PL"
+        val text = "#EXTM3U\n#EXTINF:10,\na_00000.ts\n#EXT-X-ENDLIST"
+        put(folder(1, 5) + "a_00000.ts", 1_000)
+        store.update { listOf(CachedRelease(1, "a", "Аниме", lastWatchedMs = System.currentTimeMillis(), episodes = listOf(CachedEpisode("e5", "5", 720, folder(1, 5), 1)))) }
+        store.savePlaylist(url, text)
+        assertEquals(text, store.savedPlaylist(url))
+        assertEquals("размер серии — только видео", 1_000L, store.bytes(folder(1, 5)))
+        assertEquals(1, store.completeSegments(folder(1, 5)))
+        store.cleanup()
+        assertEquals("уборка плейлист не трогает", text, store.savedPlaylist(url))
+
+        fun read(net: DataSource, from: String = url) = store.playlistSource(net).let { s ->
+            s.open(DataSpec(Uri.parse(from)))
+            assertEquals(Uri.parse(from), s.uri)
+            DataSourceUtil.readToEnd(s).decodeToString().also { s.close() }
+        }
+        assertEquals("сети нет — сохранённый", text, read(PlaceholderDataSource.INSTANCE))
+        assertEquals("сеть есть — из неё", "новый", read(ByteArrayDataSource("новый".encodeToByteArray())))
+        assertThrows(IOException::class.java) { read(PlaceholderDataSource.INSTANCE, folder(2, 1) + "x.m3u8") }
+
+        store.removeRelease(1)
+        assertEquals(null, store.savedPlaylist(url))
+        assertEquals(0L, store.totalBytes())
+    }
+
+    /** Без сети играет то, что на диске: и скачанное не целиком, и не в том качестве, что выбрал человек. */
+    @Test fun offlinePlaysWhatIsOnDisk() {
+        val ep = Samples.release.episodes.first().copy(id = "e4", hls480 = "https://x/480.m3u8", hls720 = "https://x/720.m3u8", hls1080 = "https://x/1080.m3u8")
+        put(folder(7, 4) + "a_00000.ts", 1_000)
+        store.update { listOf(CachedRelease(7, "x", "Аниме", episodes = listOf(CachedEpisode("e4", "4", 1080, folder(7, 4), 142)))) }
+        assertEquals(null, store.completeHeight("e4"))
+        assertEquals(1080, store.offlineHeight("e4"))
+        fun pick(chosen: Quality?) = PlaybackQuality.pick(ep, chosen, store.offlineHeight("e4"), offline = true) { Quality.P720 }
+        assertEquals(Quality.P1080, pick(null))
+        assertEquals(Quality.P1080, pick(Quality.P480))
+        assertEquals("на диске ничего нет", null, store.offlineHeight("e9"))
     }
 
     @Test fun indexSurvivesRestart() {

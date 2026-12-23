@@ -13,7 +13,11 @@ import androidx.datastore.preferences.core.stringPreferencesKey
 import androidx.media3.common.util.UnstableApi
 import androidx.media3.database.StandaloneDatabaseProvider
 import androidx.media3.datasource.DataSource
+import androidx.media3.datasource.ByteArrayDataSource
+import androidx.media3.datasource.DataSourceUtil
+import androidx.media3.datasource.DataSpec
 import androidx.media3.datasource.cache.CacheDataSource
+import androidx.media3.datasource.cache.CacheWriter
 import androidx.media3.datasource.cache.CacheKeyFactory
 import androidx.media3.datasource.cache.ContentMetadata
 import androidx.media3.datasource.cache.NoOpCacheEvictor
@@ -110,6 +114,40 @@ class EpisodeStore @Inject constructor(@ApplicationContext private val context: 
         .setCacheWriteDataSinkFactory(null)
         .setFlags(CacheDataSource.FLAG_IGNORE_CACHE_ON_ERROR)
 
+    // ── плейлист серии ──
+
+    /**
+     * Плейлист лежит рядом с сегментами, в папке серии, и удаляется вместе с ними. Без него скачанная
+     * серия без интернета не открывалась: сегменты на диске, а их список — только в сети.
+     */
+    fun savePlaylist(url: String, text: String) {
+        val key = HlsPlaylist.key(url)
+        if (isComplete(key)) return
+        runCatching {
+            val source = CacheDataSource(cache, ByteArrayDataSource(text.encodeToByteArray()))
+            CacheWriter(source, DataSpec.Builder().setUri(url).setKey(key).build(), null, null).cache()
+        }
+    }
+
+    fun savedPlaylist(url: String): String? {
+        val key = HlsPlaylist.key(url)
+        if (!isComplete(key)) return null
+        return runCatching {
+            val source = cacheOnly.createDataSource()
+            try {
+                source.open(DataSpec.Builder().setUri(url).setKey(key).build())
+                DataSourceUtil.readToEnd(source).decodeToString()
+            } finally {
+                source.close()
+            }
+        }.getOrNull()
+    }
+
+    private val cacheOnly get() = CacheDataSource.Factory().setCache(cache).setCacheKeyFactory(keys).setCacheWriteDataSinkFactory(null)
+
+    /** Плейлист для плеера: из сети, а не вышло — сохранённый вместе с серией. */
+    fun playlistSource(net: DataSource): DataSource = PlaylistSource(net, ::savedPlaylist)
+
     // ── список аниме ──
 
     fun load(): List<CachedRelease> = synchronized(lock) {
@@ -143,10 +181,17 @@ class EpisodeStore @Inject constructor(@ApplicationContext private val context: 
     fun completeHeight(episodeId: String): Int? =
         load().firstNotNullOfOrNull { r -> r.episodes.firstOrNull { it.episodeId == episodeId && it.complete }?.height }
 
-    /** Сколько сегментов папки серии уже целиком на диске. */
-    fun completeSegments(folder: String): Int = cache.keys.count { it.startsWith(folder) && isComplete(it) }
+    /** Без сети выбирать не из чего: качество, в котором серии на диске больше всего, пусть и не вся. */
+    fun offlineHeight(episodeId: String): Int? = completeHeight(episodeId)
+        ?: load().flatMap { it.episodes }.filter { it.episodeId == episodeId }.maxByOrNull { bytes(it.folder) }?.height
 
-    fun bytes(folder: String): Long = cache.keys.filter { it.startsWith(folder) }.sumOf { cache.getCachedBytes(it, 0, Long.MAX_VALUE) }
+    private fun isVideo(key: String) = !key.endsWith(".m3u8")
+
+    /** Сколько сегментов папки серии уже целиком на диске. */
+    fun completeSegments(folder: String): Int = cache.keys.count { it.startsWith(folder) && isVideo(it) && isComplete(it) }
+
+    /** Видео серии на диске; плейлист не в счёт: остался он один — серии нет. */
+    fun bytes(folder: String): Long = cache.keys.filter { it.startsWith(folder) && isVideo(it) }.sumOf { cache.getCachedBytes(it, 0, Long.MAX_VALUE) }
 
     fun bytes(r: CachedRelease): Long = r.episodes.sumOf { bytes(it.folder) }
 

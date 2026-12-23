@@ -20,8 +20,9 @@ object PlaybackQuality {
     /**
      * [chosen] — выбор человека, null — «Авто». [onDisk] — высота качества, в котором серия уже целиком
      * скачана (§5.5): в «Авто» играет она. Раньше без сети «Авто» брало 720p, хотя на диске лежала
-     * серия в 1080p, а после снижения качества скачанная в 720p качалась заново.
+     * серия в 1080p, а после снижения качества скачанная в 720p качалась заново. [offline] — сети нет:
+     * играет то, что на диске, даже если выбрано другое качество — иначе не играет ничего.
      */
-    fun pick(ep: EpisodeDto, chosen: Quality?, onDisk: Int?, auto: () -> Quality): Quality? =
-        Quality.available(ep).firstOrNull { chosen == null && it.height == onDisk } ?: Quality.pick(ep, chosen ?: auto())
+    fun pick(ep: EpisodeDto, chosen: Quality?, onDisk: Int?, offline: Boolean = false, auto: () -> Quality): Quality? =
+        Quality.available(ep).firstOrNull { (chosen == null || offline) && it.height == onDisk } ?: Quality.pick(ep, chosen ?: auto())
 }

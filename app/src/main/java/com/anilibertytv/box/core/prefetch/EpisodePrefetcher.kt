@@ -98,6 +98,8 @@ class EpisodePrefetcher @Inject constructor(
     private val speed = PrefetchSpeed()
     private var lastProgressAt = 0L
     private val playlists = HashMap<String, List<HlsSegment>>()
+    /** Их текст — на диск, когда серия начнёт загружаться: без него она не откроется без сети. */
+    private val playlistTexts = HashMap<String, String>()
 
     private val _progress = MutableStateFlow(PrefetchProgress())
     val progress: StateFlow<PrefetchProgress> = _progress.asStateFlow()
@@ -109,7 +111,7 @@ class EpisodePrefetcher @Inject constructor(
 
     /** Мало памяти (§14 п.3): разобранные плейлисты прочитаются заново при надобности. */
     fun trimMemory() {
-        scope.launch { playlists.clear() }
+        scope.launch { playlists.clear(); playlistTexts.clear() }
     }
 
     /** Плеер начал серию (или сменил качество). */
@@ -274,8 +276,9 @@ class EpisodePrefetcher @Inject constructor(
 
     /** Серия целиком на диске: отметка, замер размера и удаление её копии в другом качестве. */
     private suspend fun completed(s: PlaySession, ep: EpisodeDto, q: Quality, folder: String, measure: Boolean) {
-        val entry = store.load().firstOrNull { it.id == s.release.id }?.episodes?.firstOrNull { it.folder == folder }
-        if (entry == null || entry.complete) return
+        val entry = store.load().firstOrNull { it.id == s.release.id }?.episodes?.firstOrNull { it.folder == folder } ?: return
+        savePlaylist(ep, q) // серия скачана прошлой версией — плейлиста у неё ещё нет
+        if (entry.complete) return
         val size = store.bytes(folder)
         store.update { list ->
             list.map { r -> if (r.id != s.release.id) r else r.copy(episodes = r.episodes.map { if (it.folder == folder) it.copy(complete = true, size = size) else it }) }
@@ -286,7 +289,13 @@ class EpisodePrefetcher @Inject constructor(
             ?.forEach { store.removeEpisode(s.release.id, it.folder) }
     }
 
+    private fun savePlaylist(ep: EpisodeDto, q: Quality) {
+        val url = q.url(ep) ?: return
+        playlistTexts[url]?.let { store.savePlaylist(url, it) }
+    }
+
     private fun register(s: PlaySession, t: Target) {
+        savePlaylist(t.ep, t.quality)
         val list = store.load()
         val r = list.firstOrNull { it.id == s.release.id }
         if (r?.episodes?.any { it.folder == t.folder } == true) return
@@ -308,8 +317,9 @@ class EpisodePrefetcher @Inject constructor(
             }
         }
         val list = HlsPlaylist.parse(text, url).takeIf { it.isNotEmpty() } ?: return null
-        if (playlists.size > 8) playlists.clear()
+        if (playlists.size > 8) { playlists.clear(); playlistTexts.clear() }
         playlists[url] = list
+        playlistTexts[url] = text
         return list
     }
 

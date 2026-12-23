@@ -340,6 +340,19 @@ class ReportsPrefetch : ReportsDiskBase() {
                 "без сети: $a с → $b с → $c с"
             } finally { online() }
         }
+        item("47.10e", "Без интернета приложение открыли заново: скачанная серия запускается со страницы аниме") {
+            stop(); offline()
+            try {
+                // страницу этого аниме ещё не открывали — только плеер по ссылке
+                link("anilibertytv://release/$alias")
+                need(By.textStartsWith("Продолжить"), "кнопка «Продолжить»", 40_000)
+                SystemClock.sleep(1_500); shot("47.10e-release")
+                check("Продолжить" in focusWords()) { "фокус: ${focusWords()}" }
+                tap(ok, 3_000)
+                val a = awaitProgress(-3, 40_000); val b = awaitProgress(a + 15, 60_000)
+                "без сети: началась с $a с, дошла до $b с"
+            } finally { online() }
+        }
         item("47.4c", "Другое аниме: серии первого не тронуты; возврат — удаляются только свои") {
             play(season, last, 300, "другое аниме")
             val two = await(8 * 60_000L, "загрузка другого аниме") { it.startsWith("загрузка") && "$season: " in it }
@@ -710,6 +723,10 @@ class ReportsUpdate : ReportsVideo() {
 class ReportsUpgrade : ReportsDiskBase() {
     private val alias get() = checkNotNull(args.getString("alias"))
     private val ep3 get() = checkNotNull(args.getString("ep3"))
+    private val season get() = checkNotNull(args.getString("season"))
+    private val last get() = checkNotNull(args.getString("last"))
+    /** Номер серии [last]. */
+    private val number = "12"
 
     // что было до обновления — в настройках самой проверки: её приложение между частями не переставляют
     private val memo = InstrumentationRegistry.getInstrumentation().context.getSharedPreferences("upgrade", Context.MODE_PRIVATE)
@@ -776,9 +793,9 @@ class ReportsUpgrade : ReportsDiskBase() {
 
     @Test fun beforePowerLoss() {
         item("47.8a", "Серия играет и загружается — сейчас пропадёт питание") {
-            play(alias, ep3, 200, "серия")
-            val l = await(8 * 60_000L, "загрузка серии") { it.startsWith("загрузка") && have(it, alias, "3") > 12 }
-            l
+            // другое аниме: 3-я серия первого уже на диске до конца
+            play(season, last, 100, "серия")
+            await(8 * 60_000L, "загрузка серии") { it.startsWith("загрузка") && have(it, season, number) > 12 }
         }
     }
 
@@ -788,10 +805,10 @@ class ReportsUpgrade : ReportsDiskBase() {
             onDisk("47.8b-storage").ifEmpty { "серий на диске нет" }
         }
         item("47.8c", "После обрыва питания та же серия играет, загрузка продолжается") {
-            play(alias, ep3, 200, "серия")
+            play(season, last, 100, "серия")
             val a = position(); val b = awaitProgress(a + 40, 90_000)
             val l = await(8 * 60_000L, "загрузка серии") { it.startsWith("загрузка") }
-            val more = await(3 * 60_000L, "следующий кусок") { it.startsWith("загрузка") && have(it, alias, "3") > have(l, alias, "3") }
+            val more = await(3 * 60_000L, "следующий кусок") { it.startsWith("загрузка") && have(it, season, number) > have(l, season, number) }
             check(!has(By.textContains("Не удалось"))) { "ошибка: ${texts().take(12)}" }
             "играет: $a → $b с; $l → $more"
         }
