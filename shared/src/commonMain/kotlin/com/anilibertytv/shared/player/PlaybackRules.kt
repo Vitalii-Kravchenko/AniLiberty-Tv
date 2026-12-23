@@ -17,6 +17,13 @@ object PlaybackRules {
     /** Отсчёт автоперехода на следующий эпизод. */
     const val NEXT_COUNTDOWN_SEC = 10
 
+    /**
+     * Что сделает ⏯: true — пауза. Серия шла и встала на загрузку ([started], [buffering]) — тоже пауза:
+     * раньше нажатие терялось, и серия продолжалась сама. Пока она только открывается, нажатие её не остановит.
+     */
+    fun togglePauses(isPlaying: Boolean, playWhenReady: Boolean, started: Boolean, buffering: Boolean): Boolean =
+        isPlaying || (playWhenReady && started && buffering)
+
     fun isWatched(positionSec: Int, durationSec: Int): Boolean =
         durationSec > 0 && positionSec >= durationSec * WATCHED_FRACTION
 

@@ -1,5 +1,6 @@
 package com.anilibertytv.box.feature.team
 
+import com.anilibertytv.box.feature.common.StartOver
 import androidx.compose.ui.draw.alpha
 import com.anilibertytv.box.feature.common.rememberTvGridState
 import com.anilibertytv.box.feature.common.keepErrorWhileLoading
@@ -141,7 +142,7 @@ fun TeamContent(state: UiState<TeamDirectory>, onRetry: () -> Unit) {
     val dir = (state as? UiState.Content)?.data
 
     LaunchedEffect(dir != null) { if (dir != null) allTab.requestFocusAfterFrame() }
-    LaunchedEffect(team, role) { grid.scrollToItem(0) }
+    StartOver(grid, "$team $role")
 
     Column(Modifier.fillMaxSize().padding(top = AppDimens.SafeV + 8.dp)) {
         Row(Modifier.padding(start = 40.dp, end = AppDimens.SafeH), verticalAlignment = Alignment.CenterVertically) {

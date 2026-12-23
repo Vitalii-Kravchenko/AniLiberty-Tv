@@ -305,7 +305,7 @@ class PlayerViewModel @Inject constructor(
                 val place = route.episodeId?.let { tcs[it] }
                 // серию с карточки уже досмотрели — включаем ту, что идёт за ней
                 val finished = card && place?.watched == true
-                val cont = if (route.episodeId == null || finished) ContinueWatching.forRelease(tcs.values.toList(), r.id) else null
+                val cont = if (route.episodeId == null || finished) ContinueWatching.forRelease(tcs.values.toList(), r.id, episodes) else null
                 val ep = episodes.firstOrNull { it.id == (cont?.episodeId ?: route.episodeId) }
                     ?: episodes.firstOrNull { it.hasHls }
                     ?: episodes.firstOrNull()
@@ -739,7 +739,7 @@ class PlayerViewModel @Inject constructor(
         if (p.playbackState == Player.STATE_ENDED) {
             p.seekTo(0); p.play(); return
         }
-        if (p.isPlaying) p.pause() else p.play()
+        if (PlaybackRules.togglePauses(p.isPlaying, p.playWhenReady, hadPlayed, p.playbackState == Player.STATE_BUFFERING)) p.pause() else p.play()
     }
 
     fun play() { _player.value?.play() }

@@ -63,14 +63,27 @@ interface TimecodeDao {
     @Upsert
     suspend fun upsert(t: TimecodeEntity)
 
-    @Query("SELECT * FROM timecodes ORDER BY updatedAt DESC LIMIT 500")
-    fun observeAll(): Flow<List<TimecodeEntity>>
+    /**
+     * Последняя серия каждого аниме, свежие — первыми. Раньше брались 500 последних серий вообще: отметили
+     * просмотренными несколько длинных аниме — и остальные недосмотренные пропадали из «Продолжить просмотр».
+     * Серия с отметкой «Не просмотрено» (место 0) — не просмотр, её не считаем.
+     */
+    @Query(
+        "SELECT t.* FROM timecodes t JOIN (SELECT releaseId, MAX(updatedAt) AS at FROM timecodes " +
+            "WHERE watched = 1 OR positionSec > 0 GROUP BY releaseId) m ON t.releaseId = m.releaseId AND t.updatedAt = m.at " +
+            "WHERE t.watched = 1 OR t.positionSec > 0 ORDER BY t.updatedAt DESC LIMIT 500",
+    )
+    fun observeLatest(): Flow<List<TimecodeEntity>>
 
     @Query("SELECT * FROM timecodes WHERE releaseId = :releaseId")
     fun observeRelease(releaseId: Int): Flow<List<TimecodeEntity>>
 
     @Query("SELECT * FROM timecodes WHERE episodeId = :episodeId")
     suspend fun get(episodeId: String): TimecodeEntity?
+
+    /** Только следующая серия: место, которое в это время пишет плеер, не трогаем. */
+    @Query("UPDATE timecodes SET nextEpisodeId = :nextId, nextEpisodeNumber = :nextNumber WHERE episodeId = :episodeId")
+    suspend fun setNext(episodeId: String, nextId: String, nextNumber: String)
 
     @Query("DELETE FROM timecodes WHERE episodeId = :episodeId")
     suspend fun delete(episodeId: String)
@@ -87,7 +100,7 @@ interface TimecodeDao {
     /** Сводка по релизам: последний начатый эпизод, сколько досмотрено, когда смотрели. */
     @Query(
         "SELECT releaseId, MAX(CAST(episodeNumber AS REAL)) AS lastNumber, SUM(watched) AS watchedCount, " +
-            "MAX(updatedAt) AS lastAt FROM timecodes GROUP BY releaseId",
+            "MAX(updatedAt) AS lastAt FROM timecodes WHERE watched = 1 OR positionSec > 0 GROUP BY releaseId",
     )
     fun observeSeen(): Flow<List<ReleaseSeen>>
 

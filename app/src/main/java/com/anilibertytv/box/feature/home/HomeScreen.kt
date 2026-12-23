@@ -63,6 +63,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.State
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
@@ -443,9 +444,11 @@ private fun HomeLoaded(
                     when (homeRow) {
                         HomeRow.Continue -> {
                             if (continueItems.isNotEmpty()) {
-                                row("continue", res.getString(R.string.home_row_continue), if (deviceOnly) res.getString(R.string.home_row_continue_hint) else null, ::bringRow) { entry ->
-                                    itemsIndexed(continueItems, key = { _, c -> c.episodeId }) { i, c ->
-                                        ContinueCard(c, onPlay, entry.item(i).then(focusMod("c:${c.episodeId}") { cardInfo = c.heroInfo(res) }))
+                                row("continue", res.getString(R.string.home_row_continue), if (deviceOnly) res.getString(R.string.home_row_continue_hint) else null, ::bringRow,
+                                    place = { continueItems.indexOfFirst { "c:${it.releaseId}" == lastFocus } }) { entry ->
+                                    // ключ — аниме, а не серия: досмотрели — на той же карточке уже следующая
+                                    itemsIndexed(continueItems, key = { _, c -> c.releaseId }) { i, c ->
+                                        ContinueCard(c, onPlay, entry.item(i).then(focusMod("c:${c.releaseId}") { cardInfo = c.heroInfo(res) }))
                                     }
                                 }
                             }
@@ -592,17 +595,22 @@ private fun HomeLoaded(
     videoDialog?.let { v -> VideoQrDialog(v, onClose = { videoDialog = null }) }
 }
 
-/** Ряд: заголовок и горизонтальный список с пивотом. */
+/**
+ * Ряд: заголовок и горизонтальный список с пивотом. [place] — где сейчас карточка, на которой стоял
+ * фокус (−1 — не в этом ряду): для ряда, который переставляется.
+ */
 private fun LazyListScope.row(
     key: String,
     title: String,
     subtitle: String?,
     bring: (String) -> Unit,
     icon: ImageVector? = null,
+    place: (() -> Int)? = null,
     content: LazyListScope.(RowEntry) -> Unit,
 ) {
     item(key = key, contentType = key) {
         val entry = rememberRowEntry()
+        if (place != null) FollowCard(entry.state, place)
         Column(Modifier.onFocusChanged { if (it.hasFocus) bring(key) }) {
             RowHeader(title, subtitle, icon)
             Spacer(Modifier.height(4.dp))
@@ -616,6 +624,31 @@ private fun LazyListScope.row(
                     content = { content(entry) },
                 )
             }
+        }
+    }
+}
+
+/**
+ * Из середины «Продолжить просмотр» включили серию — аниме в ряду стало первым. Ряд едет за ним: карточку
+ * за краем экрана фокус не находил и уходил наверх страницы, на «Смотреть».
+ */
+@Composable
+private fun FollowCard(state: LazyListState, place: () -> Int) {
+    // вернулись на главную: до первой раскладки, чтобы фокусу было куда вернуться
+    val placed = remember(state) { booleanArrayOf(false) }
+    SideEffect {
+        if (placed[0]) return@SideEffect
+        placed[0] = true
+        val i = place()
+        if (i >= 0 && i !in state.firstVisibleItemIndex..state.firstVisibleItemIndex + 2) state.requestScrollToItem(i)
+    }
+    // место записалось, когда главная уже на экране
+    LaunchedEffect(place) {
+        withFrameNanos { }
+        val i = place()
+        val info = state.layoutInfo
+        if (i in 0 until info.totalItemsCount && info.visibleItemsInfo.none { it.index == i && it.offset >= info.viewportStartOffset && it.offset + it.size <= info.viewportEndOffset }) {
+            state.scrollToItem(i)
         }
     }
 }

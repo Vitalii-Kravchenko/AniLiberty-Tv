@@ -141,6 +141,31 @@ class BackRaceTest {
         assertEquals(emptyList<String>(), bad)
     }
 
+    /** Дважды OK подряд: аниме открывается один раз, и одного «Назад» хватает, чтобы вернуться. */
+    @Test fun doubleOkOpensOnce() {
+        show()
+        compose.runOnUiThread { nav.navigate("catalog") }
+        compose.waitForIdle()
+        compose.onAllNodes(hasContentDescription(items[2].name.main, substring = true)).onFirst().requestFocus()
+        compose.waitForIdle()
+        val bad = mutableListOf<String>()
+        for (ms in 0L..400L step 16L) {
+            compose.mainClock.autoAdvance = false
+            compose.onRoot().performKeyInput { pressKey(Key.DirectionCenter) }
+            if (ms > 0) compose.mainClock.advanceTimeBy(ms)
+            compose.onRoot().performKeyInput { pressKey(Key.DirectionCenter) }
+            compose.mainClock.advanceTimeBy(3_500)
+            compose.mainClock.autoAdvance = true
+            compose.waitForIdle()
+            compose.runOnUiThread { nav.popBackStack() }
+            compose.waitForIdle()
+            if (route() != "catalog") bad += "$ms: ${route()}"
+            compose.runOnUiThread { nav.popBackStack("catalog", false) }
+            compose.waitForIdle()
+        }
+        assertEquals(emptyList<String>(), bad)
+    }
+
     private fun press(key: Key) {
         compose.onRoot().performKeyInput { pressKey(key) }
         compose.waitForIdle()

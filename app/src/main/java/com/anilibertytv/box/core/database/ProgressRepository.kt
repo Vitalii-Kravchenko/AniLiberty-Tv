@@ -15,6 +15,7 @@ import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.SharedFlow
 import kotlinx.coroutines.flow.asSharedFlow
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.retryWhen
@@ -37,7 +38,7 @@ sealed interface ProgressChange {
 class ProgressRepository(private val dao: TimecodeDao) {
 
     val continueWatching: Flow<List<ContinueItem>> =
-        dao.observeAll().orEmpty().map { list -> ContinueWatching.build(list.map { it.toModel() }) }
+        dao.observeLatest().orEmpty().map { list -> ContinueWatching.build(list.map { it.toModel() }) }
 
     private val _changes = MutableSharedFlow<ProgressChange>(extraBufferCapacity = 64)
     /** Изменения от зрителя (не от синхронизации): плеер, меню эпизода, «Отметить все». */
@@ -47,13 +48,28 @@ class ProgressRepository(private val dao: TimecodeDao) {
     val seen: Flow<Map<Int, ReleaseSeen>> = dao.observeSeen().orEmpty().map { list -> list.associateBy { it.releaseId } }
 
     /** releaseId → последнее, что смотрели на этой приставке. */
-    val latest: Flow<Map<Int, LocalTimecode>> = dao.observeAll().orEmpty()
-        .map { list -> list.groupBy { it.releaseId }.mapValues { (_, l) -> l.maxBy { it.updatedAt }.toModel() } }
+    val latest: Flow<Map<Int, LocalTimecode>> = dao.observeLatest().orEmpty()
+        .map { list -> list.associate { it.releaseId to it.toModel() } }
         .flowOn(Dispatchers.Default)
 
     /** Таймкоды одного релиза: episodeId → таймкод. */
     fun release(releaseId: Int): Flow<Map<String, LocalTimecode>> =
         dao.observeRelease(releaseId).orEmpty().map { list -> list.associate { it.episodeId to it.toModel() } }
+
+    /** Аниме, где досмотрели последнюю вышедшую серию; смотревшиеся до [sinceMs] не считаем. */
+    suspend fun waitingNext(sinceMs: Long): List<Int> =
+        latest.first().values.filter { it.updatedAtMs >= sinceMs && ContinueWatching.waitsNext(it) }
+            .sortedByDescending { it.updatedAtMs }.take(WAITING_NEXT).map { it.releaseId }
+
+    /** Вышла следующая серия: аниме возвращается в «Продолжить просмотр» и на главный экран ТВ. */
+    suspend fun learnNext(releases: List<ReleaseDto>) {
+        val seen = latest.first()
+        for (r in releases) {
+            val t = seen[r.id] ?: continue
+            val fresh = ContinueWatching.withNext(t, r.episodes)
+            if (fresh !== t) write { dao.setNext(t.episodeId, fresh.nextEpisodeId!!, fresh.nextEpisodeNumber.orEmpty()) }
+        }
+    }
 
     suspend fun get(episodeId: String): LocalTimecode? = dao.get(episodeId)?.toModel()
 
@@ -129,6 +145,7 @@ class ProgressRepository(private val dao: TimecodeDao) {
 }
 
 private const val READ_AGAIN_MS = 30_000L
+private const val WAITING_NEXT = 50
 
 /** Таймкод эпизода [ep] релиза [r] со снимком названия и картинок для «Продолжить просмотр». */
 fun timecodeOf(r: ReleaseDto, ep: EpisodeDto, next: EpisodeDto?, positionSec: Int, durationSec: Int, watched: Boolean, atMs: Long) = LocalTimecode(

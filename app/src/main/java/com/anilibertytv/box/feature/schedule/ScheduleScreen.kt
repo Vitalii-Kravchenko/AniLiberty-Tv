@@ -1,5 +1,6 @@
 package com.anilibertytv.box.feature.schedule
 
+import com.anilibertytv.box.feature.common.StartOver
 import androidx.lifecycle.compose.LifecycleResumeEffect
 import com.anilibertytv.box.core.util.Freshness
 import com.anilibertytv.box.feature.common.keepErrorWhileLoading
@@ -219,7 +220,7 @@ fun ScheduleContent(
         grid.requestScrollToItem(0)
         todayTab.requestFocusAfterFrame()
     }
-    LaunchedEffect(day) { grid.scrollToItem(0) }
+    StartOver(grid, "$day")
     // наступил другой день, а приложение не закрывали: открываем его вкладку. Фокус — на неё же:
     // он стоял на вчерашней вкладке или на карточке, которой в новом дне нет
     var known by rememberSaveable { mutableIntStateOf(today) }

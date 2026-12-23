@@ -2,6 +2,7 @@ package com.anilibertytv.box
 
 import androidx.activity.ComponentActivity
 import androidx.compose.ui.input.key.Key
+import androidx.compose.ui.semantics.getOrNull
 import androidx.compose.ui.test.isFocused
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.onRoot
@@ -66,6 +67,30 @@ class ReleaseScrollTest {
     private fun press(k: Key) {
         compose.onRoot().performKeyInput { pressKey(k) }
         compose.waitForIdle()
+    }
+
+    /** Ряд серий прокрутили до 40-й и выбрали «51–100»: он начинается с 51-й, а не с 90-й. */
+    @Test fun episodeRangeStartsFromItsFirst() {
+        val many = (1..120).map { Samples.episodes[0].copy(id = "m$it", name = null, ordinal = it.toDouble(), sortOrder = it) }
+        val data = Samples.releaseData.copy(release = Samples.release.copy(episodes = many, episodesTotal = 120))
+        compose.setContent {
+            AniLibertyTheme { AppScaffold(RailItem.Home, {}) { ReleaseContent(UiState.Content(data), emptyMap(), {}) } }
+        }
+        compose.waitForIdle()
+        fun words() = compose.onNode(isFocused()).fetchSemanticsNode().config.let { c ->
+            (c.getOrNull(androidx.compose.ui.semantics.SemanticsProperties.Text).orEmpty().map { it.text } +
+                c.getOrNull(androidx.compose.ui.semantics.SemanticsProperties.ContentDescription).orEmpty()).joinToString(" ")
+        }
+        repeat(10) { if ("Эпизод 1" !in words()) press(Key.DirectionDown) }
+        assertTrue(words(), "Эпизод 1" in words())
+        repeat(39) { press(Key.DirectionRight) }
+        assertTrue(words(), "Эпизод 40" in words())
+        press(Key.DirectionUp)
+        repeat(3) { if ("51–100" !in words()) press(Key.DirectionRight) }
+        press(Key.DirectionCenter)
+        press(Key.DirectionDown)
+        assertTrue("после «51–100» фокус на: ${words()}", "Эпизод 51" in words())
+        assertFocusedVisible("51-я серия")
     }
 
     @Test fun focusedRowAlwaysVisible() {

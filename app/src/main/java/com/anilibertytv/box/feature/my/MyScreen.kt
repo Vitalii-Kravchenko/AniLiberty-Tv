@@ -1,5 +1,6 @@
 package com.anilibertytv.box.feature.my
 
+import com.anilibertytv.box.feature.common.StartOver
 import com.anilibertytv.box.feature.common.keepErrorWhileLoading
 import com.anilibertytv.box.feature.common.rememberTvGridState
 import androidx.compose.foundation.focusGroup
@@ -173,7 +174,7 @@ fun MyContent(
         delay(300)
         actions.select(t)
     }
-    LaunchedEffect(tab) { grid.scrollToItem(0) }
+    StartOver(grid, tab.name)
     // «Сбросить фильтры» исчезает вместе с фильтрами: фокус заранее уходит на вкладку, иначе он
     // пропадал с кнопкой и раскрывалось боковое меню
     val toTab = { runCatching { firstTab.requestFocus() } }

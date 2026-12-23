@@ -25,6 +25,7 @@ import com.anilibertytv.shared.account.AccountApi
 import com.anilibertytv.shared.api.AniLibertyApi
 import com.anilibertytv.shared.api.createHttpClient
 import com.anilibertytv.shared.mirror.MirrorManager
+import com.anilibertytv.shared.progress.LocalTimecode
 import io.ktor.client.engine.mock.MockEngine
 import io.ktor.client.engine.mock.respond
 import io.ktor.http.HttpHeaders
@@ -64,6 +65,8 @@ class StaleScreensTest {
     @Volatile private var release = 1
     @Volatile private var franchise = 1
     @Volatile private var online = true
+    /** Серии аниме 5, какие есть на сервере. */
+    @Volatile private var episodes = """{"id":"e12","ordinal":12,"sort_order":12}"""
     /** Этот запрос не отвечает, остальные в порядке. */
     @Volatile private var failing = ""
     @Volatile private var onSearch: suspend (String) -> Unit = {}
@@ -82,6 +85,7 @@ class StaleScreensTest {
                 "/anime/franchises/random" -> respond("""[{"id":"f${franchise++}","name":"Ф"}]""", headers = json)
                 "/anime/catalog/releases" -> respond("""{"data":[$r],"meta":{"pagination":{"total":1,"count":1,"per_page":20,"current_page":1,"total_pages":1}}}""", headers = json)
                 "/app/status" -> respond("{}", headers = json)
+                "/anime/releases/list" -> respond("""{"data":[{"id":5,"episodes":[$episodes]}]}""", headers = json)
                 "/anime/releases/7" -> respond("""{"id":7,"alias":"a7","name":{"main":"Без кадра"}}""", headers = json)
                 "/app/search/releases" -> {
                     val q = req.url.parameters["query"].orEmpty()
@@ -154,6 +158,29 @@ class StaleScreensTest {
         vm.onShown()
         until("новая главная") { vm.data?.latest?.map { it.id } == listOf(2) }
         assertEquals(shown, vm.data?.franchises?.map { it.id })
+    }
+
+    /** Досмотрели последнюю вышедшую серию — аниме из ряда ушло; через неделю вышла новая — вернулось с ней. */
+    @Test fun newEpisodeReturnsToContinue() {
+        val t = LocalTimecode("e12", 5, "a5", "Аниме 5", null, "12", null, null, 1400, 1400, true, System.currentTimeMillis())
+        runBlocking { progress.save(t) }
+        val vm = home()
+        until("запрос серий") { "/anime/releases/list" in asked }; idle()
+        assertEquals(emptyList<String>(), vm.continueWatching.value.map { it.episodeId })
+
+        episodes += """,{"id":"e13","ordinal":13,"sort_order":13}"""
+        now = at(2026, 12, 30, 19, 0)
+        vm.onShown()
+        until("новая серия") { vm.continueWatching.value.map { it.episodeId } == listOf("e13") }
+        assertEquals("13", vm.continueWatching.value.single().episodeNumber)
+        assertEquals("досмотренная не тронута", t.copy(nextEpisodeId = "e13", nextEpisodeNumber = "13"), runBlocking { progress.get("e12") })
+
+        // следующая известна — больше не спрашиваем
+        asked.clear()
+        now = at(2026, 12, 31, 19, 0)
+        vm.onShown()
+        until("главная") { "/anime/releases/latest" in asked }; idle()
+        assertFalse("лишний запрос: $asked", "/anime/releases/list" in asked)
     }
 
     @Test fun staleHomeWithoutInternetStays() {

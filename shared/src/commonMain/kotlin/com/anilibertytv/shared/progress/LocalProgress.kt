@@ -1,5 +1,6 @@
 package com.anilibertytv.shared.progress
 
+import com.anilibertytv.shared.model.EpisodeDto
 import com.anilibertytv.shared.player.PlaybackRules
 
 /**
@@ -46,12 +47,19 @@ data class ContinueItem(
 
 object ContinueWatching {
     /**
+     * Серию смотрели. «Не просмотрено» из меню эпизода оставляет запись с местом 0: раньше она
+     * становилась последней, и «Продолжить» перескакивало на серию, с которой просто сняли отметку.
+     */
+    private val LocalTimecode.seen: Boolean get() = watched || positionSec > 0
+
+    /**
      * Для каждого релиза — самый свежий таймкод: недосмотренный эпизод с прогрессом,
      * а если он досмотрен — следующий эпизод с нуля. Если следующего нет, релиз в ряд не попадает.
      * Самые свежие — первыми.
      */
     fun build(timecodes: List<LocalTimecode>, limit: Int = 20): List<ContinueItem> =
         timecodes
+            .filter { it.seen }
             .groupBy { it.releaseId }
             .mapNotNull { (_, list) -> fromLatest(list.maxBy { it.updatedAtMs }) }
             .sortedByDescending { it.updatedAtMs }
@@ -72,7 +80,24 @@ object ContinueWatching {
         )
     }
 
-    /** Последний таймкод релиза — для кнопки «Продолжить · Э5 12:31» на странице релиза. */
-    fun forRelease(timecodes: List<LocalTimecode>, releaseId: Int): ContinueItem? =
-        timecodes.filter { it.releaseId == releaseId }.maxByOrNull { it.updatedAtMs }?.let(::fromLatest)
+    /**
+     * Последний таймкод релиза — для кнопки «Продолжить · Э5 12:31» на странице релиза.
+     * [episodes] — серии, какие есть сейчас: см. [withNext].
+     */
+    fun forRelease(timecodes: List<LocalTimecode>, releaseId: Int, episodes: List<EpisodeDto> = emptyList()): ContinueItem? =
+        timecodes.filter { it.releaseId == releaseId && it.seen }.maxByOrNull { it.updatedAtMs }?.let { fromLatest(withNext(it, episodes)) }
+
+    /**
+     * Следующая серия — по списку, какой он сейчас. В записи она такая, какой была при просмотре: досмотрели
+     * последнюю вышедшую, через неделю вышла новая — кнопка предлагала смотреть с первой, а в «Продолжить
+     * просмотр» аниме не возвращалось.
+     */
+    fun withNext(t: LocalTimecode, episodes: List<EpisodeDto>): LocalTimecode {
+        val next = PlaybackRules.next(episodes, t.episodeId) ?: return t
+        return if (next.id == t.nextEpisodeId) t else t.copy(nextEpisodeId = next.id, nextEpisodeNumber = next.number)
+    }
+
+    /** Досмотрено, а следующей серии тогда не было: стоит спросить, не вышла ли она. */
+    fun waitsNext(t: LocalTimecode): Boolean =
+        t.nextEpisodeId == null && (t.watched || PlaybackRules.isWatched(t.positionSec, t.durationSec))
 }

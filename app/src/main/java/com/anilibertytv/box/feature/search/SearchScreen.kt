@@ -1,5 +1,6 @@
 package com.anilibertytv.box.feature.search
 
+import com.anilibertytv.box.feature.common.StartOver
 import com.anilibertytv.box.feature.common.keepErrorWhileLoading
 import com.anilibertytv.box.feature.common.rememberTvGridState
 import kotlinx.coroutines.delay
@@ -231,7 +232,7 @@ fun SearchContent(
             firstKey.requestFocusAfterFrame()
         }
     }
-    LaunchedEffect(results.query) { if (results.query.isNotEmpty()) gridState.scrollToItem(0) }
+    StartOver(gridState, results.query)
 
     // первое Back с клавиатуры — к результатам (§3.6), текст не стирается
     BackHandler(enabled = keyboardFocused && !systemMode && focusTarget != null && voiceUi == VoiceUi.Idle) {

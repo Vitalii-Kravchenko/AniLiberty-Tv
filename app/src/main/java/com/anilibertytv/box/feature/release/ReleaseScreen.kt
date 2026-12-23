@@ -49,6 +49,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -417,7 +418,7 @@ private fun Header(
             Spacer(Modifier.height(16.dp))
 
             // кнопки: «Продолжить» / «Смотреть», «Эпизоды», избранное
-            val cont = ContinueWatching.forRelease(timecodes.values.toList(), r.id)
+            val cont = ContinueWatching.forRelease(timecodes.values.toList(), r.id, r.episodes)
             FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 val first = playable.firstOrNull()
                 when {
@@ -675,7 +676,8 @@ private fun Episodes(
             }
         }
         Spacer(Modifier.height(4.dp))
-        val entry = rememberRowEntry()
+        // своя прокрутка у каждого диапазона: иначе после 40-й серии «51–100» начинался с 90-й
+        val entry = key(range) { rememberRowEntry() }
         PivotRow(pivot = AppDimens.SafeH, state = entry.state) {
             LazyRow(
                 state = entry.state,

@@ -8,6 +8,9 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.focusProperties
+import androidx.compose.ui.input.key.Key
+import androidx.compose.ui.input.key.key
+import androidx.compose.ui.input.key.onPreviewKeyEvent
 import androidx.navigation.NavBackStackEntry
 import androidx.navigation.NavController
 import androidx.navigation.NavGraphBuilder
@@ -34,5 +37,11 @@ internal fun LeavingScreen(nav: NavController, entry: NavBackStackEntry, content
     val top by nav.currentBackStackEntryAsState()
     val leaving = top != null && top?.id != entry.id
     val noFocus = if (leaving) Modifier.focusProperties { onEnter = { cancelFocusChange() } }.focusGroup() else Modifier
-    Box(Modifier.fillMaxSize().then(noFocus)) { content() }
+    // Второе OK, пока экран гаснет: фокус ещё на прежней карточке, и то же аниме открывалось ещё раз —
+    // «Назад» приходилось нажимать дважды, а у серии создавалось два плеера. Стек спрашиваем в момент
+    // нажатия: до пересборки экрана проходит кадр, на приставке — длинный
+    val once = Modifier.onPreviewKeyEvent { e -> e.key in OpenKeys && nav.currentBackStackEntry?.id != entry.id }
+    Box(Modifier.fillMaxSize().then(once).then(noFocus)) { content() }
 }
+
+private val OpenKeys = setOf(Key.DirectionCenter, Key.Enter, Key.NumPadEnter)

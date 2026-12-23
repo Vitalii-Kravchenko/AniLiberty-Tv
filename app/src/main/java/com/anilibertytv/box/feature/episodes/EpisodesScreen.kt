@@ -1,5 +1,6 @@
 package com.anilibertytv.box.feature.episodes
 
+import com.anilibertytv.box.feature.common.StartOver
 import androidx.lifecycle.compose.LifecycleResumeEffect
 import com.anilibertytv.box.core.util.Freshness
 import dagger.hilt.android.qualifiers.ApplicationContext
@@ -290,7 +291,7 @@ fun EpisodesContent(
         val ok = lastFocus != null && restore.requestFocusAfterFrame()
         if (!ok) first.requestFocusAfterFrame()
     }
-    LaunchedEffect(descending, range) { grid.scrollToItem(0) }
+    StartOver(grid, "$descending $range")
 
     BoxWithConstraints(Modifier.fillMaxSize()) {
         val side = 40.dp

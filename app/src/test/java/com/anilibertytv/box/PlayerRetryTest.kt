@@ -177,6 +177,14 @@ class PlayerRetryTest {
         assertEquals(true, runBlocking { progress.get("a")?.watched })
     }
 
+    /** Досмотрели 1-ю, когда 2-й ещё не было, а теперь она вышла: с карточки идёт 2-я, а не снова 1-я. */
+    @Test fun finishedBeforeNextWasOut() {
+        card = 300
+        runBlocking { progress.save(LocalTimecode("a", 9, "alias", "Аниме", null, "1", null, null, 1390, 1400, true, 1)) }
+        until("серия") { vm.player.value?.currentMediaItem != null }
+        assertEquals("b", vm.ui.value.episode?.id)
+    }
+
     /** Места на приставке нет (данные очистили) — с места на карточке. */
     @Test fun cardPlaceWithoutProgress() {
         card = 300

@@ -1,5 +1,8 @@
 package com.anilibertytv.box.feature.common
 
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
@@ -94,6 +97,21 @@ fun gridMinCard(): Dp = if (LocalDensity.current.fontScale > 1.15f) 112.dp else 
 @Composable
 fun rememberTvGridState(): LazyGridState =
     rememberLazyGridState(cacheWindow = remember { LazyLayoutCacheWindow(aheadFraction = 1f, behindFraction = 0.5f) })
+
+/**
+ * Сетка — в начало, когда сменилось то, что в ней показано ([what]: вкладка, день, сортировка, запрос).
+ * При возврате на экран она остаётся где была: раньше уезжала в начало и тогда, и карточку, с которой
+ * ушли — 26-ю серию, аниме из пятого ряда, — фокус уже не находил.
+ */
+@Composable
+fun StartOver(grid: LazyGridState, what: String) {
+    var shown by rememberSaveable { mutableStateOf(what) }
+    LaunchedEffect(what) {
+        if (what == shown) return@LaunchedEffect
+        shown = what
+        grid.scrollToItem(0)
+    }
+}
 
 /** Ключ релиза для маршрута: alias, а если его нет — id. */
 val ReleaseDto.routeKey: String get() = alias.ifEmpty { id.toString() }
@@ -209,7 +227,8 @@ fun EdgeGrid(
     // для ↑ последнюю карточку ряда выше, для ↓ первую ниже, и фокус перескакивал на крайнюю
     // (жалоба с приставки: удержание ↑ с третьей карточки уводило вправо). Сами прокручиваем
     // на ряд и ставим фокус на карточку той же колонки
-    val focused = remember { intArrayOf(-1) }
+    // ключ, а не номер: в «Истории» аниме после просмотра встаёт первым, и по номеру было бы уже другое
+    val focused = remember { arrayOfNulls<Any>(1) }
     val requesters = remember { HashMap<Int, FocusRequester>() }
     val busy = remember { booleanArrayOf(false) }
     val scope = rememberCoroutineScope()
@@ -225,7 +244,7 @@ fun EdgeGrid(
         }
         if (busy[0]) return@onPreviewKeyEvent true
         val list = currentKeys
-        val i = focused[0]
+        val i = list.indexOf(focused[0])
         val t = i + dir * cols
         if (i !in list.indices || t !in list.indices) return@onPreviewKeyEvent false
         val info = state.layoutInfo
@@ -277,7 +296,20 @@ fun EdgeGrid(
             requesters[i] = req
             onDispose { if (requesters[i] === req) requesters.remove(i) }
         }
-        Modifier.focusRequester(req).onFocusChanged { if (it.hasFocus) focused[0] = i }
+        Modifier.focusRequester(req).onFocusChanged { if (it.hasFocus) focused[0] = currentKeys.getOrNull(i) }
+    }
+    // карточка в фокусе переехала за край экрана — сетка едет за ней: иначе рамки фокуса нигде не видно
+    val inside = remember { booleanArrayOf(false) }
+    val place = keys.indexOf(focused[0])
+    LaunchedEffect(place) {
+        withFrameNanos { }
+        val key = focused[0]
+        if (place < 0 || !inside[0] || state.isScrollInProgress) return@LaunchedEffect
+        val info = state.layoutInfo
+        val seen = info.visibleItemsInfo.firstOrNull { it.key == key }
+        if (seen != null && seen.offset.y >= info.viewportStartOffset && seen.offset.y + seen.size.height <= info.viewportEndOffset) return@LaunchedEffect
+        val header = info.visibleItemsInfo.firstOrNull { it.key != key && it.key in currentKeys }?.let { it.index - currentKeys.indexOf(it.key) } ?: 0
+        state.scrollToItem(if (place < cols) 0 else header + place / cols * cols)
     }
     // запас снизу — под название и «2027 • ТВ» под постером
     EdgeScroll(top = GridDimens.FocusRoom, bottom = GridDimens.FocusRoom + 64.dp, alignRows = true, aligned = aligned, grid = state) {
@@ -287,7 +319,7 @@ fun EdgeGrid(
             contentPadding = contentPadding,
             horizontalArrangement = Arrangement.spacedBy(GridDimens.Gap, Alignment.Start),
             verticalArrangement = Arrangement.spacedBy(GridDimens.RowGap),
-            modifier = rowKeys.then(modifier),
+            modifier = Modifier.onFocusChanged { inside[0] = it.hasFocus }.then(rowKeys).then(modifier),
         ) { content(cell) }
     }
 }

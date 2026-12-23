@@ -107,7 +107,7 @@ data class SeasonKey(val index: Int, val year: Int)
 @HiltViewModel
 class HomeViewModel @Inject constructor(
     private val api: AniLibertyApi,
-    progress: ProgressRepository,
+    private val progress: ProgressRepository,
     private val prefs: UiPrefs,
     private val session: SessionRepository,
     private val sync: SyncRepository,
@@ -264,12 +264,23 @@ class HomeViewModel @Inject constructor(
                 fresh.loaded()
                 _state.value = if (data.latest.isEmpty() && data.slides.isEmpty()) UiState.Empty else UiState.Content(data)
                 completeFranchises()
+                learnNext()
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
                 val now = _state.value as? UiState.Content
                 _state.value = if (now != null) UiState.Content(now.data.copy(offline = true, today = if (fresh.anotherDay()) emptyList() else now.data.today))
                 else UiState.Error(e.message ?: e::class.simpleName.orEmpty())
+            }
+        }
+    }
+
+    /** Досмотрели последнюю вышедшую серию, а теперь есть следующая: «Продолжить просмотр» снова её покажет. */
+    private fun learnNext() {
+        viewModelScope.launch {
+            runCatching {
+                val ids = progress.waitingNext(System.currentTimeMillis() - WAIT_NEXT_MS)
+                if (ids.isNotEmpty()) progress.learnNext(api.episodeNumbers(ids))
             }
         }
     }
@@ -359,6 +370,8 @@ class HomeViewModel @Inject constructor(
         /** «Обновления в избранном» без сети; стирается при выходе из аккаунта. */
         private const val UPDATES_KEY = DiskCache.MY_PREFIX + "updates"
         private const val FAVORITES_EVERY_MS = 2 * 60_000L
+        /** Дольше полугода новую серию не ждём. */
+        private const val WAIT_NEXT_MS = 180L * 24 * 60 * 60_000
 
         /**
          * Слайды hero — все промо в порядке сайта: с релизом, объявления проекта и реклама. Реклама —

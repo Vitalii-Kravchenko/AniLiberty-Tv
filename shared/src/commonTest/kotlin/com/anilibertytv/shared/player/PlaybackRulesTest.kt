@@ -95,6 +95,38 @@ class PlaybackRulesTest {
         assertEquals(300, items[1].positionSec)
     }
 
+    /** Сняли отметку со 2-й серии, а смотрят 5-ю: «Продолжить» остаётся на 5-й. */
+    @Test
+    fun unwatchedMarkIsNotWatching() {
+        val list = listOf(tc("e5", 1, pos = 700, upd = 10, next = "e6"), tc("e2", 1, pos = 0, upd = 99, next = "e3"))
+        assertEquals("e5", ContinueWatching.build(list).single().episodeId)
+        assertEquals("e5", ContinueWatching.forRelease(list, 1)?.episodeId)
+        assertNull(ContinueWatching.forRelease(list.drop(1), 1))
+    }
+
+    /** Досмотрели последнюю вышедшую, потом вышла новая: предлагаем её, а не смотреть с первой. */
+    @Test
+    fun newEpisodeAfterFinished() {
+        val seen = listOf(tc("e2", 1, pos = 1420, upd = 10, next = null))
+        val now = listOf(ep("e1", 1.0, 1), ep("e2", 2.0, 2))
+        assertNull(ContinueWatching.forRelease(seen, 1, now))
+        val item = ContinueWatching.forRelease(seen, 1, now + ep("e3", 3.0, 3))
+        assertEquals("e3" to "3", item?.episodeId to item?.episodeNumber)
+        // недосмотренная остаётся недосмотренной
+        val half = listOf(tc("e2", 1, pos = 700, upd = 10, next = null))
+        assertEquals("e2", ContinueWatching.forRelease(half, 1, now + ep("e3", 3.0, 3))?.episodeId)
+    }
+
+    @Test
+    fun toggleDuringLoading() {
+        assertTrue(PlaybackRules.togglePauses(isPlaying = true, playWhenReady = true, started = true, buffering = false))
+        assertTrue(PlaybackRules.togglePauses(isPlaying = false, playWhenReady = true, started = true, buffering = true))
+        // серия ещё открывается; уже на паузе; закончилась
+        assertEquals(false, PlaybackRules.togglePauses(isPlaying = false, playWhenReady = true, started = false, buffering = true))
+        assertEquals(false, PlaybackRules.togglePauses(isPlaying = false, playWhenReady = false, started = true, buffering = true))
+        assertEquals(false, PlaybackRules.togglePauses(isPlaying = false, playWhenReady = true, started = true, buffering = false))
+    }
+
     private fun ep(id: String, ord: Double, sort: Int) = EpisodeDto(id = id, ordinal = ord, sortOrder = sort)
 
     private fun tc(id: String, rel: Int, pos: Int, upd: Long, next: String? = null) = LocalTimecode(

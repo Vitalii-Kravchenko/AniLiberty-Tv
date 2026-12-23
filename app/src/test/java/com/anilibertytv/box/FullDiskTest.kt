@@ -67,7 +67,7 @@ class FullDiskTest {
         val dao = object : TimecodeDao by real {
             override suspend fun upsert(t: TimecodeEntity) = if (full) throw SQLiteFullException("database or disk is full") else real.upsert(t)
             override suspend fun delete(episodeId: String) = if (full) throw SQLiteFullException("database or disk is full") else real.delete(episodeId)
-            override fun observeAll(): Flow<List<TimecodeEntity>> = if (full) flow { throw SQLiteFullException("unable to open database file") } else real.observeAll()
+            override fun observeLatest(): Flow<List<TimecodeEntity>> = if (full) flow { throw SQLiteFullException("unable to open database file") } else real.observeLatest()
         }
         val progress = ProgressRepository(dao)
         val t = LocalTimecode("e1", 1, "a", "Аниме", null, "1", null, null, 600, 1400, false, 1, null, null)

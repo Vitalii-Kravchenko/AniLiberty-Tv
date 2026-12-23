@@ -629,6 +629,41 @@ class ReportsFresh : ReportsVideo() {
             check(sec >= at - 10) { "смотрели до $at с, а предлагает «$asked»" }
             "было 200 с, с карточки досмотрели до $at с, предлагает «$asked»"
         }
+        item("52.1", "«Все эпизоды»: посмотрели серию из нижнего ряда и вернулись — фокус на ней же") {
+            stop(); link("anilibertytv://release/tsuki-ga-michibiku-isekai-douchuu")
+            need(By.text("В коллекцию"), "страница аниме"); SystemClock.sleep(2_000)
+            need(By.desc("Эпизоды"), "кнопка со списком серий", 10_000)
+            check(goTo(device.findObject(By.desc("Эпизоды")).visibleBounds)) { "не дошли до «Эпизоды», фокус: ${focusWords()}" }
+            tap(ok, 2_500)
+            need(By.text("Сначала первые"), "список серий", 20_000)
+            repeat(6) { tap(down, 700) }
+            fun episode() = Regex("Эпизод \\d+").find(focusWords())?.value
+            focusOnScreen("список серий")
+            val chosen = checkNotNull(episode()) { "фокус не на серии: ${focusWords()}" }
+            check(chosen !in listOf("Эпизод 1", "Эпизод 2", "Эпизод 3", "Эпизод 4")) { "ниже первого ряда не ушли: $chosen" }
+            tap(ok, 5_000)
+            awaitProgress(0, 60_000)
+            for (n in 1..4) { tap(back, 2_500); if (!player().contains("state=PLAYING") && episode() != null) break }
+            shot("52.1-back")
+            focusOnScreen("список серий после плеера")
+            check(episode() == chosen) { "смотрели «$chosen», а фокус: ${focusWords()}" }
+            "$chosen → плеер → $chosen"
+        }
+        item("52.2", "Два OK подряд по карточке — аниме открыто один раз, «Назад» сразу в каталог") {
+            home(); scope.open(Section.Catalog); tap(right, 1_000); repeat(2) { tap(right) }
+            val card = focusWords()
+            val delays = listOf(30L, 80L, 150L, 250L, 400L)
+            for (ms in delays) {
+                tap(ok, ms); tap(ok, 4_000)
+                // второе OK могло прийтись уже на «Смотреть» открытой страницы — тогда сначала выходим из плеера
+                if (player().contains("state=PLAYING") || !has(By.text("В коллекцию"))) tap(back, 3_000)
+                need(By.text("В коллекцию"), "страница аниме, $ms мс")
+                tap(back, 3_500)
+                check(has(Section.Catalog.ready)) { "$ms мс: после одного «Назад» не каталог: ${texts().take(8)}" }
+                check(focusWords() == card) { "$ms мс: фокус ${focusWords()}, был $card" }
+            }
+            "${delays.size} раз, задержки 30–400 мс, фокус на «$card»"
+        }
         item("50.3", "«Мне повезёт» → «Назад» → «Мне повезёт» быстро: каждый раз другое аниме") {
             home(); scope.open(Section.Catalog); SystemClock.sleep(1_500)
             repeat(12) { if ("Мне повезёт" !in focusWords()) tap(up, 250) }

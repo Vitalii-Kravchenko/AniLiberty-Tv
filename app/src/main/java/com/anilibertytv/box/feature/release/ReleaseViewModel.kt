@@ -138,6 +138,10 @@ class ReleaseViewModel @Inject constructor(
         viewModelScope.launch {
             _state.filterIsInstance<UiState.Content<ReleaseData>>().collect { covers.remember(it.data.release) }
         }
+        // вышла серия после досмотренной — аниме возвращается в «Продолжить просмотр»
+        viewModelScope.launch {
+            _state.filterIsInstance<UiState.Content<ReleaseData>>().map { it.data.release }.distinctUntilChanged().collect { progress.learnNext(listOf(it)) }
+        }
         // быстрый старт (§14 п.2): серия главной кнопки готовится, пока зритель читает описание
         viewModelScope.launch {
             combine(_state.filterIsInstance<UiState.Content<ReleaseData>>().map { it.data.release }, timecodes) { r, tcs -> playTarget(r, tcs) }
@@ -152,7 +156,7 @@ class ReleaseViewModel @Inject constructor(
     private fun playTarget(r: ReleaseDto, tcs: Map<String, LocalTimecode>): Pair<com.anilibertytv.shared.model.EpisodeDto, Int>? {
         if (r.isBlockedByGeo || r.isBlockedByCopyrights) return null
         val playable = r.episodes.filter { it.hasHls }
-        val cont = com.anilibertytv.shared.progress.ContinueWatching.forRelease(tcs.values.toList(), r.id)
+        val cont = com.anilibertytv.shared.progress.ContinueWatching.forRelease(tcs.values.toList(), r.id, r.episodes)
         val ep = cont?.let { c -> playable.firstOrNull { it.id == c.episodeId } } ?: playable.firstOrNull() ?: return null
         return ep to if (cont != null && !cont.isNext && cont.episodeId == ep.id) cont.positionSec else 0
     }
