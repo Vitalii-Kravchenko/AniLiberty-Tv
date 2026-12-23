@@ -75,6 +75,7 @@ import com.anilibertytv.box.core.designsystem.AppLogoBadge
 import com.anilibertytv.box.core.designsystem.AppType
 import com.anilibertytv.box.core.designsystem.LocalAnimationMode
 import com.anilibertytv.box.core.designsystem.Montserrat
+import com.anilibertytv.shared.catalog.totalFor
 import com.anilibertytv.shared.screensaver.SaverFrame
 import com.anilibertytv.shared.screensaver.SaverItem
 import com.anilibertytv.shared.screensaver.SaverPlan
@@ -340,7 +341,7 @@ private fun ItemText(item: SaverItem, showSource: Boolean, maxTextHeight: Dp, fr
         else {
             if (showSource) Pill(stringResource(sourceLabel(item.source)), filled = true)
             item.episode?.let { ep ->
-                val total = item.episodesTotal
+                val total = totalFor(ep.toDoubleOrNull() ?: 0, item.episodesTotal)
                 Pill(
                     if (total != null) stringResource(R.string.saver_episode_of, ep, total) else stringResource(R.string.saver_episode, ep),
                     filled = false,

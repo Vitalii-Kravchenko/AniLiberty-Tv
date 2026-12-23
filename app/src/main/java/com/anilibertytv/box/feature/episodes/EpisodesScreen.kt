@@ -88,6 +88,7 @@ import com.anilibertytv.box.core.util.UiState
 import com.anilibertytv.box.feature.common.ErrorState
 import com.anilibertytv.box.navigation.EpisodesRoute
 import com.anilibertytv.box.navigation.PlayerRoute
+import com.anilibertytv.shared.catalog.totalFor
 import com.anilibertytv.shared.api.AniLibertyApi
 import com.anilibertytv.shared.image.ImageUrlResolver
 import com.anilibertytv.shared.model.EpisodeDto
@@ -330,8 +331,8 @@ fun EpisodesContent(
                         }
                         if (r != null) {
                             Spacer(Modifier.height(4.dp))
-                            val total = r.episodesTotal
-                            val count = if (total != null && total > 0) stringResource(R.string.fmt_of, released.size.toString(), total.toString()) else Format.episodes(res, released.size)
+                            val total = totalFor(released.size, r.episodesTotal)
+                            val count = if (total != null) stringResource(R.string.fmt_of, released.size.toString(), total.toString()) else Format.episodes(res, released.size)
                             Text("${r.name.main} · $count", style = AppType.BodyL, color = AppColors.Muted, maxLines = 2, overflow = TextOverflow.Ellipsis)
                             Spacer(Modifier.height(14.dp))
                             FlowRow(

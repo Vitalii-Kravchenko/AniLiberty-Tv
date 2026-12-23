@@ -86,6 +86,7 @@ import coil3.compose.AsyncImage
 import com.anilibertytv.box.core.designsystem.AllTile
 import com.anilibertytv.box.feature.team.MemberSheet
 import com.anilibertytv.box.feature.team.ReleaseTeam
+import com.anilibertytv.shared.catalog.totalFor
 import com.anilibertytv.shared.model.MemberDto
 import com.anilibertytv.box.core.designsystem.AppButton
 import com.anilibertytv.box.core.designsystem.AppColors
@@ -666,7 +667,7 @@ private fun Episodes(
     var range by rememberSaveable { mutableIntStateOf(0) }
     val shown = chunks.getOrElse(range) { chunks.first() }
     Column(modifier) {
-        val total = r.episodesTotal
+        val total = totalFor(r.episodes.size, r.episodesTotal)
         RowHeader(stringResource(R.string.release_episodes), if (total != null) stringResource(R.string.fmt_of, r.episodes.size.toString(), total.toString()) else Format.episodes(LocalResources.current, r.episodes.size))
         if (chunks.size > 1) {
             Spacer(Modifier.height(10.dp))

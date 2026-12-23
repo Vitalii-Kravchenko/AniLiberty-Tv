@@ -69,6 +69,7 @@ import com.anilibertytv.box.feature.release.collectionName
 import com.anilibertytv.box.navigation.OnPageStart
 import com.anilibertytv.box.navigation.PlayerRoute
 import com.anilibertytv.box.navigation.RailItem
+import com.anilibertytv.shared.catalog.totalFor
 import com.anilibertytv.shared.account.FavoriteFilter
 import com.anilibertytv.shared.account.FavoriteRefs
 import com.anilibertytv.shared.account.FavoriteSort
@@ -263,7 +264,7 @@ fun MyContent(
                     loadingMore = st.loading, moreError = st.error != null, onRetryMore = actions.retry, onNearEnd = actions.loadMore, enterFirst = true, back = restore.takeIf { returning },
                 ) { r, i, w ->
                     val m = items[i]
-                    val total = r.episodesTotal?.takeIf { it > 0 }
+                    val total = totalFor(m.lastNumber ?: 0, r.episodesTotal)
                     GridPoster(
                         title = r.name.main,
                         poster = ImageUrlResolver.resolve(r.poster?.best()),

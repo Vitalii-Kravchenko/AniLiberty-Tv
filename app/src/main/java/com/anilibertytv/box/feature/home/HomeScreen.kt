@@ -5,6 +5,7 @@ import com.anilibertytv.box.feature.common.OfflineBadge
 import com.anilibertytv.box.feature.genres.FranchiseCard
 import com.anilibertytv.box.feature.genres.GenreTile
 import com.anilibertytv.box.feature.genres.years
+import com.anilibertytv.shared.catalog.totalFor
 import com.anilibertytv.shared.model.FranchiseDto
 import com.anilibertytv.shared.model.GenreDto
 import com.anilibertytv.box.core.datastore.HomeRow
@@ -851,7 +852,7 @@ private fun ScheduleCard(s: ScheduleItemDto, onOpen: (String) -> Unit, modifier:
     val r = s.release
     val published = s.publishedEpisode?.number
     val next = s.nextEpisodeNumber
-    val total = r.episodesTotal
+    val total = totalFor(next ?: 0, r.episodesTotal)
     val label = when {
         published != null -> listOfNotNull(
             Format.relativeDay(LocalResources.current, s.publishedEpisode?.publishedAt)?.let { stringResource(R.string.home_latest_label, published, it) },
@@ -925,12 +926,13 @@ fun metaOf(res: Resources, r: ReleaseDto, extra: String? = null): AnnotatedStrin
 
 /** «5 из 12 эпизодов», «12 эпизодов» или «5 эпизод» (с цифры: строка может начинаться с него). */
 fun episodesOf(res: Resources, r: ReleaseDto): String? {
-    val last = r.latestEpisode?.number ?: r.episodes.maxByOrNull { it.ordinal }?.number
-    val total = r.episodesTotal
+    val last = r.latestEpisode ?: r.episodes.maxByOrNull { it.ordinal }
+    val total = totalFor(last?.ordinal ?: 0, r.episodesTotal)
+    val all = r.episodesTotal?.let { maxOf(it, r.episodes.size) } ?: 0
     return when {
-        last != null && total != null -> res.getString(R.string.fmt_of, last, Format.episodes(res, total))
-        total != null -> Format.episodes(res, total)
-        last != null -> res.getString(R.string.episode_n_lower, last)
+        last != null && total != null -> res.getString(R.string.fmt_of, last.number, Format.episodes(res, total))
+        all > 0 -> Format.episodes(res, all)
+        last != null -> res.getString(R.string.episode_n_lower, last.number)
         else -> null
     }
 }

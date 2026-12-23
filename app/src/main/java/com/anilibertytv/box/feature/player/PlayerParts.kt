@@ -125,6 +125,7 @@ import com.anilibertytv.box.core.designsystem.ProgressLine
 import com.anilibertytv.box.core.designsystem.rememberInteractions
 import com.anilibertytv.box.core.qr.QrCode
 import com.anilibertytv.box.core.util.Format
+import com.anilibertytv.shared.catalog.totalFor
 import com.anilibertytv.shared.image.ImageUrlResolver
 import com.anilibertytv.shared.model.EpisodeDto
 import com.anilibertytv.shared.model.ReleaseDto
@@ -902,14 +903,14 @@ fun EpisodesPanel(
             runCatching { currentFocus.requestFocus() }
         }
     }
-    val total = ui.release?.episodesTotal ?: 0
+    val total = totalFor(eps.size, ui.release?.episodesTotal) ?: eps.size
     SidePanel(420.dp, shown, modifier) {
         Column(Modifier.fillMaxSize().padding(top = AppDimens.SafeV + 16.dp)) {
             Row(Modifier.padding(horizontal = 24.dp), verticalAlignment = Alignment.CenterVertically) {
                 Column(Modifier.weight(1f)) {
                     Text(stringResource(R.string.player_episodes), style = AppType.H1, maxLines = 1)
                     Spacer(Modifier.height(4.dp))
-                    val count = stringResource(R.string.fmt_of, (current + 1).toString(), (if (total > 0) total else eps.size).toString())
+                    val count = stringResource(R.string.fmt_of, (current + 1).toString(), total.toString())
                     Text(
                         listOfNotNull(ui.release?.name?.main, count).joinToString(" · "),
                         style = AppType.Body, color = AppColors.Muted, maxLines = 1, overflow = TextOverflow.Ellipsis,

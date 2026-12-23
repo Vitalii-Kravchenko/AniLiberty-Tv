@@ -50,6 +50,7 @@ import androidx.compose.ui.platform.LocalResources
 import com.anilibertytv.box.core.account.LibraryRepository
 import com.anilibertytv.box.core.account.SessionRepository
 import com.anilibertytv.box.core.datastore.UiPrefs
+import com.anilibertytv.shared.catalog.totalFor
 import com.anilibertytv.shared.account.CollectionType
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.combine
@@ -352,10 +353,10 @@ private fun releasedAt(item: ScheduleItemDto): List<String> {
 private fun scheduleLabel(item: ScheduleItemDto): Pair<String?, Boolean> {
     val published = item.publishedEpisode?.ordinal?.toInt()
     val next = item.nextEpisodeNumber
-    val total = item.release.episodesTotal
+    val total = totalFor(next ?: 0, item.release.episodesTotal)
     return when {
         published != null && published > 0 -> stringResource(R.string.schedule_released, published) to true
-        next != null && next > 0 && total != null && total > 0 -> stringResource(R.string.schedule_waiting, next, total) to false
+        next != null && next > 0 && total != null -> stringResource(R.string.schedule_waiting, next, total) to false
         next != null && next > 0 -> stringResource(R.string.schedule_waiting_open, next) to false
         item.fullSeasonReleased -> stringResource(R.string.schedule_complete) to false
         else -> null to false
