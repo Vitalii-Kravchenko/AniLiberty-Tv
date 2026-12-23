@@ -480,6 +480,19 @@ class TimecodeMergeTest {
         assertFalse(TimecodeMerge.remoteWins(local("e", 10), r, pending = false))
     }
 
+    /** Место ждало интернета на телевизоре, а с телефона ушли дальше: побеждает телефон — но только если дальше. */
+    @Test fun phoneWinsOverOldPending() {
+        val day = 86_400_000L
+        fun wins(local: LocalTimecode, sec: Int, watched: Boolean = false, at: Long? = day) =
+            TimecodeMerge.remoteWins(local, RemoteTimecode("e", sec, watched, updatedAtMs = at), pending = true)
+        assertTrue(wins(local("e", 600, at = 1000), 1100))
+        assertTrue(wins(local("e", 600, at = 1000), 1400, watched = true), "досмотрели")
+        assertFalse(wins(local("e", 600, at = 1000), 300), "ближе, чем у нас")
+        assertFalse(wins(local("e", 600, at = day - 60_000), 1100), "та же минута: ответ ещё старый")
+        assertFalse(wins(local("e", 600, at = 1000), 1100, at = null), "без даты")
+        assertFalse(wins(local("e", 1395, at = 1000), 1100), "у нас досмотрена")
+    }
+
     /** Своя же запись вернулась с сервера: время просмотра остаётся, другое место — берём целиком. */
     @Test fun ownRecordKeepsWatchTime() {
         val old = local("e", 500, at = 1000)

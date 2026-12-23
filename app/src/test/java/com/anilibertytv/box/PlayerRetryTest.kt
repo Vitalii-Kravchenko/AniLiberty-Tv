@@ -282,7 +282,8 @@ class PlayerRetryTest {
         until("серия") { vm.player.value?.currentMediaItem != null }
         vm.player.value!!.seekTo(600_000)
         vm.onStop()
-        until("прогресс в аккаунте") { sent.any { "\"time\":600" in it } }
+        // и очередь пуста: пока ответ не пришёл, место на приставке ещё считается новее
+        until("прогресс в аккаунте") { sent.any { "\"time\":600" in it } && runBlocking { db.pending().all() }.isEmpty() }
         phone = fromPhone(1100)
         com.anilibertytv.box.core.util.Freshness.clock = { System.currentTimeMillis() + 10 * 60_000 }
         try {

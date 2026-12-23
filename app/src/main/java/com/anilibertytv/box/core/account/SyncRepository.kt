@@ -163,7 +163,20 @@ class SyncRepository(
         val now = withTimeoutOrNull(SESSION_WAIT_MS) { session.session.first { it !is Session.Unknown } }
         if (now?.isUser != true) return@withLock true
         // база не читается (нет места на диске) — попробуем в другой раз
-        val all = runCatching { pending.all() }.getOrNull() ?: return@withLock false
+        var all = runCatching { pending.all() }.getOrNull() ?: return@withLock false
+        // ждало долго (не было интернета): серию могли досмотреть с телефона — сначала узнаём,
+        // иначе наше старое место легло бы поверх нового
+        val old = System.currentTimeMillis() - TimecodeMerge.CLOCK_SLACK_MS
+        if (all.any { !it.deleted && it.queuedAt < old }) {
+            try {
+                pullRecent()
+            } catch (e: CancellationException) {
+                throw e
+            } catch (_: Exception) {
+                // не ответил — своё место важнее
+            }
+            all = runCatching { pending.all() }.getOrNull() ?: return@withLock false
+        }
         if (all.isEmpty()) return@withLock true
         val sentAt = all.maxOf { it.queuedAt }
         val (deleted, saved) = all.partition { it.deleted }
@@ -282,6 +295,7 @@ class SyncRepository(
                     nextEpisodeId = next?.id ?: old?.nextEpisodeId,
                     nextEpisodeNumber = next?.number ?: old?.nextEpisodeNumber,
                 ),
+                h.episodeId in waiting, now,
             )
         }
     }
@@ -307,8 +321,12 @@ class SyncRepository(
         }
     }
 
-    /** Записать пришедшее из аккаунта; ничего не изменилось — базу и экраны не трогаем. */
-    private suspend fun keep(old: LocalTimecode?, new: LocalTimecode) {
+    /**
+     * Записать пришедшее из аккаунта; ничего не изменилось — базу и экраны не трогаем. Наше место ждало
+     * отправки ([waiting]) — больше не ждёт, если только после [askedAt] серию не включили снова.
+     */
+    private suspend fun keep(old: LocalTimecode?, new: LocalTimecode, waiting: Boolean, askedAt: Long) {
+        if (waiting) pending.deleteSent(listOf(new.episodeId), askedAt)
         val merged = TimecodeMerge.merged(old, new)
         if (merged != old) progress.saveFromAccount(merged)
     }
@@ -316,6 +334,7 @@ class SyncRepository(
     /** Прогресс эпизодов релиза из аккаунта (страница релиза, «Все эпизоды»): один запрос. */
     suspend fun pullRelease(release: ReleaseDto) {
         if (!isUser || release.episodes.isEmpty()) return
+        val now = System.currentTimeMillis()
         val before = pending.ids()
         val views = account.releaseTimecodes(release.id)
         pulled.getOrPut(release.id) { Freshness(PULL_INTERVAL_MS) }.loaded()
@@ -323,7 +342,6 @@ class SyncRepository(
         val eps = PlaybackRules.ordered(release.episodes)
         val local = progress.getAll(views.map { it.episodeId })
         val waiting = (before + pending.ids()).toSet()
-        val now = System.currentTimeMillis()
         for (v in views) {
             val i = eps.indexOfFirst { it.id == v.episodeId }
             if (i < 0) continue
@@ -353,6 +371,7 @@ class SyncRepository(
                     nextEpisodeId = next?.id,
                     nextEpisodeNumber = next?.number,
                 ),
+                v.episodeId in waiting, now,
             )
         }
     }

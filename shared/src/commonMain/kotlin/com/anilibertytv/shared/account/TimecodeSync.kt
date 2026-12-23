@@ -61,13 +61,25 @@ object TimecodeMerge {
 
     /**
      * Нужно ли заменить локальную запись присланной из аккаунта.
-     * Пока локальное изменение ждёт отправки ([pending]), оно новее — его не трогаем.
+     * Пока локальное изменение ждёт отправки ([pending]), оно новее — его не трогаем, если только
+     * с тех пор не досмотрели дальше на другом устройстве.
      */
     fun remoteWins(local: LocalTimecode?, remote: RemoteTimecode, pending: Boolean): Boolean {
-        if (pending) return false
+        if (pending) return local != null && wentFurther(local, remote)
         if (local == null) return true
         remote.updatedAtMs?.let { return it >= local.updatedAtMs }
         return local.watched != remote.watched || local.positionSec != remote.positionSec
+    }
+
+    /**
+     * Телевизор был без интернета, место ждало отправки, а серию досмотрели с телефона. Запас по времени —
+     * на расхождение часов приставки с сервером; место ближе прежнего не берём: своё не теряется.
+     */
+    private fun wentFurther(local: LocalTimecode, remote: RemoteTimecode): Boolean {
+        val at = remote.updatedAtMs ?: return false
+        if (at <= local.updatedAtMs + CLOCK_SLACK_MS) return false
+        if (local.watched || PlaybackRules.isWatched(local.positionSec, local.durationSec)) return false
+        return remote.watched || remote.positionSec > local.positionSec + POSITION_SLACK_SEC
     }
 
     /**
@@ -87,6 +99,9 @@ object TimecodeMerge {
 
     /** Разница меньше этой — та же точка (сервер сам пропускает частые повторы). */
     private const val POSITION_SLACK_SEC = 5
+
+    /** Запись, прождавшая отправки дольше, могла устареть. */
+    const val CLOCK_SLACK_MS = 120_000L
 }
 
 fun LocalTimecode.toUpload(): TimecodeUpload = TimecodeUpload(

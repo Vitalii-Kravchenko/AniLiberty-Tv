@@ -227,6 +227,24 @@ class OfflineAccountTest {
         assertEquals("после неудачи", 3, asked.get())
     }
 
+    /** Вчера смотрели без интернета до 10:00, сегодня с телефона — до 18:20: наше старое место поверх не ложится. */
+    @Test fun oldQueueDoesNotOverwritePhone() = runBlocking {
+        val yesterday = System.currentTimeMillis() - 20 * 60 * 60_000L
+        fun item(id: String, sec: Int, hoursAgo: Long) = """{"release_episode_id":"$id","time":$sec,"is_watched":false,"updated_at":"${
+            java.time.Instant.ofEpochMilli(System.currentTimeMillis() - hoursAgo * 60 * 60_000)}","release_episode":{"id":"$id","ordinal":1,"duration":1400,"release_id":9,"release":{"id":9,"alias":"alias","name":{"main":"Аниме"}}}}"""
+        for (id in listOf("a", "b")) {
+            db.timecodes().upsert(com.anilibertytv.box.core.database.TimecodeEntity.from(code(id, yesterday)))
+            db.pending().upsert(listOf(com.anilibertytv.box.core.database.PendingTimecodeEntity(id, 600, false, yesterday)))
+        }
+        // «a» с телефона ушла дальше, «b» смотрели ещё до телевизора
+        history = "[${item("a", 1100, 2)},${item("b", 300, 40)}]"
+        Launch().sync.flush()
+        until("очередь пуста") { db.pending().all().isEmpty() }
+        assertEquals(1100, progress.get("a")?.positionSec)
+        assertEquals(600, progress.get("b")?.positionSec)
+        assertEquals("ушло только своё", listOf("POST b"), sent.toList())
+    }
+
     /** ♥ поставили с телефона, а приложение живёт в памяти со вчера. */
     @Test fun heartFromPhoneAppearsWithoutRestart() = runBlocking {
         val app = Launch()
