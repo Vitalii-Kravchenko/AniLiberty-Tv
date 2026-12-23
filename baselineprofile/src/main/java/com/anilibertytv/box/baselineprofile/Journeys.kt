@@ -44,7 +44,7 @@ internal enum class Section(val label: String, val ready: BySelector) {
     Genres("Жанры", By.textContains("Франшизы")),
     Settings("Настройки", By.text("Сеть и зеркала")),
     // после входа на этом месте профиль
-    Login("Войти", By.text(Pattern.compile("Войти в аккаунт|Выйти из аккаунта"))),
+    Login("Войти", By.text(Pattern.compile("Войти в аккаунт|Сменить никнейм"))),
 }
 
 /** Ждём экран; не появился — падаем и называем, что на экране вместо него. */

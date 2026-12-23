@@ -4,7 +4,6 @@ import com.anilibertytv.box.feature.common.StartOver
 import com.anilibertytv.box.feature.common.keepErrorWhileLoading
 import com.anilibertytv.box.feature.common.rememberTvGridState
 import kotlinx.coroutines.delay
-import android.view.KeyEvent as NativeKeyEvent
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.BorderStroke
@@ -92,6 +91,7 @@ import com.anilibertytv.box.core.designsystem.requestFocusAfterFrame
 import com.anilibertytv.box.core.designsystem.rememberInteractions
 import com.anilibertytv.box.core.util.UiState
 import com.anilibertytv.box.feature.common.ErrorState
+import com.anilibertytv.box.feature.common.PhysicalKeys
 import com.anilibertytv.box.feature.common.GridSkeleton
 import com.anilibertytv.box.feature.common.ReleaseGrid
 import com.anilibertytv.box.feature.common.ReleaseGridCard
@@ -240,13 +240,22 @@ fun SearchContent(
     }
     BackHandler(enabled = systemMode) { leaveSystem(toResults = false) }
 
+    val physical = remember { PhysicalKeys() }
     BoxWithConstraints(Modifier.fillMaxSize()) {
     // клавиатура — около половины экрана, но на широких экранах не шире 480 dp: остальное — результатам
     val leftW = (maxWidth * (if (large) 0.52f else 0.47f)).coerceAtMost(if (large) 560.dp else 480.dp)
     Row(
         Modifier
             .fillMaxSize()
-            .onPreviewKeyEvent { e -> !systemMode && typePhysical(e.nativeKeyEvent, actions) },
+            .onPreviewKeyEvent { e ->
+                // Enter после набранного — к результатам, как «Готово» системной клавиатуры
+                physical.typed(e.nativeKeyEvent, systemMode, actions::onKey) {
+                    if (focusTarget != null && runCatching { restore.requestFocus() }.isSuccess) {
+                        actions.remember()
+                        physical.done()
+                    }
+                }
+            },
     ) {
         Box(Modifier.fillMaxHeight().width(leftW)) {
             Box(
@@ -345,24 +354,6 @@ fun SearchContent(
         )
         VoiceUi.Idle -> Unit
     }
-}
-
-/** Символы, которые печатает физическая клавиатура (кроме букв и цифр). */
-private const val PUNCTUATION = " -._@!?#\$%&*()+=/\\:;,\"'<>[]{}~"
-
-/** USB- или Bluetooth-клавиатура и цифры пульта печатают прямо в поле (§3.6). */
-private fun typePhysical(n: NativeKeyEvent, actions: SearchActions): Boolean {
-    if (n.action != NativeKeyEvent.ACTION_DOWN) return false
-    if (n.keyCode == NativeKeyEvent.KEYCODE_DEL) {
-        actions.onKey(KeyboardEvent.Backspace(1))
-        return true
-    }
-    val code = n.unicodeChar
-    if (code == 0) return false
-    val c = code.toChar()
-    if (!c.isLetterOrDigit() && c !in PUNCTUATION) return false
-    actions.onKey(KeyboardEvent.Type(c))
-    return true
 }
 
 /**

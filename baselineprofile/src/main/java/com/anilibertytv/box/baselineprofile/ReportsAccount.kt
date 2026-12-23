@@ -8,6 +8,7 @@ import androidx.test.uiautomator.Until
 import org.junit.Test
 import org.junit.runner.RunWith
 import java.util.regex.Pattern
+import kotlin.math.abs
 
 /** Вопросы серверу аккаунта (`.github/scripts/fake_account.py`) и вход — общее для обеих проверок аккаунта. */
 private class AccountServer(private val send: (String) -> Unit, private val read: () -> String) {
@@ -45,6 +46,18 @@ class ReportsAccount : ReportsVideo() {
     private fun choose(text: String) {
         val o = checkNotNull(top(text)) { "нет «$text»: ${texts().take(40)}" }
         check(goTo(o.visibleBounds)) { "не дошли до «$text», фокус: ${focusWords()}" }
+        tap(ok, 1_500)
+    }
+
+    /** ↓ по колонке, пока [text] не покажется: ниже края экрана его в дереве нет. */
+    private fun scrollTo(text: String) { repeat(15) { if (top(text) != null) return; tap(down, 500) }; error("не нашли «$text»: ${texts().take(30)}") }
+
+    /** Кнопка окна подтверждения: такая же подпись бывает и на экране под ним. */
+    private fun confirm(title: String, text: String) {
+        need(By.text(title), "вопрос «$title»", 10_000); SystemClock.sleep(700)
+        val at = checkNotNull(top(title)).visibleBounds
+        val b = device.findObjects(By.text(text)).map { it.visibleBounds }.minBy { abs(it.centerX() - at.centerX()) + abs(it.centerY() - at.centerY()) }
+        check(goTo(b)) { "не дошли до «$text» в окне, фокус: ${focusWords()}" }
         tap(ok, 1_500)
     }
 
@@ -142,7 +155,7 @@ class ReportsAccount : ReportsVideo() {
             "рядов: избранное ${fav.size}, «Смотрю» ${col.size}, история ${his.size}"
         }
         item("41.3b", "Каталог: при прокрутке вниз подгружаются новые страницы, фокус не теряется") {
-            home(); scope.open(Section.Catalog); tap(right, 1_000)
+            home(); scope.open(Section.Catalog); tap(right, 1_000); repeat(2) { tap(right) } // мимо фильтров — к карточкам
             val rows = walkDown(16); shot("41.3b-catalog")
             check(rows.size == 16 && rows.distinct().size == 16) { "рядов ${rows.size}: ${rows.map { it.take(30) }}" }
             "16 рядов, последний «${rows.last().take(40)}»"
@@ -156,6 +169,7 @@ class ReportsAccount : ReportsVideo() {
         item("43.11", "История: фильтры по периоду и статусу") {
             home(); my("История")
             fun marks() = texts().filter { it.startsWith("Эпизод ") && " · " in it }
+            tap(up, 700)
             choose("Все эпизоды"); choose("Не досмотрены"); SystemClock.sleep(3_000)
             val half = server.ask("asked history"); val a = marks(); shot("43.11-unwatched")
             check("status=unwatched" in half && a.isNotEmpty() && a.none { "просмотрен" in it }) { "$half; $a" }
@@ -188,13 +202,14 @@ class ReportsAccount : ReportsVideo() {
             play(season, last, 500, "серия")
             val at = position()
             device.pressHome()
-            "остановились на $at с, на сервере ${server.until("time $last", "прогресс", 60_000) { seconds(it) >= at - 10 }}"
+            // не по таймеру через 30 с: в фоне Android замораживает приложение раньше
+            "остановились на $at с, на сервере ${server.until("time $last", "прогресс после «Домой»", 12_000) { seconds(it) >= at - 10 }}"
         }
         item("46.1", "Карточка «Продолжить» на главном экране ТВ есть у вошедшего") {
-            SystemClock.sleep(20_000)
-            val cards = sh("content query --uri content://android.media.tv/watch_next_program --projection title").lines().filter { "title=" in it }
-            check(cards.isNotEmpty()) { "карточек нет" }
-            cards.joinToString { it.substringAfter("title=").take(40) }
+            SystemClock.sleep(25_000)
+            val card = checkNotNull(programs().firstOrNull { it.startsWith("c:") }) { "карточки нет" }
+            check(last in card) { "первая карточка — не то, что смотрели: $card" }
+            card.substringBefore(" | content").take(200)
         }
         item("54.3", "Смотрели на другом устройстве — телевизор предлагает продолжить оттуда") {
             stop(); server.ask("watch $last 900"); SystemClock.sleep(2_000)
@@ -240,9 +255,10 @@ class ReportsAccount : ReportsVideo() {
             need(By.text("Никнейм был успешно обновлен!"), "подсказка о никнейме", 15_000)
             check("Сменить никнейм" in focusWords()) { "после сохранения фокус: ${focusWords()}" }
             val ads = server.ask("ads")
+            tap(right, 1_000) // правая колонка
             choose("Показывать видео рекламу")
             val now = server.until("ads", "переключатель рекламы") { it != ads }
-            check(texts().any { it.startsWith("iPhone") }) { "нет другой сессии: ${texts().takeLast(15)}" }
+            scrollTo("Закрыть")
             choose("Закрыть"); choose("Да, закрыть")
             need(By.text("Других активных сессий нет"), "сессия закрыта", 15_000)
             focusOnScreen("после закрытия сессии")
@@ -269,7 +285,7 @@ class ReportsAccount : ReportsVideo() {
         }
         item("54.8", "Выход: «Моё» и карточки главного экрана ТВ пусты, прогресс на телевизоре остался") {
             scope.open(Section.Login); SystemClock.sleep(2_000)
-            choose("Выйти из аккаунта"); shot("54.8-ask"); choose("Выйти из аккаунта")
+            scrollTo("Выйти из аккаунта"); choose("Выйти из аккаунта"); shot("54.8-ask"); confirm("Выйти из аккаунта?", "Выйти из аккаунта")
             check(device.wait(Until.gone(By.text("Сменить никнейм")), 15_000) == true) { "профиль не закрылся: ${texts().take(12)}" }
             SystemClock.sleep(3_000)
             home(); scope.open(Section.My)

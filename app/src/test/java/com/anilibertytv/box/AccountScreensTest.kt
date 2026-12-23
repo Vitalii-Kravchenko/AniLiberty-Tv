@@ -167,6 +167,20 @@ class AccountScreensTest {
         .focus(LoginField.Password)
         .let { f -> "secret12".fold(f) { a, c -> a.onKey(KeyboardEvent.Type(c)) } }
 
+    /** USB-клавиатура: Enter — «Далее» один раз, и его отпускание не печатает букву, что в фокусе. */
+    @Test fun usbKeyboardEnterIsNext() {
+        val h = password()
+        fun type(k: List<Key>) = k.forEach(::key)
+        type(listOf(Key.A, Key.B, Key.Enter))
+        assertEquals("ab" to "", h.form.login.text to h.form.password.text)
+        assertEquals(LoginField.Password, h.form.current)
+        type(listOf(Key.C, Key.D, Key.Enter))
+        assertEquals("cd" to 1, h.form.password.text to h.submitted)
+        // пульт, который шлёт Enter вместо OK: пошли стрелками — Enter нажимает клавишу экрана
+        type(listOf(Key.DirectionRight, Key.Enter))
+        assertEquals("cdw", h.form.password.text)
+    }
+
     @Test fun passwordTypingAndNext() {
         val h = password()
         // стартовый фокус — первая буква клавиатуры, печатает в «Логин»

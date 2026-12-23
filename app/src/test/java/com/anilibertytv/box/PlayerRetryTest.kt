@@ -31,6 +31,8 @@ import com.anilibertytv.shared.mirror.MirrorManager
 import io.ktor.client.engine.mock.MockEngine
 import io.ktor.client.engine.mock.respond
 import io.ktor.http.HttpHeaders
+import io.ktor.http.HttpMethod
+import io.ktor.http.content.OutgoingContent
 import io.ktor.http.headersOf
 import kotlinx.coroutines.runBlocking
 import com.anilibertytv.shared.progress.LocalTimecode
@@ -48,6 +50,7 @@ import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
 import org.robolectric.shadows.ShadowNetworkCapabilities
 import java.time.Duration
+import java.util.concurrent.CopyOnWriteArrayList
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.TimeUnit
 
@@ -65,6 +68,8 @@ class PlayerRetryTest {
     private val probe = CountDownLatch(1)
     private val vasts = CountDownLatch(1)
     private var adsAllowed = false
+    /** Прогресс, который ушёл в аккаунт. */
+    private val sent = CopyOnWriteArrayList<String>()
     /** Место на карточке «Продолжить» главного экрана ТВ; −1 — открыли из приложения. */
     private var card = -1
     /** Место — с карточки телевизора; false — «Продолжить» в самом приложении. */
@@ -74,7 +79,8 @@ class PlayerRetryTest {
     private fun ep(id: String, n: Int) = """{"id":"$id","ordinal":$n,"duration":1400,"hls_720":"https://video.test/$id.m3u8"}"""
     private val client = createHttpClient(
         MockEngine { req ->
-            val body = if (req.url.encodedPath.endsWith("/anime/releases/alias")) """{"id":9,"alias":"alias","episodes":[${ep("a", 1)},${ep("b", 2)}]}""" else "[]"
+            if (req.url.encodedPath.endsWith("/views/timecodes") && req.method == HttpMethod.Post) sent += (req.body as OutgoingContent.ByteArrayContent).bytes().decodeToString()
+            val body = if (req.url.encodedPath.endsWith("/me/profile")) """{"id":7,"nickname":"Animeshnik"}""" else if (req.url.encodedPath.endsWith("/anime/releases/alias")) """{"id":9,"alias":"alias","episodes":[${ep("a", 1)},${ep("b", 2)}]}""" else "[]"
             respond(body, headers = headersOf(HttpHeaders.ContentType, "application/json"))
         },
         "test",
@@ -215,6 +221,20 @@ class PlayerRetryTest {
         vm.onStop()
         run(400)
         assertEquals("место откатилось", 1200, place())
+    }
+
+    /** Свернули кнопкой «Домой»: прогресс уходит в аккаунт сразу, а не через 30 с — в фоне приложение замораживают. */
+    @Test fun homeSendsProgressAtOnce() {
+        runBlocking { AccountStore(context, PlainCipher).setToken("t") }
+        try {
+            card = 300
+            until("серия") { vm.player.value?.currentMediaItem != null }
+            vm.player.value!!.seekTo(600_000)
+            vm.onStop()
+            until("прогресс в аккаунте") { sent.any { "\"time\":600" in it } }
+        } finally {
+            runBlocking { AccountStore(context, PlainCipher).setToken(null) }
+        }
     }
 
     /** Свернули, система закрыла процесс, вернулись: новый плеер из сохранённого состояния. */

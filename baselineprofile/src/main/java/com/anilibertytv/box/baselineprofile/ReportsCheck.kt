@@ -446,6 +446,18 @@ abstract class ReportsVideo : ReportsBase() {
         }
         error("не дошли до «$name», фокус: ${focusWords()}")
     }
+
+    /**
+     * Карточки канала — «ключ | название | подпись | картинка | ссылка»: приложение в сборке для
+     * эмулятора пишет их в журнал. Из TvProvider чужие карточки не прочитать даже из adb shell.
+     */
+    protected fun programs(): List<String> {
+        val lines = sh("logcat -d -v raw -s TvChannel:I").lines().map { it.trim() }
+        val at = lines.indexOfLast { it.startsWith("channel ") }
+        val rows = if (at < 0) emptyList() else lines.drop(at + 1).filter { it.startsWith("card ") }.map { it.removePrefix("card ") }
+        log("канал: ${rows.size} карточек; ${if (rows.isEmpty()) lines.takeLast(3) else rows.take(2)}")
+        return rows
+    }
 }
 
 /** Плеер, продолжение просмотра и карточки на главном экране телевизора. */
@@ -617,18 +629,6 @@ class ReportsPlayer : ReportsVideo() {
             check(abs(focusRect().left - firstAt.left) < 12) { "«$chosen» не первое: ${focusRect()}, первое место $firstAt" }
             "$first, $chosen → «$chosen» первое и в фокусе"
         }
-    }
-
-    /**
-     * Карточки канала — «ключ | название | подпись | картинка | ссылка»: приложение в сборке для
-     * эмулятора пишет их в журнал. Из TvProvider чужие карточки не прочитать даже из adb shell.
-     */
-    private fun programs(): List<String> {
-        val lines = sh("logcat -d -v raw -s TvChannel:I").lines().map { it.trim() }
-        val at = lines.indexOfLast { it.startsWith("channel ") }
-        val rows = if (at < 0) emptyList() else lines.drop(at + 1).filter { it.startsWith("card ") }.map { it.removePrefix("card ") }
-        log("канал: ${rows.size} карточек; ${if (rows.isEmpty()) lines.takeLast(3) else rows.take(2)}")
-        return rows
     }
 
     /** Подпись под карточкой в этом месте экрана. */

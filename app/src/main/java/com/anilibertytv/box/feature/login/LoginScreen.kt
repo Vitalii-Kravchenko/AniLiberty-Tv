@@ -2,7 +2,6 @@ package com.anilibertytv.box.feature.login
 
 import com.anilibertytv.box.core.datastore.KeyboardPref
 import com.anilibertytv.box.core.datastore.LocalInputPrefs
-import android.view.KeyEvent as NativeKeyEvent
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
@@ -86,7 +85,7 @@ import com.anilibertytv.box.feature.common.FieldLabel
 import com.anilibertytv.box.feature.common.InputField
 import com.anilibertytv.box.feature.common.ShowToggle
 import com.anilibertytv.box.feature.common.SideSheet
-import com.anilibertytv.box.feature.common.typePhysical
+import com.anilibertytv.box.feature.common.PhysicalKeys
 import com.anilibertytv.box.feature.search.Caret
 import com.anilibertytv.shared.account.OtpState
 import com.anilibertytv.shared.input.KeyboardTrailing
@@ -295,11 +294,12 @@ fun PasswordContent(form: PasswordForm, actions: PasswordActions) {
     LaunchedEffect(Unit) { if (!system) firstKey.requestFocusAfterFrame() }
     BackHandler(enabled = system) { system = false }
 
+    val physical = remember { PhysicalKeys() }
     BoxWithConstraints(
         Modifier
             .fillMaxSize()
             .background(AppColors.Bg)
-            .onPreviewKeyEvent { e -> !system && typePhysical(e.nativeKeyEvent, actions::onKey, actions::next) },
+            .onPreviewKeyEvent { e -> physical.typed(e.nativeKeyEvent, system, actions::onKey, actions::next) },
     ) {
         val keyboardW = (maxWidth * if (large) 0.5f else 0.46f).coerceAtMost(480.dp)
         Row(

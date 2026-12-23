@@ -77,7 +77,7 @@ import com.anilibertytv.box.core.designsystem.KeyboardEvent
 import com.anilibertytv.box.core.designsystem.TvKeyboard
 import com.anilibertytv.box.core.designsystem.requestFocusAfterFrame
 import com.anilibertytv.box.core.designsystem.rememberInteractions
-import com.anilibertytv.box.feature.common.typePhysical
+import com.anilibertytv.box.feature.common.PhysicalKeys
 import com.anilibertytv.shared.diag.DescribeResult
 import com.anilibertytv.shared.input.KeyboardTrailing
 import kotlinx.coroutines.delay
@@ -111,12 +111,13 @@ internal fun DescribeContent(form: DescribeForm, actions: ReportDescribeActions)
     }
     BackHandler(enabled = system) { leaveSystem() }
 
+    val physical = remember { PhysicalKeys() }
     BoxWithConstraints(
         Modifier
             .fillMaxSize()
             .background(AppColors.Bg)
             // USB-клавиатура печатает прямо в поле, Enter — новая строка
-            .onPreviewKeyEvent { e -> !system && typePhysical(e.nativeKeyEvent, actions::onDescribeKey) { actions.onDescribeKey(KeyboardEvent.Type('\n')) } },
+            .onPreviewKeyEvent { e -> physical.typed(e.nativeKeyEvent, system, actions::onDescribeKey) { actions.onDescribeKey(KeyboardEvent.Type('\n')) } },
     ) {
         val keyboardW = (maxWidth * if (large) 0.5f else 0.46f).coerceAtMost(480.dp)
         Box(

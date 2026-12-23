@@ -26,28 +26,40 @@ fun AppDialog(onDismissRequest: () -> Unit, content: @Composable () -> Unit) {
     // оставался открытым (проверка на эмуляторе, пункт 41.5)
     BackHandler(onBack = onDismissRequest)
     Dialog(onDismissRequest = onDismissRequest, properties = DialogProperties(usePlatformDefaultWidth = false, decorFitsSystemWindows = false)) {
-        HalfBack(onDismissRequest)
+        HalfPress(onDismissRequest)
         CompositionLocalProvider(LocalDensity provides density, content = content)
     }
 }
 
 /**
- * «Назад» нажали, когда кнопки ещё получал экран, а отпустили уже в окне диалога. Android считает
- * «Назад» по отпусканию, но только если то же окно видело и нажатие, — и кнопка пропадала впустую.
+ * Кнопку нажали, когда её ещё получал экран, а отпустили уже в окне диалога.
+ * - «Назад»: Android считает его по отпусканию, но только если то же окно видело и нажатие, — и кнопка
+ *   пропадала впустую. Закрываем сами.
+ * - OK: кнопки срабатывают на отпускание, не спрашивая, где было нажатие. Меню серии открывается, пока
+ *   OK держат, и отпускание тут же нажимало в нём «Отметить просмотренным» (проверка на эмуляторе, 54.4b).
+ *   Такое нажатие — не этому окну: ждём следующего.
  */
 @Composable
-private fun HalfBack(onBack: () -> Unit) {
+private fun HalfPress(onBack: () -> Unit) {
     val window = (LocalView.current.parent as? DialogWindowProvider)?.window ?: return
     val latest by rememberUpdatedState(onBack)
     DisposableEffect(window) {
         val base = window.callback
         window.callback = object : Window.Callback by base {
-            private var pressed = false
+            private var backDown = false
+            private var okDown = false
             override fun dispatchKeyEvent(event: KeyEvent): Boolean {
-                if (event.keyCode == KeyEvent.KEYCODE_BACK) {
-                    if (event.action == KeyEvent.ACTION_DOWN) pressed = true
-                    else if (!pressed && !event.isCanceled) { latest(); return true }
-                    else pressed = false
+                val down = event.action == KeyEvent.ACTION_DOWN
+                when (event.keyCode) {
+                    KeyEvent.KEYCODE_BACK ->
+                        if (down) backDown = true
+                        else if (!backDown && !event.isCanceled) { latest(); return true }
+                        else backDown = false
+                    KeyEvent.KEYCODE_DPAD_CENTER, KeyEvent.KEYCODE_ENTER, KeyEvent.KEYCODE_NUMPAD_ENTER -> {
+                        if (down && event.repeatCount == 0) okDown = true
+                        if (!okDown) return true
+                        if (!down) okDown = false
+                    }
                 }
                 return base.dispatchKeyEvent(event)
             }

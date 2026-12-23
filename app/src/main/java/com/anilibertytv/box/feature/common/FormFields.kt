@@ -217,23 +217,47 @@ internal fun ShowToggle(shown: Boolean, onClick: () -> Unit) {
 /** Символы, которые печатает физическая клавиатура в логин и пароль. */
 private const val PUNCTUATION = " -._@!?#\$%&*()+=/\\:;,\"'<>[]{}~^|`"
 
-/** USB- или Bluetooth-клавиатура печатает прямо в активное поле; Enter — [onEnter] («Далее»). */
-internal fun typePhysical(n: NativeKeyEvent, onKey: (KeyboardEvent) -> Unit, onEnter: () -> Unit): Boolean {
-    if (n.action != NativeKeyEvent.ACTION_DOWN) return false
-    when (n.keyCode) {
-        NativeKeyEvent.KEYCODE_DEL -> {
+/**
+ * USB- или Bluetooth-клавиатура печатает прямо в активное поле. Enter после набранного — «Далее»
+ * ([typed]), и отпускание его экрану не достаётся: оно ещё и нажимало клавишу в фокусе, и в пароле
+ * появлялась лишняя буква. Пошли стрелками — Enter снова обычное OK: так его шлют и некоторые пульты.
+ */
+internal class PhysicalKeys {
+    private var typing = false
+    private var enterDown = false
+
+    /** [system] — печатает системная клавиатура: её «Готово» по Enter тоже кончается отпусканием уже на нашей. */
+    fun typed(n: NativeKeyEvent, system: Boolean, onKey: (KeyboardEvent) -> Unit, onEnter: () -> Unit): Boolean {
+        val enter = n.keyCode == NativeKeyEvent.KEYCODE_ENTER || n.keyCode == NativeKeyEvent.KEYCODE_NUMPAD_ENTER
+        val down = n.action == NativeKeyEvent.ACTION_DOWN
+        if (system) {
+            if (enter) enterDown = down
+            return false
+        }
+        if (enter) {
+            if (!down) return enterDown.also { enterDown = false }
+            // удержание — одно «Далее», а не по одному на каждый повтор
+            if (n.repeatCount > 0) return enterDown
+            enterDown = typing
+            if (typing) onEnter()
+            return enterDown
+        }
+        if (!down) return false
+        if (n.keyCode == NativeKeyEvent.KEYCODE_DEL) {
+            typing = true
             onKey(KeyboardEvent.Backspace(1))
             return true
         }
-        NativeKeyEvent.KEYCODE_ENTER, NativeKeyEvent.KEYCODE_NUMPAD_ENTER -> {
-            onEnter()
-            return true
+        val c = n.unicodeChar.toChar()
+        if (!c.isLetterOrDigit() && c !in PUNCTUATION) {
+            if (!NativeKeyEvent.isModifierKey(n.keyCode)) typing = false
+            return false
         }
+        typing = true
+        onKey(KeyboardEvent.Type(c))
+        return true
     }
-    val code = n.unicodeChar
-    if (code == 0) return false
-    val c = code.toChar()
-    if (!c.isLetterOrDigit() && c !in PUNCTUATION) return false
-    onKey(KeyboardEvent.Type(c))
-    return true
+
+    /** Ввод закончен: следующий Enter — уже OK. */
+    fun done() { typing = false }
 }

@@ -952,6 +952,8 @@ class PlayerViewModel @Inject constructor(
             playAfterStart = p.playWhenReady
         }
         saveNow()
+        // таймер очереди (30 с) в фоне может и не сработать: Android замораживает приложение раньше
+        sync.flushSoon()
         rememberPlace()
         releasePlayer()
         // декодер кадров для перемотки в фоне ни к чему: чем меньше занимаем, тем реже нас закрывают
