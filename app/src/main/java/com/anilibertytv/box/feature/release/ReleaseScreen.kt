@@ -99,6 +99,8 @@ import com.anilibertytv.box.core.designsystem.HeroBackdrop
 import com.anilibertytv.box.core.designsystem.LocalDpadHold
 import com.anilibertytv.box.core.designsystem.NoAutoScroll
 import com.anilibertytv.box.core.designsystem.PivotRow
+import com.anilibertytv.box.core.designsystem.RowEntry
+import com.anilibertytv.box.core.designsystem.RowInMap
 import com.anilibertytv.box.core.designsystem.rememberRowEntry
 import com.anilibertytv.box.core.designsystem.PosterCard
 import com.anilibertytv.box.core.designsystem.Skeleton
@@ -276,13 +278,25 @@ private fun ReleaseLoaded(
         revealJob[0] = scope.launch { list.animateScrollToItem(0, offset.toInt()) }
     }
 
+    // ряды карточек, которые сейчас на странице: по началу ключа карточки
+    val rowEntries = remember { HashMap<String, RowEntry>() }
     // зритель уже жмёт кнопки — первый фокус больше не трогаем
     var pressed by remember { mutableStateOf(false) }
     LaunchedEffect(Unit) {
         // фокус — туда, где был до плеера; иначе на главную кнопку
-        val ok = lastFocus != null && restore.requestFocusAfterFrame()
-        val target = if (ok) restore else main
-        if (!ok) main.requestFocusAfterFrame()
+        val left = lastFocus
+        var target = restore
+        if (left == null || !restore.requestFocusAfterFrame()) {
+            // пока нас не было, «Похожие» сменились (сайт каждый раз советует другие) — фокус остаётся в том же
+            // ряду. Раньше его не было нигде: «Смотреть» — за верхним краем
+            val row = left?.let { rowEntries[it.substringBeforeLast(':')]?.requester }
+            if (row != null && row.requestFocusAfterFrame()) target = row
+            else {
+                target = main
+                if (left != null) list.scrollToItem(0)
+                main.requestFocusAfterFrame()
+            }
+        }
         // страховка (жалоба с приставки, 0.8.11): аниме с главного экрана ТВ — окно в эти же кадры
         // снова получает фокус, и общий запасной путь каркаса мог отдать его первому, что найдёт, —
         // эпизоду. Около секунды, пока зритель ничего не нажал, возвращаем фокус на свою кнопку
@@ -336,7 +350,7 @@ private fun ReleaseLoaded(
                 if (r.episodes.isNotEmpty()) {
                     item(key = "episodes") {
                         Episodes(
-                            r, timecodes, focusMod = ::focusMod,
+                            r, timecodes, focusMod = ::focusMod, entries = rowEntries,
                             onPlay = { ep -> onPlay(PlayerRoute(key, ep.id)) },
                             onMenu = { menuFor = it },
                             modifier = Modifier.padding(top = 8.dp).then(revealArea("episodes")),
@@ -356,7 +370,7 @@ private fun ReleaseLoaded(
                 }
                 item(key = "more") {
                     More(
-                        data, focusMod = ::focusMod, onOpenRelease = onOpenRelease, onFranchise = onFranchise,
+                        data, focusMod = ::focusMod, entries = rowEntries, onOpenRelease = onOpenRelease, onFranchise = onFranchise,
                         rowModifier = { k -> revealArea(k) },
                         modifier = Modifier.padding(top = AppDimens.RowGap).then(
                             if (data.franchise == null && data.similar.isEmpty()) revealArea("more") else Modifier,
@@ -675,6 +689,7 @@ private fun Episodes(
     r: ReleaseDto,
     timecodes: Map<String, LocalTimecode>,
     focusMod: (String) -> Modifier,
+    entries: MutableMap<String, RowEntry>,
     onPlay: (EpisodeDto) -> Unit,
     onMenu: (EpisodeDto) -> Unit,
     modifier: Modifier,
@@ -699,6 +714,7 @@ private fun Episodes(
         Spacer(Modifier.height(4.dp))
         // своя прокрутка у каждого диапазона: иначе после 40-й серии «51–100» начинался с 90-й
         val entry = key(range) { rememberRowEntry() }
+        RowInMap(entries, "ep", entry)
         PivotRow(pivot = AppDimens.SafeH, entry = entry) {
             LazyRow(
                 state = entry.state,
@@ -753,6 +769,7 @@ private fun RangeChip(text: String, selected: Boolean, onClick: () -> Unit) {
 private fun More(
     data: ReleaseData,
     focusMod: (String) -> Modifier,
+    entries: MutableMap<String, RowEntry>,
     onOpenRelease: (String) -> Unit,
     onFranchise: (String) -> Unit,
     modifier: Modifier,
@@ -772,6 +789,7 @@ private fun More(
                     fr?.name,
                     all.ifEmpty { parts },
                     focusMod,
+                    entries,
                     onOpenRelease,
                     current = r.id,
                     label = { x -> if (x.id == r.id) listOf(here) else partLabel(x) },
@@ -789,7 +807,7 @@ private fun More(
                 }
             }
             if (data.similar.isNotEmpty()) {
-                PosterRow(stringResource(R.string.release_similar), null, data.similar, focusMod, onOpenRelease, modifier = rowModifier("similarRow"))
+                PosterRow(stringResource(R.string.release_similar), null, data.similar, focusMod, entries, onOpenRelease, modifier = rowModifier("similarRow"))
             }
             val nothingFocusable = parts.isEmpty() && data.similar.isEmpty()
             if (nothingFocusable) Spacer(Modifier.height(1.dp))
@@ -807,6 +825,7 @@ private fun PosterRow(
     subtitle: String?,
     items: List<ReleaseDto>,
     focusMod: (String) -> Modifier,
+    entries: MutableMap<String, RowEntry>,
     onOpen: (String) -> Unit,
     current: Int? = null,
     label: (ReleaseDto) -> List<String> = { emptyList() },
@@ -817,6 +836,7 @@ private fun PosterRow(
         RowHeader(title, subtitle)
         Spacer(Modifier.height(4.dp))
         val entry = rememberRowEntry()
+        RowInMap(entries, title, entry)
         PivotRow(pivot = AppDimens.SafeH, entry = entry) {
             LazyRow(
                 state = entry.state,

@@ -1,11 +1,12 @@
 package com.anilibertytv.box.feature.search
 
+import com.anilibertytv.box.core.designsystem.FocusMemory
+import com.anilibertytv.box.feature.common.returnFocus
 import com.anilibertytv.box.feature.common.StartOver
 import com.anilibertytv.box.feature.common.keepErrorWhileLoading
 import com.anilibertytv.box.feature.common.rememberTvGridState
 import kotlinx.coroutines.delay
 import androidx.activity.compose.BackHandler
-import androidx.compose.animation.core.tween
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.focusGroup
@@ -77,7 +78,6 @@ import androidx.tv.material3.Icon
 import androidx.tv.material3.Surface
 import androidx.tv.material3.Text
 import com.anilibertytv.box.R
-import com.anilibertytv.box.core.designsystem.AppButton
 import com.anilibertytv.box.core.designsystem.AppColors
 import com.anilibertytv.box.core.designsystem.AppDimens
 import com.anilibertytv.box.core.designsystem.AppIcons
@@ -220,7 +220,15 @@ fun SearchContent(
     }
 
 
-    LaunchedEffect(Unit) { if (lastFocus != null) restore.requestFocusAfterFrame() }
+    // здесь место фокуса — состояние: от него зависит, куда ведут «Назад» и Enter с клавиатуры
+    val memory = remember {
+        object : FocusMemory<Int>(null) {
+            override var value: Int?
+                get() = lastFocus
+                set(v) { lastFocus = v }
+        }
+    }
+    returnFocus(memory, shown.map { it.id }, gridState, restore, otherwise = firstKey, first = false)
     // «Поиск» выбран в меню (§4.2): фокус на первую букву
     OnPageStart(RailItem.Search) {
         lastFocus = null
@@ -232,7 +240,8 @@ fun SearchContent(
             firstKey.requestFocusAfterFrame()
         }
     }
-    StartOver(gridState, results.query)
+    // пока ищется, на экране прежнее: сетку не трогаем. После закрытия системой — тоже: место вернётся с фокусом
+    StartOver(gridState, results.query.takeIf { !searching || (it == query && !results.loading) })
 
     // первое Back с клавиатуры — к результатам (§3.6), текст не стирается
     BackHandler(enabled = keyboardFocused && !systemMode && focusTarget != null && voiceUi == VoiceUi.Idle) {
@@ -314,7 +323,8 @@ fun SearchContent(
             Spacer(Modifier.height(4.dp))
             val pad = PaddingValues(start = 24.dp, end = 32.dp, top = GridDimens.FocusRoom, bottom = AppDimens.SafeV + 24.dp)
             val minCols = gridMinColumns(4)
-            val loading = if (searching) results.loading && results.items.isEmpty() else popular is UiState.Loading
+            // набрали вторую букву, а поиск ещё не начался (ждёт 0,4 с) — это тоже «ищем», а не «ничего не нашлось»
+            val loading = if (searching) results.items.isEmpty() && (results.loading || (results.query != query && results.error == null)) else popular is UiState.Loading
             val error = keepErrorWhileLoading(if (searching) results.error else (popular as? UiState.Error)?.message, loading)
             when {
                 error != null && shown.isEmpty() -> Box(Modifier.padding(start = 0.dp)) {

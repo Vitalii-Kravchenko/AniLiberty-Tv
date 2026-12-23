@@ -74,6 +74,9 @@ class RandomRemoteTest {
     private var rev by mutableIntStateOf(0)
     private var offline by mutableStateOf(false)
 
+    /** Приложение закрыла система: экран собирается заново и ещё ждёт данные. */
+    private var cold by mutableStateOf(false)
+
     /** Как в приложении: об изменении Compose узнаёт сразу, а не при следующем нажатии. */
     private fun put(block: () -> Unit) { block(); Snapshot.sendApplyNotifications() }
 
@@ -113,11 +116,23 @@ class RandomRemoteTest {
             if (random.nextInt(3) == 0 && leave.matches(name())) {
                 // спокойный уход и возврат: та же карточка
                 val was = name()
-                val away = random.nextLong(50, 900); put { shown = false }; compose.mainClock.advanceTimeBy(away)
-                put { shown = true }; compose.mainClock.advanceTimeBy(2_500)
+                val away = random.nextLong(50, 900)
+                // пока экрана не было, систему могло не хватить памяти, а данные — смениться
+                val killed = random.nextInt(3) == 0
+                val fresh = changes && random.nextInt(4) == 0
+                val wait = if (killed) random.nextLong(16, 1_500) else 0
+                put { shown = false }; compose.mainClock.advanceTimeBy(away)
+                if (killed) put { cold = true }
+                if (fresh) put { rev += random.nextInt(1, 6) }
+                put { shown = true }
+                if (killed) { compose.mainClock.advanceTimeBy(wait); put { cold = false } }
+                compose.mainClock.advanceTimeBy(2_500)
+                val how = (if (killed) "закрыла система, ждали $wait, " else "") + (if (fresh) "данные новые, " else "") + "уход $away"
                 val foc = compose.onAllNodes(isFocused()).fetchSemanticsNodes().size
-                if (foc != 1) bad += "№$round после возврата на «$was» фокуса $foc" else if (name() != was) bad += "№$round после возврата с «$was» фокус на «${name()}» (уход $away мс)"
-                if (foc != 1) return@repeat
+                if (foc != 1) { bad += "№$round после возврата на «$was» фокуса $foc ($how)"; return@repeat }
+                if (!fresh && name() != was) bad += "№$round после возврата с «$was» фокус на «${name()}» ($how)"
+                val n = compose.onNode(isFocused()).fetchSemanticsNode(); val b = n.boundsInRoot
+                if (b.height < n.size.height - 4 || b.width < n.size.width - 4) bad += "№$round после возврата с «$was» карточка «${name()}» видна не вся ($how)"
                 from = name()
             }
             repeat(random.nextInt(2, 10)) {
@@ -152,6 +167,10 @@ class RandomRemoteTest {
 
     private val many = (0 until 90).map { i -> Samples.others[i % Samples.others.size].copy(id = 1000 + i, alias = "h$i", name = NameDto(if (i % 5 == 0) "Очень длинное название аниме номер $i для двух строк" else "Аниме $i")) }
 
+    private fun <T> content(data: T): UiState<T> = if (cold) UiState.Loading else UiState.Content(data)
+    private fun <T> paged(items: List<T>, total: Int, end: Boolean = false, loading: Boolean = false) =
+        if (cold) PagedState() else PagedState(items, total = total, loading = loading, end = end)
+
     @Composable private fun Home() {
         val r = rev
         val d = remember(r, offline) {
@@ -159,7 +178,7 @@ class RandomRemoteTest {
             a.copy(latest = many.drop(r % 7).take(14), recommended = many.drop(30 + r % 3).take(12), today = a.today.drop(r % 2), offline = offline)
         }
         val c = remember(r) { if (r % 4 == 3) emptyList() else Samples.continueItems.let { it.drop(r % 3) + it.take(r % 3) } }
-        HomeContent(UiState.Content(d), c, r % 5 < 2, {}, newEpisodes = if (r % 2 == 0) many.take(5) else emptyList(), favoriteUpdates = many.drop(50).take(r % 6))
+        HomeContent(content(d), c, r % 5 < 2, {}, newEpisodes = if (r % 2 == 0) many.take(5) else emptyList(), favoriteUpdates = many.drop(50).take(r % 6))
     }
     @Test fun home() = check { Home() }
     @Test fun homeStill() = check(changes = false, seed0 = 8) { Home() }
@@ -170,25 +189,25 @@ class RandomRemoteTest {
             .flatMap { (role, n) -> (1..n).map { MemberDto("${role.first}:$it", ValueDto(role.first, role.second), "${role.second} $it") } }
         val fr = FranchiseDto(id = "f1", name = "Ночь дурака", totalReleases = 6, releases = (listOf(Samples.release) + many.take(5)).mapIndexed { i, r -> FranchiseReleaseDto(sortOrder = i, releaseId = r.id, release = r) })
         val eps = (1..70 + rev % 3).map { Samples.episodes[0].copy(id = "m$it", name = "Серия $it", ordinal = it.toDouble(), sortOrder = it) }
-        val data = Samples.releaseData.copy(release = Samples.release.copy(members = members, episodes = eps, episodesTotal = 80), franchise = fr, similar = many.drop(10).take(9), offline = offline)
-        ReleaseContent(UiState.Content(data), Samples.timecodes, {})
+        val data = Samples.releaseData.copy(release = Samples.release.copy(members = members, episodes = eps, episodesTotal = 80), franchise = fr, similar = many.drop(10 + rev % 5 * 9).take(9 - rev % 2), offline = offline)
+        ReleaseContent(content(data), Samples.timecodes, {})
     }
     @Test fun release() = check { Rel() }
     @Test fun releaseBig() = check(1.3f, seed0 = 9) { Rel() }
 
-    @Test fun genre() = check { GenreContent("Драма", PagedState(many.drop(rev % 4), total = 150, loading = false), {}, {}, {}) }
-    @Test fun genreBig() = check(1.3f, seed0 = 4) { GenreContent("Драма", PagedState(many.drop(rev % 4), total = 150, loading = false), {}, {}, {}) }
-    @Test fun franchises() = check(before = listOf(Key.DirectionRight)) { GenresContent(UiState.Empty, UiState.Content((0 until 60).map { FranchiseDto(id = "f$it", name = "Франшиза $it", totalReleases = 2) }), {}, {}, {}) }
+    @Test fun genre() = check { GenreContent("Драма", paged(many.drop(rev % 4), 150), {}, {}, {}) }
+    @Test fun genreBig() = check(1.3f, seed0 = 4) { GenreContent("Драма", paged(many.drop(rev % 4), 150), {}, {}, {}) }
+    @Test fun franchises() = check(before = listOf(Key.DirectionRight)) { GenresContent(UiState.Empty, content((0 until 60).map { FranchiseDto(id = "f$it", name = "Франшиза $it", totalReleases = 2) }), {}, {}, {}) }
     @Test fun schedule() = check(leave = Regex(".*(Ждём|вышел).*")) {
         val w = remember(rev) { groupByDay((rev % 3 until 40).map { i -> ScheduleItemDto(release = many[i].copy(publishDay = PublishDayDto(i % 3 + 1, ""), episodesTotal = 24), nextEpisodeNumber = 11) }) }
-        ScheduleContent(UiState.Content(w), today = 2, onOpen = {}, onRetry = {}, offline = offline)
+        ScheduleContent(content(w), today = 2, onOpen = {}, onRetry = {}, offline = offline)
     }
     @Test fun episodes() = check {
         val r = Samples.release.copy(episodes = (1..120 + rev % 3).map { Samples.episodes[0].copy(id = "m$it", name = "Имя $it", ordinal = it.toDouble(), sortOrder = it) }, episodesTotal = 130)
-        EpisodesContent(UiState.Content(r), emptyMap(), {}, {}, {}, {})
+        EpisodesContent(content(r), emptyMap(), {}, {}, {}, {})
     }
     @Test fun my() = check {
-        val page = MyPage(MyTab.Watching, releases = PagedState(many.drop(rev % 3).take(40).map { it.toMy(null, flagNew = false) }, total = 40, loading = false, end = true))
+        val page = MyPage(MyTab.Watching, releases = paged(many.drop(rev % 3).take(40).map { it.toMy(null, flagNew = false) }, 40, end = true))
         MyContent(true, page, emptyMap(), FavoriteSort.FreshDesc, null, MyActions(), offline)
     }
     @Test fun settings() = check(leave = Regex("нет")) { SettingsContent(UpdateState.UpToDate(0), UpdateSettings(), true, UpdateActions(), {}, {}, {}) }
@@ -210,7 +229,7 @@ class RandomRemoteTest {
         }
         val refs = remember { CatalogRefs(sorting = listOf(SortingDto("FRESH_AT_DESC", "Обновлены недавно")), genres = listOf(GenreDto(1, "Драма")), types = listOf(ValueDto("TV", "ТВ")), seasons = emptyList(), ageRatings = emptyList(), publishStatuses = emptyList(), productionStatuses = emptyList(), years = (1995..2027).toList()) }
         val loaded = 40 + rev * 10 % 50
-        CatalogContent(UiState.Content(refs), CatalogFilter(), PagedState(many.take(loaded), total = 1948, loading = rev % 3 == 1), offline, actions)
+        CatalogContent(UiState.Content(refs), CatalogFilter(), paged(many.take(loaded), 1948, loading = rev % 3 == 1), offline, actions)
     }
     @Test fun catalog() = check(leave = card) { Catalog() }
     @Test fun catalogBig() = check(1.3f, seed0 = 5, leave = card) { Catalog() }
@@ -239,16 +258,16 @@ class RandomRemoteTest {
                 override fun openSystemDialog(withLanguage: Boolean) = Unit
             }
         }
-        SearchContent(TextInput("аниме"), KeyboardState(), emptyList(), SearchResults("аниме", items = many.drop(rev % 3).take(30)), UiState.Loading, VoiceUi.Idle, voice, actions)
+        SearchContent(TextInput("аниме"), KeyboardState(), emptyList(), if (cold) SearchResults("аниме", loading = true) else SearchResults("аниме", items = many.drop(rev % 3).take(30)), UiState.Loading, VoiceUi.Idle, voice, actions)
     }
 
     @Test fun franchise() = check(leave = card) {
-        FranchiseContent(UiState.Content(FranchiseDto(id = "f", name = "Серия", releases = many.take(40).mapIndexed { i, r -> FranchiseReleaseDto(i, r.id, r) })), {}, {})
+        FranchiseContent(content(FranchiseDto(id = "f", name = "Серия", releases = many.take(40).mapIndexed { i, r -> FranchiseReleaseDto(i, r.id, r) })), {}, {})
     }
 
     @Test fun history() = check(leave = card) {
         val list = many.drop(rev % 3).take(40)
         val items = list.map { HistoryItemDto(id = it.id.toLong(), time = 300.0, isWatched = false, episodeId = "e${it.id}", episode = HistoryEpisodeDto("e${it.id}", ordinal = 1.0, duration = 1420, releaseId = it.id, release = it)) }
-        MyContent(true, MyPage(MyTab.History, history = PagedState(items, total = 40, loading = false, end = true)), emptyMap(), FavoriteSort.FreshDesc, null, MyActions(), offline)
+        MyContent(true, MyPage(MyTab.History, history = paged(items, 40, end = true)), emptyMap(), FavoriteSort.FreshDesc, null, MyActions(), offline)
     }
 }

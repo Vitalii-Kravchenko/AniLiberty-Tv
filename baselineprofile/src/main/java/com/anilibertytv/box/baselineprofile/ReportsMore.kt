@@ -732,20 +732,41 @@ class ReportsFresh : ReportsVideo() {
             showControls(); check(has(By.textContains("Эпизод 4"))) { "не 4-я серия: ${texts().take(8)}" }
             tap(back, 1_500); repeat(20) { tap(right, 150) }
             val at = awaitProgress(120, 60_000)
-            device.pressHome(); SystemClock.sleep(5_000)
-            // как это делает сама система, когда не хватает памяти: только процесс, экран она восстановит
-            fun pid() = sh("pidof $PACKAGE").trim()
-            val was = pid()
-            val until = SystemClock.elapsedRealtime() + 60_000
-            while (pid().isNotEmpty() && SystemClock.elapsedRealtime() < until) { sh("am kill $PACKAGE"); SystemClock.sleep(2_000) }
-            check(was.isNotEmpty() && pid().isEmpty()) { "процесс не закрылся: $was → ${pid()}" }
-            start(); SystemClock.sleep(6_000)
+            closedBySystem()
             val now = awaitProgress(at - 10, 60_000)
             showControls(); shot("53.1-back")
             // пока снимали экран, управление могло погаснуть
             check((0..2).any { showControls(); has(By.textContains("Эпизод 4")) }) { "не 4-я серия: ${texts().take(12)}" }
             check(now in at - 10..at + 120) { "остановились на $at с, а серия идёт с $now с" }
             "4-я серия: было $at с, вернулись на $now с"
+        }
+        item("60.1", "Система закрыла приложение, пока смотрели аниме из каталога: «Назад» — на ту же карточку") {
+            home(); scope.open(Section.Catalog); tap(right, 1_000)
+            // десятый ряд: это уже вторая страница каталога
+            repeat(10) { tap(down, 900) }
+            tap(right, 1_000); SystemClock.sleep(2_000)
+            val card = focusOnScreen("каталог"); val was = focusWords()
+            tap(ok, 4_000); need(By.text("В коллекцию"), "страница аниме")
+            closedBySystem()
+            need(By.text("В коллекцию"), "страница аниме после закрытия", 40_000)
+            tap(back, 0); need(Section.Catalog.ready, "каталог", 40_000)
+            val until = SystemClock.elapsedRealtime() + 20_000
+            while (focusWords() != was && SystemClock.elapsedRealtime() < until) SystemClock.sleep(500)
+            SystemClock.sleep(1_500); shot("60.1-back")
+            check(focusWords() == was) { "был «$was» ($card), стал «${focusWords()}»" }
+            focusOnScreen("каталог после закрытия")
+            "«$was»"
+        }
+        item("60.2", "То же на главной: жанры в ряду уже другие, но фокус в том же ряду") {
+            home(); repeat(14) { if ("релиз" !in focusWords()) tap(down, 1_200) }
+            val was = focusWords()
+            check("релиз" in was) { "не дошли до жанров: $was" }
+            tap(ok, 4_000); need(By.textContains("релиз"), "жанр")
+            closedBySystem()
+            tap(back, 8_000); shot("60.2-back")
+            focusOnScreen("главная после закрытия")
+            check("релиз" in focusWords()) { "был «$was», стал «${focusWords()}»" }
+            "«$was» → «${focusWords()}»"
         }
         item("52.1", "«Все эпизоды»: посмотрели серию из нижнего ряда и вернулись — фокус на ней же") {
             stop(); link("anilibertytv://release/tsuki-ga-michibiku-isekai-douchuu")
@@ -762,6 +783,8 @@ class ReportsFresh : ReportsVideo() {
             tap(ok, 5_000)
             awaitProgress(0, 60_000)
             for (n in 1..4) { tap(back, 2_500); if (!player().contains("state=PLAYING") && episode() != null) break }
+            // список серий при этом собирается заново
+            closedBySystem()
             shot("52.1-back")
             focusOnScreen("список серий после плеера")
             check(episode() == chosen) { "смотрели «$chosen», а фокус: ${focusWords()}" }

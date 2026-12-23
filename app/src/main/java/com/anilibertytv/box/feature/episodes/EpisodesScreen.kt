@@ -1,5 +1,6 @@
 package com.anilibertytv.box.feature.episodes
 
+import com.anilibertytv.box.feature.common.returnFocus
 import com.anilibertytv.box.feature.common.StartOver
 import androidx.lifecycle.compose.LifecycleResumeEffect
 import com.anilibertytv.box.core.util.Freshness
@@ -33,7 +34,6 @@ import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -82,7 +82,6 @@ import com.anilibertytv.box.core.designsystem.EpisodeCardH
 import com.anilibertytv.box.core.designsystem.EpisodeCardW
 import com.anilibertytv.box.core.designsystem.FilterChip
 import com.anilibertytv.box.core.designsystem.Skeleton
-import com.anilibertytv.box.core.designsystem.requestFocusAfterFrame
 import com.anilibertytv.box.core.util.Format
 import com.anilibertytv.box.core.util.UiState
 import com.anilibertytv.box.feature.common.ErrorState
@@ -245,8 +244,10 @@ fun EpisodesScreen(onPlay: (PlayerRoute) -> Unit, viewModel: EpisodesViewModel =
 
 /** Эпизод в сетке: вышедший или ещё не вышедший (номер из `episodes_total`). */
 private sealed interface Slot {
-    data class Released(val ep: EpisodeDto) : Slot
-    data class Future(val number: Int) : Slot
+    val key: String
+
+    data class Released(val ep: EpisodeDto) : Slot { override val key get() = ep.id }
+    data class Future(val number: Int) : Slot { override val key get() = "f$number" }
 }
 
 /**
@@ -279,7 +280,8 @@ fun EpisodesContent(
     val large = LocalDensity.current.fontScale > 1.15f
     var descending by rememberSaveable { mutableStateOf(false) }
     var range by rememberSaveable { mutableIntStateOf(0) }
-    var lastFocus by rememberFocusMemory<String>()
+    val memory = rememberFocusMemory<String>()
+    var lastFocus by memory
     val first = remember { FocusRequester() }
     val restore = remember { FocusRequester() }
     val grid = rememberTvGridState()
@@ -300,11 +302,7 @@ fun EpisodesContent(
         t != null && (t.watched || PlaybackRules.isWatched(t.positionSec, t.durationSec, ep.ending))
     }
 
-    LaunchedEffect(r != null) {
-        if (r == null) return@LaunchedEffect
-        val ok = lastFocus != null && restore.requestFocusAfterFrame()
-        if (!ok) first.requestFocusAfterFrame()
-    }
+    returnFocus(memory, shown.map { it.key }.takeIf { r != null }, grid, restore, otherwise = first, before = 1)
     StartOver(grid, "$descending $range")
 
     BoxWithConstraints(Modifier.fillMaxSize()) {
@@ -369,7 +367,7 @@ fun EpisodesContent(
                         }
                     }
                 } else {
-                    items(shown, key = { s -> if (s is Slot.Released) s.ep.id else "f${(s as Slot.Future).number}" }, contentType = { s -> if (s is Slot.Released) "episode" else "future" }) { s ->
+                    items(shown, key = { it.key }, contentType = { s -> if (s is Slot.Released) "episode" else "future" }) { s ->
                         when (s) {
                             is Slot.Released -> {
                                 val ep = s.ep

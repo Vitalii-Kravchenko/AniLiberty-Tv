@@ -12,7 +12,7 @@ import kotlin.reflect.KProperty
  * нужно только при следующем показе экрана, а тогда он собирается заново и читает свежее.
  * Переживает смену экрана и пересоздание активности, как rememberSaveable.
  */
-class FocusMemory<T : Any>(var value: T?) {
+open class FocusMemory<T : Any>(open var value: T?) {
     operator fun getValue(thisRef: Any?, property: KProperty<*>): T? = value
 
     operator fun setValue(thisRef: Any?, property: KProperty<*>, v: T?) {

@@ -1,5 +1,6 @@
 package com.anilibertytv.box.feature.catalog
 
+import com.anilibertytv.box.feature.common.returnFocus
 import androidx.lifecycle.compose.LifecycleResumeEffect
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.rememberUpdatedState
@@ -41,17 +42,10 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
-import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.ExperimentalComposeUiApi
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.drawWithContent
-import androidx.compose.ui.graphics.BlendMode
-import androidx.compose.ui.graphics.Brush
-import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.CompositingStrategy
-import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.focusRestorer
@@ -61,7 +55,6 @@ import androidx.compose.ui.focus.FocusDirection
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalResources
-import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -174,10 +167,10 @@ fun CatalogContent(
         derivedStateOf { gridState.layoutInfo.visibleItemsInfo.firstOrNull { it.offset.y >= 0 }?.index ?: gridState.firstVisibleItemIndex }
     }
     // фокус возвращается на карточку, с которой открыли релиз (§6.5), или на «Мне повезёт»
-    var lastFocus by rememberFocusMemory<Int>()
+    val memory = rememberFocusMemory<Int>()
+    var lastFocus by memory
     var sheet by remember { mutableStateOf<Sheet?>(null) }
 
-    LaunchedEffect(Unit) { if (lastFocus != null) restore.requestFocusAfterFrame() }
     // сетку — кадром позже панели (переход с другой вкладки был одним кадром в 120–150 мс).
     // Когда фокус возвращается на карточку, сетка нужна сразу
     val gridReady = rememberAfterFirstFrame(enabled = lastFocus == null)
@@ -192,6 +185,9 @@ fun CatalogContent(
         withTimeoutOrNull(Motion.ScreenFallbackMs - 50) { snapshotFlow { refsReady }.first { it } }
         sortFocus.requestFocusAfterFrame()
     }
+    // «Мне повезёт» — не в сетке: на неё возвращаемся сразу
+    val wasLucky = remember { lastFocus == LUCKY }
+    returnFocus(memory, if (wasLucky) listOf(LUCKY) else results.items.map { it.id }, gridState, restore, otherwise = sortFocus, first = false)
     // новые фильтры — сетка с начала
     LaunchedEffect(results.firstLoad) { if (results.firstLoad) gridState.scrollToItem(0) }
 

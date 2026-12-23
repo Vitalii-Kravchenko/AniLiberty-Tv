@@ -1,5 +1,6 @@
 package com.anilibertytv.box.core.util
 
+import androidx.lifecycle.SavedStateHandle
 import com.anilibertytv.shared.model.PageDto
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
@@ -30,6 +31,8 @@ data class PagedState<T>(
 class Pager<T>(
     private val scope: CoroutineScope,
     private val key: (T) -> Any,
+    private val saved: SavedStateHandle? = null,
+    private val savedAs: String = "pages",
     private val load: suspend (page: Int) -> PageDto<T>,
 ) {
     private val _state = MutableStateFlow(PagedState<T>())
@@ -43,6 +46,9 @@ class Pager<T>(
     private var wanted = false
     private var source: (suspend (Int) -> PageDto<T>) = load
 
+    /** Сколько страниц было до того, как система закрыла приложение: место в списке могло быть на любой из них. */
+    private var again = (saved?.get<Int>(savedAs) ?: 1).coerceAtMost(MAX_AGAIN)
+
     /** Начать заново (новые фильтры). [newLoad] заменяет источник страниц. */
     fun reset(newLoad: (suspend (Int) -> PageDto<T>)? = null) {
         job?.cancel()
@@ -50,7 +56,9 @@ class Pager<T>(
         page = 0
         refreshing = false
         _state.value = PagedState()
-        next()
+        val pages = again
+        again = 1
+        if (pages > 1) nextAll(pages) else next()
     }
 
     /** Догрузить следующую страницу, если она есть и сейчас ничего не грузится. */
@@ -84,6 +92,7 @@ class Pager<T>(
                     if (end || n == pages) _state.value = PagedState(items.distinctBy(key), total = pg.total, loading = false, end = end)
                 } while (!end && n < pages)
                 page = n
+                saved?.set(savedAs, page)
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
@@ -100,6 +109,31 @@ class Pager<T>(
         next()
     }
 
+    /**
+     * Приложение закрывала система: показываем сразу все страницы, что были, — карточка, с которой ушли, может
+     * быть на последней. Какая-то не пришла — показываем, что есть, дальше как обычно.
+     */
+    private fun nextAll(pages: Int) {
+        _state.update { it.copy(loading = true, error = null) }
+        job = scope.launch {
+            val items = ArrayList<T>()
+            var last: PageDto<T>? = null
+            try {
+                while (page < pages && (last == null || page < last.meta.pagination.totalPages)) {
+                    last = source(page + 1)
+                    items += last.data
+                    page++
+                }
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                if (last == null) _state.update { it.copy(loading = false, error = e.message ?: e::class.simpleName.orEmpty()) }
+            }
+            val pg = last?.meta?.pagination ?: return@launch
+            _state.value = PagedState(items.distinctBy(key), total = pg.total, loading = false, end = last.data.isEmpty() || page >= pg.totalPages)
+        }
+    }
+
     private fun next() {
         val wanted = page + 1
         _state.update { it.copy(loading = true, error = null) }
@@ -107,6 +141,7 @@ class Pager<T>(
             try {
                 val p = source(wanted)
                 page = wanted
+                saved?.set(savedAs, page)
                 _state.update { s ->
                     val seen = s.items.mapTo(HashSet()) { key(it) }
                     val fresh = p.data.filter { seen.add(key(it)) }
@@ -124,5 +159,10 @@ class Pager<T>(
                 _state.update { it.copy(loading = false, error = e.message ?: e::class.simpleName.orEmpty()) }
             }
         }
+    }
+
+    private companion object {
+        /** Больше перечитывать долго: дальше список догрузится сам. */
+        const val MAX_AGAIN = 10
     }
 }

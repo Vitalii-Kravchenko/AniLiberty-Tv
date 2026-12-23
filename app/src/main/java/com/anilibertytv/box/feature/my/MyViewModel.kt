@@ -169,7 +169,7 @@ class MyViewModel @Inject constructor(
     }
 
     private fun pager(t: MyTab): Pager<ReleaseDto> = pagers.getOrPut(t) {
-        Pager<ReleaseDto>(viewModelScope, key = { it.id }) { page ->
+        Pager<ReleaseDto>(viewModelScope, key = { it.id }, saved, "pages_${t.name}") { page ->
             val type = t.collection
             val f = if (type == null) _filter.value else _colFilter.value
             val load: suspend () -> PageDto<ReleaseDto> = {
@@ -181,7 +181,7 @@ class MyViewModel @Inject constructor(
     }
 
     // одна карточка на релиз: история идёт от свежих, поэтому остаётся последний просмотренный эпизод
-    private fun history(): Pager<HistoryItemDto> = historyPager ?: Pager<HistoryItemDto>(viewModelScope, key = { it.episode?.releaseId ?: it.id }) { page ->
+    private fun history(): Pager<HistoryItemDto> = historyPager ?: Pager<HistoryItemDto>(viewModelScope, key = { it.episode?.releaseId ?: it.id }, saved, "pages_History") { page ->
         firstPageCached("History:${_period.value?.name}:${_status.value?.name}", HistoryItemDto.serializer(), page) {
             val h = api.history(page, PAGE, _period.value, _status.value)
             PageDto(h.data.filter { it.episode?.release != null }, PageMetaDto(h.meta.pagination))

@@ -139,6 +139,20 @@ abstract class ReportsBase {
         return focusWords()
     }
 
+    /**
+     * Свернули, и система закрыла приложение: памяти не хватило. Закрывается только процесс — экран она
+     * восстанавливает сама, когда приложение открывают снова.
+     */
+    protected fun closedBySystem() {
+        device.pressHome(); SystemClock.sleep(5_000)
+        fun pid() = sh("pidof $PACKAGE").trim()
+        val was = pid()
+        val until = SystemClock.elapsedRealtime() + 60_000
+        while (pid().isNotEmpty() && SystemClock.elapsedRealtime() < until) { sh("am kill $PACKAGE"); SystemClock.sleep(2_000) }
+        check(was.isNotEmpty() && pid().isEmpty()) { "процесс не закрылся: $was → ${pid()}" }
+        start(); SystemClock.sleep(6_000)
+    }
+
     /** Пультом к месту на экране: по вертикали, потом по горизонтали. */
     protected fun goTo(target: Rect): Boolean {
         repeat(30) {
@@ -442,13 +456,15 @@ abstract class ReportsVideo : ReportsBase() {
     }
 
     /** Кнопка управления плеера: от «Паузы» в сторону [side], пока подпись не совпадёт. */
-    protected fun toControl(name: String, side: Int) {
+    protected fun toControl(name: String, side: Int) = toControl(Regex(Regex.escape(name)), side)
+
+    protected fun toControl(name: Regex, side: Int) {
         // управление уже видно — фокус может быть где угодно: ждём, пока скроется, и открываем с «Паузы»
         val until = SystemClock.elapsedRealtime() + 12_000
         while (has(controls) && SystemClock.elapsedRealtime() < until) SystemClock.sleep(500)
         showControls()
         for (n in 0..12) {
-            if (name in focusWords()) return
+            if (name.containsMatchIn(focusWords())) return
             // на медленном эмуляторе управление успевает скрыться, и стрелка перематывала бы серию
             if (has(controls)) tap(side, 350) else showControls()
         }
@@ -484,9 +500,7 @@ class ReportsPlayer : ReportsVideo() {
             play(alias, ep3, 300, "серия")
             val before = position()
             // «Пауза» в центре; вправо до кнопки качества
-            var words = ""
-            for (n in 0..9) { words = focusWords(); if (Regex("\\d{3,4}p|Авто").containsMatchIn(words)) break; tap(right, 400) }
-            check(Regex("\\d{3,4}p|Авто").containsMatchIn(words)) { "не нашли кнопку качества, фокус: $words" }
+            toControl(Regex("\\d{3,4}p|Авто"), right)
             tap(ok, 1_200)
             need(By.text("Качество"), "панель качества", 5_000)
             shot("42.1a-panel")

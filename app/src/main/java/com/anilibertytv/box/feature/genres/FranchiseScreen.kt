@@ -1,5 +1,6 @@
 package com.anilibertytv.box.feature.genres
 
+import com.anilibertytv.box.feature.common.returnFocus
 import com.anilibertytv.box.feature.common.keepErrorWhileLoading
 import com.anilibertytv.box.feature.common.rememberTvGridState
 import androidx.compose.foundation.background
@@ -16,11 +17,8 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.grid.GridItemSpan
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -47,7 +45,6 @@ import com.anilibertytv.box.core.designsystem.AppType
 import com.anilibertytv.box.core.designsystem.DeferredImage
 import com.anilibertytv.box.core.designsystem.GridPoster
 import com.anilibertytv.box.core.designsystem.Skeleton
-import com.anilibertytv.box.core.designsystem.requestFocusAfterFrame
 import com.anilibertytv.box.core.designsystem.yearAndType
 import com.anilibertytv.box.core.util.Format
 import com.anilibertytv.box.core.util.UiState
@@ -113,18 +110,15 @@ fun FranchiseScreen(onOpenRelease: (String) -> Unit, viewModel: FranchiseViewMod
  */
 @Composable
 fun FranchiseContent(state: UiState<FranchiseDto>, onOpen: (String) -> Unit, onRetry: () -> Unit) {
-    var lastFocus by rememberFocusMemory<Int>()
+    val memory = rememberFocusMemory<Int>()
+    var lastFocus by memory
     val first = remember { FocusRequester() }
     val restore = remember { FocusRequester() }
     val grid = rememberTvGridState()
     val f = (state as? UiState.Content)?.data
     val parts = f?.releases.orEmpty().sortedBy { it.sortOrder }.mapNotNull { it.release }
 
-    LaunchedEffect(f != null) {
-        if (f == null) return@LaunchedEffect
-        val ok = lastFocus != null && restore.requestFocusAfterFrame()
-        if (!ok) first.requestFocusAfterFrame()
-    }
+    returnFocus(memory, parts.map { it.id }, grid, restore, otherwise = first, before = 1)
 
     val pad = PaddingValues(start = 28.dp, end = AppDimens.SafeH, top = AppDimens.SafeV + 8.dp, bottom = AppDimens.SafeV + 24.dp)
     val minCols = gridMinColumns(6)

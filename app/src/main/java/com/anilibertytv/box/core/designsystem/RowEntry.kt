@@ -4,6 +4,7 @@ import android.annotation.SuppressLint
 import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.Stable
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
@@ -95,3 +96,12 @@ class RowEntry(val state: LazyListState) {
 
 @Composable
 fun rememberRowEntry(state: LazyListState = rememberLazyListState()): RowEntry = remember(state) { RowEntry(state) }
+
+/** Пока ряд на экране, он записан в [rows] под именем [name]: так экран возвращает фокус в ряд, а не на карточку. */
+@Composable
+fun RowInMap(rows: MutableMap<String, RowEntry>, name: String, entry: RowEntry) {
+    DisposableEffect(entry, name) {
+        rows[name] = entry
+        onDispose { if (rows[name] === entry) rows.remove(name) }
+    }
+}

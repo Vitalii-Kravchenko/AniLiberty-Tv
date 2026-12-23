@@ -46,6 +46,13 @@ class DpadHoldState internal constructor(private val scope: CoroutineScope) {
     var holding by mutableStateOf(false)
         private set
 
+    /** Сколько раз нажимали стрелки: «зритель уже сам ведёт фокус». */
+    var moves = 0
+        private set
+
+    /** Фокус есть на экране или в меню (не на экране — рамки нет нигде, и пульт молчит). */
+    var focused = false
+
     private var lastStepAt = Long.MIN_VALUE / 2
     private var releaseJob: Job? = null
 
@@ -62,6 +69,7 @@ class DpadHoldState internal constructor(private val scope: CoroutineScope) {
         }
         if (repeatCount == 0) {
             // первое нажатие проходит всегда и сразу
+            moves++
             lastStepAt = eventTime
             return false
         }

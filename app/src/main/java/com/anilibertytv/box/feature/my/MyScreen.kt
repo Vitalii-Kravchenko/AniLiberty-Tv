@@ -1,5 +1,6 @@
 package com.anilibertytv.box.feature.my
 
+import com.anilibertytv.box.feature.common.returnFocus
 import com.anilibertytv.box.feature.common.StartOver
 import com.anilibertytv.box.feature.common.keepErrorWhileLoading
 import com.anilibertytv.box.feature.common.rememberTvGridState
@@ -25,7 +26,6 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import com.anilibertytv.box.feature.common.OfflineBadge
@@ -156,16 +156,13 @@ fun MyContent(
     val restore = remember { FocusRequester() }
     val tabs = rememberLazyListState()
     val grid = rememberTvGridState()
-    var lastFocus by rememberFocusMemory<Int>()
+    val memory = rememberFocusMemory<Int>()
+    var lastFocus by memory
     var focusedTab by remember { mutableStateOf<MyTab?>(null) }
     var sheet by remember { mutableStateOf<MySheet?>(null) }
 
-    var returning by remember { mutableStateOf(lastFocus != null) }
-    LaunchedEffect(Unit) {
-        val ok = lastFocus != null && restore.requestFocusAfterFrame()
-        returning = false
-        if (!ok) firstTab.requestFocusAfterFrame()
-    }
+    val shownKeys = if (tab == MyTab.History) page.history.items.mapNotNull { it.episode?.release?.id } else page.releases.items.map { it.release.id }
+    val returning = returnFocus(memory, shownKeys.takeIf { signedIn == true }, grid, restore, otherwise = firstTab)
     OnPageStart(RailItem.My) {
         lastFocus = null
         tabs.scrollToItem(0)

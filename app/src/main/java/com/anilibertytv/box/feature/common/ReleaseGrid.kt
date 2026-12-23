@@ -104,15 +104,16 @@ fun rememberTvGridState(): LazyGridState =
 /**
  * Сетка — в начало, когда сменилось то, что в ней показано ([what]: вкладка, день, сортировка, запрос).
  * При возврате на экран она остаётся где была: раньше уезжала в начало и тогда, и карточку, с которой
- * ушли — 26-ю серию, аниме из пятого ряда, — фокус уже не находил.
+ * ушли — 26-ю серию, аниме из пятого ряда, — фокус уже не находил. null — показать ещё нечего.
  */
 @Composable
-fun StartOver(grid: LazyGridState, what: String) {
+fun StartOver(grid: LazyGridState, what: String?) {
     var shown by rememberSaveable { mutableStateOf(what) }
     LaunchedEffect(what) {
-        if (what == shown) return@LaunchedEffect
+        if (what == null || what == shown) return@LaunchedEffect
+        val first = shown == null
         shown = what
-        grid.scrollToItem(0)
+        if (!first) grid.scrollToItem(0)
     }
 }
 

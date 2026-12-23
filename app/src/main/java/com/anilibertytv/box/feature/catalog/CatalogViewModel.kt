@@ -57,7 +57,7 @@ class CatalogViewModel @Inject constructor(
     private var applied = _filter.value
 
     private val fresh = Freshness(Freshness.SHOWN_TTL_MS)
-    private val pager = Pager<ReleaseDto>(viewModelScope, key = { it.id }) { page ->
+    private val pager = Pager<ReleaseDto>(viewModelScope, key = { it.id }, saved) { page ->
         api.catalog(applied, page).also { if (page == 1) fresh.loaded() }
     }
     val results: StateFlow<PagedState<ReleaseDto>> = pager.state

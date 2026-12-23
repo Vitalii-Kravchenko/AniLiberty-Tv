@@ -1,5 +1,6 @@
 package com.anilibertytv.box.feature.schedule
 
+import com.anilibertytv.box.feature.common.returnFocus
 import com.anilibertytv.box.feature.common.StartOver
 import androidx.lifecycle.compose.LifecycleResumeEffect
 import com.anilibertytv.box.core.util.Freshness
@@ -206,7 +207,8 @@ fun ScheduleContent(
     offline: Boolean = false,
 ) {
     var day by rememberSaveable { mutableIntStateOf(today) }
-    var lastFocus by rememberFocusMemory<Int>()
+    val memory = rememberFocusMemory<Int>()
+    var lastFocus by memory
     val todayTab = remember { FocusRequester() }
     val restore = remember { FocusRequester() }
     val tabs = rememberLazyListState()
@@ -215,11 +217,6 @@ fun ScheduleContent(
 
     // вкладка открытого дня: на неё ведёт ↑ после возврата с карточки, а не на «Сегодня»
     val dayTab = remember { FocusRequester() }
-    var returning by remember { mutableStateOf(lastFocus != null) }
-    LaunchedEffect(Unit) {
-        if (lastFocus != null) restore.requestFocusAfterFrame()
-        returning = false
-    }
     OnPageStart(RailItem.Schedule) {
         lastFocus = null
         day = today
@@ -246,6 +243,7 @@ fun ScheduleContent(
         val data = remember(all, mine, mineOnly) {
             if (all == null || mine == null || !mineOnly) all else all.mapValues { (_, v) -> v.filter { it.release.id in mine } }
         }
+        val returning = returnFocus(memory, data?.get(day)?.map { it.release.id }, grid, restore, otherwise = dayTab, first = false)
         val mineCount = remember(all, mine) { if (all == null || mine == null) null else all.values.sumOf { d -> d.count { it.release.id in mine } } }
         Column(Modifier.padding(start = 40.dp, end = AppDimens.SafeH)) {
             Row(verticalAlignment = Alignment.CenterVertically) {

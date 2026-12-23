@@ -1,5 +1,6 @@
 package com.anilibertytv.box.feature.genres
 
+import com.anilibertytv.box.feature.common.returnFocus
 import com.anilibertytv.box.feature.common.keepErrorWhileLoading
 import com.anilibertytv.box.feature.common.rememberTvGridState
 import androidx.compose.foundation.background
@@ -165,7 +166,8 @@ fun GenresContent(
 ) {
     val large = LocalDensity.current.fontScale > 1.15f
     var tab by rememberSaveable { mutableStateOf(GenresTab.Genres) }
-    var lastFocus by rememberFocusMemory<String>()
+    val memory = rememberFocusMemory<String>()
+    var lastFocus by memory
     val firstTab = remember { FocusRequester() }
     // открытая вкладка: на неё ведёт ↑ после возврата с карточки. С первой вкладкой «Франшизы»
     // сами переключались на «Жанры»
@@ -174,10 +176,11 @@ fun GenresContent(
     val genreGrid = rememberTvGridState()
     val franchiseGrid = rememberTvGridState()
 
-    LaunchedEffect(Unit) {
-        val ok = lastFocus != null && restore.requestFocusAfterFrame()
-        if (!ok) firstTab.requestFocusAfterFrame()
+    val shownKeys = when (tab) {
+        GenresTab.Genres -> (genres as? UiState.Content)?.data?.map { "g${it.id}" }
+        GenresTab.Franchises -> (franchises as? UiState.Content)?.data?.map { "f${it.id}" }
     }
+    returnFocus(memory, shownKeys, if (tab == GenresTab.Genres) genreGrid else franchiseGrid, restore, otherwise = openTab)
     OnPageStart(RailItem.Genres) {
         lastFocus = null
         tab = GenresTab.Genres

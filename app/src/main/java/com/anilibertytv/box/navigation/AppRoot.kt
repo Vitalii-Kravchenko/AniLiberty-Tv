@@ -1,5 +1,6 @@
 package com.anilibertytv.box.navigation
 
+import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.tween
@@ -712,6 +713,7 @@ fun AppScaffold(
     }
     // То, что было в фокусе, исчезло. Экран мог сам поставить фокус на соседний элемент; не поставил —
     // ставим на первый. При переходах и окнах поверх это делают их замки выше
+    SideEffect { hold.focused = contentFocused || railFocused }
     LaunchedEffect(contentFocused, railFocused) {
         if (contentFocused) hadFocus[0] = true
         // без меню (плеер, вход) фокус ведёт сам экран

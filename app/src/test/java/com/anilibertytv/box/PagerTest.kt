@@ -1,11 +1,13 @@
 package com.anilibertytv.box
 
+import androidx.lifecycle.SavedStateHandle
 import com.anilibertytv.box.core.util.Pager
 import com.anilibertytv.shared.model.PageDto
 import com.anilibertytv.shared.model.PageMetaDto
 import com.anilibertytv.shared.model.PaginationDto
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.UnconfinedTestDispatcher
 import kotlinx.coroutines.test.runCurrent
@@ -143,5 +145,39 @@ class PagerTest {
         runCurrent()
         assertEquals(listOf(101), pager.state.value.items)
         assertFalse(pager.state.value.loading)
+    }
+
+    /** Дочитали до третьей страницы, а систему подвела память: в новом процессе список сразу из трёх страниц. */
+    @Test fun pagesComeBackAfterProcessDeath() = runTest(UnconfinedTestDispatcher()) {
+        val saved = SavedStateHandle()
+        fun pager() = Pager<Int>(this, key = { it }, saved) { p -> page(((p - 1) * 10 until p * 10).toList(), p, 7) }
+        pager().run { reset(); loadMore(); loadMore() }
+        val next = pager()
+        val sizes = mutableListOf<Int>()
+        backgroundScope.launch { next.state.collect { sizes += it.items.size } }
+        next.reset()
+        assertEquals((0 until 30).toList(), next.state.value.items)
+        assertFalse("показали одну страницу, и место потерялось: $sizes", 10 in sizes)
+        assertFalse(next.state.value.end)
+        next.loadMore()
+        assertEquals(40, next.state.value.items.size)
+        // новые фильтры — снова с первой страницы
+        next.reset()
+        assertEquals(10, next.state.value.items.size)
+    }
+
+    /** Одна из прежних страниц не пришла: показываем, что есть; остальное догрузится. */
+    @Test fun processDeathThenPageFails() = runTest(UnconfinedTestDispatcher()) {
+        val saved = SavedStateHandle(mapOf("pages" to 3))
+        var fail = true
+        val pager = Pager<Int>(this, key = { it }, saved) { p -> if (p == 2 && fail) error("сеть"); page(((p - 1) * 10 until p * 10).toList(), p, 3) }
+        pager.reset()
+        assertEquals(10, pager.state.value.items.size)
+        assertFalse(pager.state.value.loading)
+        fail = false
+        pager.loadMore()
+        pager.loadMore()
+        assertEquals(30, pager.state.value.items.size)
+        assertTrue(pager.state.value.end)
     }
 }
