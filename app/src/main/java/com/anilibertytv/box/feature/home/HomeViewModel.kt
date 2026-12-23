@@ -203,6 +203,9 @@ class HomeViewModel @Inject constructor(
 
     private suspend fun projectPromos() = prefs.ui.first().projectPromos
 
+    /** Ответы, из которых собрана показанная главная. Объявлено до init: загрузка оттуда может дойти сюда сразу. */
+    private var last = HomeSnapshot()
+
     init {
         viewModelScope.launch { launch.value = prefs.countLaunch() }
         load()
@@ -300,9 +303,6 @@ class HomeViewModel @Inject constructor(
         refreshAccount()
         if ((_state.value as? UiState.Content)?.data?.offline == true || fresh.stale()) load(force = true)
     }
-
-    /** Ответы, из которых собрана показанная главная. */
-    private var last = HomeSnapshot()
 
     /** Один из рядов не ответил — остаётся показанный: иначе при тихом обновлении он исчезал бы под рукой. */
     private suspend fun fetch(): HomeSnapshot = coroutineScope {

@@ -254,6 +254,9 @@ class PlayerViewModel @Inject constructor(
     private var previewSource: SeekPreviewSource? = null
     private val memMb = DeviceProfile.of(context).totalMemMb
 
+    /** Объявлен до init: без сети сохранённая серия может открыться прямо оттуда. */
+    private val listener = PlayerListener()
+
     init {
         // отметка перемотки сдвинулась — кадр из кеша сразу, иначе после паузы в нажатиях
         viewModelScope.launch {
@@ -296,8 +299,14 @@ class PlayerViewModel @Inject constructor(
                 }
                 viewModelScope.launch { progress.release(r.id).collect { m -> _ui.update { it.copy(timecodes = m) } } }
 
-                val cont = if (route.episodeId == null) ContinueWatching.forRelease(tcs.values.toList(), r.id) else null
-                val ep = episodes.firstOrNull { it.id == (route.episodeId ?: cont?.episodeId) }
+                // карточка главного экрана ТВ обновляется с опозданием, а нажать её могут сразу после
+                // Home: точное место знает приставка, старое затёрло бы прогресс
+                val card = route.exitOnBack && route.startSec > 0
+                val place = route.episodeId?.let { tcs[it] }
+                // серию с карточки уже досмотрели — включаем ту, что идёт за ней
+                val finished = card && place?.watched == true
+                val cont = if (route.episodeId == null || finished) ContinueWatching.forRelease(tcs.values.toList(), r.id) else null
+                val ep = episodes.firstOrNull { it.id == (cont?.episodeId ?: route.episodeId) }
                     ?: episodes.firstOrNull { it.hasHls }
                     ?: episodes.firstOrNull()
                 if (ep == null) {
@@ -306,6 +315,8 @@ class PlayerViewModel @Inject constructor(
                 }
                 val start = when {
                     route.fromBeginning -> 0
+                    finished -> cont?.positionSec
+                    card -> place?.positionSec?.takeIf { it > 0 } ?: route.startSec
                     route.startSec >= 0 -> route.startSec
                     cont?.isNext == true -> 0
                     else -> null
@@ -553,7 +564,7 @@ class PlayerViewModel @Inject constructor(
         p.prepare()
     }
 
-    private val listener = object : Player.Listener {
+    private inner class PlayerListener : Player.Listener {
         /** «Продолжить с …» на экране, а нажали ▶ пульта или сказали «включи»: это тот же ответ «Продолжить». */
         override fun onPlayWhenReadyChanged(playWhenReady: Boolean, reason: Int) {
             if (!playWhenReady || _ui.value.resumeAsk == null) return

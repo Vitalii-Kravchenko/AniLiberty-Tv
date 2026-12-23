@@ -235,12 +235,14 @@ class ReleaseViewModel @Inject constructor(
             }
             try {
                 val r = api.release(idOrAlias)
+                // не пришла только часть страницы — оставляем прежнюю, а не убираем ряд с экрана и из кеша
+                val before = (_state.value as? UiState.Content)?.data
                 val data = coroutineScope {
-                    val fr = async { runCatching { api.franchisesOf(r.id).firstOrNull() }.getOrNull() }
-                    val sim = async { runCatching { api.recommended(r.id, 12) }.getOrDefault(emptyList()) }
-                    val team = async { runCatching { content.team() }.getOrNull() }
+                    val fr = async { runCatching { api.franchisesOf(r.id).firstOrNull() }.getOrElse { before?.franchise } }
+                    val sim = async { runCatching { api.recommended(r.id, 12) }.getOrElse { before?.similar.orEmpty() } }
+                    val team = async { runCatching { content.team() }.getOrElse { before?.team } }
                     // участники обычно приходят с релизом; если нет — отдельным запросом
-                    val members = async { r.members.ifEmpty { runCatching { api.releaseMembers(r.id) }.getOrDefault(emptyList()) } }
+                    val members = async { r.members.ifEmpty { runCatching { api.releaseMembers(r.id) }.getOrElse { before?.release?.members.orEmpty() } } }
                     val sorted = r.copy(episodes = PlaybackRules.ordered(r.episodes), members = members.await())
                     ReleaseData(sorted, fr.await(), sim.await().filter { it.id != r.id }, team.await())
                 }

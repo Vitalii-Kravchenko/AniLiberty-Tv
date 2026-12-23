@@ -65,6 +65,8 @@ class PlayerRetryTest {
     private val probe = CountDownLatch(1)
     private val vasts = CountDownLatch(1)
     private var adsAllowed = false
+    /** Место на карточке «Продолжить» главного экрана ТВ; −1 — открыли из приложения. */
+    private var card = -1
     private val adHttp by lazy { broken.newBuilder().apply { interceptors().add(0) { probe.countDown(); vasts.await(20, TimeUnit.SECONDS); it.proceed(it.request()) } }.build() }
 
     private fun ep(id: String, n: Int) = """{"id":"$id","ordinal":$n,"duration":1400,"hls_720":"https://video.test/$id.m3u8"}"""
@@ -95,7 +97,7 @@ class PlayerRetryTest {
         else runBlocking { ads.markWatched() } // реклама сейчас не положена
         val episodes = EpisodeStore(context)
         PlayerViewModel(
-            SavedStateHandle(mapOf("release" to "alias", "episodeId" to "a", "startSec" to -1, "fromBeginning" to false, "exitOnBack" to false)),
+            SavedStateHandle(mapOf("release" to "alias", "episodeId" to "a", "startSec" to card, "fromBeginning" to false, "exitOnBack" to (card > 0))),
             context, api, progress, prefs, ads, SyncRepository(context, progress, db.pending(), account, api, session), broken, log,
             EpisodePrefetcher(context, episodes, broken, log), episodes, disk, AppMotion(context, prefs), FrameCounter(),
         )
@@ -154,6 +156,32 @@ class PlayerRetryTest {
         until("ответ") { vm.ui.value.resumeAsk == null }
         assertEquals(true, vm.player.value?.playWhenReady)
         assertEquals(600_000L, vm.player.value?.currentPosition)
+    }
+
+    /** Досмотрели до 15:00, Home и сразу карточка, на которой ещё 5:00: серия идёт с 15:00. */
+    @Test fun lateCardOpensRealPlace() {
+        card = 300
+        runBlocking { progress.save(LocalTimecode("a", 9, "alias", "Аниме", null, "1", null, null, 900, 1400, false, 1, "b", "2")) }
+        until("серия") { vm.player.value?.currentMediaItem != null }
+        assertNull("вопроса нет", vm.ui.value.resumeAsk)
+        assertEquals(900_000L, vm.player.value?.currentPosition)
+    }
+
+    /** Серию с карточки уже досмотрели (карточка опоздала): идёт следующая, а отметка «просмотрено» остаётся. */
+    @Test fun lateCardOfFinishedEpisodeOpensNext() {
+        card = 300
+        runBlocking { progress.save(LocalTimecode("a", 9, "alias", "Аниме", null, "1", null, null, 1390, 1400, true, 1, "b", "2")) }
+        until("серия") { vm.player.value?.currentMediaItem != null }
+        assertEquals("b", vm.ui.value.episode?.id)
+        assertEquals(0L, vm.player.value?.currentPosition)
+        assertEquals(true, runBlocking { progress.get("a")?.watched })
+    }
+
+    /** Места на приставке нет (данные очистили) — с места на карточке. */
+    @Test fun cardPlaceWithoutProgress() {
+        card = 300
+        until("серия") { vm.player.value?.currentMediaItem != null }
+        assertEquals(300_000L, vm.player.value?.currentPosition)
     }
 
     /**

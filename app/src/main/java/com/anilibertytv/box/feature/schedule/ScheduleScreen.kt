@@ -128,13 +128,13 @@ class ScheduleViewModel @Inject constructor(
         viewModelScope.launch { prefs.setScheduleMineOnly(!mineOnly.value) }
     }
 
-    init {
-        load()
-    }
-
     /** Без сети показано сохранённое расписание (§6.4). */
     private val _offline = MutableStateFlow(false)
     val offline: StateFlow<Boolean> = _offline.asStateFlow()
+
+    init {
+        load()
+    }
 
     /** Сначала из кеша на диске (свежий — до 1 ч — в сеть не ходит), затем из сети (§6.4). */
     fun load(force: Boolean = false) {

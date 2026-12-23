@@ -51,7 +51,12 @@ jobs:
         run: yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "platforms;android-37.2" "build-tools;37.0.0" > /dev/null
 
       - name: Сборка, тесты и lint
-        run: ./gradlew :shared:jvmTest :app:assembleDebug :app:lintDebug :app:recordRoborazziDebug --stacktrace
+        run: |
+          # обычно 6 минут; тесты стоят 15 — снимок потоков в журнал и остановка, а не тишина до тайм-аута
+          ( sleep 900
+            for p in $(pgrep -f 'Gradle Test Executor'); do echo "=== потоки $p"; jstack "$p" || true; done
+            pkill -f 'Gradle Test Executor' ) &
+          ./gradlew :shared:jvmTest :app:assembleDebug :app:lintDebug :app:recordRoborazziDebug --stacktrace
 
       - name: Сервер отчётов (Worker)
         run: node tools/reports-worker/test.mjs

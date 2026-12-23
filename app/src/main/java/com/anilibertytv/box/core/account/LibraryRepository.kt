@@ -51,6 +51,10 @@ class LibraryRepository(
     /** Растёт в начале и в конце каждого нажатия ♥ и смены коллекции. */
     private val edits = AtomicInteger()
 
+    /** Не получилось сохранить изменение: корень показывает подсказку (сеть, сервер). */
+    private val _failures = kotlinx.coroutines.flow.MutableSharedFlow<Unit>(extraBufferCapacity = 1)
+    val failures: kotlinx.coroutines.flow.SharedFlow<Unit> = _failures
+
     init {
         scope.launch {
             session.onSignedIn.collect { fresh ->
@@ -143,10 +147,6 @@ class LibraryRepository(
         save()
         _version.update { it + 1 }
     }
-
-    /** Не получилось сохранить изменение: корень показывает подсказку (сеть, сервер). */
-    private val _failures = kotlinx.coroutines.flow.MutableSharedFlow<Unit>(extraBufferCapacity = 1)
-    val failures: kotlinx.coroutines.flow.SharedFlow<Unit> = _failures
 
     /**
      * То же, но в фоне репозитория: запрос не отменяется, если экран закрыли сразу после нажатия.

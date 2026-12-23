@@ -55,15 +55,22 @@ class ReleaseAccountTest {
     private val db = Room.inMemoryDatabaseBuilder(context, ProgressDatabase::class.java).allowMainThreadQueries().build()
 
     @Volatile private var accountOnline = true
+    /** Отвечают ли «Похожие» и франшиза; [added] — счётчик сайта, по нему видно, что страница новая. */
+    @Volatile private var restOnline = true
+    @Volatile private var added = 100
     private val favorites = CompletableDeferred<String>()
 
     private val client = createHttpClient(
         MockEngine { req ->
             val path = req.url.encodedPath
             if (!accountOnline && ("/users/me/" in path || path.endsWith("/rating"))) throw IOException("нет сети")
+            val rest = path.endsWith("/recommended") || "/franchises/release/" in path
+            if (!restOnline && rest) throw IOException("не ответил")
             when {
+                path.endsWith("/recommended") -> respond("""[{"id":11,"alias":"a11"}]""", HttpStatusCode.OK, json)
+                "/franchises/release/" in path -> respond("""[{"id":"f1","name":"Франшиза"}]""", HttpStatusCode.OK, json)
                 path.endsWith("/favorites/ids") -> respond(favorites.await(), HttpStatusCode.OK, json)
-                path.endsWith("/anime/releases/9") -> respond("""{"id":9,"alias":"alias","added_in_users_favorites":100,"episodes":[]}""", HttpStatusCode.OK, json)
+                path.endsWith("/anime/releases/9") -> respond("""{"id":9,"alias":"alias","added_in_users_favorites":$added,"episodes":[]}""", HttpStatusCode.OK, json)
                 path.endsWith("/releases/9/rating") -> respond("""{"release_id":9,"score":8}""", HttpStatusCode.OK, json)
                 else -> respond("[]", HttpStatusCode.OK, json)
             }
@@ -110,6 +117,18 @@ class ReleaseAccountTest {
         vm.toggleFavorite()
         until("♥ снято") { !vm.account.value.favorite }
         assertEquals(99, vm.account.value.favorites)
+    }
+
+    /** Страницу перечитали, а «Похожие» и франшиза не ответили: ряды остаются, как были. */
+    @Test fun rowsStayWhenOnlyPartIsRefreshed() {
+        fun page() = (vm.state.value as? UiState.Content)?.data
+        until("страница") { page() != null }
+        restOnline = false
+        added = 200
+        vm.load(force = true)
+        until("страница перечитана") { page()?.release?.favorites == 200 }
+        assertEquals(listOf(11), page()?.similar?.map { it.id })
+        assertEquals("f1", page()?.franchise?.id)
     }
 
     /** Аккаунт не ответил при открытии: со следующей загрузкой страницы оценка появляется. */

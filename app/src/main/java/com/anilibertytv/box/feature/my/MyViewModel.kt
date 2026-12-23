@@ -27,9 +27,12 @@ import com.anilibertytv.shared.account.NewEpisodes
 import com.anilibertytv.shared.model.PageDto
 import com.anilibertytv.shared.model.PageMetaDto
 import com.anilibertytv.shared.model.ReleaseDto
+import com.anilibertytv.shared.progress.LocalTimecode
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
@@ -39,6 +42,7 @@ import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withTimeoutOrNull
 import kotlinx.serialization.KSerializer
 import javax.inject.Inject
 
@@ -189,7 +193,10 @@ class MyViewModel @Inject constructor(
             if (user != true) {
                 kotlinx.coroutines.flow.flowOf(MyPage(t))
             } else if (t == MyTab.History) {
-                history().state.map { MyPage(t, history = it) }
+                // место с этой приставки новее ответа сервера — показываем и открываем его
+                combine(history().state, progress.latest) { st, latest ->
+                    MyPage(t, history = st.copy(items = st.items.map { h -> h.withLocal(latest[h.episode?.releaseId]) }))
+                }
             } else {
                 // убранное на другом экране исчезает сразу, без перезагрузки
                 combine(pager(t).state, library.favorites, library.collections, progress.seen) { st, favs, cols, seen ->
@@ -213,6 +220,13 @@ class MyViewModel @Inject constructor(
                 if (_refs.value !is UiState.Loading) _refs.value = null
                 if (_colRefs.value !is UiState.Loading) _colRefs.value = null
                 refreshIfStale()
+            }
+        }
+        // посмотрели что-то: в истории другое место, другая серия или новое аниме
+        viewModelScope.launch {
+            progress.changes.collect {
+                stale += MyTab.History
+                unsent = true
             }
         }
         // вышли — старые страницы не годятся. Только на выходе: при входе страницу уже создал [page],
@@ -314,18 +328,50 @@ class MyViewModel @Inject constructor(
     private fun refreshIfStale() {
         val t = _tab.value
         if (!stale.remove(t)) return
-        if (t == MyTab.History) historyPager?.reread() else pagers[t]?.reread()
+        if (t != MyTab.History) { pagers[t]?.reread(); return }
+        rereading?.cancel()
+        rereading = viewModelScope.launch {
+            // только что вышли из плеера: сервер узнаёт о просмотре через секунду, раньше ответил бы старым
+            if (unsent) {
+                unsent = false
+                delay(SENT_DELAY_MS)
+                withTimeoutOrNull(SENT_WAIT_MS) { sync.flush() }
+            }
+            historyPager?.reread()
+        }
     }
+
+    private var rereading: Job? = null
+    /** С последнего чтения истории что-то смотрели: серверу это ещё только отправляется. */
+    private var unsent = false
 
     /** Список уже на экране — перечитываем тихо: с пустым экраном терялись и место, и фокус. */
     private fun <T> Pager<T>.reread() = if (state.value.items.isEmpty()) reset() else refresh()
 
     companion object {
         private const val PAGE = 30
+        private const val SENT_DELAY_MS = 1_000L
+        private const val SENT_WAIT_MS = 5_000L
         private const val KEY_TAB = "my_tab"
         private const val KEY_SORT = "my_sort"
         private const val KEY_FILTER = "my_filter"
         private const val KEY_COL_FILTER = "my_col_filter"
+
+        /**
+         * Запись истории с местом [t] с этой приставки, если оно новее. Раньше после просмотра карточка
+         * оставалась на старом месте: второе OK начинало серию оттуда и затирало прогресс.
+         */
+        fun HistoryItemDto.withLocal(t: LocalTimecode?): HistoryItemDto {
+            val ep = episode ?: return this
+            if (t == null || t.updatedAtMs <= (SyncRepository.parseMs(updatedAt) ?: 0L)) return this
+            return copy(
+                time = t.positionSec.toDouble(), isWatched = t.watched, episodeId = t.episodeId,
+                episode = if (t.episodeId == episodeId) ep else ep.copy(
+                    id = t.episodeId, name = t.episodeName, ordinal = t.episodeNumber.toDoubleOrNull() ?: ep.ordinal,
+                    duration = t.durationSec.takeIf { it > 0 }, preview = null,
+                ),
+            )
+        }
 
         fun ReleaseDto.toMy(seen: ReleaseSeen?, flagNew: Boolean): MyRelease {
             val out = latestEpisode?.ordinal?.takeIf { it > 0 } ?: episodesTotal?.toDouble()

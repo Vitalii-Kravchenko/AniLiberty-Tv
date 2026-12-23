@@ -610,7 +610,11 @@ class ReportsFresh : ReportsVideo() {
             device.pressHome(); SystemClock.sleep(5_000)
             link("anilibertytv://release/$alias?episode=$ep3&t=600&src=tvhome")
             SystemClock.sleep(5_000)
-            val at = awaitProgress(600, 60_000)
+            // место на карточке отстаёт — серия идёт с места, где остановились, а не с карточки
+            val from = awaitProgress(195, 60_000)
+            check(from in 195..300) { "остановились около 210 с, а серия идёт с $from с" }
+            tap(back, 1_500); repeat(30) { tap(right, 150) }
+            val at = awaitProgress(from + 250, 60_000)
             for (n in 1..4) { if (device.currentPackageName != PACKAGE) break; tap(back, 2_000) }
             check(device.currentPackageName != PACKAGE) { "«Назад» не вернул на главный экран ТВ: ${texts().take(12)}" }
             SystemClock.sleep(4_000)

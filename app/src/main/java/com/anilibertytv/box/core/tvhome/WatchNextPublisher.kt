@@ -68,6 +68,9 @@ class WatchNextPublisher @Inject constructor(
             }.getOrDefault(false)
     }
 
+    /** По одному за раз: новая задача сменяет прежнюю, а та ещё дописывает карточки. */
+    private val syncing = Mutex()
+
     init {
         if (supported) {
             scope.launch {
@@ -93,9 +96,6 @@ class WatchNextPublisher @Inject constructor(
 
     /** Привести наши карточки к нужному набору. */
     suspend fun sync() = withContext(Dispatchers.IO) { if (supported) syncing.withLock { syncNow() } }
-
-    /** По одному за раз: новая задача сменяет прежнюю, а та ещё дописывает карточки. */
-    private val syncing = Mutex()
 
     private suspend fun syncNow() {
         val desired = WatchNextPlan.desired(progress.continueWatching.first(), prefs.watchNextHidden.first(), prefs.watchNext.first())

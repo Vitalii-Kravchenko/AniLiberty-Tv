@@ -15,11 +15,13 @@ import com.anilibertytv.box.core.account.TokenHolder
 import com.anilibertytv.box.core.data.DiskCache
 import com.anilibertytv.box.core.database.ProgressDatabase
 import com.anilibertytv.box.core.database.ProgressRepository
+import com.anilibertytv.box.feature.my.MyTab
 import com.anilibertytv.box.feature.my.MyViewModel
 import com.anilibertytv.shared.account.AccountApi
 import com.anilibertytv.shared.api.AniLibertyApi
 import com.anilibertytv.shared.api.createHttpClient
 import com.anilibertytv.shared.mirror.MirrorManager
+import com.anilibertytv.shared.progress.LocalTimecode
 import io.ktor.client.engine.mock.MockEngine
 import io.ktor.client.engine.mock.respond
 import io.ktor.http.HttpHeaders
@@ -35,6 +37,7 @@ import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
+import java.time.Duration
 
 /** Страницы «Моё»: подгружаются после входа отсюда же и не пропадают с экрана, когда список перечитывают. */
 @RunWith(AndroidJUnit4::class)
@@ -47,6 +50,11 @@ class MyPagesTest {
     private val db = Room.inMemoryDatabaseBuilder(context, ProgressDatabase::class.java).allowMainThreadQueries().build()
 
     @Volatile private var ids = (1..90).toList()
+    @Volatile private var history = view("e5", 5, 300, "2026-12-20T10:00:00+00:00")
+    @Volatile private var historyAsked = 0
+
+    private fun view(ep: String, n: Int, sec: Int, at: String) =
+        """{"id":1,"time":$sec,"is_watched":false,"updated_at":"$at","release_episode_id":"$ep","release_episode":{"id":"$ep","ordinal":$n,"duration":1400,"release_id":7,"release":{"id":7,"alias":"a7"}}}"""
 
     private val client = createHttpClient(
         MockEngine { req ->
@@ -58,6 +66,10 @@ class MyPagesTest {
                     val data = ids.drop((page - 1) * 30).take(30).joinToString(",") { """{"id":$it,"alias":"a$it"}""" }
                     respond("""{"data":[$data],"meta":{"pagination":{"total":${ids.size},"current_page":$page,"total_pages":${(ids.size + 29) / 30}}}}""", HttpStatusCode.OK, json)
                 }
+                path.endsWith("/views/history") -> {
+                    historyAsked++
+                    respond("""{"data":[$history],"meta":{"pagination":{"total":1,"current_page":1,"total_pages":1}}}""", HttpStatusCode.OK, json)
+                }
                 path.endsWith("/me/favorites") -> { ids = listOf(1000) + ids; respond("{}", HttpStatusCode.OK, json) }
                 else -> respond("[]", HttpStatusCode.OK, json)
             }
@@ -67,12 +79,12 @@ class MyPagesTest {
     private val mirrors = MirrorManager(listOf("https://aniliberty.top"))
     private lateinit var session: SessionRepository
     private lateinit var library: LibraryRepository
+    private val progress = ProgressRepository(db.timecodes())
     private val vm by lazy {
         val tokens = TokenHolder(store)
         val account = AccountApi(client, mirrors, tokens)
         session = SessionRepository(tokens, store, account)
         library = LibraryRepository(account, session, disk)
-        val progress = ProgressRepository(db.timecodes())
         MyViewModel(
             SavedStateHandle(), account, library,
             SyncRepository(context, progress, db.pending(), account, AniLibertyApi(client, mirrors), session), progress, session, disk,
@@ -104,6 +116,30 @@ class MyPagesTest {
         signIn()
         vm.loadMore()
         until("вторая страница") { shown.size == 60 }
+    }
+
+    /**
+     * Открыли серию из «Истории», досмотрели дальше и вернулись: на карточке новое место. Раньше
+     * оставалось старое, и второе OK начинало серию с него — прогресс откатывался.
+     */
+    @Test fun historyFollowsWatching() {
+        signIn()
+        vm.select(MyTab.History)
+        fun item() = vm.page.value.history.items.singleOrNull()?.let { "${it.episode?.number} · ${it.episodeId} · ${it.time.toInt()}" }
+        until("история") { item() == "5 · e5 · 300" }
+        fun watch(ep: String, n: String, sec: Int) = runBlocking {
+            progress.save(LocalTimecode(ep, 7, "a7", "Аниме", null, n, null, null, sec, 1400, false, System.currentTimeMillis(), null, null))
+        }
+        watch("e5", "5", 1200)
+        until("новое место") { item() == "5 · e5 · 1200" }
+        watch("e6", "6", 90)
+        until("следующая серия") { item() == "6 · e6 · 90" }
+        // вернулись на экран: список перечитан, и уже после отправки просмотра
+        val asked = historyAsked
+        history = view("e6", 6, 95, "2100-01-01T00:00:00+00:00")
+        vm.onShown()
+        shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(1_500))
+        until("перечитано") { historyAsked > asked && item() == "6 · e6 · 95" }
     }
 
     /** ♥ поставили на другом экране: новое появляется, а список не пустеет и не обрывается. */

@@ -15,6 +15,7 @@ import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.SharedFlow
 import kotlinx.coroutines.flow.asSharedFlow
+import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.retryWhen
 import kotlinx.coroutines.launch
@@ -44,6 +45,11 @@ class ProgressRepository(private val dao: TimecodeDao) {
 
     /** releaseId → что видели; одна выборка GROUP BY на все постеры «Моё» и главной. */
     val seen: Flow<Map<Int, ReleaseSeen>> = dao.observeSeen().orEmpty().map { list -> list.associateBy { it.releaseId } }
+
+    /** releaseId → последнее, что смотрели на этой приставке. */
+    val latest: Flow<Map<Int, LocalTimecode>> = dao.observeAll().orEmpty()
+        .map { list -> list.groupBy { it.releaseId }.mapValues { (_, l) -> l.maxBy { it.updatedAt }.toModel() } }
+        .flowOn(Dispatchers.Default)
 
     /** Таймкоды одного релиза: episodeId → таймкод. */
     fun release(releaseId: Int): Flow<Map<String, LocalTimecode>> =
