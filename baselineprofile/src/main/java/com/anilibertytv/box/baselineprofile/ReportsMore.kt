@@ -534,6 +534,27 @@ class ReportsNetwork : ReportsDiskBase() {
             host("unblock")
             "главная за ${ms / 1000} с; $now; $rows"
         }
+        item("57.1", "Интернет есть, а сайт не отвечает: так и написано, ожил — всё открывается само") {
+            home(); stop()
+            try {
+                host("block aniliberty.top"); host("block anilibria.top")
+                offline(); online(); SystemClock.sleep(10_000)
+                start()
+                need(By.textContains("Сайт не отвечает"), "плашка на главной", 90_000)
+                shot("57.1-home")
+                check(!has(By.textContains("Нет соединения"))) { "две плашки: ${texts().take(12)}" }
+                link("anilibertytv://release/tsuki-ga-michibiku-isekai-douchuu")
+                need(By.textContains("Интернет есть, но сайт AniLiberty"), "ошибка на странице аниме", 90_000)
+                shot("57.1-error")
+                check("Повторить" in focusWords()) { "фокус: ${focusWords()}" }
+                host("unblock")
+                // сеть не трогаем и ничего не нажимаем: система ещё помнит прежний адрес, а попытки всё реже
+                val t = SystemClock.elapsedRealtime()
+                need(By.text("В коллекцию"), "страница аниме сама", 400_000)
+                shot("57.1-back")
+                "страница открылась сама через ${(SystemClock.elapsedRealtime() - t) / 1000} с, фокус: ${focusOnScreen("после ошибки").take(40)}"
+            } finally { host("unblock") }
+        }
         item("47.3", "Медленный интернет: загрузка не мешает текущей серии") {
             host("unblock"); offline(); online()
             host("speed 5")
