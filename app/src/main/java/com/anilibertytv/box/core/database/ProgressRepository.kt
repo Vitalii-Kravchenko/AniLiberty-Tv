@@ -76,7 +76,13 @@ class ProgressRepository(private val dao: TimecodeDao, private val clock: BoxClo
         }
     }
 
-    suspend fun get(episodeId: String): LocalTimecode? = dao.get(episodeId)?.toModel()
+    /** База не открылась — серия просто начнётся без сохранённого места. */
+    suspend fun get(episodeId: String): LocalTimecode? = try {
+        dao.get(episodeId)?.toModel()
+    } catch (e: SQLException) {
+        Log.w("Progress", "не читается: ${e.message}")
+        null
+    }
 
     suspend fun getAll(ids: List<String>): Map<String, LocalTimecode> =
         if (ids.isEmpty()) emptyMap() else ids.chunked(500).flatMap { dao.getAll(it) }.associate { it.episodeId to it.toModel() }
