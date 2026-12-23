@@ -14,6 +14,11 @@ import io.ktor.http.HttpHeaders
 import io.ktor.http.HttpStatusCode
 import io.ktor.http.headersOf
 import io.ktor.utils.io.errors.IOException
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.async
+import kotlinx.coroutines.awaitCancellation
+import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.test.runTest
 import kotlin.test.Test
 import kotlin.test.assertEquals
@@ -46,6 +51,18 @@ class MirrorManagerTest {
         val list = api.latestReleases()
         assertEquals("Ночь дурака", list.single().name.main)
         assertEquals(listOf("aniliberty.top"), hosts)
+    }
+
+    /** Главная грузит ряды разом: упал один — остальные отменены, и это одна ошибка в журнале, а не восемь. */
+    @Test fun cancelledRequestsAreNotFailures() = runTest {
+        val mirrors = MirrorManager(listOf("https://a.top", "https://b.top"), onFailed = { failures += it.message.orEmpty() })
+        assertFailsWith<AllMirrorsFailedException> {
+            coroutineScope {
+                repeat(5) { async { mirrors.execute { try { awaitCancellation() } catch (e: CancellationException) { throw IOException("Canceled", e) } } } }
+                async { mirrors.execute { delay(10); throw IOException("сервер лежит") } }
+            }
+        }
+        assertEquals(listOf("сервер лежит"), failures)
     }
 
     @Test fun switchesOnServerError() = runTest {

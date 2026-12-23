@@ -1079,7 +1079,7 @@ fun ProblemScreen(ui: PlayerUi, problem: Problem, focus: PlayerFocus, actions: P
         Problem.ExternalOnly -> stringResource(R.string.player_external_title) to stringResource(R.string.player_external_text)
     }
     // сеть вернулась — серия продолжается сама, с того же места
-    if (problem != Problem.ExternalOnly) com.anilibertytv.box.feature.common.OnNetworkBack(actions::retry)
+    if (problem != Problem.ExternalOnly) com.anilibertytv.box.feature.common.OnNetworkBack(action = actions::retry)
     val lower = ui.qualities.any { q -> ui.playing != null && q.height < ui.playing.height }
     val next = ui.next
     Box(Modifier.fillMaxSize().background(AppColors.Bg.copy(alpha = 0.94f)).padding(overlayPadding()), contentAlignment = Alignment.Center) {

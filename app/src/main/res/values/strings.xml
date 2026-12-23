@@ -112,6 +112,8 @@
     <string name="home_empty_title">Пока пусто</string>
     <string name="home_empty_text">Сервер ответил, но список релизов пуст. Попробуйте позже.</string>
     <string name="offline_badge">Нет соединения · сохранённая версия</string>
+    <string name="site_down_badge">Сайт не отвечает · сохранённая версия</string>
+    <string name="site_down_text">Интернет есть, но сайт AniLiberty сейчас не отвечает. Мы попробуем ещё раз сами.</string>
     <string name="home_offline_title">Нет соединения с сервером</string>
     <string name="home_offline_text">Сайт и все зеркала недоступны. Проверьте интернет и попробуйте ещё раз.</string>
     <string name="home_row_continue">Продолжить просмотр</string>

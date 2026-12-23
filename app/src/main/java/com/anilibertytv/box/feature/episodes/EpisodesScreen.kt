@@ -274,7 +274,7 @@ fun EpisodesContent(
         return
     }
     // плашка уезжает вместе с шапкой, поэтому сеть слушаем здесь
-    if (offline) OnNetworkBack(onRetry)
+    if (offline) OnNetworkBack(again = true, action = onRetry)
     val res = LocalResources.current
     val large = LocalDensity.current.fontScale > 1.15f
     var descending by rememberSaveable { mutableStateOf(false) }

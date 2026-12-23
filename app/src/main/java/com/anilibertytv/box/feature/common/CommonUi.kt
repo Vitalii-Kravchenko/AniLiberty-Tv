@@ -31,7 +31,13 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.repeatOnLifecycle
+import com.anilibertytv.box.core.util.hasInternet
 import com.anilibertytv.box.core.util.isOnline
+import com.anilibertytv.shared.mirror.AllMirrorsFailedException
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
 import com.anilibertytv.box.core.util.networkBack
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.remember
@@ -73,27 +79,47 @@ fun keepErrorWhileLoading(error: String?, loading: Boolean): String? {
 /**
  * Пока на экране ошибка или плашка «Нет соединения»: сеть вернулась — [action], без «Повторить».
  * Слушаем, только пока экран виден; ушли из приложения и вернулись уже с сетью (Wi-Fi включили в
- * настройках телевизора) — тоже считается.
+ * настройках телевизора) — тоже считается. [again] — не отвечает сам сайт: сеть никуда не пропадала
+ * и вернуться не может, поэтому пробуем ещё через 30 с, минуту, две… до пяти. [onLook] — перед каждой
+ * такой паузой в 30 с: можно заново посмотреть, есть ли интернет.
  */
 @Composable
-fun OnNetworkBack(action: () -> Unit) {
+fun OnNetworkBack(again: Boolean = false, onLook: () -> Unit = {}, action: () -> Unit) {
     val context = LocalContext.current
     val owner = LocalLifecycleOwner.current
     val latest by rememberUpdatedState(action)
-    LaunchedEffect(context, owner) {
+    val look by rememberUpdatedState(onLook)
+    LaunchedEffect(context, owner, again) {
         var returned = false
         owner.repeatOnLifecycle(Lifecycle.State.STARTED) {
             if (returned && isOnline(context)) latest()
             returned = true
+            if (again) launch {
+                var pause = 1
+                while (true) {
+                    repeat(pause) { delay(SITE_RETRY_MS); look() }
+                    if (isOnline(context)) latest()
+                    pause = (pause * 2).coerceAtMost(SITE_RETRY_MAX)
+                }
+            }
             networkBack(context).collect { latest() }
         }
     }
 }
 
-/** Экран ошибки (§4.15): иконка, заголовок, пояснение и «Повторить» с фокусом; вернулась сеть — повторит сам. */
+private const val SITE_RETRY_MS = 30_000L
+
+/** Самая длинная пауза между попытками — столько раз по [SITE_RETRY_MS]. */
+private const val SITE_RETRY_MAX = 10
+
+/** Экран ошибки (§4.15): иконка, заголовок, пояснение и «Повторить» с фокусом; вернулась сеть или ожил сайт — повторит сам. */
 @Composable
 fun ErrorState(title: String, text: String, onRetry: () -> Unit, details: String? = null) {
-    OnNetworkBack(onRetry)
+    // интернет есть, а молчат все зеркала: «Проверьте интернет» отправляло искать поломку не там
+    val context = LocalContext.current
+    val allSilent = details?.startsWith(AllMirrorsFailedException.MESSAGE) == true
+    var internet by remember { mutableStateOf(hasInternet(context)) }
+    OnNetworkBack(again = allSilent, onLook = { internet = hasInternet(context) }, action = onRetry)
     val focus = remember { FocusRequester() }
     LaunchedEffect(Unit) { runCatching { focus.requestFocus() } }
     Column(Modifier.padding(start = AppDimens.SafeH, top = AppDimens.SafeV + 48.dp).widthIn(max = 560.dp)) {
@@ -101,7 +127,7 @@ fun ErrorState(title: String, text: String, onRetry: () -> Unit, details: String
         Spacer(Modifier.height(16.dp))
         Text(title, style = AppType.H2)
         Spacer(Modifier.height(8.dp))
-        Text(text, style = AppType.Body, color = AppColors.Muted)
+        Text(if (allSilent && internet) stringResource(R.string.site_down_text) else text, style = AppType.Body, color = AppColors.Muted)
         if (details != null) {
             Spacer(Modifier.height(6.dp))
             Text(details, style = AppType.Caption, color = AppColors.Faint, maxLines = 2, overflow = TextOverflow.Ellipsis)
@@ -119,11 +145,14 @@ fun ErrorState(title: String, text: String, onRetry: () -> Unit, details: String
 /**
  * «Нет соединения · сохранённая версия»: экран показан из кеша (§6.4). Плашка в правом верхнем
  * углу безопасной зоны ([edge]) или строкой в шапке, где угол занят; фокус не берёт. Сеть
- * вернулась — [onOnline]: данные обновляются сами, и плашка исчезает.
+ * вернулась — [onOnline]: данные обновляются сами, и плашка исчезает. Интернет есть, а сайт молчит —
+ * плашка так и говорит, а данные пробуем обновить сами.
  */
 @Composable
 fun OfflineBadge(onOnline: () -> Unit, modifier: Modifier = Modifier, edge: Boolean = true) {
-    OnNetworkBack(onOnline)
+    val context = LocalContext.current
+    var internet by remember { mutableStateOf(hasInternet(context)) }
+    OnNetworkBack(again = true, onLook = { internet = hasInternet(context) }, action = onOnline)
     androidx.compose.foundation.layout.Row(
         modifier
             .then(if (edge) Modifier.padding(top = AppDimens.SafeV, end = AppDimens.SafeH) else Modifier)
@@ -134,7 +163,7 @@ fun OfflineBadge(onOnline: () -> Unit, modifier: Modifier = Modifier, edge: Bool
     ) {
         Icon(AppIcons.Alert, contentDescription = null, tint = AppColors.Warning, modifier = Modifier.size(18.dp))
         Spacer(Modifier.width(8.dp))
-        Text(stringResource(R.string.offline_badge), style = AppType.Caption, color = AppColors.Muted, maxLines = 1, overflow = TextOverflow.Ellipsis)
+        Text(stringResource(if (internet) R.string.site_down_badge else R.string.offline_badge), style = AppType.Caption, color = AppColors.Muted, maxLines = 1, overflow = TextOverflow.Ellipsis)
     }
 }
 

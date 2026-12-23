@@ -6,6 +6,8 @@ import io.ktor.client.plugins.ResponseException
 import io.ktor.client.plugins.ServerResponseException
 import io.ktor.utils.io.errors.IOException
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -92,6 +94,9 @@ class MirrorManager(
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Throwable) {
+                // запрос отменили (рядом упал другой): зеркало ни при чём, и в журнал это не пишем — иначе
+                // одна ошибка сервера на главной записывалась восемь раз
+                currentCoroutineContext().ensureActive()
                 if (!isMirrorProblem(e)) {
                     // 4xx — обычный ответ («не найдено», «неверный пароль»), его объясняет сам экран
                     if (e !is ResponseException) onFailed(e)
@@ -141,4 +146,9 @@ class MirrorManager(
 
 /** Все зеркала недоступны: показываем экран «Нет соединения» (§4.15). */
 class AllMirrorsFailedException(val tried: List<String>, cause: Throwable?) :
-    Exception("Все зеркала недоступны: ${tried.joinToString()}", cause)
+    Exception("$MESSAGE: ${tried.joinToString()}", cause) {
+    companion object {
+        /** С этого начинается сообщение: по нему экран ошибки отличает молчащий сайт от остального. */
+        const val MESSAGE = "Все зеркала недоступны"
+    }
+}
