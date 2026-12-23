@@ -261,6 +261,20 @@ class OfflineAccountTest {
         assertEquals(0, db.pending().count())
     }
 
+    /** Прогресс гостя после входа: у сервера он весь «сейчас», а порядок «Продолжить» остаётся прежним. */
+    @Test fun signInKeepsContinueOrder() = runBlocking {
+        val now = System.currentTimeMillis()
+        progress.save(code("a", now - 86_400_000)); progress.save(code("b", now - 60_000).copy(releaseId = 10))
+        fun row(ep: String, rel: Int, sec: Int) = """{"release_episode_id":"$ep","time":600,"is_watched":false,"updated_at":"2030-01-01T00:00:0$sec+00:00",
+            "release_episode":{"id":"$ep","ordinal":1,"release_id":$rel,"duration":1400,"release":{"id":$rel,"alias":"alias","name":{"main":"Аниме"}}}}"""
+        history = "[${row("a", 9, 2)},${row("b", 10, 1)}]"
+        val app = Launch()
+        until("вход") { app.session.session.value.isUser }
+        app.sync.pullRecent()
+        assertEquals(listOf("b", "a"), progress.continueWatching.first().map { it.episodeId })
+        assertEquals(now - 60_000, progress.get("b")!!.updatedAtMs)
+    }
+
     /** Приложение подняли только ради отправки: токен ещё читается, а очередь уже спрашивают. */
     @Test fun queueWaitsForToken() = runBlocking {
         db.pending().upsert(listOf(PendingTimecodeEntity("c", 10, false, 1)))

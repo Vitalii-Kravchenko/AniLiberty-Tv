@@ -47,6 +47,18 @@ class WatchNextPlanTest {
         assertTrue(WatchNextPlan.diff(existing.take(1), desired.take(1)).isEmpty)
     }
 
+    /** Карточку убрали, пока приложение было остановлено: она не возвращается, пока не посмотрят дальше. */
+    @Test fun removedWhileStoppedStaysRemoved() {
+        val gone = listOf(Existing(10, "a", 1, 300, false, 1_000, browsable = false), Existing(11, "b", 2, 300, false, 2_000, browsable = true))
+        val items = listOf(item(1, "a", at = 1_000), item(2, "b", at = 2_000))
+        val removed = WatchNextPlan.removed(gone, WatchNextPlan.desired(items, emptyMap(), true))
+        assertEquals(mapOf(1 to 1_000L), removed)
+        assertEquals(listOf(2), WatchNextPlan.desired(items, removed, true).map { it.releaseId })
+        // посмотрели дальше — карточка снова нужна
+        val later = WatchNextPlan.desired(listOf(item(1, "a", pos = 500, at = 9_000)), emptyMap(), true)
+        assertTrue(WatchNextPlan.removed(gone, later).isEmpty())
+    }
+
     @Test fun removedCardIsRecreatedNotUpdated() {
         val desired = WatchNextPlan.desired(listOf(item(1, "a", at = 9_000)), emptyMap(), true)
         val ops = WatchNextPlan.diff(listOf(Existing(10, "a", 1, 300, false, 1_000, browsable = false)), desired)

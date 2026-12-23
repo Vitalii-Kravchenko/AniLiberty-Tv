@@ -86,8 +86,9 @@ class WatchNextPublisher @Inject constructor(
             scope.launch {
                 session.session.map { it.isUser }.distinctUntilChanged().drop(1).collect { user ->
                     if (!user) {
-                        val ids = progress.continueWatching.first().map { it.releaseId }
-                        prefs.hideWatchNext(ids, System.currentTimeMillis())
+                        val now = System.currentTimeMillis()
+                        // часы приставки отстали (после отключения питания) — просмотр «новее» момента, когда убрали
+                        prefs.hideWatchNext(progress.continueWatching.first().associate { it.releaseId to maxOf(now, it.updatedAtMs) })
                     }
                 }
             }
@@ -98,8 +99,14 @@ class WatchNextPublisher @Inject constructor(
     suspend fun sync() = withContext(Dispatchers.IO) { if (supported) syncing.withLock { syncNow() } }
 
     private suspend fun syncNow() {
-        val desired = WatchNextPlan.desired(progress.continueWatching.first(), prefs.watchNextHidden.first(), prefs.watchNext.first())
-        val ops = WatchNextPlan.diff(existing(), desired)
+        val items = progress.continueWatching.first()
+        val on = prefs.watchNext.first()
+        val existing = existing()
+        // карточку убрали, а сообщение об этом до нас не дошло (приложение было остановлено)
+        val removed = WatchNextPlan.removed(existing, WatchNextPlan.desired(items, prefs.watchNextHidden.first(), on))
+        if (removed.isNotEmpty()) prefs.hideWatchNext(removed)
+        val desired = WatchNextPlan.desired(items, prefs.watchNextHidden.first() + removed, on)
+        val ops = WatchNextPlan.diff(existing, desired)
         if (ops.isEmpty) return
         val helper = PreviewChannelHelper(context)
         ops.delete.forEach { id -> runCatching { context.contentResolver.delete(TvContractCompat.buildWatchNextProgramUri(id), null, null) } }
@@ -109,8 +116,8 @@ class WatchNextPublisher @Inject constructor(
 
     /** Зритель убрал карточку с главного экрана: релиз больше не показываем, пока его не досмотрят дальше. */
     suspend fun onRemoved(programId: Long) = withContext(Dispatchers.IO) {
-        val releaseId = existing().firstOrNull { it.programId == programId }?.releaseId ?: return@withContext
-        prefs.hideWatchNext(listOf(releaseId), System.currentTimeMillis())
+        val card = existing().firstOrNull { it.programId == programId } ?: return@withContext
+        prefs.hideWatchNext(mapOf(card.releaseId to maxOf(System.currentTimeMillis(), card.engagedAtMs)))
     }
 
     @SuppressLint("RestrictedApi")

@@ -70,6 +70,18 @@ object TimecodeMerge {
         return local.watched != remote.watched || local.positionSec != remote.positionSec
     }
 
+    /**
+     * Запись аккаунта вместо [old]. Место то же самое — это наша же запись, вернувшаяся с сервера: время
+     * у неё — когда её получили, а не когда смотрели. После входа оно было бы одним на весь прогресс
+     * гостя, и «Продолжить просмотр» перемешивался, а убранные с главного экрана карточки возвращались.
+     */
+    fun merged(old: LocalTimecode?, new: LocalTimecode): LocalTimecode {
+        if (old == null) return new
+        val done = old.watched || PlaybackRules.isWatched(old.positionSec, old.durationSec)
+        if (differs(old, done, RemoteTimecode(new.episodeId, new.positionSec, new.watched))) return new
+        return new.copy(positionSec = old.positionSec, watched = old.watched, updatedAtMs = old.updatedAtMs)
+    }
+
     private fun differs(local: LocalTimecode, localDone: Boolean, remote: RemoteTimecode): Boolean =
         localDone != remote.watched || kotlin.math.abs(local.positionSec - remote.positionSec) > POSITION_SLACK_SEC
 

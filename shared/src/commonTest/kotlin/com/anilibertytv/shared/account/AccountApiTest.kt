@@ -480,6 +480,19 @@ class TimecodeMergeTest {
         assertFalse(TimecodeMerge.remoteWins(local("e", 10), r, pending = false))
     }
 
+    /** Своя же запись вернулась с сервера: время просмотра остаётся, другое место — берём целиком. */
+    @Test fun ownRecordKeepsWatchTime() {
+        val old = local("e", 500, at = 1000)
+        assertEquals(old, TimecodeMerge.merged(old, old.copy(positionSec = 502, updatedAtMs = 9000)))
+        val moved = old.copy(positionSec = 900, updatedAtMs = 9000)
+        assertEquals(moved, TimecodeMerge.merged(old, moved))
+        val done = old.copy(positionSec = 1400, watched = true, updatedAtMs = 9000)
+        assertEquals(done, TimecodeMerge.merged(old, done))
+        assertEquals(moved, TimecodeMerge.merged(null, moved))
+        // узнали следующую серию — её дописываем
+        assertEquals("n", TimecodeMerge.merged(old, old.copy(updatedAtMs = 9000, nextEpisodeId = "n")).nextEpisodeId)
+    }
+
     @Test fun queueCollapsesAndChunks() {
         val items = (0 until 250).map { TimecodeUpload("e${it % 150}", it, false) }
         val batches = TimecodeQueue.batches(items)

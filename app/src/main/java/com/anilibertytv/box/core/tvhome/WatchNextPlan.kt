@@ -70,6 +70,13 @@ object WatchNextPlan {
             .toList()
     }
 
+    /** Карточки, которые зритель убрал, а с тех пор дальше не смотрел: releaseId → время просмотра. */
+    fun removed(existing: List<Existing>, desired: List<Card>): Map<Int, Long> {
+        val gone = existing.filterNot { it.browsable }.associateBy { it.episodeId }
+        return desired.filter { c -> gone[c.episodeId]?.let { c.engagedAtMs <= it.engagedAtMs } == true }
+            .associate { it.releaseId to it.engagedAtMs }
+    }
+
     /**
      * Разница (§10.1: только изменившееся, без полной перезаписи): новые — вставить, изменившиеся —
      * обновить, лишние — удалить. Убранную зрителем карточку обновлять бесполезно (она так и

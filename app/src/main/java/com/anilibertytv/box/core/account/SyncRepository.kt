@@ -266,7 +266,8 @@ class SyncRepository(
             val list = episodes[rel.id].orEmpty()
             val next = list.getOrNull(list.indexOfFirst { it.id == ep.id } + 1).takeIf { list.any { it.id == ep.id } }
             val dur = ep.duration ?: old?.durationSec ?: 0
-            progress.saveFromAccount(
+            keep(
+                old,
                 LocalTimecode(
                     episodeId = h.episodeId,
                     releaseId = rel.id,
@@ -308,6 +309,12 @@ class SyncRepository(
         }
     }
 
+    /** Записать пришедшее из аккаунта; ничего не изменилось — базу и экраны не трогаем. */
+    private suspend fun keep(old: LocalTimecode?, new: LocalTimecode) {
+        val merged = TimecodeMerge.merged(old, new)
+        if (merged != old) progress.saveFromAccount(merged)
+    }
+
     /** Прогресс эпизодов релиза из аккаунта (страница релиза, «Все эпизоды»): один запрос. */
     suspend fun pullRelease(release: ReleaseDto) {
         if (!isUser || release.episodes.isEmpty()) return
@@ -324,10 +331,12 @@ class SyncRepository(
             if (i < 0) continue
             val ep = eps[i]
             val remote = RemoteTimecode(v.episodeId, v.time.toInt(), v.isWatched, parseMs(v.updatedAt))
-            if (!TimecodeMerge.remoteWins(local[v.episodeId], remote, v.episodeId in waiting)) continue
-            val dur = ep.duration ?: 0
+            val old = local[v.episodeId]
+            if (!TimecodeMerge.remoteWins(old, remote, v.episodeId in waiting)) continue
+            val dur = ep.duration ?: old?.durationSec ?: 0
             val next = eps.getOrNull(i + 1)
-            progress.saveFromAccount(
+            keep(
+                old,
                 LocalTimecode(
                     episodeId = ep.id,
                     releaseId = release.id,

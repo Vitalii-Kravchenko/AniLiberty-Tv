@@ -233,10 +233,11 @@ class UiPrefs(private val context: Context) {
         }.toMap()
     }
 
-    suspend fun hideWatchNext(releaseIds: Collection<Int>, atMs: Long) = edit { p ->
+    /** Убрать карточки: releaseId → до какого времени просмотра. */
+    suspend fun hideWatchNext(items: Map<Int, Long>) = edit { p ->
         val old = p[K.watchNextHidden].orEmpty().associateBy { it.substringBefore(':') }
         // храним последние 200 релизов: старые записи уже не нужны, а набор не растёт без конца
-        val merged = old + releaseIds.associate { it.toString() to "$it:$atMs" }
+        val merged = old + items.entries.associate { (id, at) -> id.toString() to "$id:$at" }
         p[K.watchNextHidden] = merged.values.sortedByDescending { it.substringAfter(':').toLongOrNull() ?: 0 }.take(200).toSet()
     }
 
