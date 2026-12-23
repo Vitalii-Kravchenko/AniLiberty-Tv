@@ -164,7 +164,14 @@ class AniLibertyApi(
     suspend fun catalogYears(): List<Int> = get("/anime/catalog/references/years")
 
     /** Живой поиск по названиям (§4.8). */
-    suspend fun search(query: String): List<ReleaseDto> = get("/app/search/releases") { parameter("query", query) }
+    suspend fun search(query: String): List<ReleaseDto> {
+        val found = find(query)
+        // «re:zero» сайт ищет одним словом и не находит ничего, «re zero» — находит
+        val words = query.replace(SIGNS, " ").trim()
+        return if (found.isNotEmpty() || words.length < 2 || words == query.trim()) found else find(words)
+    }
+
+    private suspend fun find(query: String): List<ReleaseDto> = get("/app/search/releases") { parameter("query", query) }
 
     /**
      * «Мне повезёт» (§4.7): случайные релизы — только id, адрес и название; фильтров API здесь не
@@ -237,6 +244,7 @@ class AniLibertyApi(
     }
 
     companion object {
+        private val SIGNS = Regex("[^\\p{L}\\p{N}]+")
         const val PROMOTION_VIEW = "MEDIA_PROMOTION_VIEW"
         const val PROMOTION_CLICK = "MEDIA_PROMOTION_CLICK"
     }

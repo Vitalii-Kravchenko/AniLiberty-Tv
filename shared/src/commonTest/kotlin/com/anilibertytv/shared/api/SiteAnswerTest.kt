@@ -47,6 +47,22 @@ class SiteAnswerTest {
         assertEquals(r, Json.decodeFromString(ReleaseDto.serializer(), Json.encodeToString(ReleaseDto.serializer(), r)))
     }
 
+    /** «re:zero» сайт не находит, «re zero» — находит. */
+    @Test
+    fun signsDoNotHideResults() = runTest {
+        val asked = mutableListOf<String>()
+        val engine = MockEngine { req ->
+            val q = req.url.parameters["query"].orEmpty(); asked += q
+            respond(if (q == "re zero" || q == "ван-пис") """[{"id":1}]""" else "[]", headers = headersOf(HttpHeaders.ContentType, "application/json"))
+        }
+        val api = AniLibertyApi(createHttpClient(engine, "test"), MirrorManager(listOf("https://a.test")))
+        assertEquals(1, api.search("re:zero").size)
+        assertEquals(1, api.search("ван-пис").size)
+        assertEquals(0, api.search("нет такого").size)
+        assertEquals(0, api.search("!!!").size)
+        assertEquals(listOf("re:zero", "re zero", "ван-пис", "нет такого", "!!!"), asked)
+    }
+
     /** Две карточки с одним id закрывали бы приложение. */
     @Test
     fun repeatsAreDropped() = runTest {
