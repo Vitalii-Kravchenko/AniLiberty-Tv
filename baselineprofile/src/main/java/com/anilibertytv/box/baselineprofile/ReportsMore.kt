@@ -1,5 +1,6 @@
 package com.anilibertytv.box.baselineprofile
 
+import android.content.Context
 import android.graphics.Bitmap
 import android.graphics.Rect
 import android.os.SystemClock
@@ -692,6 +693,102 @@ class ReportsUpdate : ReportsVideo() {
             window(false)
             runCatching { setClock(real + (SystemClock.elapsedRealtime() - began) / 1000) }
             sh("settings put global auto_time 1")
+        }
+    }
+}
+
+/**
+ * Обновление поверх прошлой версии и обрыв питания: части идут по очереди, между ними приложение
+ * обновляет, а эмулятор перезагружает .github/scripts/reports-upgrade.sh.
+ */
+@RunWith(AndroidJUnit4::class)
+class ReportsUpgrade : ReportsDiskBase() {
+    private val alias get() = checkNotNull(args.getString("alias"))
+    private val ep3 get() = checkNotNull(args.getString("ep3"))
+
+    // что было до обновления — в настройках самой проверки: её приложение между частями не переставляют
+    private val memo = InstrumentationRegistry.getInstrumentation().context.getSharedPreferences("upgrade", Context.MODE_PRIVATE)
+    private fun kept(name: String): String = memo.getString(name, "").orEmpty()
+
+    private fun version(): String = Regex("versionName=(\\S+)").find(sh("dumpsys package $PACKAGE"))?.groupValues?.get(1) ?: "?"
+
+    /** Строки «Загружено» и серии на диске: что показывает «Память и кэш». */
+    private fun onDisk(name: String): String = storage(name).filter { it.contains("Загружено", ignoreCase = true) || "эп. " in it }.joinToString(" ")
+
+    /** Значение строки настроек: подписи в ней — «Заставка», пояснение, «Стена постеров». */
+    private fun value(section: Int, row: String): String { home(); settings(section); toRow(row); return focusWords() }
+
+    @Test fun beforeUpdate() {
+        item("48.2a", "Прошлая версия: настройки, прогресс и серия на диске") {
+            home()
+            settings(8); SystemClock.sleep(1_500); toRow("Место под серии"); tap(ok, 1_500); tap(down, 600); tap(ok, 2_000)
+            val limit = value(8, "Место под серии")
+            settings(6); toRow("Заставка"); tap(ok, 1_500); tap(down, 600); tap(ok, 2_000)
+            val saver = value(6, "Заставка")
+            // дольше 10 минут: иначе серия считается «попробовал и закрыл», и с диска её убирают
+            play(alias, ep3, 200, "серия")
+            SystemClock.sleep(11 * 60_000L)
+            val p = position()
+            check(p > 700) { "за 11 минут серия дошла только до $p с" }
+            repeat(3) { if (!has(By.text("В коллекцию"))) tap(back, 2_000) }
+            home()
+            val disk = onDisk("48.2a-storage")
+            check("эп. " in disk) { "серии на диске нет: $disk" }
+            memo.edit().putString("limit", limit).putString("saver", saver).putString("pos", "$p").putString("disk", disk).putString("version", version()).commit()
+            "${version()}: место «$limit», заставка «$saver», серия на $p с, на диске: $disk"
+        }
+    }
+
+    @Test fun afterUpdate() {
+        item("48.2b", "После обновления настройки на месте") {
+            check(version() != kept("version")) { "версия не сменилась: ${version()}" }
+            home()
+            val limit = value(8, "Место под серии"); val saver = value(6, "Заставка")
+            check(limit == kept("limit") && saver == kept("saver")) { "место «$limit» вместо «${kept("limit")}», заставка «$saver» вместо «${kept("saver")}»" }
+            "${kept("version")} → ${version()}: место «$limit», заставка «$saver»"
+        }
+        item("48.2c", "После обновления серия осталась на диске") {
+            home()
+            val disk = onDisk("48.2c-storage")
+            check(disk == kept("disk")) { "было «${kept("disk")}», стало «$disk»" }
+            disk
+        }
+        item("48.2d", "После обновления серия продолжается с того же места, и без интернета") {
+            stop(); link("anilibertytv://release/$alias")
+            need(By.textStartsWith("Продолжить"), "кнопка «Продолжить»")
+            SystemClock.sleep(1_500); shot("48.2d-release")
+            offline()
+            try {
+                check("Продолжить" in focusWords()) { "фокус: ${focusWords()}" }
+                tap(ok, 3_000)
+                val was = kept("pos").toInt(); val p = awaitProgress(-3, 40_000)
+                check(abs(p - was) < 60) { "было $was с, стало $p с" }
+                val to = awaitProgress(p, 30_000)
+                "было $was с, продолжилась с $p с, дошла до $to с — без сети"
+            } finally { online() }
+        }
+    }
+
+    @Test fun beforePowerLoss() {
+        item("47.8a", "Серия играет и загружается — сейчас пропадёт питание") {
+            play(alias, ep3, 200, "серия")
+            val l = await(8 * 60_000L, "загрузка серии") { it.startsWith("загрузка") && have(it, alias, "3") > 12 }
+            l
+        }
+    }
+
+    @Test fun afterPowerLoss() {
+        item("47.8b", "После обрыва питания приложение открывается, раздел «Память и кэш» цел") {
+            home()
+            onDisk("47.8b-storage").ifEmpty { "серий на диске нет" }
+        }
+        item("47.8c", "После обрыва питания та же серия играет, загрузка продолжается") {
+            play(alias, ep3, 200, "серия")
+            val a = position(); val b = awaitProgress(a + 40, 90_000)
+            val l = await(8 * 60_000L, "загрузка серии") { it.startsWith("загрузка") }
+            val more = await(3 * 60_000L, "следующий кусок") { it.startsWith("загрузка") && have(it, alias, "3") > have(l, alias, "3") }
+            check(!has(By.textContains("Не удалось"))) { "ошибка: ${texts().take(12)}" }
+            "играет: $a → $b с; $l → $more"
         }
     }
 }

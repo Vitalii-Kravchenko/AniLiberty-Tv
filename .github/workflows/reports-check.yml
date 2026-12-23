@@ -40,6 +40,7 @@ jobs:
           - { name: "Мало места, лимитная сеть", class: ReportsDisk, profile: tv_1080p, scale: "1.0", disk: "24G" }
           - { name: "Зеркала, медленный интернет", class: ReportsNetwork, profile: tv_1080p, scale: "1.0", disk: "24G" }
           - { name: "Окно обновления", class: ReportsUpdate, profile: tv_1080p, scale: "1.0" }
+          - { name: "Обновление, обрыв питания", class: ReportsUpgrade, profile: tv_1080p, scale: "1.0", disk: "24G" }
           - { name: "Память", class: ReportsMemory, profile: tv_1080p, scale: "1.0" }
           - { name: "Вид 720p", class: ReportsLook, profile: tv_720p, scale: "1.0" }
           - { name: "Вид 4K", class: ReportsLook, profile: tv_4k, scale: "1.0" }
@@ -75,6 +76,22 @@ jobs:
       - name: Сборка заранее (пока эмулятор не запущен)
         if: env.RUN == 'true'
         run: ./gradlew :app:assembleBenchmarkRelease :baselineprofile:assembleBenchmarkRelease -Paniliberty.x86=true
+
+      # обновляем настоящую прошлую версию: её код — из тега, ключ у обеих сборок один, отладочный
+      - name: Прошлая версия
+        if: env.RUN == 'true' && matrix.class == 'ReportsUpgrade'
+        run: |
+          last=$(curl -sL https://github.com/$GITHUB_REPOSITORY/releases/latest/download/version.json | jq -r .versionName)
+          git fetch -q --depth 1 origin "refs/tags/v$last:refs/tags/v$last"
+          git worktree add -q ../old "v$last"
+          mkdir -p apk
+          (cd ../old && "$GITHUB_WORKSPACE/gradlew" -p . :app:assembleBenchmarkRelease -Paniliberty.x86=true -PappVersion="$last")
+          cp ../old/app/build/outputs/apk/benchmarkRelease/*.apk apk/old.apk
+          next=$(echo "$last" | awk -F. '{print $1"."$2"."$3+1}')
+          ./gradlew :app:assembleBenchmarkRelease -Paniliberty.x86=true -PappVersion="$next"
+          cp app/build/outputs/apk/benchmarkRelease/*.apk apk/new.apk
+          cp baselineprofile/build/outputs/apk/benchmarkRelease/*.apk apk/test.apk
+          echo "обновление $last → $next"; ls -l apk
 
       - name: Проверка
         if: env.RUN == 'true'
