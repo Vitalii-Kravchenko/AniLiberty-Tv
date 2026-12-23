@@ -337,7 +337,8 @@ private fun HomeOrderSheet(initial: List<Pair<HomeRow, Boolean>>, onDone: (List<
         LaunchedEffect(Unit) { focus.getValue(rows.first().first).requestFocusAfterFrame() }
         // внутри окна: этот обработчик Назад главнее, чем закрытие окна
         BackHandler(enabled = moving != null) { moving = null }
-        Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+        // ряд в руках уезжает вниз — панель едет за ним
+        Column(Modifier.followFocus(), verticalArrangement = Arrangement.spacedBy(4.dp)) {
             rows.forEach { (row, shown) ->
               // key: строка переезжает вместе со своим фокусом, а не остаётся на старом месте
               key(row) {

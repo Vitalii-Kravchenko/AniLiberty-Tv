@@ -1,6 +1,7 @@
 package com.anilibertytv.box.feature.common
 
 import com.anilibertytv.box.core.util.UiState
+import com.anilibertytv.box.core.designsystem.followFocus
 import com.anilibertytv.box.core.designsystem.AppDialog
 import com.anilibertytv.box.core.designsystem.requestFocusAfterFrame
 import androidx.compose.ui.text.style.TextAlign
@@ -265,6 +266,7 @@ fun SideSheet(
                     Modifier
                         .weight(1f, fill = false)
                         .verticalScroll(androidx.compose.foundation.rememberScrollState())
+                        .followFocus()
                         // запас для увеличения элемента в фокусе
                         .padding(vertical = 6.dp, horizontal = 4.dp),
                     content = content,

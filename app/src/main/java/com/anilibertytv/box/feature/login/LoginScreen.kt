@@ -70,6 +70,7 @@ import androidx.tv.material3.Icon
 import androidx.tv.material3.Surface
 import androidx.tv.material3.Text
 import com.anilibertytv.box.R
+import com.anilibertytv.box.core.designsystem.followFocus
 import com.anilibertytv.box.core.designsystem.AppButton
 import com.anilibertytv.box.core.designsystem.AppColors
 import com.anilibertytv.box.core.designsystem.AppDimens
@@ -146,7 +147,7 @@ fun LoginCodeContent(otp: OtpState, onPassword: () -> Unit) {
             // встать здесь не на что, значит и прокрутить нельзя: с крупным текстом колонка без логотипа,
             // иначе «Нет аккаунта?» оказывалось за краем
             val large = LocalDensity.current.fontScale > 1.15f
-            Column(Modifier.weight(1f).verticalScroll(rememberScrollState())) {
+            Column(Modifier.weight(1f).verticalScroll(rememberScrollState()).followFocus()) {
                 if (!large) {
                     AppLogoBadge(size = 36.dp)
                     Spacer(Modifier.height(36.dp))
@@ -306,7 +307,7 @@ fun PasswordContent(form: PasswordForm, actions: PasswordActions) {
             Modifier.fillMaxSize().padding(start = 80.dp, end = AppDimens.SafeH, top = AppDimens.SafeV + 24.dp, bottom = AppDimens.SafeV),
             horizontalArrangement = Arrangement.spacedBy(40.dp),
         ) {
-            Column(Modifier.weight(1f).verticalScroll(rememberScrollState())) {
+            Column(Modifier.weight(1f).verticalScroll(rememberScrollState()).followFocus()) {
                 Text(stringResource(R.string.password_title), style = AppType.Display, maxLines = 1, overflow = TextOverflow.Ellipsis)
                 Spacer(Modifier.height(6.dp))
                 Text(stringResource(R.string.password_text), style = AppType.BodyL, color = AppColors.Muted)

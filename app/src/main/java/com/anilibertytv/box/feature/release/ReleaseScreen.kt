@@ -260,23 +260,30 @@ private fun ReleaseLoaded(
     fun revealArea(k: String, extraTop: Float = 0f): Modifier = Modifier.onGloballyPositioned { spans[k] = it }.onFocusChanged {
         if (it.hasFocus) { inFocus[0] = k to extraTop; revealNow(k, extraTop) } else if (inFocus[0]?.first == k) inFocus[0] = null
     }
-    // «Нет соединения» появилось в шапке или страница обновилась — ряд с фокусом сдвинулся вниз, за край
-    LaunchedEffect(data) {
-        withFrameNanos { }
-        inFocus[0]?.let { (k, extraTop) -> revealNow(k, extraTop) }
-    }
 
     // Верх страницы виден от самого начала, пока элемент в фокусе помещается на экран. С крупным
     // текстом и длинным названием шапка выше экрана: описание в фокусе оставалось за нижним краем
     // (случайный пульт на эмуляторе, текст 130 %)
-    fun revealHead(k: String): Modifier = Modifier.onGloballyPositioned { spans[k] = it }.onFocusChanged {
-        if (!it.isFocused) return@onFocusChanged
+    val headFocus = remember { arrayOfNulls<String>(1) }
+
+    fun revealHeadNow(k: String) {
         val head = spans["header"]?.takeIf { c -> c.isAttached }
         val c = spans[k]?.takeIf { c -> c.isAttached }
         val bottom = if (head != null && c != null) head.localBoundingBoxOf(c, clipBounds = false).bottom else 0f
         val offset = (bottom + margin - (listBox[0]?.size?.height ?: 0)).coerceAtLeast(0f)
         revealJob[0]?.cancel()
         revealJob[0] = scope.launch { list.animateScrollToItem(0, offset.toInt()) }
+    }
+
+    fun revealHead(k: String): Modifier = Modifier.onGloballyPositioned { spans[k] = it }.onFocusChanged {
+        if (it.isFocused) { headFocus[0] = k; revealHeadNow(k) } else if (headFocus[0] == k) headFocus[0] = null
+    }
+    // «Нет соединения» появилось в шапке, кнопка стала длиннее или страница обновилась — то, что в фокусе,
+    // сдвинулось вниз, за край
+    LaunchedEffect(data, account, timecodes) {
+        withFrameNanos { }
+        inFocus[0]?.let { (k, extraTop) -> revealNow(k, extraTop) }
+        headFocus[0]?.let { revealHeadNow(it) }
     }
 
     // ряды карточек, которые сейчас на странице: по началу ключа карточки

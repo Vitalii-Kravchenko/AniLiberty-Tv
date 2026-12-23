@@ -34,6 +34,7 @@ import com.anilibertytv.shared.model.TeamUserDto
 import com.anilibertytv.shared.model.ValueDto
 import com.anilibertytv.shared.team.TeamDirectory
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -159,6 +160,26 @@ class TeamScreenTest {
         compose.mainClock.advanceTimeBy(400)
         compose.onNode(hasContentDescription("Crowley, Дизайнер +2")).assertExists()
         compose.onNode(hasContentDescription("Malevich, Актёр")).assertDoesNotExist()
+    }
+
+    /** Выбрана роль внизу списка — панель открывается сразу на ней, а не с фокусом за краем. */
+    @Test fun rolesOpenOnPicked() {
+        val many = (0 until 16).map { TeamRoleDto("m$it", "Роль $it", sortOrder = it) }
+        val people = many.mapIndexed { i, r -> TeamUserDto(id = "p$i", nickname = "ник$i", sortOrder = i, team = teams[2], roles = listOf(r)) }
+        compose.setContent { AniLibertyTheme { AppScaffold(RailItem.Settings, {}) { TeamContent(UiState.Content(TeamDirectory(teams, many, people)), {}) } } }
+        compose.waitForIdle()
+        compose.mainClock.advanceTimeBy(400)
+        compose.onNode(hasText("Все роли")).press()
+        compose.mainClock.advanceTimeBy(400)
+        repeat(16) { key(Key.DirectionDown) }
+        assertTrue(focused(), "Роль 15" in focused())
+        key(Key.DirectionCenter)
+        compose.mainClock.advanceTimeBy(1_000)
+        compose.onAllNodes(hasText("Роль 15")).onFirst().press()
+        compose.mainClock.advanceTimeBy(1_500)
+        assertTrue(focused(), "Роль 15" in focused())
+        val row = compose.onAllNodes(isFocused()).onLast().fetchSemanticsNode()
+        assertTrue("видна целиком: ${row.boundsInRoot}", row.boundsInRoot.height >= row.size.height - 1)
     }
 
     // ——— команда релиза ———

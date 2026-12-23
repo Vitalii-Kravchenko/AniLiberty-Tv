@@ -5,6 +5,7 @@ import androidx.lifecycle.compose.LifecycleResumeEffect
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.snapshotFlow
+import com.anilibertytv.box.core.designsystem.followFocus
 import com.anilibertytv.box.core.designsystem.Motion
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
@@ -208,6 +209,7 @@ fun CatalogContent(
                 .focusRestorer(if (lastFocus == LUCKY) restore else panelFocus)
                 .focusGroup()
                 .verticalScroll(panelScroll)
+                .followFocus()
                 .padding(start = 28.dp, end = 20.dp, top = AppDimens.SafeV + 8.dp, bottom = AppDimens.SafeV + 16.dp),
         ) {
             PanelTitle(

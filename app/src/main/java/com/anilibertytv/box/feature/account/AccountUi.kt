@@ -55,6 +55,7 @@ import androidx.tv.material3.LocalContentColor
 import androidx.tv.material3.Surface
 import androidx.tv.material3.Text
 import com.anilibertytv.box.R
+import com.anilibertytv.box.core.designsystem.followFocus
 import com.anilibertytv.box.core.designsystem.AppButton
 import com.anilibertytv.box.core.designsystem.AppColors
 import com.anilibertytv.box.core.designsystem.AppDimens
@@ -206,18 +207,27 @@ class SessionsFocus internal constructor(internal val list: LazyListState, inter
         order = now
         val from = was.indexOf(at)
         if (from < 0 || now.isEmpty()) return
-        val stays = was[from] in now
-        // строка на месте — следим, пока фокус на ней; ушла — встаём на соседнюю, если стрелок не нажимали
-        if (if (stays) !inside else moves != (hold?.moves ?: 0)) return
-        val next = if (stays) was[from] else now[from.coerceAtMost(now.lastIndex)]
-        target = next
-        withFrameNanos { }
+        // строка ушла — фокус на соседнюю, если с тех пор стрелок не нажимали
+        if (was[from] !in now && moves == (hold?.moves ?: 0)) {
+            val next = now[from.coerceAtMost(now.lastIndex)]
+            target = next
+            withFrameNanos { }
+            show(next, now)
+            requester.requestFocusAfterFrame()
+        }
+        // фокус в списке (наш или уведён стрелкой) — его строка видна целиком, когда всё остановилось
+        repeat(3) {
+            do withFrameNanos { } while (list.isScrollInProgress)
+            at?.takeIf { inside && it in now }?.let { show(it, now) }
+        }
+    }
+
+    private suspend fun show(id: String, now: List<String>) {
         val info = list.layoutInfo
         // список входов — последний на экране: строки, а под ними кнопка
-        val index = info.totalItemsCount - now.size + now.indexOf(next)
+        val index = info.totalItemsCount - now.size + now.indexOf(id)
         val seen = info.visibleItemsInfo.firstOrNull { it.index == index }
         if (seen == null || seen.offset < info.viewportStartOffset || seen.offset + seen.size > info.viewportEndOffset) list.scrollToItem(index)
-        if (!stays) requester.requestFocusAfterFrame()
     }
 }
 
@@ -481,7 +491,7 @@ fun AccountFormContent(form: AccountForm, actions: AccountFormActions, startPadd
             Modifier.fillMaxSize().padding(start = startPadding, end = AppDimens.SafeH, top = AppDimens.SafeV + 16.dp, bottom = AppDimens.SafeV),
             horizontalArrangement = Arrangement.spacedBy(40.dp),
         ) {
-            Column(Modifier.weight(1f).verticalScroll(rememberScrollState())) {
+            Column(Modifier.weight(1f).verticalScroll(rememberScrollState()).followFocus()) {
                 Text(stringResource(title), style = AppType.Display, maxLines = 1, overflow = TextOverflow.Ellipsis)
                 Spacer(Modifier.height(6.dp))
                 Text(stringResource(text), style = AppType.Body, color = AppColors.Muted)

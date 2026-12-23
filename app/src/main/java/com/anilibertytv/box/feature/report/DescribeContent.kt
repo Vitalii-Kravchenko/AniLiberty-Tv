@@ -68,6 +68,7 @@ import androidx.tv.material3.Text
 import com.anilibertytv.box.R
 import com.anilibertytv.box.core.datastore.KeyboardPref
 import com.anilibertytv.box.core.datastore.LocalInputPrefs
+import com.anilibertytv.box.core.designsystem.followFocus
 import com.anilibertytv.box.core.designsystem.AppButton
 import com.anilibertytv.box.core.designsystem.AppColors
 import com.anilibertytv.box.core.designsystem.AppDimens
@@ -132,7 +133,7 @@ internal fun DescribeContent(form: DescribeForm, actions: ReportDescribeActions)
             Modifier.fillMaxSize().padding(start = AppDimens.SafeH, end = AppDimens.SafeH, top = AppDimens.SafeV + 16.dp, bottom = AppDimens.SafeV),
             horizontalArrangement = Arrangement.spacedBy(40.dp),
         ) {
-            Column(Modifier.weight(1f).verticalScroll(rememberScrollState())) {
+            Column(Modifier.weight(1f).verticalScroll(rememberScrollState()).followFocus()) {
                 Text(stringResource(R.string.report_describe_title), style = AppType.Display, maxLines = 2, overflow = TextOverflow.Ellipsis)
                 Spacer(Modifier.height(6.dp))
                 Text(stringResource(R.string.report_describe_text, form.sent.id), style = AppType.Body, color = AppColors.Muted)
