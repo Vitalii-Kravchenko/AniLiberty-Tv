@@ -38,6 +38,11 @@ jobs:
           - { name: "Фокус, поиск, заставка", class: ReportsNav, profile: tv_1080p, scale: "1.0" }
           - { name: "Каталог, меню, поля, даты", class: ReportsScreens, profile: tv_1080p, scale: "1.0" }
           - { name: "Новое в 0.8.18", class: ReportsFresh, profile: tv_1080p, scale: "1.0" }
+          # замер, а не проверка: какие частоты кадров бывают у серий; только по просьбе (only=ReportsFps)
+          - { name: "Частота кадров серий 1", class: ReportsFps, profile: tv_1080p, scale: "1.0", part: 0 }
+          - { name: "Частота кадров серий 2", class: ReportsFps, profile: tv_1080p, scale: "1.0", part: 1 }
+          - { name: "Частота кадров серий 3", class: ReportsFps, profile: tv_1080p, scale: "1.0", part: 2 }
+          - { name: "Частота кадров серий 4", class: ReportsFps, profile: tv_1080p, scale: "1.0", part: 3 }
           - { name: "Стили заставки", class: ReportsSaver, profile: tv_1080p, scale: "1.0" }
           # «Серии заранее» включаются, когда на диске есть место на две серии сверх запаса системы
           - { name: "Серии заранее", class: ReportsPrefetch, profile: tv_1080p, scale: "1.0", disk: "24G" }
@@ -58,7 +63,7 @@ jobs:
           - { name: "Вид 4K", class: ReportsLook, profile: tv_4k, scale: "1.0" }
           - { name: "Вид 1080p, текст 130%", class: ReportsLook, profile: tv_1080p, scale: "1.3" }
     env:
-      RUN: ${{ inputs.only == '' || contains(format(',{0},', inputs.only), format(',{0},', matrix.class)) }}
+      RUN: ${{ (inputs.only == '' && matrix.class != 'ReportsFps') || contains(format(',{0},', inputs.only), format(',{0},', matrix.class)) }}
     steps:
       - uses: actions/checkout@v7
         if: env.RUN == 'true'
@@ -110,6 +115,7 @@ jobs:
         uses: reactivecircus/android-emulator-runner@v2
         env:
           SEED: ${{ inputs.seed }}
+          PART: ${{ matrix.part }}
         with:
           api-level: 34
           target: android-tv
@@ -124,7 +130,7 @@ jobs:
       - uses: actions/upload-artifact@v7
         if: always() && env.RUN == 'true'
         with:
-          name: ${{ matrix.class }}-${{ matrix.profile }}-${{ matrix.scale }}
+          name: ${{ matrix.class }}-${{ matrix.profile }}-${{ matrix.scale }}${{ matrix.part }}
           path: reports/
           if-no-files-found: ignore
 

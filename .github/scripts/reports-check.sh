@@ -69,6 +69,10 @@ case "$class" in *Walk) host "block aniliberty-tv-reports.vitalii-kravchenko-wor
 # у каждого эмулятора и запуска — свои нажатия; номер пишется в журнал, с ним их можно повторить (SEED)
 seed=$(echo "${SEED:-}" | tr -cd 0-9)
 [ -n "$seed" ] || seed=$(echo "${GITHUB_RUN_ID:-1}-${3:-tv}-$scale" | cksum | cut -d' ' -f1)
+if [ "$class" = ReportsFps ]; then
+  python3 .github/scripts/fps_titles.py "${PART:-0}" 4 > fps.txt; wc -l fps.txt
+  adb push fps.txt /data/local/tmp/fps.txt && adb shell chmod 644 /data/local/tmp/fps.txt
+fi
 A=-Pandroid.testInstrumentationRunnerArguments
 ./gradlew :baselineprofile:connectedBenchmarkReleaseAndroidTest -Paniliberty.x86=true \
   $A.class=com.anilibertytv.box.baselineprofile.$class $A.reports=1 $A.fontScale=$scale \

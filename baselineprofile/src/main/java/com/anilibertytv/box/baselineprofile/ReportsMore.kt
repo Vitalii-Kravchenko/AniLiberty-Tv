@@ -866,6 +866,39 @@ class ReportsFresh : ReportsVideo() {
     }
 }
 
+/**
+ * Какие частоты кадров бывают у серий AniLiberty: список серий кладёт .github/scripts/fps_titles.py, частоту
+ * показывает счётчик кадров в плеере. Не проверка, а замер: проходит, если измерилось большинство.
+ */
+@RunWith(AndroidJUnit4::class)
+class ReportsFps : ReportsVideo() {
+    @Test fun rates() {
+        val list = sh("cat /data/local/tmp/fps.txt").lines().map { it.trim().split("|") }.filter { it.size == 3 }
+        home(); settings(9); tap(up, 500)
+        repeat(7) { tap(ok, 250) }
+        val got = mutableListOf<String>()
+        item("fps", "Частота кадров у ${list.size} серий") {
+            for ((alias, episode, duration) in list) {
+                // через главный экран: плеер каждый раз новый, прежняя частота не примешается
+                device.pressHome(); SystemClock.sleep(1_200)
+                val at = (duration.toInt() / 3).coerceAtMost(400)
+                link("anilibertytv://release/$alias?episode=$episode&t=$at")
+                val until = SystemClock.elapsedRealtime() + 40_000
+                var line: String? = null
+                while (line == null && SystemClock.elapsedRealtime() < until) {
+                    SystemClock.sleep(1_000)
+                    if (device.currentPackageName != PACKAGE) launcherTips()
+                    line = texts().firstOrNull { it.startsWith("Аниме ") && Regex("[\\d,]+ к/с").containsMatchIn(it) }
+                }
+                log("FPS | $alias | ${line ?: "не измерилась: ${texts().filter { "Аниме" in it || "Экран" in it || "ошибк" in it.lowercase() }.take(3)}"}")
+                line?.let { got += Regex("[\\d,]+ к/с").find(it)!!.value }
+            }
+            check(got.size * 2 > list.size) { "измерилось ${got.size} из ${list.size}" }
+            got.groupingBy { it }.eachCount().toString()
+        }
+    }
+}
+
 /** Окно «Доступно обновление»: сборка проверки старая (0.1.0), и новая версия находится настоящая, с GitHub. */
 @RunWith(AndroidJUnit4::class)
 class ReportsUpdate : ReportsVideo() {
