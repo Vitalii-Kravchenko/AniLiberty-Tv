@@ -1,20 +1,9 @@
 package com.anilibertytv.box.feature.player
 
-import android.content.Context
-import android.graphics.Bitmap
-import android.util.LruCache
-import androidx.core.content.ContextCompat
-import androidx.media3.common.MediaItem
-import androidx.media3.common.util.UnstableApi
-import androidx.media3.effect.Presentation
-import androidx.media3.exoplayer.SeekParameters
-import androidx.media3.exoplayer.source.MediaSource
-import androidx.media3.inspector.frame.FrameExtractor
 import com.anilibertytv.box.core.datastore.SeekPreviewPref
 import com.anilibertytv.box.core.designsystem.AnimationMode
-import com.google.common.util.concurrent.ListenableFuture
-import kotlinx.coroutines.suspendCancellableCoroutine
-import kotlin.coroutines.resume
+import com.anilibertytv.shared.prefetch.HlsSegment
+import kotlin.math.abs
 
 /**
  * Кадры при перемотке (§14.1 п.8): когда показывать.
@@ -33,69 +22,63 @@ object SeekPreviewRule {
         SeekPreviewPref.Off -> false
         SeekPreviewPref.Auto -> totalMemMb > MIN_MEM_MB && mode == AnimationMode.Full
     }
-
-    /** Кадры ищем по ключевым кадрам: соседние позиции в пределах шага дают один и тот же кадр. */
-    const val BUCKET_MS = 2_000L
-
-    fun bucket(positionMs: Long): Long = positionMs / BUCKET_MS * BUCKET_MS
 }
 
 /**
- * Источник кадров одной серии: худшее качество (480p), программный декодер — аппаратный занят
- * основным видео, а второй аппаратный на Amlogic бывает нестабилен. Кадр уменьшается до [HEIGHT_PX]
- * ещё в декодере; ближайший ключевой кадр (`CLOSEST_SYNC`) — без декодирования промежуточных.
- * Последние [CACHE_SIZE] кадров держим в памяти (~330 КБ каждый).
- *
- * Только главный поток. [close] — при смене серии и уходе из плеера.
+ * Какой кадр готовить следующим. Кадр — это начало сегмента (у AniLiberty ~10 с): там ключевой кадр, и
+ * достать его дешевле всего. Чаще, чем раз в сегмент, кадров не бывает.
  */
-@UnstableApi
-class SeekPreviewSource(context: Context, val url: String, sources: MediaSource.Factory) : AutoCloseable {
-    private val extractor = FrameExtractor.Builder(context, MediaItem.fromUri(url))
-        .setMediaSourceFactory(sources)
-        .setSeekParameters(SeekParameters.CLOSEST_SYNC)
-        .setEffects(listOf(Presentation.createForHeight(HEIGHT_PX)))
-        .build()
-    private val main = ContextCompat.getMainExecutor(context)
-    private val cache = LruCache<Long, Bitmap>(CACHE_SIZE)
-    private var closed = false
+object SeekPreviewPlan {
+    /** Больше на серию заранее не готовим: у фильма кадры идут реже, а точный достаётся по запросу. */
+    const val MAX_FRAMES = 240
+    private const val MIN_STEP_MS = 8_000L
 
-    /** Идущий запрос: отменить его нельзя, поэтому новый ждёт его — очередь в декодере не копится. */
-    private var running: ListenableFuture<FrameExtractor.Frame>? = null
+    /** Готовый кадр дальше этого — уже другая сцена и другое место полосы: лучше без кадра. */
+    const val NEAR_MS = 90_000L
 
-    fun cached(positionMs: Long): Bitmap? = cache.get(SeekPreviewRule.bucket(positionMs))
+    /** Через сколько сегментов брать кадры, когда готовим заранее. */
+    fun stride(segments: List<HlsSegment>): Int {
+        if (segments.isEmpty()) return 1
+        val average = (segments.sumOf { it.durationMs } / segments.size).coerceAtLeast(1)
+        return maxOf(1, ceilDiv(segments.size.toLong(), MAX_FRAMES.toLong()), ceilDiv(MIN_STEP_MS, average))
+    }
+
+    private fun ceilDiv(a: Long, b: Long) = ((a + b - 1) / b).toInt()
+
+    /** Сегмент, который начинается ближе всего к [ms]. */
+    fun at(segments: List<HlsSegment>, ms: Long): Int {
+        var i = segments.binarySearchBy(ms) { it.startMs }
+        if (i < 0) i = (-i - 2).coerceAtLeast(0)
+        val next = segments.getOrNull(i + 1) ?: return i
+        return if (next.startMs - ms < ms - segments[i].startMs) i + 1 else i
+    }
+
+    /** Ближайший готовый кадр, пока точного нет. */
+    fun nearest(segments: List<HlsSegment>, ready: Set<Int>, ms: Long): Int? =
+        ready.minByOrNull { abs(segments[it].startMs - ms) }?.takeIf { abs(segments[it].startMs - ms) <= NEAR_MS }
 
     /**
-     * Кадр около [positionMs]; null — не вышло (сеть, декодер). Если корутину отменили (отметка
-     * уехала дальше), начатый запрос всё равно доделается и его кадр останется в кеше.
+     * Заранее, пока идёт серия: сначала редко по всей длине, потом всё чаще — и на каждом шаге начиная
+     * от места, где смотрят. Вперёд мотают чаще, поэтому сегмент позади считается вдвое дальше.
      */
-    suspend fun frame(positionMs: Long): Bitmap? {
-        val key = SeekPreviewRule.bucket(positionMs)
-        cache.get(key)?.let { return it }
-        running?.let { if (!it.isDone) await(it) }
-        cache.get(key)?.let { return it }
-        if (closed) return null
-        val f = extractor.getFrame(key)
-        running = f
-        f.addListener({ result(f)?.let { if (!closed) cache.put(key, it) } }, main)
-        await(f)
-        return result(f)
+    fun ahead(segments: List<HlsSegment>, stride: Int, skip: (Int) -> Boolean, atMs: Long): Int? {
+        for (level in LEVELS) {
+            val step = stride * level
+            val i = (segments.indices step step).filterNot(skip).minByOrNull {
+                val d = segments[it].startMs - atMs
+                if (d >= 0) d else -2 * d
+            }
+            if (i != null) return i
+        }
+        return null
     }
 
-    private fun result(f: ListenableFuture<FrameExtractor.Frame>): Bitmap? =
-        if (f.isDone && !f.isCancelled) runCatching { f.get().bitmap }.getOrNull() else null
-
-    private suspend fun await(f: ListenableFuture<*>) = suspendCancellableCoroutine { c ->
-        f.addListener({ if (c.isActive) c.resume(Unit) }, main)
+    /** Отметка стоит на [ms]: сам кадр, затем соседние — [forward], куда её двигали. */
+    fun around(segments: List<HlsSegment>, ms: Long, forward: Boolean): List<Int> {
+        val i = at(segments, ms)
+        val d = if (forward) 1 else -1
+        return listOf(i, i + d, i + 2 * d, i - d).filter { it in segments.indices }
     }
 
-    override fun close() {
-        closed = true
-        cache.evictAll()
-        extractor.close()
-    }
-
-    companion object {
-        const val HEIGHT_PX = 216
-        const val CACHE_SIZE = 16
-    }
+    private val LEVELS = intArrayOf(16, 8, 4, 2, 1)
 }

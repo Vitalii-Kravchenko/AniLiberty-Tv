@@ -3,7 +3,6 @@ package com.anilibertytv.box
 import com.anilibertytv.box.core.datastore.SeekPreviewPref
 import com.anilibertytv.box.core.designsystem.AnimationMode
 import com.anilibertytv.box.feature.player.SeekPreviewRule
-import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -26,11 +25,5 @@ class SeekPreviewRuleTest {
     @Test fun manualChoiceWins() {
         assertTrue(SeekPreviewRule.enabled(SeekPreviewPref.On, box2gb, AnimationMode.Off))
         assertFalse(SeekPreviewRule.enabled(SeekPreviewPref.Off, 8_000L, AnimationMode.Full))
-    }
-
-    @Test fun nearbyPositionsShareFrame() {
-        assertEquals(SeekPreviewRule.bucket(640_100), SeekPreviewRule.bucket(641_900))
-        assertEquals(640_000L, SeekPreviewRule.bucket(641_999))
-        assertEquals(642_000L, SeekPreviewRule.bucket(642_000))
     }
 }

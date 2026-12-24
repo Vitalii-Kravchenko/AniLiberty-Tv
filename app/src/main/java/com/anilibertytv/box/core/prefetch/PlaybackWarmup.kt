@@ -1,7 +1,6 @@
 package com.anilibertytv.box.core.prefetch
 
 import android.content.Context
-import android.net.ConnectivityManager
 import androidx.annotation.OptIn
 import androidx.media3.common.C
 import androidx.media3.common.util.UnstableApi
@@ -9,6 +8,7 @@ import androidx.media3.datasource.DataSpec
 import androidx.media3.datasource.cache.CacheDataSource
 import androidx.media3.datasource.cache.CacheWriter
 import androidx.media3.datasource.okhttp.OkHttpDataSource
+import com.anilibertytv.box.core.util.isMetered
 import com.anilibertytv.box.BuildConfig
 import com.anilibertytv.box.core.datastore.UiPrefs
 import com.anilibertytv.box.core.diag.AppLog
@@ -154,8 +154,5 @@ class PlaybackWarmup @Inject constructor(
         drop.filter { k -> kept.none { k.startsWith(it) } }.forEach { runCatching { store.cache.removeResource(it) } }
     }
 
-    private fun restricted(): Boolean = runCatching {
-        val cm = context.getSystemService(ConnectivityManager::class.java)
-        cm.isActiveNetworkMetered || cm.restrictBackgroundStatus == ConnectivityManager.RESTRICT_BACKGROUND_STATUS_ENABLED
-    }.getOrDefault(true)
+    private fun restricted(): Boolean = isMetered(context)
 }

@@ -3,6 +3,7 @@ package com.anilibertytv.box.feature.player
 import com.anilibertytv.box.core.util.Freshness
 import com.anilibertytv.box.core.diag.FrameCounter
 import com.anilibertytv.box.core.util.DeviceProfile
+import com.anilibertytv.box.core.util.isMetered
 import com.anilibertytv.box.core.util.isOnline
 import android.content.res.Resources
 import androidx.annotation.StringRes
@@ -20,6 +21,8 @@ import androidx.media3.common.MimeTypes
 import androidx.media3.common.PlaybackException
 import androidx.media3.common.Player
 import androidx.media3.common.util.UnstableApi
+import androidx.media3.datasource.DataSourceUtil
+import androidx.media3.datasource.DataSpec
 import androidx.media3.datasource.okhttp.OkHttpDataSource
 import androidx.media3.exoplayer.DefaultLoadControl
 import androidx.media3.exoplayer.DefaultRenderersFactory
@@ -35,6 +38,7 @@ import com.anilibertytv.box.core.prefetch.EpisodePrefetcher
 import com.anilibertytv.box.core.prefetch.EpisodeStore
 import com.anilibertytv.box.core.prefetch.PlaySession
 import com.anilibertytv.box.core.prefetch.PrefetchProgress
+import com.anilibertytv.shared.prefetch.HlsPlaylist
 import com.anilibertytv.shared.prefetch.PrefetchRules
 import androidx.media3.session.MediaSession
 import androidx.navigation.toRoute
@@ -55,7 +59,7 @@ import com.anilibertytv.box.core.datastore.UiPrefs
 import com.anilibertytv.box.core.designsystem.AppMotion
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.asImageBitmap
-import kotlinx.coroutines.flow.collectLatest
+import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.map
 import com.anilibertytv.box.navigation.PlayerRoute
@@ -73,6 +77,7 @@ import com.anilibertytv.shared.progress.LocalTimecode
 import dagger.hilt.android.lifecycle.HiltViewModel
 import dagger.hilt.android.qualifiers.ApplicationContext
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -82,6 +87,7 @@ import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.runInterruptible
 import kotlinx.coroutines.async
 import okhttp3.OkHttpClient
 import javax.inject.Inject
@@ -242,6 +248,7 @@ class PlayerViewModel @Inject constructor(
      */
     private var retryJob: Job? = null
     private val rebuffers = ArrayDeque<Long>()
+    private var lastRebufferMs = 0L
     private var lastSeekAtMs = 0L
     private var hadPlayed = false
     private var slowHintShown = false
@@ -258,7 +265,8 @@ class PlayerViewModel @Inject constructor(
     private val _preview = MutableStateFlow<ImageBitmap?>(null)
     /** Кадр над полосой при перемотке (§14.1 п.8); null — не показываем. */
     val preview: StateFlow<ImageBitmap?> = _preview.asStateFlow()
-    private var previewSource: SeekPreviewSource? = null
+    private var previews: SeekPreviews? = null
+    private var previewsOf: String? = null
     private val memMb = DeviceProfile.of(context).totalMemMb
 
     /** Объявлен до init: без сети сохранённая серия может открыться прямо оттуда. */
@@ -268,16 +276,12 @@ class PlayerViewModel @Inject constructor(
     private var viewer: Int? = null
 
     init {
-        // отметка перемотки сдвинулась — кадр из кеша сразу, иначе после паузы в нажатиях
+        viewModelScope.launch { _tick.map { it.targetMs }.distinctUntilChanged().collect { previews?.aim(it) } }
+        // миниатюры готовятся, пока плеер есть: свернули или идёт реклама — декодер отпускаем
         viewModelScope.launch {
-            _tick.map { it.targetMs }.distinctUntilChanged().collectLatest { target ->
-                if (target == null) { _preview.value = null; return@collectLatest }
-                val src = previewSourceNow() ?: return@collectLatest
-                val asked = android.os.SystemClock.elapsedRealtime()
-                src.cached(target)?.let { _preview.value = it.asImageBitmap(); if (BuildConfig.EMULATOR) android.util.Log.i("AppLog", "thumb: $target exact 0"); return@collectLatest }
-                delay(PREVIEW_DELAY_MS)
-                src.frame(target)?.let { _preview.value = it.asImageBitmap(); if (BuildConfig.EMULATOR) android.util.Log.i("AppLog", "thumb: $target exact ${android.os.SystemClock.elapsedRealtime() - asked}") }
-            }
+            combine(_ui.map { it.episode to it.settings.seekPreview }.distinctUntilChanged(), motion.mode, _player) { (ep, pref), mode, p ->
+                Triple(ep, SeekPreviewRule.enabled(pref, memMb, mode), p != null)
+            }.distinctUntilChanged().collect { (ep, enabled, playing) -> previewsFor(ep.takeIf { enabled }, playing) }
         }
         viewModelScope.launch {
             prefs.player.collect { s ->
@@ -394,7 +398,6 @@ class PlayerViewModel @Inject constructor(
         rebuffers.clear()
         hadPlayed = false
         _tick.value = Tick()
-        closePreview()
         // последняя серия: заранее узнаём, есть ли следующий сезон, чтобы к концу кнопка уже была
         if (PlaybackRules.next(_ui.value.episodes, ep.id) == null) findNextSeason()
 
@@ -656,6 +659,7 @@ class PlayerViewModel @Inject constructor(
         val now = System.currentTimeMillis()
         if (!hadPlayed || now - lastSeekAtMs < 2_000) return
         rebuffers.addLast(now)
+        lastRebufferMs = now
         while (rebuffers.isNotEmpty() && now - rebuffers.first() > 30_000) rebuffers.removeFirst()
         if (rebuffers.size < 2) return
         rebuffers.clear()
@@ -997,9 +1001,9 @@ class PlayerViewModel @Inject constructor(
         // таймер очереди (30 с) в фоне может и не сработать: Android замораживает приложение раньше
         sync.flushSoon()
         rememberPlace()
+        // вместе с плеером отпускается и декодер миниатюр: чем меньше занимаем в фоне, тем реже нас закрывают
         releasePlayer()
-        // декодер кадров для перемотки в фоне ни к чему: чем меньше занимаем, тем реже нас закрывают
-        closePreview()
+        previews?.pause()
         // свернули: загрузка серий останавливается, скачанное остаётся
         prefetcher.pause(this)
     }
@@ -1035,30 +1039,57 @@ class PlayerViewModel @Inject constructor(
         trackSelector = null
     }
 
-    /** Источник кадров текущей серии — при первой перемотке; худшее качество, оно легче всего. */
-    private fun previewSourceNow(): SeekPreviewSource? {
-        val ep = _ui.value.episode
-        val url = ep?.let { Quality.available(it).lastOrNull()?.url(it) }
-        if (url == null || !SeekPreviewRule.enabled(_ui.value.settings.seekPreview, memMb, motion.mode.value)) {
-            closePreview()
-            return null
-        }
-        previewSource?.let { if (it.url == url) return it }
-        closePreview()
-        return runCatching { SeekPreviewSource(context, url, mediaSourceFactory) }
-            .onFailure { log.w("player", "кадры при перемотке: ${it.javaClass.simpleName}") }
-            .getOrNull()
-            .also { previewSource = it }
+    private fun previewsFor(ep: EpisodeDto?, playing: Boolean) {
+        // серия на диске — с диска, иначе худшее качество: оно легче всего
+        val onDisk = ep?.let { if (isOnline(context)) episodeStore.completeHeight(it.id) else episodeStore.offlineHeight(it.id) }
+        val url = ep?.let { e -> Quality.available(e).let { all -> all.firstOrNull { it.height == onDisk } ?: all.lastOrNull() }?.url(e) }
+        val now = previews
+        // та же серия, просто плеер создан заново (свернули и вернулись): готовые кадры остаются
+        if (now != null && (ep == null || previewsOf != ep.id)) { now.close(); previews = null }
+        if (url == null) return
+        if (!playing) { previews?.pause(); return }
+        previewsOf = ep.id
+        (previews ?: newPreviews(url, fromDisk = onDisk != null).also { previews = it }).start()
     }
 
-    private fun closePreview() {
-        previewSource?.close()
-        previewSource = null
-        _preview.value = null
+    private fun newPreviews(url: String, fromDisk: Boolean): SeekPreviews {
+        val video = episodeStore.playerSource(dataSource)
+        val playlist = { episodeStore.playlistSource(dataSource.createDataSource()) }
+        return SeekPreviews(
+            url, viewModelScope,
+            load = {
+                runInterruptible(Dispatchers.IO) {
+                    val source = playlist()
+                    try {
+                        source.open(DataSpec(android.net.Uri.parse(url)))
+                        HlsPlaylist.parse(DataSourceUtil.readToEnd(source).decodeToString(), url)
+                    } finally {
+                        source.close()
+                    }
+                }
+            },
+            open = { MediaFrames(context, url, playlist, video::createDataSource) },
+            position = { _tick.value.positionMs },
+            quiet = { previewsMayLoad(fromDisk) },
+            show = { _preview.value = it?.asImageBitmap() },
+            log = { log.i("player", it) },
+            trace = { if (BuildConfig.EMULATOR) android.util.Log.i("AppLog", it) },
+        )
+    }
+
+    /** Готовить миниатюры заранее можно, только когда серии ничего не угрожает: есть запас, и она не вставала. */
+    private fun previewsMayLoad(fromDisk: Boolean): Boolean {
+        val p = _player.value ?: return false
+        if (!playsCurrent(p) || p.playbackState != Player.STATE_READY) return false
+        if (System.currentTimeMillis() - lastRebufferMs in 0..PREVIEW_AFTER_STALL_MS) return false
+        val end = p.duration.takeIf { it != C.TIME_UNSET } ?: return false
+        if (p.bufferedPosition - p.currentPosition < PREVIEW_BUFFER_MS && p.bufferedPosition < end - 500) return false
+        return fromDisk || !isMetered(context)
     }
 
     override fun onCleared() {
-        closePreview()
+        previews?.close()
+        previews = null
         saveNow()
         // ушли из плеера: загрузка этого аниме сразу останавливается, лишнее удаляется (§5.5)
         prefetcher.leave(this)
@@ -1120,8 +1151,10 @@ class PlayerViewModel @Inject constructor(
         private const val AT_TIME = "at_time"
         /** VAST 303: после цепочки обёрток объявлений нет — сети просто нечего показать. */
         const val VAST_NO_ADS = 303
-        /** Пауза в нажатиях перед поиском кадра: пока кнопку держат, декодер не дёргаем. */
-        const val PREVIEW_DELAY_MS = 250L
+        /** Запас серии, с которым можно качать и миниатюры. */
+        private const val PREVIEW_BUFFER_MS = 12_000L
+        /** Серия вставала на загрузку: столько миниатюры не готовим. */
+        private const val PREVIEW_AFTER_STALL_MS = 60_000L
 
         /** «Эпизод 5 · Название». */
         fun episodeTitle(res: Resources, ep: EpisodeDto): String =

@@ -1,7 +1,6 @@
 package com.anilibertytv.box.core.prefetch
 
 import android.content.Context
-import android.net.ConnectivityManager
 import android.os.Process
 import android.os.StatFs
 import androidx.annotation.OptIn
@@ -10,6 +9,7 @@ import androidx.media3.datasource.DataSpec
 import androidx.media3.datasource.cache.CacheDataSource
 import androidx.media3.datasource.cache.CacheWriter
 import androidx.media3.datasource.okhttp.OkHttpDataSource
+import com.anilibertytv.box.core.util.isMetered
 import com.anilibertytv.box.BuildConfig
 import com.anilibertytv.box.core.diag.AppLog
 import com.anilibertytv.shared.api.ApiConfig
@@ -392,10 +392,7 @@ class EpisodePrefetcher @Inject constructor(
     }
 
     /** Лимитная сеть (раздача с телефона) или экономия трафика — только обычный буфер плеера. */
-    private fun restricted(): Boolean = runCatching {
-        val cm = context.getSystemService(ConnectivityManager::class.java)
-        cm.isActiveNetworkMetered || cm.restrictBackgroundStatus == ConnectivityManager.RESTRICT_BACKGROUND_STATUS_ENABLED
-    }.getOrDefault(true)
+    private fun restricted(): Boolean = isMetered(context)
 
     private suspend fun publish(s: PlaySession) {
         val cur = playlists[s.quality.url(s.episode)] ?: return

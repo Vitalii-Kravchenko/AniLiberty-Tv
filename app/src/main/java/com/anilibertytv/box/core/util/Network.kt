@@ -17,6 +17,12 @@ fun isOnline(context: Context): Boolean {
     return caps.hasCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET)
 }
 
+/** Сеть лимитная или включена экономия трафика: заранее ничего не качаем. Узнать не вышло — тоже. */
+fun isMetered(context: Context): Boolean = runCatching {
+    val cm = context.getSystemService(ConnectivityManager::class.java)
+    cm.isActiveNetworkMetered || cm.restrictBackgroundStatus == ConnectivityManager.RESTRICT_BACKGROUND_STATUS_ENABLED
+}.getOrDefault(true)
+
 /**
  * Интернет правда есть: система проверила сеть. Wi-Fi может работать, а интернета за роутером не быть —
  * [isOnline] этого не различает. Там, где адрес проверки закрыт, система интернет «не подтвердит»,
