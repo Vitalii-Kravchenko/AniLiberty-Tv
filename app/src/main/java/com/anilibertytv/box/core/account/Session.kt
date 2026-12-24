@@ -215,8 +215,9 @@ class SessionRepository(
         // пока шёл ответ, вышли или вошли в другой аккаунт — это уже чужой ник; или сменили ник и
         // рекламу в настройках — тогда этот ответ старше и вернул бы переключатель назад
         if (p == null || tokens.token() != asked || applied.get() != before) return
-        profile.value = Named(asked, p)
+        // отметка — раньше самого профиля: кто его увидел, уже не спросит второй раз
         fresh.loaded()
+        profile.value = Named(asked, p)
         store.setProfile(p)
     }
 
