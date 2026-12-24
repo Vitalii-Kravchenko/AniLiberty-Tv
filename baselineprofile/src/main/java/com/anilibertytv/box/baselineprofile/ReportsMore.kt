@@ -1037,6 +1037,67 @@ class ReportsRates : ReportsVideo() {
     }
 }
 
+/**
+ * Кадры при перемотке: через сколько после последнего нажатия над полосой появляется кадр. Время пишет само
+ * приложение (сборка для эмулятора): «thumb: место near|exact мс» — ближайший готовый кадр и точный.
+ */
+@RunWith(AndroidJUnit4::class)
+class ReportsThumbs : ReportsVideo() {
+    private data class Shown(val near: Long?, val exact: Long?)
+
+    /** Отметку — на [presses] шагов, дождаться точного кадра и отпустить. */
+    private fun scrub(side: Int, presses: Int): Shown {
+        showControls(); tap(up, 500)
+        val before = lines().size
+        repeat(presses) { tap(side, 120) }
+        val until = SystemClock.elapsedRealtime() + 25_000
+        var got = lines().drop(before)
+        while (SystemClock.elapsedRealtime() < until) {
+            SystemClock.sleep(700)
+            got = lines().drop(before)
+            // точный кадр последнего места, а не того, что проскочили
+            if (got.isNotEmpty() && got.last().second == "exact") { SystemClock.sleep(1_200); val now = lines().drop(before); if (now.size == got.size) break; got = now }
+        }
+        val target = got.lastOrNull()?.first
+        val last = got.filter { it.first == target }
+        tap(back, 1_200)
+        return Shown(last.firstOrNull()?.third, last.firstOrNull { it.second == "exact" }?.third)
+    }
+
+    /** Место, вид, мс. */
+    private fun lines() = sh("logcat -d -v raw -s AppLog:I").lines().filter { it.startsWith("thumb: ") }.map { it.split(" ") }
+        .filter { it.size == 4 }.map { Triple(it[1], it[2], it[3].toLong()) }
+
+    private fun series(what: List<Pair<Int, Int>>): String {
+        val all = what.map { (side, n) -> scrub(side, n) }
+        fun sum(ms: List<Long?>) = ms.filterNotNull().sorted().let { if (it.isEmpty()) "нет" else "медиана ${it[it.size / 2]}, худшее ${it.last()} мс (${it.size} из ${ms.size})" }
+        return "первый кадр: ${sum(all.map { it.near })}; точный: ${sum(all.map { it.exact })}; ${all.map { "${it.near}/${it.exact}" }}"
+    }
+
+    private fun dropped() = texts().firstNotNullOfOrNull { Regex("потеряно кадров (\\d+)").find(it)?.groupValues?.get(1)?.toInt() } ?: -1
+
+    @Test fun thumbs() {
+        home(); settings(9); tap(up, 500); repeat(7) { tap(ok, 250) }
+        settings(2); toRow("Кадры при перемотке"); tap(ok, 1_200); tap(down, 500); shot("61-option"); tap(ok, 1_500)
+        val far = listOf(right to 20, left to 35, right to 50, left to 12, right to 8, left to 28)
+        item("61.1", "Серия только началась — первая же перемотка") {
+            play("romelia-senki", "a3059470-3701-4fda-8775-10874faf7fdd", 400, "серия")
+            series(listOf(right to 3))
+        }
+        item("61.2", "Первые минуты: шесть перемоток в разные места") { series(far) }
+        item("61.3", "Ещё через две с половиной минуты просмотра") {
+            tap(back, 500); SystemClock.sleep(3_000)
+            val a = dropped()
+            SystemClock.sleep(150_000)
+            val b = dropped()
+            val s = series(far.map { (side, n) -> side to n + 3 })
+            shot("61.3-player")
+            "$s; за это время потеряно кадров видео: ${b - a}; ${sh("logcat -d -v raw -s AppLog:I").lines().lastOrNull { "миниатюры" in it }.orEmpty()}"
+        }
+        item("61.4", "После перемоток серия идёт") { "${awaitProgress(position(), 30_000)} с" }
+    }
+}
+
 /** Окно «Доступно обновление»: сборка проверки старая (0.1.0), и новая версия находится настоящая, с GitHub. */
 @RunWith(AndroidJUnit4::class)
 class ReportsUpdate : ReportsVideo() {

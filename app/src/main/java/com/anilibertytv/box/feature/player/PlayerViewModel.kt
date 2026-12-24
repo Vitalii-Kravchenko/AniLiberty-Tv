@@ -273,9 +273,10 @@ class PlayerViewModel @Inject constructor(
             _tick.map { it.targetMs }.distinctUntilChanged().collectLatest { target ->
                 if (target == null) { _preview.value = null; return@collectLatest }
                 val src = previewSourceNow() ?: return@collectLatest
-                src.cached(target)?.let { _preview.value = it.asImageBitmap(); return@collectLatest }
+                val asked = android.os.SystemClock.elapsedRealtime()
+                src.cached(target)?.let { _preview.value = it.asImageBitmap(); if (BuildConfig.EMULATOR) android.util.Log.i("AppLog", "thumb: $target exact 0"); return@collectLatest }
                 delay(PREVIEW_DELAY_MS)
-                src.frame(target)?.let { _preview.value = it.asImageBitmap() }
+                src.frame(target)?.let { _preview.value = it.asImageBitmap(); if (BuildConfig.EMULATOR) android.util.Log.i("AppLog", "thumb: $target exact ${android.os.SystemClock.elapsedRealtime() - asked}") }
             }
         }
         viewModelScope.launch {
