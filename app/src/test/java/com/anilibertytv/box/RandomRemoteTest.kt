@@ -213,8 +213,8 @@ class RandomRemoteTest {
     @Test fun release() = check { Rel() }
     @Test fun releaseBig() = check(1.3f, seed0 = 9) { Rel() }
 
-    @Test fun genre() = check { GenreContent("Драма", paged(many.drop(rev % 4), 150), {}, {}, {}) }
-    @Test fun genreBig() = check(1.3f, seed0 = 4) { GenreContent("Драма", paged(many.drop(rev % 4), 150), {}, {}, {}) }
+    @Test fun genre() = check(leave = card) { GenreContent("Драма", paged(many.drop(rev % 4), 150).let { if (offline && !cold) it.copy(error = "нет сети") else it }, {}, {}, {}) }
+    @Test fun genreBig() = check(1.3f, seed0 = 4, leave = card) { GenreContent("Драма", paged(many.drop(rev % 4), 150).let { if (offline && !cold) it.copy(error = "нет сети") else it }, {}, {}, {}) }
     @Test fun franchises() = check(before = listOf(Key.DirectionRight)) { GenresContent(UiState.Empty, content((0 until 60).map { FranchiseDto(id = "f$it", name = "Франшиза $it", totalReleases = 2) }), {}, {}, {}) }
     @Test fun schedule() = check(leave = Regex(".*(Ждём|вышел).*")) {
         val w = remember(rev) { groupByDay((rev % 3 until 40).map { i -> ScheduleItemDto(release = many[i].copy(publishDay = PublishDayDto(i % 3 + 1, ""), episodesTotal = 24), nextEpisodeNumber = 11) }) }
@@ -291,7 +291,9 @@ class RandomRemoteTest {
         }
         val refs = remember { CatalogRefs(sorting = listOf(SortingDto("FRESH_AT_DESC", "Обновлены недавно")), genres = listOf(GenreDto(1, "Драма")), types = listOf(ValueDto("TV", "ТВ")), seasons = emptyList(), ageRatings = emptyList(), publishStatuses = emptyList(), productionStatuses = emptyList(), years = (1995..2027).toList()) }
         val loaded = 40 + rev * 10 % 50
-        CatalogContent(UiState.Content(refs), CatalogFilter(), paged(many.take(loaded), 1948, loading = rev % 3 == 1), offline, actions)
+        // без сети следующая страница не приходит: под сеткой «Повторить»
+        val page = paged(many.take(loaded), 1948, loading = rev % 3 == 1)
+        CatalogContent(UiState.Content(refs), CatalogFilter(), if (offline && !cold) page.copy(loading = false, error = "нет сети") else page, offline, actions)
     }
     @Test fun catalog() = check(leave = card) { Catalog() }
     @Test fun catalogBig() = check(1.3f, seed0 = 5, leave = card) { Catalog() }

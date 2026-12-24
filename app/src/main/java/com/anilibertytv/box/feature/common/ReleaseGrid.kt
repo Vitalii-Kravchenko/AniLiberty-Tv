@@ -4,6 +4,7 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.MutableIntState
+import androidx.compose.runtime.State
 import androidx.compose.runtime.setValue
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -147,6 +148,9 @@ fun ReleaseGrid(
     // запрос фокуса, и пока первый постер на экране (карточка из первых двух рядов), фокус вставал на него
     val first = remember { FocusRequester() }
     val entry = remember { mutableIntStateOf(0) }
+    val tail = remember { mutableStateOf(false) }
+    // кнопки уже нет: о потере фокуса она могла и не сказать
+    LaunchedEffect(moreError) { if (!moreError) tail.value = false }
     val near by rememberUpdatedState(onNearEnd)
     val dir = LocalLayoutDirection.current
     BoxWithConstraints(modifier) {
@@ -164,6 +168,7 @@ fun ReleaseGrid(
             contentPadding = contentPadding,
             modifier = if (enterFirst && items.isNotEmpty()) Modifier.focusRestorer(back ?: first).focusGroup() else Modifier,
             entry = entry,
+            tail = tail.takeIf { moreError },
         ) { cell ->
             header?.invoke(this, cols)
             // contentType: ленивая сетка переиспользует карточку только для карточки, а скелет — для скелета
@@ -179,7 +184,7 @@ fun ReleaseGrid(
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         Text(stringResource(R.string.catalog_more_error), style = AppType.Body, color = AppColors.Muted)
                         Spacer(Modifier.width(16.dp))
-                        AppButton(stringResource(R.string.action_retry), onClick = onRetryMore, icon = AppIcons.Refresh)
+                        AppButton(stringResource(R.string.action_retry), onClick = onRetryMore, icon = AppIcons.Refresh, modifier = Modifier.onFocusChanged { tail.value = it.hasFocus })
                     }
                 }
             }
@@ -194,6 +199,7 @@ fun ReleaseGrid(
  * [keys] — ключи карточек по порядку, те же, что в `items(key = …)`. [content] получает метку ячейки:
  * карточка с номером i ставит её на свой внешний блок. До карточек может идти шапка.
  * [entry] — номер карточки, на которую ведёт вход в сетку, если его перехватывает [modifier].
+ * [tail] — под карточками есть кнопка («Повторить»); в нём — на ней ли фокус. Нет кнопки — null.
  */
 @Composable
 fun EdgeGrid(
@@ -203,6 +209,7 @@ fun EdgeGrid(
     contentPadding: PaddingValues,
     modifier: Modifier = Modifier,
     entry: MutableIntState? = null,
+    tail: State<Boolean>? = null,
     content: LazyGridScope.(cell: @Composable (Int) -> Modifier) -> Unit,
 ) {
     // сетка стоит «по краю ряда»: сверху нет наполовину видного ряда
@@ -216,6 +223,7 @@ fun EdgeGrid(
     // аниме после просмотра встаёт первым, и по номеру было бы уже другое
     val focused = remember { arrayOfNulls<Any>(1) }
     val inside = remember { booleanArrayOf(false) }
+    val below by rememberUpdatedState(tail)
     // страховка: прокрутка закончилась, а сверху виден край ряда (хвосты подписей прежнего ряда
     // или обрезанная карточка, #9) — доводим сетку до края ряда. Почти скрытый ряд прячем,
     // заметную часть — показываем целиком
@@ -232,6 +240,8 @@ fun EdgeGrid(
             delay(80)
             // кнопку ещё держат — ждём, пока отпустят: едет дальше — эта проверка отменится сама
             snapshotFlow { hold?.holding == true }.first { !it }
+            // фокус на кнопке под карточками: сетка и должна стоять в самом низу
+            if (below?.value == true) return@collectLatest
             val d = rowAlignCorrection(state.layoutInfo, roomPx, focused[0].takeIf { inside[0] })
             if (d == 0f || (d > 0f && !state.canScrollForward) || (d < 0f && !state.canScrollBackward)) return@collectLatest
             own = true
@@ -260,6 +270,8 @@ fun EdgeGrid(
         val list = currentKeys
         val i = list.indexOf(focused[0])
         val t = i + dir * cols
+        // ↑ с кнопки под карточками — на карточку, с которой на неё пришли, а не через ряд
+        if (below?.value == true && dir < 0) return@onPreviewKeyEvent runCatching { requesters[i]?.requestFocus() }.getOrNull() == true
         if (i !in list.indices || t !in list.indices) return@onPreviewKeyEvent false
         val info = state.layoutInfo
         val cur = info.visibleItemsInfo.firstOrNull { it.key == list[i] } ?: return@onPreviewKeyEvent false
@@ -303,6 +315,15 @@ fun EdgeGrid(
         }
         true
     }
+    // кнопка под карточками получила фокус: довозим сетку до самого низа. Просьбу показать себя во время другой
+    // прокрутки Compose пропускал: кнопка оставалась за краем экрана, и рамки не было нигде
+    LaunchedEffect(state) {
+        snapshotFlow { below?.value == true && !state.isScrollInProgress && state.canScrollForward }.collectLatest { hidden ->
+            if (!hidden) return@collectLatest
+            withFrameNanos { }
+            scope.launch { state.animateScrollBy(state.layoutInfo.viewportSize.height.toFloat()) }
+        }
+    }
     // метка ячейки: по ней находим карточку той же колонки в соседнем ряду
     val cell: @Composable (Int) -> Modifier = { i ->
         val req = remember { FocusRequester() }
@@ -333,7 +354,15 @@ fun EdgeGrid(
     // карточка в фокусе из списка ушла (♥ сняли с телефона, расписание поменялось): фокус — на то же место
     // сетки, иначе он прыгал на вкладку. Считаем при сборке: при раскладке карточка уйдёт вместе с фокусом
     val before = remember { arrayOf(keys) }
-    val lost = remember(keys) {
+    // кнопка под карточками исчезла вместе с фокусом (нажали «Повторить», сеть вернулась) — на карточку над ней
+    val hadTail = remember { arrayOf(tail) }
+    val lost = remember(keys, tail) {
+        val gone = tail == null && hadTail[0]?.value == true
+        hadTail[0] = tail
+        if (gone && keys.isNotEmpty()) {
+            before[0] = keys
+            return@remember arrayOf(keys.indexOf(focused[0]).let { if (it < 0) keys.lastIndex else it })
+        }
         val i = before[0].indexOf(focused[0])
         before[0] = keys
         if (i < 0 || !inside[0] || keys.isEmpty() || focused[0] in keys) null else arrayOf(i.coerceAtMost(keys.lastIndex))
@@ -345,8 +374,8 @@ fun EdgeGrid(
         try {
             repeat(2) { attempt ->
                 withFrameNanos { }
-                runCatching { requesters[i]?.requestFocus() }
-                if (focused[0] == keys[i] || attempt > 0) return@LaunchedEffect
+                val done = runCatching { requesters[i]?.requestFocus() }.getOrNull() == true
+                if (done && focused[0] == keys[i] || attempt > 0) return@LaunchedEffect
                 val shown = state.layoutInfo.visibleItemsInfo.firstOrNull { it.key in keys }
                 state.scrollToItem((shown?.let { it.index - keys.indexOf(it.key) } ?: 0) + i / cols * cols)
             }

@@ -575,14 +575,20 @@ class ReportsNetwork : ReportsDiskBase() {
             }
             play(alias, ep3, 200, "серия")
             val direct = watch()
-            stop()
-            link("anilibertytv://release/$alias")
-            need(By.textStartsWith("Продолжить"), "кнопка «Продолжить»", 60_000)
-            SystemClock.sleep(3_000)
-            check("Продолжить" in focusWords()) { "фокус: ${focusWords()}" }
-            tap(ok, 3_000)
-            awaitProgress(-3, 60_000)
-            val page = watch()
+            fun fromPage(): Pair<Double, Int> {
+                stop()
+                link("anilibertytv://release/$alias")
+                need(By.textStartsWith("Продолжить"), "кнопка «Продолжить»", 60_000)
+                SystemClock.sleep(3_000)
+                check("Продолжить" in focusWords()) { "фокус: ${focusWords()}" }
+                tap(ok, 3_000)
+                awaitProgress(-3, 60_000)
+                return watch()
+            }
+            var page = fromPage()
+            // своих байт система не говорит — в счёт попадает и то, что качает сам эмулятор. Лишнее от приложения
+            // было бы и во второй раз
+            if (appBytes() == null && page.first >= direct.first * 1.4) { log("58.1 | со страницы %.1f Мбит/с — ещё раз".format(page.first)); page = fromPage() }
             val text = "по ссылке %.1f Мбит/с (${direct.second} с серии), со страницы %.1f Мбит/с (${page.second} с)".format(direct.first, page.first)
             check(direct.second > 90 && page.second > 90) { "серия стояла: $text" }
             check(page.first < direct.first * 1.4) { "лишнее: $text" }
@@ -975,6 +981,16 @@ class ReportsUpgrade : ReportsDiskBase() {
     private fun value(section: Int, row: String): String { home(); settings(section); toRow(row); return focusWords() }
 
     @Test fun beforeUpdate() {
+        // вход — до просмотра: то, что посмотрели гостем, в аккаунт не переходит (0.8.30)
+        item("48.2e", "Прошлая версия: вход в аккаунт") {
+            home(); scope.open(Section.Login)
+            need(By.text("Ждём подтверждения на сайте…"), "код")
+            server.ask("confirm")
+            need(By.text("Вы вошли"), "«Вы вошли»")
+            home()
+            memo.edit().putString("favorites", favorites()).commit()
+            "вошли в ${version()}; «Избранное»: ${kept("favorites")}"
+        }
         item("48.2a", "Прошлая версия: настройки, прогресс и серия на диске") {
             home()
             settings(8); SystemClock.sleep(1_500); toRow("Место под серии"); tap(ok, 1_500); tap(down, 600); tap(ok, 2_000)
@@ -987,21 +1003,12 @@ class ReportsUpgrade : ReportsDiskBase() {
             val p = position()
             check(p > 700) { "за 11 минут серия дошла только до $p с" }
             repeat(3) { if (!has(By.text("В коллекцию"))) tap(back, 2_000) }
+            val got = server.until("time $ep3", "прогресс в аккаунте") { it != "none" }
             home()
             val disk = onDisk("48.2a-storage")
             check("эп. " in disk) { "серии на диске нет: $disk" }
             memo.edit().putString("limit", limit).putString("saver", saver).putString("pos", "$p").putString("disk", disk).putString("version", version()).commit()
-            "${version()}: место «$limit», заставка «$saver», серия на $p с, на диске: $disk"
-        }
-        item("48.2e", "Прошлая версия: вход в аккаунт") {
-            home(); scope.open(Section.Login)
-            need(By.text("Ждём подтверждения на сайте…"), "код")
-            server.ask("confirm")
-            need(By.text("Вы вошли"), "«Вы вошли»")
-            val got = server.until("time $ep3", "прогресс гостя") { it != "none" }
-            home()
-            memo.edit().putString("favorites", favorites()).commit()
-            "вошли в ${version()}, в аккаунте прогресс $got; «Избранное»: ${kept("favorites")}"
+            "${version()}: место «$limit», заставка «$saver», серия на $p с (в аккаунте $got), на диске: $disk"
         }
     }
 
