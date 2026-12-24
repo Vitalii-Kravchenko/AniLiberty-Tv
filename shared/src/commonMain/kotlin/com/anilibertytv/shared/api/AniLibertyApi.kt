@@ -125,6 +125,18 @@ class AniLibertyApi(
         }
     }
 
+    /** Жанры и описание нескольких релизов — «Продолжить просмотр» на главной. */
+    suspend fun releaseTexts(ids: Collection<Int>): List<ReleaseDto> {
+        if (ids.isEmpty()) return emptyList()
+        return ids.distinct().chunked(50).flatMap { part ->
+            get<PageDto<ReleaseDto>>("/anime/releases/list") {
+                parameter("ids", part.joinToString(","))
+                parameter("limit", part.size)
+                parameter("include", "id,description,genres.id,genres.name")
+            }.data
+        }
+    }
+
     /** Один эпизод (плеер, Watch Next). */
     suspend fun episode(id: String): EpisodeDto = get("/anime/releases/episodes/$id")
 

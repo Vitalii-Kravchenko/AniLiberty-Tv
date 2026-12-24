@@ -118,7 +118,7 @@
     <string name="home_offline_title">Нет соединения с сервером</string>
     <string name="home_offline_text">Сайт и все зеркала недоступны. Проверьте интернет и попробуйте ещё раз.</string>
     <string name="home_row_continue">Продолжить просмотр</string>
-    <string name="home_row_continue_hint">на этом устройстве</string>
+    <string name="home_row_continue_hint">на этом устройстве · удерживайте OK — страница аниме</string>
     <string name="home_row_latest">Новые эпизоды</string>
     <string name="home_row_latest_hint">свежие серии в озвучке</string>
     <string name="home_row_new_episodes">Вышли новые серии</string>
@@ -129,7 +129,7 @@
     <string name="home_over_recommended">РЕКОМЕНДУЕМ</string>
     <string name="home_over_new_episode">НОВЫЙ ЭПИЗОД</string>
     <string name="home_over_continue">ПРОДОЛЖИТЬ ПРОСМОТР</string>
-    <string name="home_continue_hold">Удерживайте OK — страница аниме</string>
+    <string name="home_continue_hold">удерживайте OK — страница аниме</string>
     <string name="home_over_project">ANILIBERTY</string>
     <string name="promo_open">Перейти</string>
     <string name="promo_qr_hint">Наведите камеру телефона на код</string>

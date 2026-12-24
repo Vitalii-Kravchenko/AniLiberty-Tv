@@ -1400,10 +1400,12 @@ class ReportsHold : ReportsVideo() {
         awaitProgress(position(), 60_000); tap(back, 2_000)
         play(alias, ep3, 300, "вторая серия")
         awaitProgress(position(), 60_000); tap(back, 2_000); stop()
-        item("62.1", "Под карточкой «Продолжить просмотр» — подсказка про долгое OK") {
+        item("62.1", "«Продолжить просмотр»: вверху описание аниме, в подписи ряда — подсказка про долгое OK") {
             val card = toRow()
             SystemClock.sleep(1_500)
-            check(has(By.text("Удерживайте OK — страница аниме"))) { "подсказки нет: ${texts().take(12)}" }
+            check(has(By.textContains("удерживайте OK — страница аниме"))) { "подсказки нет: ${texts().take(12)}" }
+            check(texts().any { it.length > 80 }) { "описания нет: ${texts().take(12)}" }
+            shot("62.1-text")
             card
         }
         for ((id, code, who) in listOf(Triple("62.2", ok, "пульт"), Triple("62.3", KeyEvent.KEYCODE_ENTER, "USB-клавиатура"))) {

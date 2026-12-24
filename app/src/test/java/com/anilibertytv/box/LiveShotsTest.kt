@@ -28,6 +28,9 @@ import coil3.decode.DataSource
 import coil3.intercept.Interceptor
 import coil3.request.ImageResult
 import coil3.request.SuccessResult
+import com.anilibertytv.shared.progress.ContinueItem
+import com.anilibertytv.box.core.data.oneLineDescription
+import com.anilibertytv.box.core.data.ReleaseText
 import com.anilibertytv.box.core.data.CoverEntry
 import com.anilibertytv.box.core.database.ReleaseSeen
 import com.anilibertytv.box.core.designsystem.AniLibertyTheme
@@ -224,4 +227,24 @@ class LiveShotsTest {
     // ---- 21:9 ----
     @Config(qualifiers = "ru-w1280dp-h540dp-land-television-xhdpi") @Test fun home219() = home("21x9")
     @Config(qualifiers = "ru-w1280dp-h540dp-land-television-xhdpi") @Test fun release219() = release(withCover, "release-21x9")
+
+    // ---- «Продолжить просмотр»: жанры, описание, подсказка про долгое OK ----
+    private fun continueRow(name: String, fontScale: Float = 1f, deviceOnly: Boolean = true) {
+        val pick = full.filter { it.episodes.isNotEmpty() && it.backgroundCovers.isNotEmpty() }.take(4)
+        val items = pick.mapIndexed { i, r ->
+            val e = r.episodes[minOf(i, r.episodes.lastIndex)]
+            ContinueItem(r.id, r.alias, r.name.main, r.poster?.best(), e.id, e.number, e.name, e.preview?.best(), 250 + i * 330, 1420, false, 9L - i)
+        }
+        val covers = mutableStateOf(pick.associate { r -> r.id to r.backgroundCovers.first().let { CoverEntry(it.preview, it.thumbnail, 1) } })
+        val texts = pick.associate { r -> r.id to ReleaseText(r.genres.map { it.name }, r.oneLineDescription()?.take(300), 1) }
+        val data = HomeData(slides = latest.take(4).map { HeroSlide(it, R.string.home_over_new_episode, HomeViewModel.backdropOf(it)) }, latest = latest, today = emptyList(), recommended = latest.reversed())
+        show(fontScale) { AppScaffold(RailItem.Home, {}) { HomeContent(UiState.Content(data), items, loginHint = false, onRetry = {}, deviceOnly = deviceOnly, covers = covers, texts = texts) } }
+        keys(listOf(Key.DirectionDown))
+        shot(name)
+    }
+
+    @Test fun homeContinue() = continueRow("home-continue")
+    @Test fun homeContinueUser() = continueRow("home-continue-user", deviceOnly = false)
+    @Test fun homeContinueBig() = continueRow("home-continue-130", 1.3f)
+    @Config(qualifiers = "ru-w1280dp-h540dp-land-television-xhdpi") @Test fun homeContinue219() = continueRow("home-continue-21x9")
 }

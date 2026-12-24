@@ -11,6 +11,8 @@ import com.anilibertytv.box.core.account.SessionRepository
 import com.anilibertytv.box.core.account.SyncRepository
 import com.anilibertytv.box.core.account.TokenHolder
 import com.anilibertytv.box.core.data.CoverStore
+import com.anilibertytv.box.core.data.ReleaseText
+import com.anilibertytv.box.core.data.ReleaseTexts
 import com.anilibertytv.box.core.data.DiskCache
 import com.anilibertytv.box.core.data.FranchiseCovers
 import com.anilibertytv.box.core.database.ProgressDatabase
@@ -87,7 +89,11 @@ class StaleScreensTest {
                 "/anime/franchises/random" -> respond("""[{"id":"f${franchise++}","name":"Ф"}]""", headers = json)
                 "/anime/catalog/releases" -> respond("""{"data":[$r],"meta":{"pagination":{"total":1,"count":1,"per_page":20,"current_page":1,"total_pages":1}}}""", headers = json)
                 "/app/status" -> respond("{}", headers = json)
-                "/anime/releases/list" -> respond("""{"data":[{"id":5,"episodes":[$episodes]}]}""", headers = json)
+                "/anime/releases/list" -> respond(
+                    if ("description" in req.url.parameters["include"].orEmpty()) """{"data":[{"id":7,"description":"Первая строка.\r\n\r\nВторая.","genres":[{"id":1,"name":"Экшен"},{"id":2,"name":"Драма"}]}]}"""
+                    else """{"data":[{"id":5,"episodes":[$episodes]}]}""",
+                    headers = json,
+                )
                 "/anime/releases/7" -> respond("""{"id":7,"alias":"a7","name":{"main":"Без кадра"}}""", headers = json)
                 "/app/search/releases" -> {
                     val q = req.url.parameters["query"].orEmpty()
@@ -126,7 +132,7 @@ class StaleScreensTest {
 
     private fun home() = HomeViewModel(
         api, progress, prefs, session, SyncRepository(context, progress, db.pending(), account, api, session), library, account, disk,
-        CoverStore(api, disk), FranchiseCovers(api, disk), context,
+        CoverStore(api, disk), FranchiseCovers(api, disk), com.anilibertytv.box.core.data.ReleaseTexts(api, disk), context,
     ).also { lastHome = it }
     private val HomeViewModel.data get() = (state.value as? UiState.Content)?.data
 
@@ -252,6 +258,30 @@ class StaleScreensTest {
         now += 24 * 60 * 60_000L
         covers.request(7); idle()
         assertEquals("проверили вчера", 3, count())
+    }
+
+    /** Описания «Продолжить просмотр»: один запрос на весь ряд, раз в неделю; без сети и после перезапуска — с диска. */
+    @Test fun textsAreAskedOncePerRow() = runBlocking {
+        val path = "/anime/releases/list"
+        fun count() = asked.count { it == path }
+        val texts = ReleaseTexts(api, disk)
+        online = false
+        texts.learn(listOf(7, 8))
+        assertTrue(texts.texts.value.isEmpty())
+        online = true
+        asked.clear()
+        texts.learn(listOf(7, 8))
+        assertEquals(1, count())
+        assertEquals(ReleaseText(listOf("Экшен", "Драма"), "Первая строка. Вторая.", now), texts.texts.value[7])
+        assertEquals("релиза в ответе нет — запомнили", ReleaseText(at = now), texts.texts.value[8])
+        texts.learn(listOf(8, 7))
+        assertEquals("уже знаем", 1, count())
+
+        online = false
+        now += 8 * 24 * 60 * 60_000L
+        val again = ReleaseTexts(api, disk)
+        again.learn(listOf(7, 8))
+        assertEquals("без сети — прежнее", "Первая строка. Вторая.", again.texts.value[7]?.description)
     }
 
     @Test fun scheduleMovesToNextDay() {

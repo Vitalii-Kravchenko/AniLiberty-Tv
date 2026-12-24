@@ -116,6 +116,7 @@ class HomeViewModel @Inject constructor(
     private val cache: DiskCache,
     private val coverStore: com.anilibertytv.box.core.data.CoverStore,
     private val franchiseCovers: com.anilibertytv.box.core.data.FranchiseCovers,
+    private val releaseTexts: com.anilibertytv.box.core.data.ReleaseTexts,
     @dagger.hilt.android.qualifiers.ApplicationContext private val context: android.content.Context,
 ) : ViewModel() {
 
@@ -174,6 +175,13 @@ class HomeViewModel @Inject constructor(
     val continueWatching: StateFlow<List<ContinueItem>> =
         progress.continueWatching.stateIn(viewModelScope, SharingStarted.Eagerly, emptyList())
 
+    /** Жанры и описания аниме из «Продолжить просмотр»: в таймкодах их нет. */
+    val texts: StateFlow<Map<Int, com.anilibertytv.box.core.data.ReleaseText>> = releaseTexts.texts
+
+    private fun learnTexts() {
+        viewModelScope.launch { releaseTexts.learn(continueWatching.value.map { it.releaseId }) }
+    }
+
     private val launch = MutableStateFlow(0)
 
     /**
@@ -213,6 +221,9 @@ class HomeViewModel @Inject constructor(
     init {
         viewModelScope.launch { launch.value = prefs.countLaunch() }
         load()
+        viewModelScope.launch {
+            continueWatching.map { list -> list.map { it.releaseId }.toSet() }.distinctUntilChanged().collect { learnTexts() }
+        }
         viewModelScope.launch {
             signedIn.collect { user ->
                 if (user) loadFavorites() else _favoriteUpdates.value = emptyList()
@@ -312,11 +323,13 @@ class HomeViewModel @Inject constructor(
     fun retry() {
         load(force = true)
         refreshAccount()
+        learnTexts()
     }
 
     /** Главная снова на экране: была без сети или показана давно — перечитываем. */
     fun onShown() {
         refreshAccount()
+        learnTexts()
         if ((_state.value as? UiState.Content)?.data?.offline == true || fresh.stale()) load(force = true)
     }
 

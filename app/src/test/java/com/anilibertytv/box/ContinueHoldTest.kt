@@ -21,6 +21,7 @@ import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.rememberNavController
 import androidx.navigation.toRoute
 import androidx.test.ext.junit.runners.AndroidJUnit4
+import com.anilibertytv.box.core.data.ReleaseText
 import com.anilibertytv.box.core.designsystem.AniLibertyTheme
 import com.anilibertytv.box.core.designsystem.AppButton
 import com.anilibertytv.box.core.designsystem.LocalEndPress
@@ -48,6 +49,7 @@ class ContinueHoldTest {
     private val ok = OkGuard()
     private val did = mutableListOf<String>()
     private val items = mutableStateOf(Samples.continueItems)
+    private val texts = mutableStateOf(emptyMap<Int, ReleaseText>())
 
     /** Кнопка пульта — тем же путём, что в MainActivity. */
     private fun key(action: Int, repeat: Int = 0, code: Int = KeyEvent.KEYCODE_DPAD_CENTER) {
@@ -70,6 +72,7 @@ class ContinueHoldTest {
                             HomeContent(
                                 UiState.Content(Samples.home), items.value, false, {},
                                 onOpenRelease = { did += "аниме $it"; nav.navigate(ReleaseRoute(it)) }, onPlay = { did += "серия ${it.episodeId} с ${it.startSec}" },
+                                texts = texts.value,
                             )
                         }
                         screen<ReleaseRoute>(nav) { e ->
@@ -127,14 +130,19 @@ class ContinueHoldTest {
         assertEquals(listOf("серия ep5 с 751"), did)
     }
 
-    @Test fun hintIsUnderCard() {
+    /** Вверху — жанры и описание аниме, подсказка — в подписи ряда. Описание дошло позже фокуса — появляется само. */
+    @Test fun textAndHint() {
         show()
         compose.mainClock.advanceTimeBy(1_000)
-        compose.onNode(hasText("Удерживайте OK — страница аниме")).assertIsDisplayed()
+        compose.onNode(hasText("на этом устройстве · удерживайте OK — страница аниме")).assertIsDisplayed()
+        texts.value = mapOf(Samples.continueItems.first().releaseId to ReleaseText(listOf("Экшен", "Драма"), "Город ночью засыпает."))
+        compose.waitForIdle()
+        compose.onNode(hasText("Экшен  •  Драма")).assertIsDisplayed()
+        compose.onNode(hasText("Город ночью засыпает.")).assertIsDisplayed()
         compose.onRoot().captureChecked("build/outputs/roborazzi/home-continue-hold.png")
         press(KeyEvent.KEYCODE_DPAD_DOWN)
         compose.mainClock.advanceTimeBy(1_000)
-        compose.onNode(hasText("Удерживайте OK — страница аниме")).assertDoesNotExist()
+        compose.onNode(hasText("Город ночью засыпает.")).assertDoesNotExist()
     }
 
     /** Что видно вверху главной и где стоит ряд — на каждом кадре возвращения. */

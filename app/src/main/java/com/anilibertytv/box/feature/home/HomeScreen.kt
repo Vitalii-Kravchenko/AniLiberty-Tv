@@ -113,6 +113,8 @@ import com.anilibertytv.box.core.designsystem.AppType
 import com.anilibertytv.box.core.designsystem.EpisodeCard
 import com.anilibertytv.box.core.designsystem.HeroBackdrop
 import com.anilibertytv.box.core.data.CoverEntry
+import com.anilibertytv.box.core.data.ReleaseText
+import com.anilibertytv.box.core.data.oneLineDescription
 import com.anilibertytv.box.core.designsystem.NoAutoScroll
 import com.anilibertytv.box.core.designsystem.toTop
 import com.anilibertytv.box.core.designsystem.LocalDpadHold
@@ -150,8 +152,6 @@ data class HeroInfo(
     val promo: PromotionDto? = null,
     /** Релиз, чей широкий фоновый кадр заменяет [backdrop], когда он известен. */
     val coverId: Int? = null,
-    /** Что ещё умеет карточка: на месте описания, тускло. */
-    val hint: String? = null,
 )
 
 @Composable
@@ -186,6 +186,7 @@ fun HomeScreen(
     val favoriteUpdates by viewModel.favoriteUpdates.collectAsStateWithLifecycle()
     // State, а не значение: новый кадр перерисовывает только фон, а не всю главную
     val covers = viewModel.covers.collectAsStateWithLifecycle()
+    val texts by viewModel.texts.collectAsStateWithLifecycle()
     // вернулись на главную (из плеера, с сайта, включили телевизор) — свежий «Продолжить просмотр»
     // аккаунта, не чаще раза в 2 мин, и сама главная, если показана давно
     LifecycleResumeEffect(Unit) {
@@ -216,6 +217,7 @@ fun HomeScreen(
             onOpenFranchise = onOpenFranchise,
             covers = covers,
             onWantCover = viewModel::wantCover,
+            texts = texts,
         )
     }
     // Назад на главной — «Выйти?» (§2.1, §4.3); пока поверх заставка — выход сразу, его ловит AppRoot
@@ -252,6 +254,7 @@ fun HomeContent(
     onOpenFranchise: (String) -> Unit = {},
     covers: State<Map<Int, CoverEntry>> = NoCovers,
     onWantCover: (Int) -> Unit = {},
+    texts: Map<Int, ReleaseText> = emptyMap(),
 ) {
     when (val state = state.keepErrorWhileLoading()) {
         UiState.Loading -> HomeSkeleton()
@@ -262,7 +265,7 @@ fun HomeContent(
             onRetry,
             details = state.message,
         )
-        is UiState.Content -> HomeLoaded(state.data, onRetry, continueItems, loginHint, deviceOnly, onOpenRelease, onPlay, onLogin, onHideHint, onPromoShown, onPromoOpened, newEpisodes, rows, favoriteUpdates, onOpenGenre, onOpenFranchise, covers, onWantCover)
+        is UiState.Content -> HomeLoaded(state.data, onRetry, continueItems, loginHint, deviceOnly, onOpenRelease, onPlay, onLogin, onHideHint, onPromoShown, onPromoOpened, newEpisodes, rows, favoriteUpdates, onOpenGenre, onOpenFranchise, covers, onWantCover, texts)
     }
 }
 
@@ -286,9 +289,12 @@ private fun HomeLoaded(
     onOpenFranchise: (String) -> Unit,
     covers: State<Map<Int, CoverEntry>>,
     onWantCover: (Int) -> Unit,
+    texts: Map<Int, ReleaseText>,
 ) {
     val hold = LocalDpadHold.current
     val density = LocalDensity.current
+    // крупный текст: в подписи «Продолжить просмотр» остаётся только подсказка
+    val large = density.fontScale > 1.15f
     val scope = rememberCoroutineScope()
     val listState = rememberLazyListState()
 
@@ -298,14 +304,15 @@ private fun HomeLoaded(
     // фокус возвращается туда, где был до перехода на релиз или в плеер (§6.5)
     var lastFocus by rememberFocusMemory<String>()
     val res = LocalResources.current
-    fun infoOf(key: String) = cardHero(key, res, data, continueItems, newEpisodes, favoriteUpdates)
+    fun infoOf(key: String) = cardHero(key, res, data, continueItems, texts, newEpisodes, favoriteUpdates)
     // вернулись — описание той карточки, с которой ушли, с первого же кадра: пока фокус до неё не дошёл, наверху
     // успевал мелькнуть чужой слайд, и экран моргал
     var cardInfo by remember { mutableStateOf(lastFocus?.let(::infoOf)) }
     var shownCard by remember { mutableStateOf(cardInfo) }
     var heroFocused by remember { mutableStateOf(!returned[0] && shownCard == null) }
-    // серию посмотрели — «осталось» и номер серии меняются и в описании, а не только на карточке
-    LaunchedEffect(continueItems) {
+    // серию посмотрели — «осталось» и номер серии меняются и в описании, а не только на карточке; и описание
+    // аниме могло дойти, когда карточка уже в фокусе
+    LaunchedEffect(continueItems, texts) {
         val key = lastFocus
         if (key?.startsWith("c:") == true && !heroFocused && shownCard != null) infoOf(key)?.let { cardInfo = it; shownCard = it }
     }
@@ -532,7 +539,7 @@ private fun HomeLoaded(
                     when (homeRow) {
                         HomeRow.Continue -> {
                             if (continueItems.isNotEmpty()) {
-                                row(rowKey(homeRow), res.getString(R.string.home_row_continue), if (deviceOnly) res.getString(R.string.home_row_continue_hint) else null, ::bringRow, rowEntries,
+                                row(rowKey(homeRow), res.getString(R.string.home_row_continue), if (deviceOnly && !large) res.getString(R.string.home_row_continue_hint) else res.getString(R.string.home_continue_hold), ::bringRow, rowEntries,
                                     place = { continueItems.indexOfFirst { "c:${it.releaseId}" == lastFocus } }) { entry ->
                                     // ключ — аниме, а не серия: досмотрели — на той же карточке уже следующая
                                     itemsIndexed(continueItems, key = { _, c -> c.releaseId }) { i, c ->
@@ -687,13 +694,14 @@ private fun cardHero(
     res: Resources,
     data: HomeData,
     continueItems: List<ContinueItem>,
+    texts: Map<Int, ReleaseText>,
     newEpisodes: List<ReleaseDto>,
     favoriteUpdates: List<ReleaseDto>,
 ): HeroInfo? {
     val id = key.substringAfter(':')
     fun release(list: List<ReleaseDto>, over: Int) = list.firstOrNull { "${it.id}" == id }?.let { heroOf(res, it, res.getString(over), HomeViewModel.backdropOf(it)) }
     return when (key.substringBefore(':')) {
-        "c" -> continueItems.firstOrNull { "${it.releaseId}" == id }?.heroInfo(res)
+        "c" -> continueItems.firstOrNull { "${it.releaseId}" == id }?.let { it.heroInfo(res, texts[it.releaseId]) }
         "l" -> data.latest.firstOrNull { "${it.id}" == id }?.latestInfo(res)
         "n" -> newEpisodes.firstOrNull { "${it.id}" == id }?.latestInfo(res)
         "t" -> release(data.today.map { it.release }, R.string.home_over_today)
@@ -860,9 +868,9 @@ private fun HeroLines(info: HeroInfo, modifier: Modifier) {
         Spacer(Modifier.height(10.dp))
         val lines = if (large) 1 else 2
         Text(
-            info.description ?: info.hint.orEmpty(),
+            info.description.orEmpty(),
             style = AppType.BodyL,
-            color = if (info.description == null) AppColors.Faint else AppColors.Text.copy(alpha = 0.85f),
+            color = AppColors.Text.copy(alpha = 0.85f),
             maxLines = lines,
             minLines = lines,
             overflow = TextOverflow.Ellipsis,
@@ -1115,7 +1123,7 @@ fun heroOf(res: Resources, r: ReleaseDto, overline: String, backdrop: String?, c
     title = r.name.main,
     meta = metaOf(res, r),
     genres = r.genres.joinToString("  •  ") { it.name },
-    description = r.description?.replace(Regex("\\s+"), " ")?.trim(),
+    description = r.oneLineDescription(),
     backdrop = backdrop,
     coverId = coverId,
 )
@@ -1126,18 +1134,17 @@ private fun ReleaseDto.latestInfo(res: Resources): HeroInfo {
     return heroOf(res, this, over, HomeViewModel.backdropOf(this))
 }
 
-private fun ContinueItem.heroInfo(res: Resources): HeroInfo {
+private fun ContinueItem.heroInfo(res: Resources, text: ReleaseText?): HeroInfo {
     val remain = (remainingSec + 59) / 60
     val meta = if (isNext) res.getString(R.string.home_meta_next, episodeNumber) else res.getString(R.string.home_meta_left, episodeNumber, remain)
     return HeroInfo(
         overline = res.getString(R.string.home_over_continue),
         title = releaseName,
         meta = AnnotatedString(listOfNotNull(meta, episodeName).joinToString(" · ")),
-        genres = "",
-        description = null,
+        genres = text?.genres.orEmpty().joinToString("  •  "),
+        description = text?.description,
         backdrop = preview ?: poster,
         coverId = releaseId,
-        hint = res.getString(R.string.home_continue_hold),
     )
 }
 
