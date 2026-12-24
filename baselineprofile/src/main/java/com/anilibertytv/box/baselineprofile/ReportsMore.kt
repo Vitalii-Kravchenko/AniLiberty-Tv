@@ -1359,6 +1359,9 @@ class ReportsHold : ReportsVideo() {
         return w
     }
 
+    /** Управление плеера погасло: теперь «Назад» закрывает плеер, а не его. */
+    private fun alone() { check(device.wait(Until.gone(controls), 20_000)) { "управление не гаснет: ${texts().take(8)}" }; SystemClock.sleep(1_000) }
+
     /** «Назад» и подряд снимки экрана, на одном листе: видно, что мелькает, пока экран возвращается. */
     private fun backFrames(name: String): String {
         val ui = InstrumentationRegistry.getInstrumentation().uiAutomation
@@ -1427,14 +1430,15 @@ class ReportsHold : ReportsVideo() {
             toRow(); val card = focusWords()
             holdAndLook(ok, 1_500); onPage()
             tap(ok, 6_000); awaitProgress(290, 60_000)
-            // управление гаснет через 5 с: «Назад» — сразу из плеера
-            SystemClock.sleep(7_000); tap(back, 3_000); onPage()
-            val page = backFrames("62.7-from-page"); SystemClock.sleep(2_000)
+            alone(); tap(back, 3_000)
+            if (!has(page)) tap(back, 3_000)
+            onPage()
+            val first = backFrames("62.7-from-page"); SystemClock.sleep(2_000)
             check(focusWords().substringAfter(" / ") == card.substringAfter(" / ")) { "со страницы: было «$card», стало «${focusWords()}»" }
-            tap(ok, 6_000); awaitProgress(290, 60_000); SystemClock.sleep(7_000)
+            tap(ok, 6_000); awaitProgress(290, 60_000); alone()
             val player = backFrames("62.7-from-player"); SystemClock.sleep(2_000)
             check(focusWords().substringAfter(" / ") == card.substringAfter(" / ")) { "из плеера: было «$card», стало «${focusWords()}»" }
-            "со страницы: $page; из плеера: $player"
+            "со страницы: $first; из плеера: $player"
         }
         item("62.5", "Без интернета долгое OK открывает сохранённую страницу аниме") {
             toRow(); val card = focusWords()
