@@ -5,6 +5,7 @@ import com.anilibertytv.box.core.datastore.FrameRateMatch
 import com.anilibertytv.box.core.prefetch.WarmupRules
 import com.anilibertytv.box.core.util.MemoryTrim
 import com.anilibertytv.box.core.util.TrimAction
+import com.anilibertytv.box.feature.player.FrameCountMeter
 import com.anilibertytv.box.feature.player.FrameRateMath
 import com.anilibertytv.box.feature.player.FrameRateMath.Mode
 import com.anilibertytv.box.feature.player.FrameRatePolicy
@@ -27,6 +28,44 @@ class OptimizationIdeasTest {
         assertEquals(24f, FrameRateMath.estimate(deltas(24.0))!!, 0.001f)
         assertEquals(25f, FrameRateMath.estimate(deltas(25.0))!!, 0.001f)
         assertEquals(29.97f, FrameRateMath.estimate(deltas(30_000.0 / 1001))!!, 0.001f)
+    }
+
+    /** Декодер приставки отдаёт метки в целых миллисекундах: 41, 42, 42 (счётчик на Xiaomi без конца писал «измеряем»). */
+    @Test fun `метки округлены до миллисекунд`() {
+        for (fps in listOf(24_000.0 / 1001, 25.0, 30_000.0 / 1001)) {
+            val d = LongArray(FrameRateMath.SAMPLES) { i -> ((i + 1) * 1_000 / fps).toLong() * 1_000 - (i * 1_000 / fps).toLong() * 1_000 }
+            assertEquals(fps.toFloat(), FrameRateMath.estimate(d)!!, 0.03f)
+        }
+    }
+
+    private fun counted(fps: Double, seconds: Int, stop: Set<Int> = emptySet(), jumpAt: Int = -1): Float? {
+        val m = FrameCountMeter()
+        var pos = 100_000L; var frames = 3
+        for (i in 0 until seconds) {
+            if (i in stop) { m.add(frames, pos, false); continue }
+            if (i == jumpAt) { pos += 60_000; frames += 2 }
+            m.add(frames, pos, true)?.let { return it }
+            pos += 1_000; frames = 3 + ((pos - 100_000 - (if (jumpAt in 0..i) 60_000 else 0)) * fps / 1_000).toInt()
+        }
+        return null
+    }
+
+    @Test fun `частота по числу кадров`() {
+        assertEquals(23.976f, counted(24_000.0 / 1001, 15)!!, 0.001f)
+        assertEquals(25f, counted(25.0, 15)!!, 0.001f)
+        assertEquals(29.97f, counted(30_000.0 / 1001, 15)!!, 0.001f)
+        assertNull("мало времени", counted(23.976, 8))
+        assertNull("частоты такой нет", counted(20.0, 40))
+        assertNull("пауза — счёт заново", counted(23.976, 16, stop = setOf(8)))
+        assertEquals(23.976f, counted(23.976, 25, stop = setOf(8))!!, 0.001f)
+        assertEquals("перемотка", 23.976f, counted(23.976, 25, jumpAt = 6)!!, 0.001f)
+    }
+
+    /** Full HD на 60 и 120 Гц без 24: под аниме годится 120 — каждый кадр ровно пять раз. */
+    @Test fun `монитор без 24 герц`() {
+        val list = listOf(Mode(1, 1920, 1080, 59.94f), Mode(2, 1920, 1080, 60f), Mode(3, 1920, 1080, 120f))
+        assertEquals(3, FrameRateMath.best(list, list[1], 23.976f)?.id)
+        assertEquals(true, FrameRateMath.even(120f, 23.976f))
     }
 
     @Test fun `неровные кадры и мало данных — частоты нет`() {

@@ -712,7 +712,7 @@
     <string name="pref_end_time">Показывать время окончания</string>
     <string name="pref_end_time_text">«Закончится в 23:41» справа от шкалы</string>
     <string name="pref_framerate">Частота экрана как у видео</string>
-    <string name="pref_framerate_text">Без рывков при плавном движении камеры: экран переходит на 24 Гц, пока идёт серия</string>
+    <string name="pref_framerate_text">Без рывков при плавном движении камеры: пока идёт серия, экран переходит на 24 или 120 Гц</string>
     <string name="pref_framerate_system">Как в системе</string>
     <string name="pref_framerate_system_text">По настройке телевизора «Соответствие частоте кадров»</string>
     <string name="pref_framerate_always">Всегда</string>

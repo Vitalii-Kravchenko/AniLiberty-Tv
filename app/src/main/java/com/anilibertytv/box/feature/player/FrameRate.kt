@@ -60,17 +60,30 @@ internal object FrameRateMath {
     /**
      * Частота кадров по интервалам между ними (мкс). Интервалы должны идти ровно (80% у медианы),
      * иначе — пропуски или переход, ждём следующую выборку. Результат привязан к стандартной частоте.
+     * Допуск — десятая часть интервала: декодер приставки может округлять метки до миллисекунды, и 41 мс
+     * рядом с 42 — та же частота. При допуске в 2 % такая серия не измерялась никогда.
      */
     fun estimate(deltasUs: LongArray): Float? {
         if (deltasUs.size < SAMPLES / 2) return null
         val sorted = deltasUs.sortedArray()
         val median = sorted[sorted.size / 2]
         if (median <= 0) return null
-        val steady = deltasUs.filter { abs(it - median) <= median / 50 }
+        val steady = deltasUs.filter { abs(it - median) <= median / 10 }
         if (steady.size < deltasUs.size * 0.8) return null
         val fps = 1_000_000f / steady.average().toFloat()
         val known = KNOWN.minBy { abs(it - fps) }
         return known.takeIf { abs(it - fps) / it < 0.005f }
+    }
+
+    /**
+     * Частота по числу кадров [frames] за [spanMs] серии — грубо, до полутора процентов: 24 от 25 отличает,
+     * 23,976 от 24 — нет, поэтому это всегда 23,976: другой у аниме почти не бывает.
+     */
+    fun byCount(frames: Int, spanMs: Long): Float? {
+        if (spanMs <= 0) return null
+        val fps = frames * 1_000f / spanMs
+        val known = KNOWN.filter { it != 24f && it != 30f && it != 60f }.minBy { abs(it - fps) }
+        return known.takeIf { abs(it - fps) / it < 0.015f }
     }
 
     /** Частота экрана [refresh] кратна [fps] с допуском [tolerance]. */
@@ -134,7 +147,7 @@ internal fun MatchFrameRate(player: ExoPlayer?, setting: FrameRateMatch, log: (S
         val switcher = if (policy == FrameRatePolicy.Switch && window != null) FrameRateSwitcher(window, p, log) else null
         val probe = if (counting) PlaybackProbe(view.context, p, frames) else null
         if (switcher == null && probe == null) return@DisposableEffect onDispose {}
-        val meter = VideoFpsMeter(p) { fps ->
+        val meter = VideoFpsMeter(p, log) { fps ->
             switcher?.apply(fps)
             probe?.fps = fps
         }
@@ -160,12 +173,46 @@ private tailrec fun Context.findActivity(): Activity? = when (this) {
 }
 
 /**
- * Частота кадров серии по меткам времени кадров (в HLS-плейлистах AniLiberty её нет): один раз на
- * серию. Слушатель кадров у плеера только один, поэтому смена режима экрана и счётчик кадров
- * получают ответ отсюда. [onFps] — в главном потоке.
+ * Сколько кадров серии прошло через плеер за [SPAN_MS] без остановок и перемоток: запасной способ, когда по
+ * меткам времени частота не выходит. Раз в секунду — счётчик кадров декодера и место в серии.
+ */
+internal class FrameCountMeter {
+    private var frames = 0
+    private var from = -1L
+    private var lastFrames = 0
+    private var last = 0L
+
+    fun reset() { from = -1 }
+
+    fun add(count: Int, positionMs: Long, playing: Boolean): Float? {
+        val broken = count < lastFrames || positionMs - last !in 0..JUMP_MS
+        lastFrames = count
+        last = positionMs
+        if (!playing) { reset(); return null }
+        if (from < 0 || broken) { from = positionMs; frames = count; return null }
+        if (positionMs - from < SPAN_MS) return null
+        val fps = FrameRateMath.byCount(count - frames, positionMs - from)
+        // не похоже ни на одну: начинаем счёт заново
+        if (fps == null) reset()
+        return fps
+    }
+
+    companion object {
+        const val SPAN_MS = 10_000L
+        /** За секунду серия не уходит дальше (и при скорости ×2): дальше — перемотка. */
+        private const val JUMP_MS = 3_500L
+    }
+}
+
+/**
+ * Частота кадров серии (в HLS-плейлистах AniLiberty её нет): один раз на серию. Обычно — по меткам времени
+ * кадров, за две секунды. На части приставок так не выходит: метки идут неровно, а в туннельном режиме их нет
+ * вовсе. Тогда считаем кадры ([FrameCountMeter]) — за десять секунд. Слушатель кадров у плеера только один,
+ * поэтому смена режима экрана и счётчик кадров получают ответ отсюда. [onFps] — в главном потоке.
  */
 @UnstableApi
-private class VideoFpsMeter(private val player: ExoPlayer, private val onFps: (Float) -> Unit) : VideoFrameMetadataListener, Player.Listener {
+private class VideoFpsMeter(private val player: ExoPlayer, private val log: (String) -> Unit, private val onFps: (Float) -> Unit) :
+    VideoFrameMetadataListener, Player.Listener {
     private val main = Handler(Looper.getMainLooper())
 
     // поток воспроизведения
@@ -178,14 +225,43 @@ private class VideoFpsMeter(private val player: ExoPlayer, private val onFps: (F
     @Volatile private var generation = 0
     @Volatile private var decided = false
 
+    /** Последняя выборка, по которой частота не вышла, — в журнал. */
+    @Volatile private var uneven: LongArray? = null
+
+    // главный поток
+    private val counter = FrameCountMeter()
+    private val tick = object : Runnable {
+        override fun run() {
+            if (!decided) {
+                val c = player.videoDecoderCounters?.also { it.ensureUpdated() }
+                val shown = c?.let { it.renderedOutputBufferCount + it.skippedOutputBufferCount + it.droppedBufferCount } ?: 0
+                counter.add(shown, player.currentPosition, player.isPlaying)?.let { fps ->
+                    log("частота кадров серии ${hz(fps)} к/с — по числу кадров; метки времени: ${uneven?.let(::steps) ?: "их нет"}")
+                    decide(generation, fps)
+                }
+            }
+            main.postDelayed(this, 1_000)
+        }
+    }
+
     init {
         player.setVideoFrameMetadataListener(this)
         player.addListener(this)
+        main.postDelayed(tick, 1_000)
     }
 
     override fun onMediaItemTransition(mediaItem: MediaItem?, reason: Int) {
         generation++
         decided = false
+        uneven = null
+        counter.reset()
+    }
+
+    /** Ответ от прежней серии опоздал — он не про эту. */
+    private fun decide(from: Int, fps: Float) {
+        if (decided || from != generation) return
+        decided = true
+        onFps(fps)
     }
 
     override fun onVideoFrameAboutToBeRendered(presentationTimeUs: Long, releaseTimeNs: Long, format: Format, mediaFormat: MediaFormat?) {
@@ -204,10 +280,15 @@ private class VideoFpsMeter(private val player: ExoPlayer, private val onFps: (F
         deltas[count++] = d
         if (count < deltas.size) return
         count = 0
-        val fps = FrameRateMath.estimate(deltas) ?: return
-        decided = true
-        main.post { onFps(fps) }
+        val fps = FrameRateMath.estimate(deltas)
+        if (fps == null) { uneven = deltas.copyOf(); return }
+        val from = seenGeneration
+        main.post { decide(from, fps) }
     }
+
+    /** «42 мс ×30, 41 мс ×12»: как на самом деле шли кадры. */
+    private fun steps(d: LongArray): String = d.groupBy { (it + 500) / 1_000 }.entries.sortedByDescending { it.value.size }.take(5)
+        .joinToString { "${it.key} мс ×${it.value.size}" }
 
     fun release() {
         main.removeCallbacksAndMessages(null)
@@ -239,7 +320,15 @@ private class FrameRateSwitcher(
         if (released || resume != null) return
         val display = window.decorView.display ?: return
         val current = display.mode
-        val target = FrameRateMath.best(display.supportedModes.map { it.toMode() }, current.toMode(), fps) ?: return
+        val modes = display.supportedModes.map { it.toMode() }
+        val target = FrameRateMath.best(modes, current.toMode(), fps)
+        if (target == null) {
+            if (!FrameRateMath.even(current.refreshRate, fps)) {
+                val have = modes.filter { it.width == current.physicalWidth && it.height == current.physicalHeight }.map { hz(it.refresh) }.distinct()
+                log("частота экрана ${hz(current.refreshRate)} Гц осталась: под видео ${hz(fps)} к/с режима нет, есть только $have")
+            }
+            return
+        }
         val wasPlaying = player.playWhenReady
         if (wasPlaying) player.playWhenReady = false
         val done = Runnable { finish(wasPlaying) }
