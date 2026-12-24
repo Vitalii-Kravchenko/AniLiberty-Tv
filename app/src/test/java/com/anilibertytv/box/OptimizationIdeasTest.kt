@@ -68,6 +68,38 @@ class OptimizationIdeasTest {
         assertEquals(true, FrameRateMath.even(120f, 23.976f))
     }
 
+    private val uhd = listOf(Mode(1, 3840, 2160, 60f), Mode(2, 3840, 2160, 59.94f), Mode(3, 1920, 1080, 60f), Mode(4, 1920, 1080, 120f), Mode(5, 1280, 720, 24f))
+
+    @Test fun `в 4K нет нужной частоты — берём Full HD`() {
+        assertEquals(4, FrameRateMath.best(uhd, uhd[0], 23.976f)?.id)
+        // в своём разрешении частота есть — разрешение не трогаем, даже если в меньшем она выше
+        assertEquals(6, FrameRateMath.best(uhd + Mode(6, 3840, 2160, 23.976f), uhd[0], 23.976f)?.id)
+    }
+
+    @Test fun `идём по разрешениям по порядку`() {
+        val qhd = uhd + Mode(7, 2560, 1440, 120f)
+        assertEquals(7, FrameRateMath.best(qhd, uhd[0], 23.976f)?.id)
+        // вверх не поднимаемся: 4K на 24 Гц есть, но зритель выбрал Full HD
+        assertEquals(4, FrameRateMath.best(uhd + Mode(6, 3840, 2160, 23.976f), uhd[2], 23.976f)?.id)
+    }
+
+    @Test fun `ниже Full HD и в другую форму экрана не переключаем`() {
+        assertNull(FrameRateMath.best(uhd - uhd[3], uhd[0], 23.976f))
+        val wide = Mode(8, 2560, 1080, 60f)
+        assertNull(FrameRateMath.best(uhd + wide, wide, 23.976f))
+        // приставка и так на 720p — ищем только в нём
+        assertEquals(5, FrameRateMath.best(uhd, Mode(9, 1280, 720, 60f), 24f)?.id)
+    }
+
+    @Test fun `следующая серия с другой частотой — ищем от прежнего режима`() {
+        val home = uhd[0]; val now = uhd[3]
+        assertNull("та же частота", FrameRateMath.next(uhd, home, now, 23.976f))
+        val film = Mode(11, 1920, 1080, 23.976f)
+        assertEquals("подходит прежний", home, FrameRateMath.next(uhd + film, home, film, 30f))
+        val with50 = uhd + Mode(10, 3840, 2160, 50f)
+        assertEquals(10, FrameRateMath.next(with50, home, now, 25f)?.id)
+    }
+
     @Test fun `неровные кадры и мало данных — частоты нет`() {
         assertNull(FrameRateMath.estimate(LongArray(5) { 41_708 }))
         val mixed = deltas(23.976).also { d -> for (i in 0 until d.size / 3) d[i * 3] = 20_000 }
