@@ -53,7 +53,7 @@ internal object FrameRateMath {
     /** Сколько интервалов смотрим за раз: четыре секунды при 24 к/с. Меньше — и 24 не отличить от 23,976, если метки округлены до мс. */
     const val SAMPLES = 96
 
-    private val KNOWN = floatArrayOf(23.976f, 24f, 25f, 29.97f, 30f, 50f, 59.94f, 60f)
+    private val KNOWN = floatArrayOf(23.976f, 24f, 25f, 29.97f, 30f, 47.952f, 48f, 50f, 59.94f, 60f)
 
     /** Точное совпадение: 23,976 и 24 уже различаются (0,1%). */
     private const val EXACT = 0.0005f
@@ -98,7 +98,7 @@ internal object FrameRateMath {
     }
 
     private fun rough(fps: Float): Float? {
-        val known = KNOWN.filter { it != 24f && it != 30f && it != 60f }.minBy { abs(it - fps) }
+        val known = KNOWN.filter { it != 24f && it != 30f && it != 48f && it != 60f }.minBy { abs(it - fps) }
         return known.takeIf { abs(it - fps) / it < 0.015f }
     }
 
@@ -112,10 +112,11 @@ internal object FrameRateMath {
     fun even(refresh: Float, fps: Float): Boolean = fits(refresh, fps, CLOSE)
 
     /**
-     * Экран менять незачем: частота кратна точно или почти, но кадр держится на экране хотя бы два обновления.
-     * 24 к/с на 23,976 Гц — не то: там раз в 42 с пропадает целый кадр, и это видно.
+     * Экран менять незачем: частота кратна точно, а от 100 Гц — и почти точно: лишнее обновление там 8 мс, его не
+     * видно. На 24–60 Гц «почти» заметно: 24 к/с на 23,976 Гц раз в 42 с теряют целый кадр, 29,97 к/с на 60 Гц
+     * раз в 17 с сбиваются на 17 мс, — поэтому ищем точную частоту (29,97 или 59,94).
      */
-    fun settled(refresh: Float, fps: Float): Boolean = fits(refresh, fps, EXACT) || (refresh > fps * 1.5f && fits(refresh, fps, CLOSE))
+    fun settled(refresh: Float, fps: Float): Boolean = fits(refresh, fps, if (refresh >= 100f) CLOSE else EXACT)
 
     /**
      * Режим экрана для [fps] или null — менять ничего не нужно (текущий уже подходит) или нечем.
@@ -144,7 +145,8 @@ internal object FrameRateMath {
     fun next(modes: List<Mode>, home: Mode, current: Mode, fps: Float): Mode? = when {
         settled(current.refresh, fps) -> null
         settled(home.refresh, fps) -> home
-        else -> best(modes, home, fps)?.takeIf { it.id != current.id }
+        // точной нет, а прежний режим подходит почти — возвращаемся в него, а не остаёмся на частоте прошлой серии
+        else -> (best(modes, home, fps) ?: home.takeIf { fits(it.refresh, fps, CLOSE) })?.takeIf { it.id != current.id }
     }
 
     /** Меньше, чем [other], но не меньше Full HD и той же формы: на широком мониторе были бы полосы по бокам. */

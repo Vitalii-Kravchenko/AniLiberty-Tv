@@ -147,9 +147,78 @@ class OptimizationIdeasTest {
 
     @Test fun `подходящий экран не переключаем`() {
         assertNull(FrameRateMath.best(modes, modes[0], 30f))
-        assertNull(FrameRateMath.best(modes, modes[0], 29.97f))
+        assertEquals("точная — 59,94", 2, FrameRateMath.best(modes, modes[0], 29.97f)?.id)
         assertNull(FrameRateMath.best(modes, modes[4], 23.976f))
         assertNull(FrameRateMath.best(modes, Mode(9, 1920, 1080, 120f), 24f))
+    }
+
+    /** На каждую частоту аниме — свои частоты экрана; телевизор умеет всё, приставка стоит на 60 Гц. */
+    @Test fun `каждой частоте аниме — своя частота экрана`() {
+        val rates = floatArrayOf(23.976f, 24f, 25f, 29.97f, 30f, 47.952f, 48f, 50f, 59.94f, 60f, 100f, 119.88f, 120f, 143.856f, 144f)
+        val now = Mode(0, 3840, 2160, 60f)
+        fun order(fps: Float): List<Float> {
+            var left = rates.mapIndexed { i, r -> Mode(i + 1, 3840, 2160, r) }
+            return buildList { while (true) { val m = FrameRateMath.best(left + now, now, fps) ?: break; add(m.refresh); left = left - m } }
+        }
+        // сначала родная, потом точно кратные, потом почти кратные — внутри каждой группы от большей к меньшей
+        assertEquals(listOf(23.976f, 143.856f, 119.88f, 47.952f, 144f, 120f, 48f, 24f), order(23.976f))
+        assertEquals(listOf(24f, 144f, 120f, 48f, 143.856f, 119.88f, 47.952f, 23.976f), order(24f))
+        assertEquals(listOf(25f, 100f, 50f), order(25f))
+        assertEquals(listOf(29.97f, 119.88f, 59.94f, 120f), order(29.97f).take(4))
+        assertEquals("приставка уже на 60 Гц", emptyList<Float>(), order(30f))
+        assertEquals("50 к/с", listOf(50f, 100f), order(50f))
+    }
+
+    /**
+     * Любой экран × любая частота аниме × любой режим, выбранный в приставке: частоту находим всегда, когда она
+     * есть, не поднимаем разрешение, не опускаемся ниже Full HD и не меняем форму картинки.
+     */
+    @Test fun `все экраны и все частоты`() {
+        fun screen(vararg sizes: Pair<Pair<Int, Int>, List<Float>>): List<Mode> {
+            var id = 0
+            return sizes.flatMap { (s, rates) -> rates.map { Mode(++id, s.first, s.second, it) } }
+        }
+        val hd = 1280 to 720; val fhd = 1920 to 1080; val qhd = 2560 to 1440; val uhd = 3840 to 2160; val dci = 4096 to 2160
+        val ntsc = listOf(60f, 59.94f, 30f, 29.97f, 24f, 23.976f); val pal = listOf(50f, 25f)
+        val screens = mapOf(
+            "телевизор 4K, все частоты" to screen(uhd to ntsc + pal, dci to ntsc + pal, fhd to ntsc + pal, hd to listOf(60f, 59.94f, 50f)),
+            "телевизор 4K 120 Гц" to screen(uhd to ntsc + pal + listOf(100f, 119.88f, 120f), fhd to ntsc + pal + listOf(100f, 119.88f, 120f)),
+            "4K только 60 Гц, остальное в Full HD" to screen(uhd to listOf(60f, 30f), fhd to ntsc + pal, hd to listOf(60f, 50f)),
+            "старый телевизор Full HD" to screen(fhd to listOf(60f, 50f, 24f), hd to listOf(60f, 50f)),
+            "телевизор 720p" to screen(hd to listOf(60f, 59.94f, 50f)),
+            "монитор автора" to screen(uhd to listOf(60f, 59.94f), fhd to listOf(60f, 59.94f, 120f, 119.88f)),
+            "монитор 2K 144 Гц" to screen(qhd to listOf(60f, 59.94f, 120f, 144f), fhd to listOf(60f, 75f, 120f)),
+            "монитор 165 Гц" to screen(qhd to listOf(59.951f, 164.9f), fhd to listOf(60f, 74.973f)),
+            "широкий монитор" to screen((3440 to 1440) to listOf(59.973f, 100f), (2560 to 1080) to listOf(60f), fhd to listOf(60f, 50f, 24f)),
+            "проектор только 60 Гц" to screen(fhd to listOf(60f)),
+        )
+        for ((name, modes) in screens) for (home in modes) for (fps in floatArrayOf(23.976f, 24f, 25f, 29.97f, 30f, 50f, 59.94f, 60f)) {
+            val at = "$name, ${home.width}×${home.height} ${home.refresh}, $fps к/с"
+            val got = FrameRateMath.next(modes, home, home, fps) ?: home
+            val allowed = modes.filter { m ->
+                m.sameSize(home) || (m.width in 1920..home.width && m.height in 1080..home.height &&
+                    kotlin.math.abs(m.width * home.height / (m.height * home.width).toFloat() - 1) < 0.08f)
+            }
+            assertEquals("$at: разрешение", true, got in allowed)
+            assertEquals("$at: частота есть, а не выбрана (${got.refresh})", allowed.any { FrameRateMath.even(it.refresh, fps) }, FrameRateMath.even(got.refresh, fps))
+            // в том же разрешении есть точная — берём её, а не «почти» (от 100 Гц разницы не видно)
+            val exact = allowed.any { it.sameSize(got) && FrameRateMath.settled(it.refresh, fps) }
+            if (exact) assertEquals("$at: ${got.refresh}", true, FrameRateMath.settled(got.refresh, fps))
+            // приложение открыто на обычной частоте, серия — на другой, потом снова обычная: возвращаемся туда же
+            val usual = FrameRateMath.next(modes, home, home, 23.976f) ?: home
+            val during = FrameRateMath.next(modes, home, usual, fps) ?: usual
+            val after = FrameRateMath.next(modes, home, during, 23.976f) ?: during
+            assertEquals("$at: после серии", FrameRateMath.even(usual.refresh, 23.976f), FrameRateMath.even(after.refresh, 23.976f))
+        }
+    }
+
+    @Test fun `29,97 на 60 Гц и 30 на 59,94 — переходим на точную, если она есть`() {
+        val m60 = Mode(1, 1920, 1080, 60f); val m59 = Mode(2, 1920, 1080, 59.94f)
+        assertEquals(m59, FrameRateMath.next(listOf(m60, m59), m60, m60, 29.97f))
+        assertEquals(m60, FrameRateMath.next(listOf(m60, m59), m60, m59, 30f))
+        assertNull("точной нет — и так почти ровно", FrameRateMath.next(listOf(m60), m60, m60, 29.97f))
+        val m119 = Mode(3, 1920, 1080, 119.88f)
+        for (fps in listOf(23.976f, 24f, 29.97f, 30f)) assertNull("на 119,88 Гц ровно всё", FrameRateMath.next(listOf(m60, m59, m119), m60, m119, fps))
     }
 
     /** Порядок автора проекта: родная частота, потом кратные — точные раньше почти точных, большие раньше меньших. */

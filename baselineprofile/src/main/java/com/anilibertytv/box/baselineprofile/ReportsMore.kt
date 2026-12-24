@@ -982,8 +982,8 @@ class ReportsRates : ReportsVideo() {
         item("59.5", "Разные аниме подряд: 25, 29,97, 30 и снова 23,976 к/с") {
             listOf(
                 open("mo-dao-zu-shi", "95c2b50a-789e-11ec-ae92-0242ac120002", "25", listOf("$uhd 25 Гц")),
-                open("scarlet-heart-ryeo", "95b2ee58-789e-11ec-ae92-0242ac120002", "29,97", listOf("$uhd 60 Гц")),
-                open("sword-art-online-unansweredbutterfly", "a280079b-f84a-4ed8-8208-46bd297c49d2", "30", emptyList()),
+                open("scarlet-heart-ryeo", "95b2ee58-789e-11ec-ae92-0242ac120002", "29,97", listOf("$uhd 59.94 Гц")),
+                open("sword-art-online-unansweredbutterfly", "a280079b-f84a-4ed8-8208-46bd297c49d2", "30", listOf("$uhd 60 Гц")),
                 open("romelia-senki", "a3059470-3701-4fda-8775-10874faf7fdd", "23,976", listOf("$uhd 23.976 Гц")),
             ).joinToString("; ")
         }
