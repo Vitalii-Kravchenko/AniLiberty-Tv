@@ -2,6 +2,7 @@ package com.anilibertytv.box.baselineprofile
 
 import android.content.Context
 import android.graphics.Bitmap
+import android.graphics.Canvas
 import android.graphics.Rect
 import android.os.SystemClock
 import android.view.KeyEvent
@@ -11,6 +12,7 @@ import androidx.test.uiautomator.By
 import androidx.test.uiautomator.Until
 import org.junit.Test
 import org.junit.runner.RunWith
+import java.io.File
 import java.time.LocalDate
 import java.time.LocalTime
 import java.time.ZoneId
@@ -1357,6 +1359,27 @@ class ReportsHold : ReportsVideo() {
         return w
     }
 
+    /** «Назад» и подряд снимки экрана, на одном листе: видно, что мелькает, пока экран возвращается. */
+    private fun backFrames(name: String): String {
+        val ui = InstrumentationRegistry.getInstrumentation().uiAutomation
+        val sheet = Bitmap.createBitmap(4 * 480, 5 * 270, Bitmap.Config.ARGB_8888)
+        val canvas = Canvas(sheet)
+        val at = mutableListOf<Long>()
+        val from = SystemClock.uptimeMillis()
+        event(KeyEvent.ACTION_DOWN, back, from, 0); event(KeyEvent.ACTION_UP, back, from, 0)
+        repeat(20) { n ->
+            at += SystemClock.uptimeMillis() - from
+            val hard = ui.takeScreenshot() ?: return@repeat
+            val soft = hard.copy(Bitmap.Config.ARGB_8888, false); hard.recycle()
+            canvas.drawBitmap(soft, null, Rect(n % 4 * 480, n / 4 * 270, n % 4 * 480 + 476, n / 4 * 270 + 266), null)
+            soft.recycle()
+        }
+        val file = File(InstrumentationRegistry.getInstrumentation().context.getExternalFilesDir(null), "$name.png")
+        file.outputStream().use { sheet.compress(Bitmap.CompressFormat.PNG, 100, it) }
+        sh("cp ${file.path} $shots/$name.png")
+        return "снимки через $at мс"
+    }
+
     private fun toRow(): String {
         home(); tap(down, 1_500)
         if ("Войти" in focusWords()) tap(down, 1_500)
@@ -1399,6 +1422,19 @@ class ReportsHold : ReportsVideo() {
                 check(focusWords() == card) { "пауза $ms мс: было «$card», стало «${focusWords()}»; ${texts().take(10)}" }
             }
             card
+        }
+        item("62.7", "«Назад» на главную со страницы аниме и из плеера: ничего чужого не мелькает (снимки подряд)") {
+            toRow(); val card = focusWords()
+            holdAndLook(ok, 1_500); onPage()
+            tap(ok, 6_000); awaitProgress(290, 60_000)
+            // управление гаснет через 5 с: «Назад» — сразу из плеера
+            SystemClock.sleep(7_000); tap(back, 3_000); onPage()
+            val page = backFrames("62.7-from-page"); SystemClock.sleep(2_000)
+            check(focusWords().substringAfter(" / ") == card.substringAfter(" / ")) { "со страницы: было «$card», стало «${focusWords()}»" }
+            tap(ok, 6_000); awaitProgress(290, 60_000); SystemClock.sleep(7_000)
+            val player = backFrames("62.7-from-player"); SystemClock.sleep(2_000)
+            check(focusWords().substringAfter(" / ") == card.substringAfter(" / ")) { "из плеера: было «$card», стало «${focusWords()}»" }
+            "со страницы: $page; из плеера: $player"
         }
         item("62.5", "Без интернета долгое OK открывает сохранённую страницу аниме") {
             toRow(); val card = focusWords()

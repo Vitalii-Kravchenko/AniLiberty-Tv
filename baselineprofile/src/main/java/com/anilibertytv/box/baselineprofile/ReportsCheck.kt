@@ -35,7 +35,7 @@ abstract class ReportsBase {
     protected val scope = MacrobenchmarkScope(PACKAGE, true)
     protected val device get() = scope.device
     private val failed = mutableListOf<String>()
-    private val shots = File("/sdcard/Download/reports")
+    protected val shots = File("/sdcard/Download/reports")
 
     /** Без этого аргумента (профиль запуска, замеры) проверки пропускаются: они долгие и выключают сеть. */
     private val asked = args.getString("reports") == "1"
