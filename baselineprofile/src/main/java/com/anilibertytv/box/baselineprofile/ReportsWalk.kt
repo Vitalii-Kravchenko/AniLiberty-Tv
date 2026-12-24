@@ -42,7 +42,11 @@ open class ReportsWalk : ReportsVideo() {
     protected open fun disturb() = Unit
 
     /** Приложение вернулось на экран, возможно, новым процессом. */
-    protected fun returned() { pid = pidof().substringBefore(" "); railWasOpen = railIsOpen() }
+    protected fun returned() {
+        pid = pidof().substringBefore(" ")
+        // под вопросом о выходе меню свёрнуто, а «Остаться» вернёт в него, если фокус был там
+        railWasOpen = railIsOpen() || railWasOpen && has(By.text("Выйти из AniLiberty?"))
+    }
 
     @Test fun walk() {
         val blocked = sh("ping -c 1 -W 2 aniliberty-tv-reports.vitalii-kravchenko-work.workers.dev").lines().firstOrNull().orEmpty()
