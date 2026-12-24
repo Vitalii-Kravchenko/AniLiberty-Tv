@@ -66,6 +66,8 @@ class OptimizationIdeasTest {
         val list = listOf(Mode(1, 1920, 1080, 59.94f), Mode(2, 1920, 1080, 60f), Mode(3, 1920, 1080, 120f))
         assertEquals(3, FrameRateMath.best(list, list[1], 23.976f)?.id)
         assertEquals(true, FrameRateMath.even(120f, 23.976f))
+        // 119,88 — ровно пять раз по 23,976: точнее, чем 120
+        assertEquals(4, FrameRateMath.best(list + Mode(4, 1920, 1080, 119.88f), list[1], 23.976f)?.id)
     }
 
     private val uhd = listOf(Mode(1, 3840, 2160, 60f), Mode(2, 3840, 2160, 59.94f), Mode(3, 1920, 1080, 60f), Mode(4, 1920, 1080, 120f), Mode(5, 1280, 720, 24f))

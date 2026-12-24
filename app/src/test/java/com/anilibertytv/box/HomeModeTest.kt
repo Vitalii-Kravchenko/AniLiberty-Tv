@@ -17,7 +17,7 @@ import java.time.Duration
 @RunWith(AndroidJUnit4::class)
 class HomeModeTest {
     private val window = Robolectric.buildActivity(ComponentActivity::class.java).setup().get().window
-    private fun wait(s: Long) = shadowOf(Looper.getMainLooper()).idleFor(Duration.ofSeconds(s))
+    private fun pass(s: Long) = shadowOf(Looper.getMainLooper()).idleFor(Duration.ofSeconds(s))
     private fun asked() = window.attributes.preferredDisplayModeId
 
     private val uhd60 = Mode(7, 3840, 2160, 60f)
@@ -27,7 +27,7 @@ class HomeModeTest {
         HomeMode.leave(uhd60)
         HomeMode.back(window)
         assertEquals(7, asked())
-        wait(9)
+        pass(9)
         assertEquals(0, asked())
         assertNull(HomeMode.mode)
     }
@@ -35,21 +35,21 @@ class HomeModeTest {
     @Test fun `следующий сезон открыл новый плеер — помним режим до первой серии`() {
         HomeMode.leave(uhd60)
         HomeMode.back(window)
-        wait(3)
+        pass(3)
         HomeMode.leave(fhd120)
         window.attributes = window.attributes.also { it.preferredDisplayModeId = 3 }
-        wait(20)
+        pass(20)
         assertEquals("просьба нового плеера цела", 3, asked())
         assertEquals(uhd60, HomeMode.mode)
         HomeMode.back(window)
         assertEquals(7, asked())
-        wait(9)
+        pass(9)
         assertNull(HomeMode.mode)
     }
 
     @Test fun `экран не переключали — ничего не просим`() {
         HomeMode.back(window)
-        wait(9)
+        pass(9)
         assertEquals(0, asked())
     }
 }
