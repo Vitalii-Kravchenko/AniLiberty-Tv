@@ -109,7 +109,9 @@ open class ReportsWalk : ReportsVideo() {
                 if (forbidden.containsMatchIn(words) || login) { keys += down; press(down, 300) }
                 else {
                     keys += ok; note("OK «${words.take(40)}»"); visited += texts().firstOrNull { it.length in 4..28 }.orEmpty()
-                    tap(ok, if (random.nextBoolean()) 1_200 else random.nextLong(20, 400))
+                    // иногда держат: меню серии, а у «Продолжить просмотр» — страница аниме
+                    if (random.nextInt(8) == 0) hold(ok, random.nextLong(700, 1_800))
+                    else tap(ok, if (random.nextBoolean()) 1_200 else random.nextLong(20, 400))
                 }
             }
             r < 42 -> { keys += back; press(back, 600) }

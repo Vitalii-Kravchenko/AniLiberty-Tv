@@ -4,6 +4,7 @@ import android.content.Context
 import android.graphics.Bitmap
 import android.graphics.Rect
 import android.os.SystemClock
+import android.view.KeyEvent
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
 import androidx.test.uiautomator.By
@@ -1323,6 +1324,101 @@ class ReportsUpgrade : ReportsDiskBase() {
             val more = await(3 * 60_000L, "следующий кусок") { it.startsWith("загрузка") && have(it, season, number) > have(l, season, number) }
             check(!has(By.textContains("Не удалось"))) { "ошибка: ${texts().take(12)}" }
             "играет: $a → $b с; $l → $more"
+        }
+    }
+}
+
+/** 0.9.0: «Продолжить просмотр» на главной — короткое OK включает серию, долгое открывает страницу аниме. */
+@RunWith(AndroidJUnit4::class)
+class ReportsHold : ReportsVideo() {
+    private val page = By.text("В коллекцию")
+
+    /** Держать кнопку и посмотреть, что на экране, пока она ещё нажата. */
+    private fun holdAndLook(code: Int, ms: Long): Boolean {
+        val at = SystemClock.uptimeMillis()
+        event(KeyEvent.ACTION_DOWN, code, at, 0)
+        SystemClock.sleep(400)
+        var n = 1; var seen = false
+        while (SystemClock.uptimeMillis() - at < ms) {
+            event(KeyEvent.ACTION_DOWN, code, at, n++)
+            if (n % 10 == 0 && !seen) seen = has(page)
+            SystemClock.sleep(50)
+        }
+        event(KeyEvent.ACTION_UP, code, at, 0)
+        SystemClock.sleep(3_000)
+        return seen
+    }
+
+    /** Открыта страница аниме, фокус на её главной кнопке, и сама она не нажалась. */
+    private fun onPage(): String {
+        need(page, "страница аниме", 20_000)
+        val w = focusWords()
+        check("Продолжить" in w || "Смотреть" in w) { "фокус: $w" }
+        return w
+    }
+
+    private fun toRow(): String {
+        home(); tap(down, 1_500)
+        if ("Войти" in focusWords()) tap(down, 1_500)
+        check(has(By.text("Продолжить просмотр"))) { "ряда нет: ${texts().take(15)}" }
+        return focusWords()
+    }
+
+    @Test fun holdOk() {
+        val alias = checkNotNull(args.getString("alias")); val ep3 = checkNotNull(args.getString("ep3"))
+        play("tsuki-ga-michibiku-isekai-douchuu", "95db6919-789e-11ec-ae92-0242ac120002", 200, "первая серия")
+        awaitProgress(position(), 60_000); tap(back, 2_000)
+        play(alias, ep3, 300, "вторая серия")
+        awaitProgress(position(), 60_000); tap(back, 2_000); stop()
+        item("62.1", "Под карточкой «Продолжить просмотр» — подсказка про долгое OK") {
+            val card = toRow()
+            SystemClock.sleep(1_500)
+            check(has(By.text("Удерживайте OK — страница аниме"))) { "подсказки нет: ${texts().take(12)}" }
+            card
+        }
+        for ((id, code, who) in listOf(Triple("62.2", ok, "пульт"), Triple("62.3", KeyEvent.KEYCODE_ENTER, "USB-клавиатура"))) {
+            item(id, "OK держат ($who): страница аниме открывается сразу, отпускание ничего не нажимает, «Назад» — на ту же карточку") {
+                toRow(); tap(right, 1_200)
+                val card = focusWords()
+                val seen = holdAndLook(code, 5_000); shot("$id-page")
+                val button = onPage()
+                check(seen) { "страница открылась только после отпускания" }
+                tap(back, 2_500)
+                check(focusWords() == card) { "было «$card», после «Назад» — «${focusWords()}»" }
+                "$card → $button → назад"
+            }
+        }
+        item("62.4", "Держат, «Назад» и снова подряд: карточка та же, лишних страниц нет") {
+            toRow(); val card = focusWords()
+            for (ms in listOf(20L, 150, 400, 900)) {
+                val at = SystemClock.uptimeMillis()
+                event(KeyEvent.ACTION_DOWN, ok, at, 0); SystemClock.sleep(400)
+                event(KeyEvent.ACTION_DOWN, ok, at, 1); SystemClock.sleep(100)
+                event(KeyEvent.ACTION_UP, ok, at, 0); SystemClock.sleep(ms)
+                tap(back, 2_500)
+                check(focusWords() == card) { "пауза $ms мс: было «$card», стало «${focusWords()}»; ${texts().take(10)}" }
+            }
+            card
+        }
+        item("62.5", "Без интернета долгое OK открывает сохранённую страницу аниме") {
+            toRow(); val card = focusWords()
+            offline()
+            try {
+                SystemClock.sleep(3_000)
+                holdAndLook(ok, 1_500); shot("62.5-page")
+                val button = onPage()
+                tap(back, 2_500)
+                check(focusWords() == card) { "было «$card», стало «${focusWords()}»" }
+                button
+            } finally { online() }
+        }
+        item("62.6", "Короткое OK — как раньше: серия с того же места, «Назад» — на карточку") {
+            toRow(); val card = focusWords()
+            tap(ok, 6_000)
+            val p = awaitProgress(290, 60_000)
+            check(p in 290..420) { "серия с $p с" }
+            stop()
+            "$card → $p с"
         }
     }
 }

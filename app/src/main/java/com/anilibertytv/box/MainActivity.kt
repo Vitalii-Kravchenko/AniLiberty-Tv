@@ -7,6 +7,7 @@ import android.content.Intent
 import android.os.Bundle
 import android.os.SystemClock
 import android.view.KeyEvent
+import com.anilibertytv.box.core.designsystem.LocalEndPress
 import com.anilibertytv.box.core.designsystem.OkGuard
 import com.anilibertytv.box.core.datastore.InputPrefs
 import com.anilibertytv.box.core.datastore.LocalInputPrefs
@@ -117,6 +118,8 @@ class MainActivity : ComponentActivity() {
     @SuppressLint("RestrictedApi") // запрет — на ComponentActivity из androidx.core; сам метод — открытый метод Activity
     override fun dispatchKeyEvent(event: KeyEvent): Boolean = ok.isStray(event) || super.dispatchKeyEvent(event)
 
+    private val endPress = { ok.endPress { super.dispatchKeyEvent(it) } }
+
     override fun attachBaseContext(newBase: Context) = super.attachBaseContext(AppLocale.wrap(newBase))
 
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -138,7 +141,7 @@ class MainActivity : ComponentActivity() {
             val motionReady by motion.ready.collectAsStateWithLifecycle()
             // интерфейс собираем только с прочитанными настройками: иначе заставка и первые
             // анимации начались бы в режиме по умолчанию и сменили бы его посреди движения
-            if (loaded && motionReady) CompositionLocalProvider(LocalAnimationMode provides mode, LocalInputPrefs provides InputPrefs(ui.keyboard, ui.voice)) {
+            if (loaded && motionReady) CompositionLocalProvider(LocalAnimationMode provides mode, LocalEndPress provides endPress, LocalInputPrefs provides InputPrefs(ui.keyboard, ui.voice)) {
                 // первый кадр настоящего интерфейса — через несколько секунд фоновая работа запуска (§14.1 п.7)
                 LaunchedEffect(Unit) {
                     withFrameNanos { }

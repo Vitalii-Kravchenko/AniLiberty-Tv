@@ -116,6 +116,7 @@ import com.anilibertytv.box.core.data.CoverEntry
 import com.anilibertytv.box.core.designsystem.NoAutoScroll
 import com.anilibertytv.box.core.designsystem.toTop
 import com.anilibertytv.box.core.designsystem.LocalDpadHold
+import com.anilibertytv.box.core.designsystem.LocalEndPress
 import com.anilibertytv.box.core.designsystem.Motion
 import com.anilibertytv.box.core.designsystem.PivotRow
 import com.anilibertytv.box.core.designsystem.RowEntry
@@ -149,6 +150,8 @@ data class HeroInfo(
     val promo: PromotionDto? = null,
     /** Релиз, чей широкий фоновый кадр заменяет [backdrop], когда он известен. */
     val coverId: Int? = null,
+    /** Что ещё умеет карточка: на месте описания, тускло. */
+    val hint: String? = null,
 )
 
 @Composable
@@ -524,7 +527,7 @@ private fun HomeLoaded(
                                     place = { continueItems.indexOfFirst { "c:${it.releaseId}" == lastFocus } }) { entry ->
                                     // ключ — аниме, а не серия: досмотрели — на той же карточке уже следующая
                                     itemsIndexed(continueItems, key = { _, c -> c.releaseId }) { i, c ->
-                                        ContinueCard(c, onPlay, entry.item(i).then(focusMod("c:${c.releaseId}") { cardInfo = c.heroInfo(res) }))
+                                        ContinueCard(c, onPlay, onOpenRelease, entry.item(i).then(focusMod("c:${c.releaseId}") { cardInfo = c.heroInfo(res) }))
                                     }
                                 }
                             }
@@ -833,9 +836,9 @@ private fun HeroLines(info: HeroInfo, modifier: Modifier) {
         Spacer(Modifier.height(10.dp))
         val lines = if (large) 1 else 2
         Text(
-            info.description.orEmpty(),
+            info.description ?: info.hint.orEmpty(),
             style = AppType.BodyL,
-            color = AppColors.Text.copy(alpha = 0.85f),
+            color = if (info.description == null) AppColors.Faint else AppColors.Text.copy(alpha = 0.85f),
             maxLines = lines,
             minLines = lines,
             overflow = TextOverflow.Ellipsis,
@@ -931,8 +934,10 @@ private fun LoginHintBanner(onLogin: () -> Unit, onHide: () -> Unit, modifier: M
 }
 
 @Composable
-private fun ContinueCard(c: ContinueItem, onPlay: (PlayerRoute) -> Unit, modifier: Modifier) {
+private fun ContinueCard(c: ContinueItem, onPlay: (PlayerRoute) -> Unit, onOpen: (String) -> Unit, modifier: Modifier) {
     val remainMin = (c.remainingSec + 59) / 60
+    val key = c.releaseAlias.ifEmpty { c.releaseId.toString() }
+    val endPress = LocalEndPress.current
     EpisodeCard(
         preview = ImageUrlResolver.resolve(c.preview ?: c.poster),
         title = c.releaseName,
@@ -944,8 +949,10 @@ private fun ContinueCard(c: ContinueItem, onPlay: (PlayerRoute) -> Unit, modifie
         },
         progress = if (c.isNext) null else c.progress,
         onClick = {
-            onPlay(PlayerRoute(c.releaseAlias.ifEmpty { c.releaseId.toString() }, c.episodeId, startSec = if (c.isNext) 0 else c.positionSec))
+            onPlay(PlayerRoute(key, c.episodeId, startSec = if (c.isNext) 0 else c.positionSec))
         },
+        // страница аниме: описание, другие серии, ♥, оценка
+        onLongClick = { endPress(); onOpen(key) },
         modifier = modifier,
     )
 }
@@ -1106,6 +1113,7 @@ private fun ContinueItem.heroInfo(res: Resources): HeroInfo {
         description = null,
         backdrop = preview ?: poster,
         coverId = releaseId,
+        hint = res.getString(R.string.home_continue_hold),
     )
 }
 

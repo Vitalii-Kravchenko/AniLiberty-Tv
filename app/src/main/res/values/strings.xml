@@ -129,6 +129,7 @@
     <string name="home_over_recommended">РЕКОМЕНДУЕМ</string>
     <string name="home_over_new_episode">НОВЫЙ ЭПИЗОД</string>
     <string name="home_over_continue">ПРОДОЛЖИТЬ ПРОСМОТР</string>
+    <string name="home_continue_hold">Удерживайте OK — страница аниме</string>
     <string name="home_over_project">ANILIBERTY</string>
     <string name="promo_open">Перейти</string>
     <string name="promo_qr_hint">Наведите камеру телефона на код</string>
