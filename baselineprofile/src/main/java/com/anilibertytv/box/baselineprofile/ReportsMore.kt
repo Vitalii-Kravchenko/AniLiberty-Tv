@@ -899,6 +899,111 @@ class ReportsFps : ReportsVideo() {
     }
 }
 
+/**
+ * «Частота экрана как у видео» → «Всегда» с сериями разной частоты. Телевизор — ненастоящий (ImitatedTv): у
+ * эмулятора один режим. Серии, замер их частоты и сворачивание приложения — настоящие.
+ */
+@RunWith(AndroidJUnit4::class)
+class ReportsRates : ReportsVideo() {
+    /** Как телевизор менял режим с прошлого вопроса. */
+    private var seen = 0
+    private fun changes(): List<String> {
+        val all = sh("logcat -d -v raw -s AppLog:I").lines().filter { it.startsWith("tv: ") }.map { it.removePrefix("tv: ").trim() }
+        return all.drop(seen).also { seen = all.size }
+    }
+
+    private fun measured(): String {
+        val until = SystemClock.elapsedRealtime() + 60_000
+        while (SystemClock.elapsedRealtime() < until) {
+            SystemClock.sleep(1_000)
+            texts().firstNotNullOfOrNull { t -> t.takeIf { it.startsWith("Аниме ") }?.let { Regex("[\\d,]+ к/с").find(it)?.value } }?.let { return it }
+        }
+        error("частота не измерилась: ${texts().take(12)}; ${player()}")
+    }
+
+    /** Открыть серию (плеер — новый), дождаться замера; ответ — «частота: что сделал экран». */
+    private fun open(alias: String, episode: String, fps: String, screen: List<String>, leaveFirst: Boolean = true): String {
+        if (leaveFirst) { repeat(2) { tap(back, 1_500) }; check(changes().isEmpty()) { "вышли из плеера — экран переключился" } }
+        link("anilibertytv://release/$alias?episode=$episode&t=400")
+        SystemClock.sleep(4_000)
+        val got = measured()
+        // экран переключился — серия должна пойти дальше сама
+        SystemClock.sleep(5_000)
+        val did = changes()
+        check(got == "$fps к/с") { "у серии $got, ждали $fps" }
+        check(did == screen) { "$got: экран переключался $did, ждали $screen" }
+        awaitProgress(position(), 30_000)
+        return "$got: ${did.ifEmpty { listOf("не менялся") }.joinToString(" → ")}"
+    }
+
+    @Test fun rates() {
+        val uhd = "3840×2160"
+        sh("settings put global aniliberty_modes 3840x2160@60,3840x2160@59.94,3840x2160@50,3840x2160@25,3840x2160@24,3840x2160@23.976,1920x1080@60")
+        home()
+        settings(9); tap(up, 500); repeat(7) { tap(ok, 250) }
+        item("59.1", "Включили «Всегда» — экран сразу на частоте аниме, при выходе — прежний, при входе — снова") {
+            changes()
+            settings(2); toRow("Частота экрана как у видео"); tap(ok, 1_500); shot("59.1-options"); tap(down, 600); tap(ok, 4_000)
+            val on = changes()
+            device.pressHome(); SystemClock.sleep(4_000)
+            val off = changes()
+            start(); SystemClock.sleep(6_000)
+            val again = changes()
+            check(on == listOf("$uhd 23.976 Гц") && off == listOf("$uhd 60 Гц") && again == on) { "включили $on, вышли $off, вошли $again" }
+            "$on, $off, $again"
+        }
+        item("59.2", "Обычное аниме, следующая серия, смена качества, выход из плеера — экран не меняется") {
+            val a = open("romelia-senki", "a3059470-3701-4fda-8775-10874faf7fdd", "23,976", emptyList(), leaveFirst = false)
+            toControl("Следующий эпизод", right); tap(ok, 6_000)
+            val b = measured(); SystemClock.sleep(4_000)
+            check(b == "23,976 к/с") { "у 4-й серии $b" }
+            toControl(Regex("\\d{3,4}p|Авто"), right); tap(ok, 1_200); tap(down, 500); tap(ok, 8_000)
+            repeat(2) { tap(back, 2_000) }
+            val did = changes()
+            check(did.isEmpty()) { "экран переключался: $did" }
+            "$a; 4-я серия $b"
+        }
+        item("59.3", "24 к/с: экран на 24 Гц, следующая серия — без мигания, после плеера осталось 24") {
+            val a = open("lookism", "657cd97f-8ab8-43b0-ae98-a2fa0946d20e", "24", listOf("$uhd 24 Гц"))
+            toControl("Следующий эпизод", right); tap(ok, 6_000)
+            val b = measured(); SystemClock.sleep(4_000)
+            repeat(2) { tap(back, 2_000) }; SystemClock.sleep(3_000)
+            val did = changes()
+            check(b == "24 к/с" && did.isEmpty()) { "2-я серия $b, экран: $did" }
+            "$a; 2-я серия $b"
+        }
+        item("59.4", "Свернули плеер с 24 к/с и вернулись в него — сразу 24 Гц") {
+            open("lookism", "657cd97f-8ab8-43b0-ae98-a2fa0946d20e", "24", emptyList(), leaveFirst = false)
+            device.pressHome(); SystemClock.sleep(4_000); start(); SystemClock.sleep(12_000)
+            val did = changes()
+            check(did == listOf("$uhd 60 Гц", "$uhd 24 Гц")) { "$did" }
+            "$did"
+        }
+        item("59.5", "Разные аниме подряд: 25, 29,97, 30 и снова 23,976 к/с") {
+            listOf(
+                open("mo-dao-zu-shi", "95c2b50a-789e-11ec-ae92-0242ac120002", "25", listOf("$uhd 25 Гц")),
+                open("scarlet-heart-ryeo", "95b2ee58-789e-11ec-ae92-0242ac120002", "29,97", listOf("$uhd 60 Гц")),
+                open("sword-art-online-unansweredbutterfly", "a280079b-f84a-4ed8-8208-46bd297c49d2", "30", emptyList()),
+                open("romelia-senki", "a3059470-3701-4fda-8775-10874faf7fdd", "23,976", listOf("$uhd 23.976 Гц")),
+            ).joinToString("; ")
+        }
+        item("59.6", "После 24 к/с вышли из приложения и вернулись — снова 23,976 Гц") {
+            open("lookism", "657cd97f-8ab8-43b0-ae98-a2fa0946d20e", "24", listOf("$uhd 24 Гц"))
+            repeat(2) { tap(back, 2_000) }
+            device.pressHome(); SystemClock.sleep(4_000); start(); SystemClock.sleep(6_000)
+            val did = changes()
+            check(did == listOf("$uhd 60 Гц", "$uhd 23.976 Гц")) { "$did" }
+            "$did"
+        }
+        item("59.7", "Приложение закрыто, серию открыли карточкой: экран переключается один раз, серия идёт") {
+            stop(); SystemClock.sleep(1_000); changes()
+            val at = open("romelia-senki", "a3059470-3701-4fda-8775-10874faf7fdd", "23,976", listOf("$uhd 23.976 Гц"), leaveFirst = false)
+            at
+        }
+        sh("settings delete global aniliberty_modes")
+    }
+}
+
 /** Окно «Доступно обновление»: сборка проверки старая (0.1.0), и новая версия находится настоящая, с GitHub. */
 @RunWith(AndroidJUnit4::class)
 class ReportsUpdate : ReportsVideo() {

@@ -4,9 +4,12 @@ import android.hardware.display.DisplayManager
 import android.os.Handler
 import android.os.Looper
 import android.os.SystemClock
+import android.provider.Settings
+import android.util.Log
 import android.view.Display
 import android.view.Window
 import androidx.core.content.ContextCompat
+import com.anilibertytv.box.BuildConfig
 import com.anilibertytv.box.feature.player.FrameRateMath.Mode
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -33,6 +36,46 @@ internal interface Tv {
     var asked: Int
     /** [onChange] — когда у экрана что-то поменялось; ответ — перестать следить. */
     fun watch(onChange: () -> Unit): () -> Unit
+}
+
+internal fun tv(window: Window): Tv =
+    if (BuildConfig.EMULATOR) ImitatedTv.of(window) ?: WindowTv(window) else WindowTv(window)
+
+/**
+ * Телевизор для проверки по отчётам (только сборка для эмулятора): у эмулятора режим один, и менять нечего.
+ * Режимы — в `settings put global aniliberty_modes 3840x2160@60,3840x2160@24`, первый — обычный для системы.
+ * Каждая смена — строка «tv: 3840×2160 24 Гц» в журнале.
+ */
+internal class ImitatedTv private constructor(override val modes: List<Mode>) : Tv {
+    private val main = Handler(Looper.getMainLooper())
+    private val watchers = mutableListOf<() -> Unit>()
+    override var current = modes.first()
+        private set
+    override var asked = 0
+        set(v) {
+            field = v
+            main.removeCallbacksAndMessages(null)
+            main.postDelayed({
+                val to = modes.firstOrNull { it.id == asked } ?: modes.first()
+                if (to != current) {
+                    current = to
+                    Log.i("AppLog", "tv: ${to.width}×${to.height} ${hz(to.refresh)} Гц")
+                    watchers.toList().forEach { it() }
+                }
+            }, 800)
+        }
+
+    override fun watch(onChange: () -> Unit): () -> Unit {
+        watchers += onChange
+        return { watchers -= onChange }
+    }
+
+    companion object {
+        private var tv: ImitatedTv? = null
+        fun of(window: Window): Tv? = tv ?: Settings.Global.getString(window.context.contentResolver, "aniliberty_modes")?.ifBlank { null }
+            ?.split(',')?.mapIndexed { i, m -> m.split('x', '@').let { Mode(i + 1, it[0].toInt(), it[1].toInt(), it[2].toFloat()) } }
+            ?.let(::ImitatedTv)?.also { tv = it }
+    }
 }
 
 internal class WindowTv(private val window: Window) : Tv {

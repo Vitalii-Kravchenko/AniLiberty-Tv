@@ -38,6 +38,7 @@ jobs:
           - { name: "Фокус, поиск, заставка", class: ReportsNav, profile: tv_1080p, scale: "1.0" }
           - { name: "Каталог, меню, поля, даты", class: ReportsScreens, profile: tv_1080p, scale: "1.0" }
           - { name: "Новое в 0.8.18", class: ReportsFresh, profile: tv_1080p, scale: "1.0" }
+          - { name: "Частота экрана, разные аниме", class: ReportsRates, profile: tv_1080p, scale: "1.0" }
           # замер, а не проверка: какие частоты кадров бывают у серий; только по просьбе (only=ReportsFps)
           - { name: "Частота кадров серий 1", class: ReportsFps, profile: tv_1080p, scale: "1.0", part: 0 }
           - { name: "Частота кадров серий 2", class: ReportsFps, profile: tv_1080p, scale: "1.0", part: 1 }

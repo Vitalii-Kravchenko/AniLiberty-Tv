@@ -27,7 +27,7 @@ import com.anilibertytv.box.core.datastore.UiPrefs
 import com.anilibertytv.box.feature.player.AppScreen
 import com.anilibertytv.box.feature.player.FrameRateMath
 import com.anilibertytv.box.feature.player.FrameRatePolicy
-import com.anilibertytv.box.feature.player.WindowTv
+import com.anilibertytv.box.feature.player.tv
 import com.anilibertytv.box.feature.player.systemPreference
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.lifecycleScope
@@ -168,7 +168,7 @@ class MainActivity : ComponentActivity() {
      * Включается при входе и сразу, как только включили настройку; при выходе экран прежний.
      */
     private fun matchScreen() = lifecycleScope.launch {
-        val tv = WindowTv(window)
+        val tv = tv(window)
         repeatOnLifecycle(Lifecycle.State.STARTED) {
             try {
                 prefs.player.map { FrameRateMath.policy(it.frameRate, systemPreference(this@MainActivity)) == FrameRatePolicy.Switch }

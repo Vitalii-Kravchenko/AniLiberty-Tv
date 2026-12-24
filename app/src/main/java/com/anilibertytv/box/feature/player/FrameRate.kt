@@ -174,7 +174,7 @@ internal fun MatchFrameRate(player: ExoPlayer?, setting: FrameRateMatch, log: (S
         val policy = FrameRateMath.policy(setting, systemPreference(view.context))
         p.videoChangeFrameRateStrategy =
             if (policy == FrameRatePolicy.Off) C.VIDEO_CHANGE_FRAME_RATE_STRATEGY_OFF else C.VIDEO_CHANGE_FRAME_RATE_STRATEGY_ONLY_IF_SEAMLESS
-        val tv = if (policy == FrameRatePolicy.Switch) view.context.findActivity()?.window?.let(::WindowTv) else null
+        val tv = if (policy == FrameRatePolicy.Switch) view.context.findActivity()?.window?.let(::tv) else null
         val hold = tv?.let { HoldWhileDark(p) }
         val probe = if (counting) PlaybackProbe(view.context, p, frames) else null
         if (tv == null && probe == null) return@DisposableEffect onDispose {}
