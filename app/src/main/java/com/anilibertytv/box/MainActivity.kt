@@ -118,6 +118,7 @@ class MainActivity : ComponentActivity() {
     @SuppressLint("RestrictedApi") // запрет — на ComponentActivity из androidx.core; сам метод — открытый метод Activity
     override fun dispatchKeyEvent(event: KeyEvent): Boolean = ok.isStray(event) || super.dispatchKeyEvent(event)
 
+    @SuppressLint("RestrictedApi") // то же, что у dispatchKeyEvent выше
     private val endPress = { ok.endPress { super.dispatchKeyEvent(it) } }
 
     override fun attachBaseContext(newBase: Context) = super.attachBaseContext(AppLocale.wrap(newBase))
