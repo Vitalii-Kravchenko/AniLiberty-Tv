@@ -1050,7 +1050,8 @@ class ReportsThumbs : ReportsVideo() {
 
     /** Отметку — на [presses] шагов, дождаться точного кадра и отпустить. */
     private fun scrub(side: Int, presses: Int): Shown {
-        showControls(); tap(up, 500)
+        // управление гаснет через 5 с: показываем заново, чтобы ↑ попал на полосу, а не в скрытый плеер
+        hidden(); showControls(); tap(up, 500)
         val before = lines().size
         repeat(presses) { tap(side, 120) }
         val until = SystemClock.elapsedRealtime() + 25_000
@@ -1066,6 +1067,9 @@ class ReportsThumbs : ReportsVideo() {
         tap(back, 1_200)
         return Shown(last.firstOrNull()?.third, last.firstOrNull { it.second == "exact" }?.third)
     }
+
+    /** Ждём, пока управление погаснет само: лишний «Назад» вышел бы из плеера. */
+    private fun hidden() { device.wait(Until.gone(controls), 10_000) }
 
     /** Место, вид, мс. */
     private fun lines() = sh("logcat -d -v raw -s AppLog:I").lines().filter { it.startsWith("thumb: ") }.map { it.split(" ") }
@@ -1089,7 +1093,7 @@ class ReportsThumbs : ReportsVideo() {
         }
         item("61.2", "Первые минуты: шесть перемоток в разные места") { series(far) }
         item("61.3", "Ещё через две с половиной минуты просмотра") {
-            tap(back, 500); SystemClock.sleep(3_000)
+            hidden(); SystemClock.sleep(1_000)
             val a = dropped()
             SystemClock.sleep(150_000)
             val b = dropped()

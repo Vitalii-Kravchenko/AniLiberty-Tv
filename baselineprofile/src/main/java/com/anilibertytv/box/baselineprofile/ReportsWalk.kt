@@ -131,6 +131,8 @@ open class ReportsWalk : ReportsVideo() {
         // вопрос о выходе — поверх экрана: меню под ним сворачивается, а «Остаться» возвращает фокус
         // туда, где он был, — и в открытое меню тоже. Помним, каким оно было до вопроса
         if (has(By.text("Выйти из AniLiberty?"))) { if (left in keys) railWasOpen = true; return null }
+        // то же с окном рекламы и ролика: ← успели нажать раньше, чем оно открылось, — «Закрыть» вернёт в меню
+        if (has(By.text("Закрыть"))) { if (left in keys) railWasOpen = true; return null }
         val rail = railIsOpen()
         if (rail && !railWasOpen && left !in keys) return "меню раскрылось без ←"
         railWasOpen = rail
