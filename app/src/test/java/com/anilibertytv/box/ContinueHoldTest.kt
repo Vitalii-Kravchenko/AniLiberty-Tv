@@ -4,6 +4,7 @@ import android.view.KeyEvent
 import androidx.activity.ComponentActivity
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
@@ -46,6 +47,7 @@ class ContinueHoldTest {
     private lateinit var nav: NavHostController
     private val ok = OkGuard()
     private val did = mutableListOf<String>()
+    private val items = mutableStateOf(Samples.continueItems)
 
     /** Кнопка пульта — тем же путём, что в MainActivity. */
     private fun key(action: Int, repeat: Int = 0, code: Int = KeyEvent.KEYCODE_DPAD_CENTER) {
@@ -66,7 +68,7 @@ class ContinueHoldTest {
                     NavHost(nav, HomeRoute) {
                         screen<HomeRoute>(nav) {
                             HomeContent(
-                                UiState.Content(Samples.home), Samples.continueItems, false, {},
+                                UiState.Content(Samples.home), items.value, false, {},
                                 onOpenRelease = { did += "аниме $it"; nav.navigate(ReleaseRoute(it)) }, onPlay = { did += "серия ${it.episodeId} с ${it.startSec}" },
                             )
                         }
@@ -133,5 +135,47 @@ class ContinueHoldTest {
         press(KeyEvent.KEYCODE_DPAD_DOWN)
         compose.mainClock.advanceTimeBy(1_000)
         compose.onNode(hasText("Удерживайте OK — страница аниме")).assertDoesNotExist()
+    }
+
+    /** Что видно вверху главной и где стоит ряд — на каждом кадре возвращения. */
+    private fun framesOnReturn(): List<String> {
+        val seen = mutableListOf<String>()
+        val slides = Samples.home.slides.mapNotNull { it.release?.name?.main ?: it.promo?.title }
+        compose.mainClock.autoAdvance = false
+        compose.runOnUiThread { nav.popBackStack() }
+        repeat(60) {
+            compose.mainClock.advanceTimeByFrame()
+            val nodes = compose.onAllNodes(hasText("", substring = true), useUnmergedTree = true).fetchSemanticsNodes()
+                .flatMap { n -> n.config.getOrNull(SemanticsProperties.Text).orEmpty().map { it.text to n } }
+            val over = nodes.filter { (t, n) -> n.size.height > 60 && n.boundsInRoot.top < 200f && (t in slides || Samples.continueItems.any { it.releaseName == t }) }.map { it.first }
+            val row = nodes.firstOrNull { it.first == "Продолжить просмотр" }?.second?.positionInRoot?.y
+            val card = nodes.lastOrNull { it.first.startsWith("Магическая битва") && it.second.size.height < 60 }?.second?.positionInRoot
+            seen += "$over ряд $row карточка $card"
+        }
+        compose.mainClock.autoAdvance = true
+        return seen
+    }
+
+    @Test fun returnShowsSameCardFromFirstFrame() {
+        show()
+        press(KeyEvent.KEYCODE_DPAD_RIGHT)
+        compose.mainClock.advanceTimeBy(1_000)
+        key(KeyEvent.ACTION_DOWN); key(KeyEvent.ACTION_DOWN, 1); key(KeyEvent.ACTION_UP)
+        compose.waitForIdle()
+        val seen = framesOnReturn()
+        val drawn = seen.dropWhile { "null" in it }
+        assertTrue("$seen", drawn.size > 40)
+        assertEquals("первый же кадр — как последний", listOf(drawn.last()), drawn.distinct())
+        assertTrue(drawn.last(), "[Магическая битва]" in drawn.last())
+    }
+
+    /** Серию посмотрели, запись дошла уже на главной: описание вверху — то же, что на карточке. */
+    @Test fun heroFollowsProgress() {
+        show()
+        compose.mainClock.advanceTimeBy(1_000)
+        compose.onNode(hasText("Эпизод 5 · осталось 14 мин", substring = true)).assertIsDisplayed()
+        items.value = items.value.map { if (it.releaseId == 1) it.copy(positionSec = it.durationSec - 170) else it }
+        compose.waitForIdle()
+        compose.onNode(hasText("Эпизод 5 · осталось 3 мин", substring = true)).assertIsDisplayed()
     }
 }

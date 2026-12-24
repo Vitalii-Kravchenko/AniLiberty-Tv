@@ -295,11 +295,20 @@ private fun HomeLoaded(
     var slide by rememberSaveable { mutableIntStateOf(0) }
     // вернулись к нижнему ряду: hero за краем экрана и сам о фокусе не скажет, а сверху нужно описание карточки
     val returned = remember { booleanArrayOf(listState.firstVisibleItemIndex > 0) }
-    var heroFocused by remember { mutableStateOf(!returned[0]) }
-    var cardInfo by remember { mutableStateOf<HeroInfo?>(null) }
-    var shownCard by remember { mutableStateOf<HeroInfo?>(null) }
     // фокус возвращается туда, где был до перехода на релиз или в плеер (§6.5)
     var lastFocus by rememberFocusMemory<String>()
+    val res = LocalResources.current
+    fun infoOf(key: String) = cardHero(key, res, data, continueItems, newEpisodes, favoriteUpdates)
+    // вернулись — описание той карточки, с которой ушли, с первого же кадра: пока фокус до неё не дошёл, наверху
+    // успевал мелькнуть чужой слайд, и экран моргал
+    var cardInfo by remember { mutableStateOf(lastFocus?.let(::infoOf)) }
+    var shownCard by remember { mutableStateOf(cardInfo) }
+    var heroFocused by remember { mutableStateOf(!returned[0] && shownCard == null) }
+    // серию посмотрели — «осталось» и номер серии меняются и в описании, а не только на карточке
+    LaunchedEffect(continueItems) {
+        val key = lastFocus
+        if (key?.startsWith("c:") == true && !heroFocused && shownCard != null) infoOf(key)?.let { cardInfo = it; shownCard = it }
+    }
     val restore = remember { FocusRequester() }
     val watch = remember { FocusRequester() }
 
@@ -405,7 +414,6 @@ private fun HomeLoaded(
         }
     }
 
-    val res = LocalResources.current
     val current = slides.getOrNull(slide)
     val slideShown = heroFocused || shownCard == null
     val info = if (slideShown) current?.let { s -> s.release?.let { heroOf(res, it, stringResource(s.overline), s.backdrop, coverId = if (s.banner) null else it.id) } ?: promoInfo(s) } else shownCard
@@ -421,7 +429,8 @@ private fun HomeLoaded(
     var promoDialog by remember { mutableStateOf<PromotionDto?>(null) }
     var videoDialog by remember { mutableStateOf<VideoDto?>(null) }
 
-    var infoHeight by remember { mutableIntStateOf(0) }
+    // запоминаем: вернулись — ряды сразу на месте. С нуля первый кадр рисовал их у верхнего края экрана
+    var infoHeight by rememberSaveable { mutableIntStateOf(0) }
     val infoHeightDp = with(density) { infoHeight.toDp() }
     // всё, что уехало вверх, полностью скрыто уже у нижнего края описания: раньше растворение
     // начиналось на 24 dp выше, и кнопки и чёрточки слайдов просвечивали сквозь последнюю строку.
@@ -457,7 +466,7 @@ private fun HomeLoaded(
     fun focusMod(key: String, onFocus: () -> Unit = {}): Modifier =
         (if (key == lastFocus) Modifier.focusRequester(restore) else Modifier)
             .then(if (key == moved?.first && key != HERO_WATCH) Modifier.focusRequester(next) else Modifier)
-            .onFocusChanged { if (it.isFocused) { lastFocus = key; onFocus() } }
+            .onFocusChanged { if (it.isFocused) { lastFocus = key; infoOf(key)?.let { i -> cardInfo = i }; onFocus() } }
 
     Box(Modifier.fillMaxSize().onFocusChanged { pageFocused[0] = it.hasFocus }) {
         HomeBackdrop(info, covers)
@@ -527,7 +536,7 @@ private fun HomeLoaded(
                                     place = { continueItems.indexOfFirst { "c:${it.releaseId}" == lastFocus } }) { entry ->
                                     // ключ — аниме, а не серия: досмотрели — на той же карточке уже следующая
                                     itemsIndexed(continueItems, key = { _, c -> c.releaseId }) { i, c ->
-                                        ContinueCard(c, onPlay, onOpenRelease, entry.item(i).then(focusMod("c:${c.releaseId}") { cardInfo = c.heroInfo(res) }))
+                                        ContinueCard(c, onPlay, onOpenRelease, entry.item(i).then(focusMod("c:${c.releaseId}")))
                                     }
                                 }
                             }
@@ -536,7 +545,7 @@ private fun HomeLoaded(
                             if (data.latest.isNotEmpty()) {
                                 row(rowKey(homeRow), res.getString(R.string.home_row_latest), res.getString(R.string.home_row_latest_hint), ::bringRow, rowEntries) { entry ->
                                     itemsIndexed(data.latest, key = { _, r -> r.id }) { i, r ->
-                                        LatestCard(r, onOpenRelease, entry.item(i).then(focusMod("l:${r.id}") { cardInfo = r.latestInfo(res) }))
+                                        LatestCard(r, onOpenRelease, entry.item(i).then(focusMod("l:${r.id}")))
                                     }
                                 }
                             }
@@ -545,7 +554,7 @@ private fun HomeLoaded(
                             if (data.today.isNotEmpty()) {
                                 row(rowKey(homeRow), res.getString(R.string.home_row_today), null, ::bringRow, rowEntries) { entry ->
                                     itemsIndexed(data.today, key = { _, s -> s.release.id }) { i, s ->
-                                        ScheduleCard(s, onOpenRelease, entry.item(i).then(focusMod("t:${s.release.id}") { cardInfo = heroOf(res, s.release, res.getString(R.string.home_over_today), HomeViewModel.backdropOf(s.release)) }))
+                                        ScheduleCard(s, onOpenRelease, entry.item(i).then(focusMod("t:${s.release.id}")))
                                     }
                                 }
                             }
@@ -554,7 +563,7 @@ private fun HomeLoaded(
                             if (newEpisodes.isNotEmpty()) {
                                 row(rowKey(homeRow), res.getString(R.string.home_row_new_episodes), res.getString(R.string.home_row_new_episodes_hint), ::bringRow, rowEntries) { entry ->
                                     itemsIndexed(newEpisodes, key = { _, r -> r.id }) { i, r ->
-                                        LatestCard(r, onOpenRelease, entry.item(i).then(focusMod("n:${r.id}") { cardInfo = r.latestInfo(res) }), newEpisode = true)
+                                        LatestCard(r, onOpenRelease, entry.item(i).then(focusMod("n:${r.id}")), newEpisode = true)
                                     }
                                 }
                             }
@@ -570,18 +579,7 @@ private fun HomeLoaded(
                                             views = views,
                                             announce = v.isAnnounce,
                                             onClick = { if (!openVideo(context, v)) videoDialog = v },
-                                            modifier = entry.item(i).then(
-                                                focusMod("v:${v.id}") {
-                                                    cardInfo = HeroInfo(
-                                                        overline = res.getString(R.string.home_over_video),
-                                                        title = v.title,
-                                                        meta = AnnotatedString(views),
-                                                        genres = "",
-                                                        description = null,
-                                                        backdrop = v.image?.best(),
-                                                    )
-                                                },
-                                            ),
+                                            modifier = entry.item(i).then(focusMod("v:${v.id}")),
                                         )
                                     }
                                 }
@@ -599,7 +597,7 @@ private fun HomeLoaded(
                                             rating = r.rating?.average,
                                             releaseId = r.id,
                                             onClick = { onOpenRelease(r.alias.ifEmpty { r.id.toString() }) },
-                                            modifier = entry.item(i).then(focusMod("s:${r.id}") { cardInfo = heroOf(res, r, res.getString(R.string.home_over_season), HomeViewModel.backdropOf(r)) }),
+                                            modifier = entry.item(i).then(focusMod("s:${r.id}")),
                                         )
                                     }
                                 }
@@ -615,7 +613,7 @@ private fun HomeLoaded(
                                             rating = r.rating?.average,
                                             releaseId = r.id,
                                             onClick = { onOpenRelease(r.alias.ifEmpty { r.id.toString() }) },
-                                            modifier = entry.item(i).then(focusMod("f:${r.id}") { cardInfo = heroOf(res, r, res.getString(R.string.home_over_favorites), HomeViewModel.backdropOf(r)) }),
+                                            modifier = entry.item(i).then(focusMod("f:${r.id}")),
                                         )
                                     }
                                 }
@@ -628,7 +626,7 @@ private fun HomeLoaded(
                                         FranchiseCard(
                                             f, FranchiseWidth,
                                             onClick = { onOpenFranchise(f.id) },
-                                            modifier = entry.item(i).then(focusMod("fr:${f.id}") { cardInfo = f.heroInfo(res) }),
+                                            modifier = entry.item(i).then(focusMod("fr:${f.id}")),
                                         )
                                     }
                                 }
@@ -641,7 +639,7 @@ private fun HomeLoaded(
                                         GenreTile(
                                             g, AppDimens.PosterW,
                                             onClick = { onOpenGenre(g) },
-                                            modifier = entry.item(i).then(focusMod("g:${g.id}") { cardInfo = g.heroInfo(res) }),
+                                            modifier = entry.item(i).then(focusMod("g:${g.id}")),
                                         )
                                     }
                                 }
@@ -657,7 +655,7 @@ private fun HomeLoaded(
                                             rating = r.rating?.average,
                                             releaseId = r.id,
                                             onClick = { onOpenRelease(r.alias.ifEmpty { r.id.toString() }) },
-                                            modifier = entry.item(i).then(focusMod("r:${r.id}") { cardInfo = heroOf(res, r, res.getString(R.string.home_over_recommended), HomeViewModel.backdropOf(r)) }),
+                                            modifier = entry.item(i).then(focusMod("r:${r.id}")),
                                         )
                                     }
                                 }
@@ -682,6 +680,32 @@ private fun rowKey(row: HomeRow?): String = row?.name ?: "hint"
 /** Ряд карточки [key], даже если её самой в нём больше нет: по началу ключа («g:12» — жанры). null — ряда нет. */
 internal fun rowOf(cards: Map<HomeRow?, List<String>>, key: String): String? =
     cards.entries.firstOrNull { (_, keys) -> keys.any { it.substringBefore(':') == key.substringBefore(':') } }?.let { rowKey(it.key) }
+
+/** Описание карточки [key] для верха главной; null — это не карточка или её больше нет. */
+private fun cardHero(
+    key: String,
+    res: Resources,
+    data: HomeData,
+    continueItems: List<ContinueItem>,
+    newEpisodes: List<ReleaseDto>,
+    favoriteUpdates: List<ReleaseDto>,
+): HeroInfo? {
+    val id = key.substringAfter(':')
+    fun release(list: List<ReleaseDto>, over: Int) = list.firstOrNull { "${it.id}" == id }?.let { heroOf(res, it, res.getString(over), HomeViewModel.backdropOf(it)) }
+    return when (key.substringBefore(':')) {
+        "c" -> continueItems.firstOrNull { "${it.releaseId}" == id }?.heroInfo(res)
+        "l" -> data.latest.firstOrNull { "${it.id}" == id }?.latestInfo(res)
+        "n" -> newEpisodes.firstOrNull { "${it.id}" == id }?.latestInfo(res)
+        "t" -> release(data.today.map { it.release }, R.string.home_over_today)
+        "s" -> release(data.season, R.string.home_over_season)
+        "f" -> release(favoriteUpdates, R.string.home_over_favorites)
+        "r" -> release(data.recommended, R.string.home_over_recommended)
+        "v" -> data.videos.firstOrNull { "${it.id}" == id }?.heroInfo(res)
+        "fr" -> data.franchises.firstOrNull { it.id == id }?.heroInfo(res)
+        "g" -> data.genres.firstOrNull { "${it.id}" == id }?.heroInfo(res)
+        else -> null
+    }
+}
 
 /** Карточки главной по рядам; ключи — те же, что у `focusMod`. */
 private fun cardKeys(
@@ -1133,6 +1157,16 @@ private fun FranchiseDto.heroInfo(res: Resources): HeroInfo = HeroInfo(
     ),
     genres = "",
     description = nameEnglish,
+    backdrop = image?.best(),
+)
+
+/** Ролик в hero: просмотры, фон — его кадр. */
+private fun VideoDto.heroInfo(res: Resources): HeroInfo = HeroInfo(
+    overline = res.getString(R.string.home_over_video),
+    title = title,
+    meta = AnnotatedString(Format.views(res, views)),
+    genres = "",
+    description = null,
     backdrop = image?.best(),
 )
 
