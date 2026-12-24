@@ -3,7 +3,7 @@ package com.anilibertytv.shared.link
 /** Куда ведёт ссылка (PLAN §6.5, «Открытие ссылок»). */
 sealed interface LinkTarget {
     data class Release(val alias: String) : LinkTarget
-    /** [fromTvHome] — карточка «Продолжить просмотр» Google TV: Назад из плеера возвращает туда же. */
+    /** [fromTvHome] — карточка «Продолжить просмотр» Google TV: Назад из плеера ведёт на страницу этого аниме. */
     data class Player(val alias: String, val episodeId: String, val startSec: Int = -1, val fromTvHome: Boolean = false) : LinkTarget
     /** Поиск: запрос от Google Assistant («найди … в AniLiberty») или кнопка поиска пульта ([voice] — сразу слушать). */
     data class Search(val query: String? = null, val voice: Boolean = false) : LinkTarget

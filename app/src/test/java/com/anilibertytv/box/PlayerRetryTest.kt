@@ -102,7 +102,7 @@ class PlayerRetryTest {
 
     private lateinit var ads: AdsRepository
     private val vm by lazy { player(handle) }
-    private val handle by lazy { SavedStateHandle(mapOf("release" to "alias", "episodeId" to "a", "startSec" to card, "fromBeginning" to false, "exitOnBack" to (card > 0 && fromTv))) }
+    private val handle by lazy { SavedStateHandle(mapOf("release" to "alias", "episodeId" to "a", "startSec" to card, "fromBeginning" to false, "fromTvHome" to (card > 0 && fromTv))) }
     private val episodes by lazy { EpisodeStore(context) }
     private fun player(handle: SavedStateHandle): PlayerViewModel {
         val api = AniLibertyApi(client, mirrors)

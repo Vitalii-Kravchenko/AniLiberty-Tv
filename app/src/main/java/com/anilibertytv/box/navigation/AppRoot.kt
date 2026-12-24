@@ -157,9 +157,6 @@ fun AppRoot(
     }
     // ссылка сразу в плеер (карточка на главном экране телевизора): пока переход не закончился,
     // экран чёрный. Иначе на мгновение были видны главная и боковое меню, а потом плеер
-    // выход из плеера, открытого с карточки главного экрана ТВ, — без перехода (см. PlayerRoute)
-    var instantPop by remember { mutableStateOf(false) }
-    val rootScope = rememberCoroutineScope()
     val linkCover by rememberLinkCover(link) {
         nav.visibleEntries.first { list -> list.size == 1 && list.last().destination.hasRoute(PlayerRoute::class) }
     }
@@ -171,7 +168,10 @@ fun AppRoot(
         if (link != null) linkNav = true
         when (link) {
             is LinkTarget.Release -> nav.openLink(ReleaseRoute(link.alias))
-            is LinkTarget.Player -> nav.openLink(PlayerRoute(link.alias, link.episodeId, startSec = link.startSec, exitOnBack = link.fromTvHome))
+            is LinkTarget.Player -> {
+                val player = PlayerRoute(link.alias, link.episodeId, startSec = link.startSec, fromTvHome = link.fromTvHome)
+                if (link.fromTvHome) nav.openCard(player) else nav.openLink(player)
+            }
             is LinkTarget.Search -> {
                 nav.closePlayer()
                 openSearch(SearchRequest(link.query, link.voice))
@@ -355,8 +355,8 @@ fun AppRoot(
                 // чёрным фоном — край гаснущей страницы (её область начинается правее меню)
                 enterTransition = { if (targetState.destination.hasRoute(PlayerRoute::class)) EnterTransition.None else ScreenEnter },
                 exitTransition = { if (linkNav || targetState.destination.hasRoute(PlayerRoute::class)) ExitTransition.None else ScreenExit },
-                popEnterTransition = { if (instantPop) EnterTransition.None else ScreenPopEnter },
-                popExitTransition = { if (instantPop) ExitTransition.None else ScreenPopExit },
+                popEnterTransition = { ScreenPopEnter },
+                popExitTransition = { ScreenPopExit },
             ) {
                 screen<HomeRoute>(nav) {
                     HomeScreen(
@@ -407,31 +407,15 @@ fun AppRoot(
                 screen<GenreRoute>(nav) { GenreScreen(onOpenRelease = { nav.navigate(ReleaseRoute(it)) }) }
                 screen<FranchiseRoute>(nav) { FranchiseScreen(onOpenRelease = { nav.navigate(ReleaseRoute(it)) }) }
                 screen<PlayerRoute>(nav) { entry ->
-                    val exitOnBack = remember(entry) { entry.toRoute<PlayerRoute>().exitOnBack }
+                    val fromTvHome = remember(entry) { entry.toRoute<PlayerRoute>().fromTvHome }
                     FullBleed {
                     PlayerScreen(
-                        onBack = {
-                            if (exitOnBack) {
-                                // пришли с карточки Google TV — туда и возвращаемся; главная останется под плеером.
-                                // Плеер убираем без перехода и уходим в фон, когда главная уже нарисована:
-                                // иначе в снимке окна оставался кадр плеера или середина перехода, и при
-                                // следующем аниме с главного экрана ТВ он мелькал перед страницей релиза
-                                instantPop = true
-                                nav.popBackStack()
-                                rootScope.launch {
-                                    withFrameNanos { }
-                                    withFrameNanos { }
-                                    activity?.moveTaskToBack(true)
-                                    instantPop = false
-                                }
-                            } else if (!nav.popBackStack()) activity?.finish()
-                        },
-                        onOpenRelease = { alias ->
-                            nav.navigate(ReleaseRoute(alias)) { popUpTo<PlayerRoute> { inclusive = true } }
-                        },
+                        onBack = { if (!nav.popBackStack()) activity?.finish() },
+                        onOpenRelease = { nav.leavePlayerTo(it) },
                         // «Смотреть дальше»: следующий сезон вместо этого плеера, Назад — туда же, откуда пришли
                         onPlayRelease = { alias ->
-                            nav.navigate(PlayerRoute(alias, exitOnBack = exitOnBack)) { popUpTo<PlayerRoute> { inclusive = true } }
+                            if (fromTvHome) nav.openCard(PlayerRoute(alias, fromTvHome = true))
+                            else nav.navigate(PlayerRoute(alias)) { popUpTo<PlayerRoute> { inclusive = true } }
                         },
                     )
                     }
@@ -582,6 +566,22 @@ fun AppRoot(
  * просыпался на старом месте и записывал его — прогресс откатывался на то, где нажали Home.
  */
 internal fun NavController.openLink(route: Any) = navigate(route) { popUpTo<PlayerRoute> { inclusive = true } }
+
+/**
+ * Серия с карточки «Продолжить просмотр» главного экрана ТВ. Под плеером — страница этого аниме, под ней
+ * главная: «Назад» ведёт по ним, а не сразу на главный экран телевизора. Что было открыто раньше, закрываем.
+ */
+internal fun NavController.openCard(player: PlayerRoute) {
+    navigate(ReleaseRoute(player.release)) { popUpTo(graph.findStartDestination().id) }
+    navigate(player)
+}
+
+/** Из плеера на страницу аниме. Если она и так под плеером — возвращаемся на неё, а не открываем вторую. */
+internal fun NavController.leavePlayerTo(alias: String) {
+    val under = previousBackStackEntry?.takeIf { it.destination.hasRoute(ReleaseRoute::class) }?.toRoute<ReleaseRoute>()
+    if (under?.idOrAlias == alias) popBackStack()
+    else navigate(ReleaseRoute(alias)) { popUpTo<PlayerRoute> { inclusive = true } }
+}
 
 /** То же для поиска: его вкладка открывается поверх сохранённого стека, и плеер остался бы в нём. */
 internal fun NavController.closePlayer() { popBackStack<PlayerRoute>(inclusive = true) }

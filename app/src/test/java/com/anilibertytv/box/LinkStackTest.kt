@@ -16,6 +16,8 @@ import com.anilibertytv.box.navigation.PlayerRoute
 import com.anilibertytv.box.navigation.ReleaseRoute
 import com.anilibertytv.box.navigation.SearchRoute
 import com.anilibertytv.box.navigation.closePlayer
+import com.anilibertytv.box.navigation.leavePlayerTo
+import com.anilibertytv.box.navigation.openCard
 import com.anilibertytv.box.navigation.openLink
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -65,8 +67,31 @@ class LinkStackTest {
         show()
         go { navigate(ReleaseRoute("a")) }
         go { navigate(PlayerRoute("a", "e1", startSec = 300)) }
-        go { openLink(PlayerRoute("a", "e1", startSec = 305, exitOnBack = true)) }
+        go { openCard(PlayerRoute("a", "e1", startSec = 305, fromTvHome = true)) }
         assertEquals(listOf("плеер 305", "аниме a", "главная"), stack())
+    }
+
+    @Test fun backFromCardGoesToItsReleaseThenHome() {
+        show()
+        go { openCard(PlayerRoute("a", "e1", startSec = 305, fromTvHome = true)) }
+        assertEquals("приложение было закрыто", listOf("плеер 305", "аниме a", "главная"), stack())
+        // в приложении осталось другое: «Назад» всё равно ведёт на аниме с карточки и на главную
+        go { navigate(SearchRoute) }
+        go { navigate(ReleaseRoute("b")) }
+        go { openCard(PlayerRoute("a", "e1", startSec = 306, fromTvHome = true)) }
+        // «Смотреть дальше»: следующий сезон со своей страницей
+        go { openCard(PlayerRoute("a2", fromTvHome = true)) }
+        assertEquals(listOf("плеер -1", "аниме a2", "главная"), stack())
+    }
+
+    @Test fun releaseFromPlayerIsNotOpenedTwice() {
+        show()
+        go { openCard(PlayerRoute("a", "e1", startSec = 305, fromTvHome = true)) }
+        go { leavePlayerTo("a") }
+        assertEquals(listOf("аниме a", "главная"), stack())
+        go { navigate(PlayerRoute("a")) }
+        go { leavePlayerTo("a") }
+        assertEquals("плеер открыт с главной", listOf("аниме a", "главная"), stack())
     }
 
     @Test fun releaseLinkAndSearchCloseLeftPlayer() {

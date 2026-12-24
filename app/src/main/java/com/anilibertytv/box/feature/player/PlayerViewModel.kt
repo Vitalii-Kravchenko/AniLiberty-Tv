@@ -330,7 +330,7 @@ class PlayerViewModel @Inject constructor(
 
                 // карточка главного экрана ТВ обновляется с опозданием, а нажать её могут сразу после
                 // Home: точное место знает приставка, старое затёрло бы прогресс
-                val card = route.exitOnBack && route.startSec > 0
+                val card = route.fromTvHome && route.startSec > 0
                 val place = route.episodeId?.let { tcs[it] }
                 // серию смотрели с телефона: место, с которым открыли плеер, уже старое
                 val moved = place != null && place != before

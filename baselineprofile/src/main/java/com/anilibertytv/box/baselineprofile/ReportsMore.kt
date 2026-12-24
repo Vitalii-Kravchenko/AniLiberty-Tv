@@ -719,11 +719,14 @@ class ReportsFresh : ReportsVideo() {
             check(from in 195..300) { "остановились около 210 с, а серия идёт с $from с" }
             tap(back, 1_500); repeat(30) { tap(right, 150) }
             val at = awaitProgress(from + 250, 60_000)
-            for (n in 1..4) { if (device.currentPackageName != PACKAGE) break; tap(back, 2_000) }
-            check(device.currentPackageName != PACKAGE) { "«Назад» не вернул на главный экран ТВ: ${texts().take(12)}" }
-            SystemClock.sleep(4_000)
-            start(); SystemClock.sleep(6_000)
-            shot("51.2-after")
+            // «Назад»: управление гаснет → страница этого аниме → главная приложения
+            for (n in 1..3) { if (has(By.text("В коллекцию"))) break; tap(back, 2_500) }
+            need(By.text("В коллекцию"), "страница аниме после плеера с карточки")
+            check(!railIsOpen() && ("Продолжить" in focusWords() || "Смотреть" in focusWords())) { "фокус на странице аниме: ${focusWords()}" }
+            shot("51.2-release")
+            tap(back, 2_500); need(Section.Home.ready, "главная после страницы аниме", 40_000); shot("51.2-home")
+            tap(back, 1_500); check(device.currentPackageName == PACKAGE && has(By.textContains("Выйти"))) { "нет вопроса о выходе: ${texts().take(12)}" }
+            tap(back, 1_500)
             check(!player().contains("state=PLAYING")) { "прежний плеер ожил: ${player()}; ${texts().take(12)}" }
             stop()
             link("anilibertytv://release/$alias?episode=$ep3")

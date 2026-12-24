@@ -39,6 +39,6 @@ data class PlayerRoute(
     val episodeId: String? = null,
     val startSec: Int = -1,
     val fromBeginning: Boolean = false,
-    /** Открыт с карточки Google TV: Назад закрывает приложение и возвращает на главный экран телевизора. */
-    val exitOnBack: Boolean = false,
+    /** Открыт с карточки Google TV: место на ней могло устареть, а под плеером — страница этого аниме. */
+    val fromTvHome: Boolean = false,
 )
