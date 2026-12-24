@@ -102,11 +102,12 @@ class ReleaseAccountTest {
             if (it.request().url.encodedPath.endsWith(".m3u8")) warmed.incrementAndGet()
             throw IOException("нет сети")
         }.build()
+        val episodes = EpisodeStore(context)
         ReleaseViewModel(
             SavedStateHandle(mapOf("idOrAlias" to "9")), api, progress, ContentRepository(api, disk),
             LibraryRepository(account, session, disk), SyncRepository(context, progress, db.pending(), account, api, session), session,
-            disk, PlaybackWarmup(context, EpisodeStore(context), UiPrefs(context), log, noNet), CoverStore(api, disk),
-            AdsRepository(context, api, noNet, session, log), context,
+            disk, PlaybackWarmup(context, episodes, UiPrefs(context), log, noNet), CoverStore(api, disk),
+            AdsRepository(context, api, noNet, session, log), downloaderOf(context, episodes, api, disk, noNet, log), context,
         )
     }
 

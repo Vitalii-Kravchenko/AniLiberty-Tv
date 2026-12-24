@@ -1,5 +1,7 @@
 package com.anilibertytv.box.feature.release
 
+import kotlinx.coroutines.withContext
+import kotlinx.coroutines.Dispatchers
 import com.anilibertytv.box.core.util.Freshness
 import androidx.lifecycle.SavedStateHandle
 import androidx.lifecycle.ViewModel
@@ -80,6 +82,7 @@ class ReleaseViewModel @Inject constructor(
     private val warmup: com.anilibertytv.box.core.prefetch.PlaybackWarmup,
     private val covers: com.anilibertytv.box.core.data.CoverStore,
     private val ads: com.anilibertytv.box.core.ads.AdsRepository,
+    private val downloader: com.anilibertytv.box.core.prefetch.EpisodeDownloader,
     @dagger.hilt.android.qualifiers.ApplicationContext private val context: android.content.Context,
 ) : ViewModel() {
     private val idOrAlias = savedState.toRoute<ReleaseRoute>().idOrAlias
@@ -248,7 +251,8 @@ class ReleaseViewModel @Inject constructor(
 
     /** Страницу ещё не открывали, но аниме смотрели (с главного экрана ТВ): без сети показываем то, что сохранил плеер. */
     private suspend fun fromPlayer(): ReleaseData? =
-        cache.read(com.anilibertytv.box.core.data.DiskCache.PLAYER_PREFIX + idOrAlias, ReleaseDto.serializer())
+        withContext(Dispatchers.IO) { downloader.store.page(idOrAlias) }?.let { ReleaseData(it.release, it.franchise, it.similar, null) }
+            ?: cache.read(com.anilibertytv.box.core.data.DiskCache.PLAYER_PREFIX + idOrAlias, ReleaseDto.serializer())
             ?.let { ReleaseData(it.value.copy(episodes = PlaybackRules.ordered(it.value.episodes)), null, emptyList(), null) }
 
     /**
@@ -286,7 +290,7 @@ class ReleaseViewModel @Inject constructor(
                     val sorted = r.copy(episodes = PlaybackRules.ordered(r.episodes), members = members.await())
                     ReleaseData(sorted, fr.await(), sim.await().filter { it.id != r.id }, team.await())
                 }
-                cache.write(key, ReleaseSnapshot.serializer(), ReleaseSnapshot(data.release, data.franchise, data.similar))
+                cache.write(key, ReleaseSnapshot.serializer(), ReleaseSnapshot(data.release, data.franchise, data.similar).also { page -> viewModelScope.launch { downloader.refreshPage(page) } })
                 val first = _state.value !is UiState.Content
                 favBefore = null // свежий счётчик уже с учётом нажатий
                 fresh.loaded()

@@ -81,7 +81,8 @@ class EpisodePrefetcher @Inject constructor(
     private val log: AppLog,
 ) {
     // свой поток с низким приоритетом: запись на медленную флеш-память не мешает интерфейсу
-    private val dispatcher = Executors.newSingleThreadExecutor { r ->
+    // Им же пользуется загрузка вручную (EpisodeDownloader): два куска сразу не качаются никогда
+    internal val dispatcher = Executors.newSingleThreadExecutor { r ->
         Thread({ Process.setThreadPriority(Process.THREAD_PRIORITY_BACKGROUND); r.run() }, "prefetch")
     }.asCoroutineDispatcher()
     private val scope = CoroutineScope(SupervisorJob() + dispatcher)
@@ -157,6 +158,12 @@ class EpisodePrefetcher @Inject constructor(
 
     private fun playerFirst(below: Long) = PrefetchRules.playerFirst(wants, loading, positionMs, durationMs, bufferedAheadMs, below)
 
+    /** Аниме, которое сейчас открыто в плеере. */
+    val nowPlaying: Int? get() = session?.release?.id
+
+    /** Плееру сейчас нужен интернет: загрузка вручную ждёт так же, как и «Серии заранее». */
+    fun playerNeedsNetwork(resume: Boolean = false): Boolean = session != null && playerFirst(if (resume) RESUME_AT_MS else PrefetchRules.PAUSE_BELOW_MS)
+
     /** Серию досмотрели до конца: «попробовал и закрыл» уже не про этот случай. */
     fun episodeFinished() {
         finished = true
@@ -168,6 +175,10 @@ class EpisodePrefetcher @Inject constructor(
         job?.cancel()
         job = null
         lastProgressAt = 0
+        // плеер на экране не играет: загрузке вручную его ждать незачем
+        playing = false
+        wants = false
+        loading = false
     }
 
     fun resume() {

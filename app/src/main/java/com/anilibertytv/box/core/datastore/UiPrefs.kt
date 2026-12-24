@@ -111,14 +111,17 @@ enum class HomeRow(@StringRes val label: Int) {
     Recommended(R.string.home_row_recommended),
     Franchises(R.string.home_row_franchises),
     Genres(R.string.home_row_genres),
+    /** Скачанное на приставку: только без интернета и всегда первым, поэтому в настройках его нет (§5.6). */
+    Downloads(R.string.download_title),
     ;
 
     companion object {
         /** «Continue,Latest,-Today,…»: минус — ряд скрыт. Незнакомые пропускаем, новые ряды — в конец. */
         fun decode(raw: String?): List<Pair<HomeRow, Boolean>> {
+            val entries = entries - Downloads
             val saved = raw.orEmpty().split(',').mapNotNull { t ->
                 val hidden = t.startsWith("-")
-                runCatching { valueOf(t.removePrefix("-")) }.getOrNull()?.let { it to !hidden }
+                entries.firstOrNull { it.name == t.removePrefix("-") }?.let { it to !hidden }
             }.distinctBy { it.first }
             return saved + entries.filter { r -> saved.none { it.first == r } }.map { it to true }
         }

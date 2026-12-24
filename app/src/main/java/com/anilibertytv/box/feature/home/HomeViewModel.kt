@@ -117,6 +117,7 @@ class HomeViewModel @Inject constructor(
     private val coverStore: com.anilibertytv.box.core.data.CoverStore,
     private val franchiseCovers: com.anilibertytv.box.core.data.FranchiseCovers,
     private val releaseTexts: com.anilibertytv.box.core.data.ReleaseTexts,
+    downloadLibrary: com.anilibertytv.box.core.prefetch.DownloadLibrary,
     @dagger.hilt.android.qualifiers.ApplicationContext private val context: android.content.Context,
 ) : ViewModel() {
 
@@ -174,6 +175,13 @@ class HomeViewModel @Inject constructor(
     /** «Продолжить просмотр» на этом устройстве (§3.8): из локальных таймкодов, без сети. */
     val continueWatching: StateFlow<List<ContinueItem>> =
         progress.continueWatching.stateIn(viewModelScope, SharingStarted.Eagerly, emptyList())
+
+    /** Скачанное на приставку (§5.6): без интернета — первый ряд главной. */
+    val downloads: StateFlow<List<com.anilibertytv.box.core.prefetch.DownloadGroup>> = downloadLibrary.groups
+        // только скачанное целиком: проценты идущей загрузки главную не пересобирают
+        .map { list -> list.filter { it.complete.isNotEmpty() }.map { it.copy(items = it.complete, bytes = 0) } }
+        .distinctUntilChanged()
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
 
     /** Жанры и описания аниме из «Продолжить просмотр»: в таймкодах их нет. */
     val texts: StateFlow<Map<Int, com.anilibertytv.box.core.data.ReleaseText>> = releaseTexts.texts

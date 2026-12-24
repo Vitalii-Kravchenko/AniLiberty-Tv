@@ -125,6 +125,9 @@ fun SettingsScreen(
     onOverscan: () -> Unit = {},
     onTeam: () -> Unit = {},
     onLogin: () -> Unit = {},
+    onDownloads: () -> Unit = {},
+    /** Открыть сразу этот раздел (из окна «Место под серии занято»). */
+    section: SettingsSection? = null,
     vm: UpdateViewModel = hiltViewModel(),
     root: RootViewModel = hiltViewModel(),
     accountVm: AccountSettingsViewModel = hiltViewModel(),
@@ -176,7 +179,9 @@ fun SettingsScreen(
         network = network,
         networkActions = networkVm,
         storage = storage,
-        storageActions = storageVm,
+        storageActions = remember(storageVm) { object : StorageActions by storageVm { override fun openDownloads() = onDownloads() } },
+        initial = section ?: SettingsSection.entries.first(),
+        focusSection = section != null,
         diag = diag,
         diagActions = diagVm,
     )
@@ -223,6 +228,7 @@ fun SettingsContent(
     storageActions: StorageActions = NoStorageActions,
     diag: DiagState = DiagState(),
     diagActions: DiagActions = NoDiagActions,
+    focusSection: Boolean = false,
 ) {
     var section by rememberSaveable { mutableStateOf(initial) }
     var showNotes by rememberSaveable { mutableStateOf(false) }
@@ -241,6 +247,7 @@ fun SettingsContent(
     OnPageStart(RailItem.Settings) {
         sectionFocus.requestFocusAfterFrame()
     }
+    if (focusSection) LaunchedEffect(Unit) { sectionFocus.requestFocusAfterFrame() }
     OnScreenReturn { if (!backFromTeam) sectionFocus.requestFocusAfterFrame() }
     Row(Modifier.fillMaxSize().padding(start = AppDimens.SafeH, top = AppDimens.SafeV, end = AppDimens.SafeH)) {
         // левая колонка: разделы; фокус на разделе сразу показывает его справа

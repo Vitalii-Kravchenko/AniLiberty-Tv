@@ -40,7 +40,7 @@ internal enum class Section(val label: String, val ready: BySelector) {
     Catalog("Каталог", By.text(Pattern.compile(".*\\d.релиз(а|ов)?"))),
     Schedule("Расписание", By.text("Расписание выхода серий")),
     // гость или вошедший (вкладки)
-    My("Моё", By.text(Pattern.compile("Ваше избранное и история — после входа|Избранное"))),
+    My("Моё", By.text(Pattern.compile("Ваше избранное и история — после входа|Избранное|Загружено"))),
     Genres("Жанры", By.textContains("Франшизы")),
     Settings("Настройки", By.text("Сеть и зеркала")),
     // после входа на этом месте профиль

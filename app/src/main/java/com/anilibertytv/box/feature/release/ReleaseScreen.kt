@@ -1,5 +1,7 @@
 package com.anilibertytv.box.feature.release
 
+import com.anilibertytv.box.feature.download.downloadHint
+import com.anilibertytv.box.feature.download.downloadOf
 import com.anilibertytv.box.feature.update.notesKeys
 import com.anilibertytv.box.feature.update.bottomFade
 import com.anilibertytv.box.feature.update.CloseRow
@@ -721,7 +723,8 @@ private fun Episodes(
     val shown = chunks.getOrElse(range) { chunks.first() }
     Column(modifier) {
         val total = totalFor(r.episodes.size, r.episodesTotal)
-        RowHeader(stringResource(R.string.release_episodes), if (total != null) stringResource(R.string.fmt_of, r.episodes.size.toString(), total.toString()) else Format.episodes(LocalResources.current, r.episodes.size))
+        val count = if (total != null) stringResource(R.string.fmt_of, r.episodes.size.toString(), total.toString()) else Format.episodes(LocalResources.current, r.episodes.size)
+        RowHeader(stringResource(R.string.release_episodes), listOfNotNull(count, downloadHint(r)).joinToString(" · "))
         if (chunks.size > 1) {
             Spacer(Modifier.height(10.dp))
             LazyRow(contentPadding = PaddingValues(horizontal = AppDimens.SafeH), horizontalArrangement = spacedBy(8.dp)) {
@@ -756,6 +759,7 @@ private fun Episodes(
                         chip = Format.episodeChip(LocalResources.current, dur, ep.publishedAt),
                         progress = tc?.let { if (dur > 0) it.positionSec.toFloat() / dur else null },
                         watched = watched,
+                        downloaded = downloadOf(ep.id)?.percent,
                         onClick = { onPlay(ep) },
                         onLongClick = { onMenu(ep) },
                         modifier = entry.item(i).then(focusMod("ep:${ep.id}")),

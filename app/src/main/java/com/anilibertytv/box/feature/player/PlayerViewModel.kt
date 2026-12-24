@@ -1,5 +1,6 @@
 package com.anilibertytv.box.feature.player
 
+import kotlinx.coroutines.withContext
 import com.anilibertytv.box.core.util.Freshness
 import com.anilibertytv.box.core.diag.FrameCounter
 import com.anilibertytv.box.core.util.DeviceProfile
@@ -370,7 +371,7 @@ class PlayerViewModel @Inject constructor(
         suspend fun saved(): ReleaseDto? = listOfNotNull(
             disk.read(key, ReleaseDto.serializer()),
             disk.read(DiskCache.RELEASE_PREFIX + route.release, ReleaseSnapshot.serializer())?.let { Cached(it.value.release, it.savedAt) },
-        ).maxByOrNull { it.savedAt }?.value
+        ).maxByOrNull { it.savedAt }?.value ?: withContext(Dispatchers.IO) { episodeStore.downloads.page(route.release)?.release }
         if (!isOnline(context)) saved()?.let { return it }
         return try {
             api.release(route.release).also { r -> viewModelScope.launch { disk.write(key, ReleaseDto.serializer(), r) } }

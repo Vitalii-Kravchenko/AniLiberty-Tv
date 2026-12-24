@@ -1,5 +1,10 @@
 package com.anilibertytv.box.feature.player
 
+import com.anilibertytv.box.feature.download.PlayerEpisodeMenu
+import com.anilibertytv.box.feature.download.LocalDownloads
+import com.anilibertytv.box.feature.download.downloadText
+import com.anilibertytv.box.feature.download.downloadHint
+import com.anilibertytv.box.feature.download.downloadOf
 import com.anilibertytv.box.core.designsystem.EpisodeStill
 import androidx.compose.ui.draw.drawWithContent
 import kotlinx.coroutines.withContext
@@ -875,12 +880,14 @@ private fun SidePanel(width: Dp, active: Boolean, shown: () -> Float, modifier: 
 private fun PanelRow(
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
+    onLongClick: (() -> Unit)? = null,
     content: @Composable (focused: Boolean) -> Unit,
 ) {
     var focused by remember { mutableStateOf(false) }
     Surface(
         interactionSource = rememberInteractions(),
         onClick = onClick,
+        onLongClick = onLongClick,
         modifier = modifier.fillMaxWidth().onFocusChanged { focused = it.isFocused || it.hasFocus },
         shape = ClickableSurfaceDefaults.shape(RoundedCornerShape(12.dp)),
         scale = ClickableSurfaceDefaults.scale(focusedScale = 1f),
@@ -917,6 +924,11 @@ fun EpisodesPanel(
         }
     }
     val total = totalFor(eps.size, ui.release?.episodesTotal) ?: eps.size
+    var menuFor by remember { mutableStateOf<EpisodeDto?>(null) }
+    val canDownload = LocalDownloads.current != null
+    menuFor?.let { ep ->
+        ui.release?.let { r -> PlayerEpisodeMenu(r, ep, onPlay = { onPick(ep) }, onClose = { menuFor = null }) }
+    }
     SidePanel(420.dp, active, shown, modifier) {
         Column(Modifier.fillMaxSize().padding(top = AppDimens.SafeV + 16.dp)) {
             Row(Modifier.padding(horizontal = 24.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -928,6 +940,9 @@ fun EpisodesPanel(
                         listOfNotNull(ui.release?.name?.main, count).joinToString(" · "),
                         style = AppType.Body, color = AppColors.Muted, maxLines = 1, overflow = TextOverflow.Ellipsis,
                     )
+                    ui.release?.let { downloadHint(it) }?.let {
+                        Text(it.replaceFirstChar(Char::uppercaseChar), style = AppType.Caption, color = AppColors.Faint, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    }
                 }
                 Spacer(Modifier.width(12.dp))
                 AppButton(stringResource(R.string.action_about_release), onOpenRelease, Modifier.focusProperties { canFocus = active })
@@ -942,8 +957,10 @@ fun EpisodesPanel(
                 itemsIndexed(eps, key = { _, e -> e.id }, contentType = { _, _ -> "episode" }) { i, ep ->
                     val tc = ui.timecodes[ep.id]
                     val isCurrent = i == current
+                    val download = downloadOf(ep.id)
                     PanelRow(
                         onClick = { onPick(ep) },
+                        onLongClick = if (canDownload) ({ menuFor = ep }) else null,
                         modifier = Modifier
                             .focusProperties { canFocus = active && ep.hasHls }
                             .then(if (isCurrent) Modifier.focusRequester(currentFocus) else Modifier),
@@ -967,7 +984,7 @@ fun EpisodesPanel(
                             }
                             Spacer(Modifier.width(14.dp))
                             Column(Modifier.weight(1f)) {
-                                val meta = listOfNotNull(stringResource(R.string.episode_n, ep.number), ep.duration?.takeIf { it > 0 }?.let { Format.minutes(res, it) }).joinToString(" · ")
+                                val meta = listOfNotNull(stringResource(R.string.episode_n, ep.number), ep.duration?.takeIf { it > 0 }?.let { Format.minutes(res, it) }, download?.let { downloadText(it) }).joinToString(" · ")
                                 Text(
                                     if (isCurrent) stringResource(R.string.player_now, meta) else meta,
                                     style = if (isCurrent) AppType.Caption.copy(fontWeight = FontWeight.SemiBold) else AppType.Caption,

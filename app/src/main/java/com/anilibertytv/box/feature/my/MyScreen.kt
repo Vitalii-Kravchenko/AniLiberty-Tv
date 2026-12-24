@@ -1,5 +1,8 @@
 package com.anilibertytv.box.feature.my
 
+import com.anilibertytv.box.feature.download.hasDownloads
+import com.anilibertytv.box.feature.download.DownloadsList
+import com.anilibertytv.box.feature.download.DownloadsEmpty
 import com.anilibertytv.box.feature.common.returnFocus
 import com.anilibertytv.box.feature.common.StartOver
 import com.anilibertytv.box.feature.common.keepErrorWhileLoading
@@ -148,7 +151,8 @@ fun MyContent(
     refs: UiState<FavoriteRefs>? = null,
 ) {
     if (signedIn == false) {
-        GuestPlaceholder(actions.login)
+        // скачанное лежит на приставке и гостю видно так же, как и вошедшему (§5.6)
+        if (hasDownloads()) GuestDownloads(actions) else GuestPlaceholder(actions.login)
         return
     }
     val tab = page.tab
@@ -162,9 +166,24 @@ fun MyContent(
     var sheet by remember { mutableStateOf<MySheet?>(null) }
 
     val shownKeys = if (tab == MyTab.History) page.history.items.mapNotNull { it.episode?.release?.id } else page.releases.items.map { it.release.id }
-    val returning = returnFocus(memory, shownKeys.takeIf { signedIn == true }, grid, restore, otherwise = firstTab)
+    // «Загружено» — свой список и своё место в нём; с неё ушли на другую вкладку — фокус уже на вкладках
+    var downloadsSeen by remember { mutableStateOf(false) }
+    val downloadsMemory = rememberFocusMemory<String>()
+    val returning = if (tab == MyTab.Downloads) {
+        LaunchedEffect(Unit) {
+            // вернулись из плеера — фокус на ту же серию ставит сам список
+            if (!downloadsSeen && focusedTab == null && downloadsMemory.value == null) firstTab.requestFocusAfterFrame()
+            downloadsSeen = true
+            lastFocus = null
+        }
+        false
+    } else {
+        LaunchedEffect(Unit) { downloadsMemory.value = null }
+        returnFocus(memory, shownKeys.takeIf { signedIn == true }, grid, restore, otherwise = firstTab, first = !downloadsSeen)
+    }
     OnPageStart(RailItem.My) {
         lastFocus = null
+        downloadsMemory.value = null
         tabs.scrollToItem(0)
         grid.requestScrollToItem(0)
         firstTab.requestFocusAfterFrame()
@@ -188,7 +207,7 @@ fun MyContent(
             }
             // «Фильтры» — у избранного и коллекций. Без сети их всё равно не загрузить — кнопку
             // прячем, чтобы строка не теснилась
-            if (tab != MyTab.History && !offline) {
+            if (tab != MyTab.History && tab != MyTab.Downloads && !offline) {
                 AppButton(
                     stringResource(R.string.my_filters),
                     onClick = { actions.loadRefs(false); sheet = MySheet.Filters },
@@ -229,6 +248,12 @@ fun MyContent(
             }
         }
         Spacer(Modifier.height(4.dp))
+        if (tab == MyTab.Downloads) {
+            DownloadsList(actions.play, actions.openRelease, otherwise = firstTab, enter = false, memory = downloadsMemory) {
+                Box(Modifier.padding(start = 40.dp, top = 32.dp, end = AppDimens.SafeH)) { DownloadsEmpty() }
+            }
+            return@Column
+        }
         val pad = PaddingValues(start = 28.dp, end = AppDimens.SafeH, top = GridDimens.FocusRoom, bottom = AppDimens.SafeV + 24.dp)
         val minCols = gridMinColumns(6)
         val st = if (tab == MyTab.History) page.history else page.releases
@@ -347,6 +372,7 @@ private fun HistoryPoster(h: HistoryItemDto, width: androidx.compose.ui.unit.Dp,
 fun tabName(t: MyTab): String = when (t) {
     MyTab.Favorites -> stringResource(R.string.my_favorites)
     MyTab.History -> stringResource(R.string.my_history)
+    MyTab.Downloads -> stringResource(R.string.download_title)
     else -> collectionName(t.collection!!)
 }
 
@@ -529,6 +555,22 @@ private fun EmptyTab(tab: MyTab) {
             style = AppType.BodyL, color = AppColors.Muted, maxLines = 3, overflow = TextOverflow.Ellipsis,
             modifier = Modifier.widthIn(max = 640.dp),
         )
+    }
+}
+
+/** Гость со скачанными сериями: они, а «Войти» — кнопкой вверху. */
+@Composable
+private fun GuestDownloads(actions: MyActions) {
+    val login = remember { FocusRequester() }
+    val first = remember { FocusRequester() }
+    OnPageStart(RailItem.My) { if (!first.requestFocusAfterFrame()) login.requestFocusAfterFrame() }
+    Column(Modifier.fillMaxSize().padding(top = AppDimens.SafeV + 8.dp)) {
+        Row(Modifier.fillMaxWidth().padding(start = 40.dp, end = AppDimens.SafeH), verticalAlignment = Alignment.CenterVertically) {
+            Text(stringResource(R.string.download_title), style = AppType.H1, maxLines = 1, modifier = Modifier.weight(1f))
+            AppButton(stringResource(R.string.rail_login), onClick = actions.login, icon = AppIcons.User, modifier = Modifier.focusRequester(login))
+        }
+        Spacer(Modifier.height(4.dp))
+        DownloadsList(actions.play, actions.openRelease, otherwise = login, first = first) { DownloadsEmpty() }
     }
 }
 

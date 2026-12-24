@@ -263,6 +263,14 @@ class ReportsSaver : ReportsBase() {
 
 /** Что на диске и что делает загрузчик: строки [что | МБ | аниме: серия=скачано/всего] из журнала. */
 abstract class ReportsDiskBase : ReportsVideo() {
+    private val fill = (1..20).map { "/data/local/tmp/reports-fill-$it" }
+    /** Занять место, оставив [left] МБ: файлами по 1,9 ГБ — больше 32-разрядный fallocate не умеет. */
+    protected fun fill(left: Long) {
+        for (f in fill) { val mb = minOf(freeMb() - left, 1_900L); if (mb < 50) return; sh("fallocate -l ${mb * 1024 * 1024} $f") }
+    }
+    protected fun release() = fill.forEach { sh("rm -f $it") }
+    protected fun freeMb() = sh("df -k /data").trim().lines().last().split(Regex("\\s+"))[3].toLong() / 1024
+
     protected fun traces(): List<String> = sh("logcat -d -v raw -s Prefetch:I").lines().map { it.trim() }.filter { " | " in it }
     protected fun last(): String = traces().lastOrNull() ?: "журнал пуст"
 
@@ -399,14 +407,6 @@ class ReportsPrefetch : ReportsDiskBase() {
 /** «Серии заранее»: лимитная сеть, «попробовал и закрыл», обрыв посреди загрузки, мало места. */
 @RunWith(AndroidJUnit4::class)
 class ReportsDisk : ReportsDiskBase() {
-    private val fill = (1..20).map { "/data/local/tmp/reports-fill-$it" }
-    /** Занять место, оставив [left] МБ: файлами по 1,9 ГБ — больше 32-разрядный fallocate не умеет. */
-    private fun fill(left: Long) {
-        for (f in fill) { val mb = minOf(freeMb() - left, 1_900L); if (mb < 50) return; sh("fallocate -l ${mb * 1024 * 1024} $f") }
-    }
-    private fun release() = fill.forEach { sh("rm -f $it") }
-    private fun freeMb() = sh("df -k /data").trim().lines().last().split(Regex("\\s+"))[3].toLong() / 1024
-
     @Test fun disk() {
         val alias = checkNotNull(args.getString("alias")); val ep3 = checkNotNull(args.getString("ep3"))
         home()
@@ -1463,6 +1463,190 @@ class ReportsHold : ReportsVideo() {
             check(p in 290..420) { "серия с $p с" }
             stop()
             "$card → $p с"
+        }
+    }
+}
+
+/** Загрузка серий вручную (0.9.2): меню, фон, «Загружено», без интернета, обрыв, мало места, удаление. */
+@RunWith(AndroidJUnit4::class)
+class ReportsDownload : ReportsDiskBase() {
+    private fun lines(): List<String> = sh("logcat -d -v raw -s Download:I").lines().map { it.trim() }.filter { " | " in it }
+    private fun lastLine() = lines().lastOrNull() ?: "журнал пуст"
+
+    private fun awaitLine(ms: Long, what: String, from: Int = 0, done: (String) -> Boolean): String {
+        val until = SystemClock.elapsedRealtime() + ms
+        while (SystemClock.elapsedRealtime() < until) {
+            lines().drop(from).firstOrNull(done)?.let { return it }
+            SystemClock.sleep(1_500)
+        }
+        error("$what: не дождались за ${ms / 1000} с; ${lastLine()}")
+    }
+
+    /** Страница аниме, фокус на карточке серии [n]. */
+    private fun card(alias: String, n: String) {
+        link("anilibertytv://release/$alias")
+        need(By.text("В коллекцию"), "страница аниме", 40_000); SystemClock.sleep(2_000)
+        for (i in 0..12) { if ("Эпизод " in focusWords()) break; tap(down, 500) }
+        for (i in 0..14) {
+            val now = Regex("Эпизод (\\d+)").find(focusWords())?.groupValues?.get(1)?.toInt() ?: error("не на серии: ${focusWords()}")
+            if (now == n.toInt()) return
+            tap(if (now < n.toInt()) right else left, 500)
+        }
+        error("не дошли до серии $n: ${focusWords()}")
+    }
+
+    /** Меню серии по долгому OK и пункт в нём. */
+    private fun choose(what: String) {
+        hold(ok, 900)
+        need(By.text(what), "пункт «$what»", 10_000)
+        toRow(what, 8)
+    }
+
+    @Test fun downloads() {
+        val alias = checkNotNull(args.getString("alias"))
+        home()
+        item("63.1", "Долгое OK на серии → «Скачать на приставку»: загрузка пошла, на карточке — проценты") {
+            card(alias, "2")
+            check(texts().any { "удерживайте OK — скачать" in it }) { "нет подсказки: ${texts().take(20)}" }
+            choose("Скачать на приставку"); shot("63.1-menu")
+            tap(ok, 1_500)
+            val toast = texts().firstOrNull { "скачивается" in it }
+            shot("63.1-started")
+            val l = awaitLine(60_000, "первый кусок") { Regex("2=[1-9]\\d*/").containsMatchIn(it) }
+            check(toast != null) { "нет подсказки «скачивается»: ${texts().take(20)}" }
+            check("Эпизод 2" in focusWords()) { "фокус: ${focusWords()}" }
+            "$toast; $l"
+        }
+        item("63.2", "Приложение свернули — загрузка продолжается") {
+            val was = lines().size
+            device.pressHome(); SystemClock.sleep(20_000)
+            val more = lines().drop(was).count { it.startsWith("загрузка") }
+            check(more > 2) { "за 20 с кусков: $more; ${lastLine()}" }
+            "за 20 с — $more кусков; ${lastLine()}"
+        }
+        item("63.3", "Процесс закрыт посреди загрузки: приложение открыли — продолжает, а не начинает заново") {
+            fun got(l: String) = Regex("2=(\\d+)/(\\d+)").find(l)?.groupValues?.get(1)?.toInt() ?: -1
+            val before = got(lastLine())
+            stop(); SystemClock.sleep(2_000)
+            val from = lines().size
+            home()
+            val first = awaitLine(60_000, "продолжение", from) { it.startsWith("загрузка") }
+            check(got(first) > before - 2 && before > 0) { "$before → $first" }
+            "было $before кусков → $first"
+        }
+        item("63.4", "Загрузка идёт, а смотрят другую серию: видео не встаёт") {
+            play(alias, checkNotNull(args.getString("ep3")), 60, "серия")
+            val a = position(); val t0 = SystemClock.elapsedRealtime()
+            SystemClock.sleep(45_000)
+            val b = position(); val wall = (SystemClock.elapsedRealtime() - t0) / 1000
+            check(b - a >= wall - 6) { "видео вставало: за $wall с прошло ${b - a} с" }
+            "за $wall с прошло ${b - a} с; ${lastLine()}"
+        }
+        item("63.5", "«Эпизоды» в плеере: долгое OK — то же меню, серия продолжает идти") {
+            toControl("Эпизоды", right); tap(ok, 2_000)
+            check(has(By.text("Удерживайте OK — скачать"))) { "нет подсказки: ${texts().take(20)}" }
+            tap(down, 600)
+            hold(ok, 900); SystemClock.sleep(800); shot("63.5-menu")
+            check(has(By.text("Скачать на приставку")) && has(By.text("Смотреть"))) { "нет меню: ${texts().takeLast(8)}" }
+            check("Скачать на приставку" in focusWords()) { "фокус: ${focusWords()}" }
+            tap(back, 1_200)
+            check(has(By.text("Удерживайте OK — скачать"))) { "вместе с меню закрылся список: ${texts().take(10)}" }
+            focusOnScreen("после меню")
+        }
+        item("63.6", "Серия скачана целиком") {
+            home()
+            val done = awaitLine(12 * 60_000L, "серия целиком") { it.startsWith("готово: серия 2") }
+            done
+        }
+        item("63.7", "Гость: «Моё» → скачанное видно без входа") {
+            scope.open(Section.My); SystemClock.sleep(2_500)
+            val t = texts()
+            check(t.any { it == "Загружено" } && t.any { "Эпизод 2" in it } && t.any { it == "Войти" }) { "$t" }
+            check("Эпизод 2" in focusWords()) { "фокус: ${focusWords()}" }
+            t.take(12).joinToString(" | ")
+        }
+        item("63.8", "Android стёр кеши приложений: скачанное на месте") {
+            home()
+            val t = storage("63.8-storage")
+            check(t.any { "Загружено" in it } && t.any { "1 эпизод · " in it }) { "$t" }
+            // так Android чистит кеши приложений сам, когда мало места
+            stop(); sh("cmd package trim-caches 99999999999999")
+            val from = lines().size
+            home()
+            val l = awaitLine(30_000, "запуск", from) { it.startsWith("запуск") && "целиком" in it }
+            "${t.filter { "Загружено" in it || " · " in it }.take(4)}; $l"
+        }
+        item("63.9", "Без интернета: первый ряд главной — «Загружено», OK включает серию") {
+            stop(); offline()
+            start(); need(By.textContains("Нет соединения"), "плашка без интернета", 90_000); SystemClock.sleep(2_000)
+            tap(down, 1_500); shot("63.9-home")
+            check(has(By.text("Загружено"))) { "нет ряда: ${texts().take(20)}" }
+            check("1 эпизод" in focusWords()) { "фокус: ${focusWords()}" }
+            tap(ok, 3_000)
+            val a = awaitProgress(-3, 40_000); val b = awaitProgress(a + 15, 60_000)
+            // далеко за буфер: дальше — только с диска
+            toControl("Вперёд", right); repeat(30) { tap(ok, 250) }
+            val c = position(); val d = awaitProgress(c + 10, 60_000)
+            check(d > b + 200) { "перемотка: $b → $c → $d" }
+            "без сети: $a → $b, перемотка на $c → $d с"
+        }
+        item("63.10", "Без интернета: страница аниме открывается с описанием, сериями и картинками") {
+            if (!cut) offline()
+            stop(); link("anilibertytv://release/$alias")
+            need(By.text("В коллекцию"), "страница", 40_000); SystemClock.sleep(3_000)
+            shot("63.10-page")
+            val t = texts()
+            check(t.any { it.length > 80 }) { "нет описания: $t" }
+            for (i in 0..12) { if ("Эпизод " in focusWords()) break; tap(down, 500) }
+            SystemClock.sleep(1_500); shot("63.10-episodes")
+            check("Эпизод" in focusWords()) { "нет серий: ${focusWords()}" }
+            online()
+            "описание: ${t.first { it.length > 80 }.take(60)}…; ${focusWords()}"
+        }
+        item("63.11", "Места нет: серия не ставится, сказано сколько нужно и сколько свободно") {
+            online()
+            try {
+                home(); fill(left = 700)
+                card(alias, "4"); choose("Скачать на приставку"); tap(ok, 2_500)
+                shot("63.11-space")
+                val t = texts().firstOrNull { it.startsWith("Нужно ") }
+                check(t != null && has(By.text("Не хватает места"))) { "нет окна: ${texts().takeLast(12)}" }
+                check("Отмена" in focusWords()) { "фокус: ${focusWords()}" }
+                tap(right, 500); tap(ok, 2_500)
+                check(has(By.text("Загружено")) && has(By.textContains("Страница аниме"))) { "не список: ${texts().take(12)}" }
+                check("Эпизод 2" in focusWords()) { "фокус: ${focusWords()}" }
+                "$t"
+            } finally { release() }
+        }
+        item("63.12", "«Место под серии» занято: вопрос, «Скачать всё равно» ставит серию") {
+            home(); settings(8); SystemClock.sleep(1_500)
+            toRow("Место под серии"); tap(ok, 1_500); tap(down, 600)
+            check("1 ГБ" in focusWords()) { "фокус: ${focusWords()}" }
+            tap(ok, 1_500)
+            // серий больше, чем помещается в 1 ГБ: ставим, пока не спросит
+            var asked: String? = null
+            for (n in 3..7) {
+                card(alias, "$n"); choose("Скачать на приставку"); tap(ok, 2_500)
+                asked = texts().firstOrNull { it.startsWith("Серия займёт") }
+                if (asked != null) { shot("63.12-limit"); break }
+            }
+            check(asked != null) { "не спросил: ${lastLine()}" }
+            check(has(By.text("Открыть настройки")) && has(By.text("Отмена"))) { "кнопки: ${texts().takeLast(8)}" }
+            val from = lines().size
+            for (i in 0..3) { if ("Скачать всё равно" in focusWords()) break; tap(right, 500) }
+            tap(ok, 2_000)
+            "$asked; ${awaitLine(20_000, "в очередь", from) { it.startsWith("в очередь") }}"
+        }
+        item("63.13", "«Удалить все скачанные» с вопросом: на диске ничего не остаётся") {
+            card(alias, "2"); hold(ok, 900)
+            for (i in 0..7) { if ("Удалить все скачанные" in focusWords()) break; tap(down, 450) }
+            tap(ok, 1_500); shot("63.13-question")
+            check(has(By.text("Удалить скачанные серии?")) && "Отмена" in focusWords()) { "${texts().takeLast(8)}; фокус ${focusWords()}" }
+            val from = lines().size
+            tap(right, 500); tap(ok, 2_000)
+            val l = awaitLine(30_000, "удаление", from) { it.startsWith("удалено") && "| 0 МБ |" in it }
+            check("Эпизод 2" in focusWords()) { "фокус: ${focusWords()}" }
+            l
         }
     }
 }

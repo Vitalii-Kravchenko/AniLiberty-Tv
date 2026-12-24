@@ -114,6 +114,14 @@ internal fun EpisodesSection(state: StorageState, actions: StorageActions, now: 
         Spacer(Modifier.height(16.dp))
         LowSpaceCard(off, state, onRecheck = { rechecking[0] = true; actions.load() })
     }
+    SectionHeader(stringResource(R.string.pref_saved))
+    SettingsRow(
+        stringResource(R.string.download_title),
+        stringResource(if (state.saved > 0) R.string.pref_saved_text else R.string.pref_saved_none),
+        RowTrailing.Value(if (state.saved > 0) "${com.anilibertytv.box.core.util.Format.episodes(androidx.compose.ui.platform.LocalResources.current, state.saved)} · ${StorageMath.format(state.savedBytes)}" else "—"),
+        actions::openDownloads,
+        enabled = state.saved > 0,
+    )
     SectionHeader(stringResource(R.string.pref_prefetch))
     val q = "${p.height}p"
     SettingsRow(

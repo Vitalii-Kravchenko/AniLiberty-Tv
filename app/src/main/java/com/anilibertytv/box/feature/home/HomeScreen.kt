@@ -1,5 +1,6 @@
 package com.anilibertytv.box.feature.home
 
+import com.anilibertytv.box.core.prefetch.DownloadGroup
 import com.anilibertytv.box.feature.common.keepErrorWhileLoading
 import com.anilibertytv.box.feature.common.OfflineBadge
 import com.anilibertytv.box.feature.genres.FranchiseCard
@@ -165,6 +166,7 @@ fun HomeScreen(
     splashing: Boolean = false,
     onOpenGenre: (GenreDto) -> Unit = {},
     onOpenFranchise: (String) -> Unit = {},
+    onDownloads: () -> Unit = {},
     viewModel: HomeViewModel = hiltViewModel(),
 ) {
     val state by viewModel.state.collectAsStateWithLifecycle()
@@ -187,6 +189,7 @@ fun HomeScreen(
     // State, а не значение: новый кадр перерисовывает только фон, а не всю главную
     val covers = viewModel.covers.collectAsStateWithLifecycle()
     val texts by viewModel.texts.collectAsStateWithLifecycle()
+    val downloads by viewModel.downloads.collectAsStateWithLifecycle()
     // вернулись на главную (из плеера, с сайта, включили телевизор) — свежий «Продолжить просмотр»
     // аккаунта, не чаще раза в 2 мин, и сама главная, если показана давно
     LifecycleResumeEffect(Unit) {
@@ -218,6 +221,8 @@ fun HomeScreen(
             covers = covers,
             onWantCover = viewModel::wantCover,
             texts = texts,
+            downloads = downloads,
+            onDownloads = onDownloads,
         )
     }
     // Назад на главной — «Выйти?» (§2.1, §4.3); пока поверх заставка — выход сразу, его ловит AppRoot
@@ -255,6 +260,9 @@ fun HomeContent(
     covers: State<Map<Int, CoverEntry>> = NoCovers,
     onWantCover: (Int) -> Unit = {},
     texts: Map<Int, ReleaseText> = emptyMap(),
+    /** Скачанные серии: видны, только когда интернета нет. */
+    downloads: List<DownloadGroup> = emptyList(),
+    onDownloads: () -> Unit = {},
 ) {
     when (val state = state.keepErrorWhileLoading()) {
         UiState.Loading -> HomeSkeleton()
@@ -264,8 +272,9 @@ fun HomeContent(
             stringResource(R.string.home_offline_text),
             onRetry,
             details = state.message,
+            extra = if (downloads.isEmpty()) null else ({ AppButton(stringResource(R.string.download_what), onClick = onDownloads, icon = AppIcons.Download) }),
         )
-        is UiState.Content -> HomeLoaded(state.data, onRetry, continueItems, loginHint, deviceOnly, onOpenRelease, onPlay, onLogin, onHideHint, onPromoShown, onPromoOpened, newEpisodes, rows, favoriteUpdates, onOpenGenre, onOpenFranchise, covers, onWantCover, texts)
+        is UiState.Content -> HomeLoaded(state.data, onRetry, continueItems, loginHint, deviceOnly, onOpenRelease, onPlay, onLogin, onHideHint, onPromoShown, onPromoOpened, newEpisodes, if (state.data.offline && downloads.isNotEmpty()) listOf(HomeRow.Downloads) + rows else rows, favoriteUpdates, onOpenGenre, onOpenFranchise, covers, onWantCover, texts, downloads)
     }
 }
 
@@ -290,6 +299,7 @@ private fun HomeLoaded(
     covers: State<Map<Int, CoverEntry>>,
     onWantCover: (Int) -> Unit,
     texts: Map<Int, ReleaseText>,
+    downloads: List<DownloadGroup>,
 ) {
     val hold = LocalDpadHold.current
     val density = LocalDensity.current
@@ -304,7 +314,7 @@ private fun HomeLoaded(
     // фокус возвращается туда, где был до перехода на релиз или в плеер (§6.5)
     var lastFocus by rememberFocusMemory<String>()
     val res = LocalResources.current
-    fun infoOf(key: String) = cardHero(key, res, data, continueItems, texts, newEpisodes, favoriteUpdates)
+    fun infoOf(key: String) = cardHero(key, res, data, continueItems, texts, newEpisodes, favoriteUpdates, downloads)
     // вернулись — описание той карточки, с которой ушли, с первого же кадра: пока фокус до неё не дошёл, наверху
     // успевал мелькнуть чужой слайд, и экран моргал
     var cardInfo by remember { mutableStateOf(lastFocus?.let(::infoOf)) }
@@ -365,8 +375,8 @@ private fun HomeLoaded(
             }
         }
     }
-    val cards = remember(rows, data, continueItems, newEpisodes, favoriteUpdates, loginHint) {
-        cardKeys(rows, data, continueItems, newEpisodes, favoriteUpdates, loginHint)
+    val cards = remember(rows, data, continueItems, newEpisodes, favoriteUpdates, loginHint, downloads) {
+        cardKeys(rows, data, continueItems, newEpisodes, favoriteUpdates, loginHint, downloads)
     }
     // ряды, которые сейчас собраны
     val rowEntries = remember { HashMap<String, RowEntry>() }
@@ -548,6 +558,15 @@ private fun HomeLoaded(
                                 }
                             }
                         }
+                        HomeRow.Downloads -> {
+                            if (downloads.isNotEmpty()) {
+                                row(rowKey(homeRow), res.getString(R.string.download_title), res.getString(if (large) R.string.home_continue_hold else R.string.home_row_downloads_hint), ::bringRow, rowEntries) { entry ->
+                                    itemsIndexed(downloads, key = { _, d -> d.release.id }) { i, d ->
+                                        DownloadCard(d, onPlay, onOpenRelease, entry.item(i).then(focusMod("d:${d.release.id}")))
+                                    }
+                                }
+                            }
+                        }
                         HomeRow.Latest -> {
                             if (data.latest.isNotEmpty()) {
                                 row(rowKey(homeRow), res.getString(R.string.home_row_latest), res.getString(R.string.home_row_latest_hint), ::bringRow, rowEntries) { entry ->
@@ -697,6 +716,7 @@ private fun cardHero(
     texts: Map<Int, ReleaseText>,
     newEpisodes: List<ReleaseDto>,
     favoriteUpdates: List<ReleaseDto>,
+    downloads: List<DownloadGroup>,
 ): HeroInfo? {
     val id = key.substringAfter(':')
     fun release(list: List<ReleaseDto>, over: Int) = list.firstOrNull { "${it.id}" == id }?.let { heroOf(res, it, res.getString(over), HomeViewModel.backdropOf(it)) }
@@ -707,6 +727,7 @@ private fun cardHero(
         "t" -> release(data.today.map { it.release }, R.string.home_over_today)
         "s" -> release(data.season, R.string.home_over_season)
         "f" -> release(favoriteUpdates, R.string.home_over_favorites)
+        "d" -> release(downloads.map { it.release }, R.string.home_over_downloads)
         "r" -> release(data.recommended, R.string.home_over_recommended)
         "v" -> data.videos.firstOrNull { "${it.id}" == id }?.heroInfo(res)
         "fr" -> data.franchises.firstOrNull { it.id == id }?.heroInfo(res)
@@ -723,6 +744,7 @@ private fun cardKeys(
     newEpisodes: List<ReleaseDto>,
     favoriteUpdates: List<ReleaseDto>,
     loginHint: Boolean,
+    downloads: List<DownloadGroup>,
 ): Map<HomeRow?, List<String>> = buildMap {
     put(null, if (loginHint) listOf("hint:login", "hint:hide") else emptyList())
     rows.forEach { row ->
@@ -739,6 +761,7 @@ private fun cardKeys(
                 HomeRow.Recommended -> data.recommended.map { "r:${it.id}" }
                 HomeRow.Franchises -> data.franchises.map { "fr:${it.id}" }
                 HomeRow.Genres -> data.genres.map { "g:${it.id}" }
+                HomeRow.Downloads -> downloads.map { "d:${it.release.id}" }
             },
         )
     }
@@ -984,6 +1007,29 @@ private fun ContinueCard(c: ContinueItem, onPlay: (PlayerRoute) -> Unit, onOpen:
             onPlay(PlayerRoute(key, c.episodeId, startSec = if (c.isNext) 0 else c.positionSec))
         },
         // страница аниме: описание, другие серии, ♥, оценка
+        onLongClick = { endPress(); onOpen(key) },
+        modifier = modifier,
+    )
+}
+
+/** Аниме со скачанными сериями: OK включает ту, на которой остановились, долгое OK — страница аниме. */
+@Composable
+private fun DownloadCard(d: DownloadGroup, onPlay: (PlayerRoute) -> Unit, onOpen: (String) -> Unit, modifier: Modifier) {
+    val item = d.toPlay() ?: return
+    val ep = item.episode
+    val key = d.release.alias.ifEmpty { d.release.id.toString() }
+    val endPress = LocalEndPress.current
+    val tc = item.timecode?.takeIf { !it.watched && it.positionSec > 0 }
+    EpisodeCard(
+        preview = ImageUrlResolver.resolve(ep.preview?.best()),
+        fallback = ImageUrlResolver.resolve(d.release.poster?.best()),
+        number = ep.number,
+        title = d.release.name.main,
+        subtitle = stringResource(R.string.episode_short, ep.number),
+        chip = listOf(Format.episodes(LocalResources.current, d.complete.size)),
+        progress = tc?.let { if (it.durationSec > 0) it.positionSec.toFloat() / it.durationSec else null },
+        downloaded = 100,
+        onClick = { onPlay(PlayerRoute(key, ep.id, startSec = tc?.positionSec ?: 0)) },
         onLongClick = { endPress(); onOpen(key) },
         modifier = modifier,
     )

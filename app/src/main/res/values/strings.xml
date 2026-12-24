@@ -574,7 +574,7 @@
     <string name="my_title">Моё</string>
     <string name="my_history">История</string>
     <string name="my_guest_title">Ваше избранное и история — после входа</string>
-    <string name="my_guest_text">Войдите в аккаунт AniLiberty: всё, что вы отмечали на сайте, появится здесь, а прогресс будет общим для всех устройств.</string>
+    <string name="my_guest_text">Войдите в аккаунт AniLiberty: всё, что вы отмечали на сайте, появится здесь, а прогресс будет общим для всех устройств. Серии, скачанные на приставку, видны здесь и без входа.</string>
     <string name="my_empty_favorites">В избранном пока пусто. Нажмите ♥ на странице релиза.</string>
     <string name="my_empty_collection">В этой коллекции пока пусто. Добавить релиз можно на его странице.</string>
     <string name="my_empty_history">История пуста: здесь появятся эпизоды, которые вы смотрели.</string>
@@ -975,4 +975,43 @@
     <string name="frames_dropped">потеряно кадров %1$d</string>
     <string name="frames_buffer">буфер %1$d с</string>
     <string name="frames_net">сеть %1$d Мбит/с</string>
+
+    <!-- Загрузка серий вручную (§5.6) -->
+    <string name="download_title">Загружено</string>
+    <string name="download_action">Скачать на приставку</string>
+    <string name="download_cancel">Отменить загрузку</string>
+    <string name="download_remove">Удалить с приставки</string>
+    <string name="download_remove_all">Удалить все скачанные (%1$d)</string>
+    <string name="download_remove_all_title">Удалить скачанные серии?</string>
+    <string name="download_remove_all_text">«%1$s»: серии удалятся с приставки. Место просмотра останется.</string>
+    <string name="download_remove_confirm">Удалить</string>
+    <string name="download_play">Смотреть</string>
+    <string name="download_hint">удерживайте OK — скачать</string>
+    <string name="download_queued">В очереди</string>
+    <string name="download_loading">Скачивается</string>
+    <string name="download_no_network">Нет интернета</string>
+    <string name="download_no_space">Не хватает места</string>
+    <string name="download_metered">Лимитная сеть</string>
+    <string name="download_done">На приставке</string>
+    <string name="download_percent">%1$s · %2$d%%</string>
+    <string name="download_page">Страница аниме</string>
+    <string name="download_empty">Здесь будут серии, скачанные на приставку: их можно смотреть без интернета. На странице аниме удерживайте OK на серии и выберите «Скачать на приставку».</string>
+    <string name="download_space_title">Не хватает места</string>
+    <string name="download_space_text">Нужно %1$s, свободно %2$s. Часть памяти оставлена системе: без неё приставка начнёт тормозить.</string>
+    <string name="download_limit_title">Место под серии занято</string>
+    <string name="download_limit_text">Серия займёт %1$s. В настройках под серии — %2$s, занято %3$s.</string>
+    <string name="download_metered_title">Лимитный интернет</string>
+    <string name="download_metered_text">Серия — это %1$s трафика. Скачать по этой сети?</string>
+    <string name="download_what">Что загружено</string>
+    <string name="download_settings">Открыть настройки</string>
+    <string name="download_anyway">Скачать всё равно</string>
+    <string name="download_started">Эпизод %1$s скачивается</string>
+    <string name="download_started_text">Все загрузки — «Моё» → «Загружено»</string>
+    <string name="download_finished">Эпизод %1$s скачан</string>
+    <string name="home_over_downloads">ЗАГРУЖЕНО НА ПРИСТАВКУ</string>
+    <string name="home_row_downloads_hint">смотреть без интернета · удерживайте OK — страница аниме</string>
+    <string name="pref_saved">Скачано вами</string>
+    <string name="pref_saved_text">Сами не удаляются. Посмотреть и удалить лишнее</string>
+    <string name="pref_saved_none">Пока ничего. Удерживайте OK на серии — «Скачать на приставку»</string>
+    <string name="pref_storage_saved">Скачано вами %1$s</string>
 </resources>

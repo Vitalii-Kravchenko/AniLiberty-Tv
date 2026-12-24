@@ -1,5 +1,9 @@
 package com.anilibertytv.box.feature.episodes
 
+import com.anilibertytv.box.feature.download.downloadHint
+import com.anilibertytv.box.feature.download.downloadOf
+import kotlinx.coroutines.withContext
+import kotlinx.coroutines.Dispatchers
 import com.anilibertytv.box.feature.common.returnFocus
 import com.anilibertytv.box.feature.common.StartOver
 import androidx.lifecycle.compose.LifecycleResumeEffect
@@ -120,6 +124,7 @@ class EpisodesViewModel @Inject constructor(
     private val session: SessionRepository,
     private val sync: SyncRepository,
     private val disk: DiskCache,
+    private val downloads: com.anilibertytv.box.core.prefetch.DownloadStore,
     @ApplicationContext private val context: Context,
 ) : ViewModel() {
     val signedIn: StateFlow<Boolean> = session.session
@@ -176,6 +181,7 @@ class EpisodesViewModel @Inject constructor(
             if (_state.value !is UiState.Content) {
                 val page = disk.read(DiskCache.RELEASE_PREFIX + idOrAlias, ReleaseSnapshot.serializer())
                 val saved = page?.value?.release ?: disk.read(DiskCache.PLAYER_PREFIX + idOrAlias, ReleaseDto.serializer())?.value
+                    ?: withContext(Dispatchers.IO) { downloads.page(idOrAlias)?.release }
                 if (saved != null) {
                     _state.value = UiState.Content(saved.copy(episodes = PlaybackRules.ordered(saved.episodes)))
                     page?.let { fresh.loaded(it.savedAt) }
@@ -336,7 +342,7 @@ fun EpisodesContent(
                             Spacer(Modifier.height(4.dp))
                             val total = totalFor(released.size, r.episodesTotal)
                             val count = if (total != null) stringResource(R.string.fmt_of, released.size.toString(), total.toString()) else Format.episodes(res, released.size)
-                            Text("${r.name.main} · $count", style = AppType.BodyL, color = AppColors.Muted, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                            Text(listOfNotNull(r.name.main, count, downloadHint(r)).joinToString(" · "), style = AppType.BodyL, color = AppColors.Muted, maxLines = 2, overflow = TextOverflow.Ellipsis)
                             Spacer(Modifier.height(14.dp))
                             FlowRow(
                                 horizontalArrangement = Arrangement.spacedBy(10.dp),
@@ -389,6 +395,7 @@ fun EpisodesContent(
                                     chip = Format.episodeChip(res, dur, ep.publishedAt),
                                     progress = tc?.let { if (dur > 0 && !watched) it.positionSec.toFloat() / dur else null },
                                     watched = watched,
+                                    downloaded = downloadOf(ep.id)?.percent,
                                     width = cardW,
                                     onClick = { onPlay(PlayerRoute(r.alias.ifEmpty { r.id.toString() }, ep.id)) },
                                     onLongClick = { menuFor = ep },

@@ -49,6 +49,7 @@ jobs:
           - { name: "Стили заставки", class: ReportsSaver, profile: tv_1080p, scale: "1.0" }
           # «Серии заранее» включаются, когда на диске есть место на две серии сверх запаса системы
           - { name: "Серии заранее", class: ReportsPrefetch, profile: tv_1080p, scale: "1.0", disk: "24G" }
+          - { name: "Загрузка серий вручную", class: ReportsDownload, profile: tv_1080p, scale: "1.0", disk: "24G" }
           - { name: "Мало места, лимитная сеть", class: ReportsDisk, profile: tv_1080p, scale: "1.0", disk: "24G" }
           - { name: "Зеркала, медленный интернет", class: ReportsNetwork, profile: tv_1080p, scale: "1.0", disk: "24G" }
           - { name: "Окно обновления", class: ReportsUpdate, profile: tv_1080p, scale: "1.0" }

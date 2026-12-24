@@ -95,6 +95,7 @@ class MyPagesTest {
         return MyViewModel(
             saved, account, library,
             SyncRepository(context, progress, db.pending(), account, AniLibertyApi(client, mirrors), session), progress, session, disk,
+            com.anilibertytv.box.core.prefetch.DownloadStore(context),
         )
     }
     private val shown get() = vm.page.value.releases.items.map { it.release.id }

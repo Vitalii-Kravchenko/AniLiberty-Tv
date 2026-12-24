@@ -282,7 +282,8 @@ abstract class ReportsBase {
         inst.uiAutomation.dropShellPermissionIdentity()
     }
 
-    private var cut = false
+    protected var cut = false
+        private set
     protected fun offline() { cut = true; network(false) }
     protected fun online() { cut = false; network(true) }
 }

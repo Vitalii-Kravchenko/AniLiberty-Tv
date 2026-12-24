@@ -304,6 +304,8 @@ fun EpisodeCard(
     width: Dp = EpisodeCardW,
     fallback: String? = null,
     number: String? = null,
+    /** Серия скачана или скачивается (§5.6): null — нет, 100 — целиком на приставке. */
+    downloaded: Int? = null,
 ) {
     val shape = RoundedCornerShape(AppDimens.RadiusCard)
     val interaction = rememberInteractions()
@@ -337,6 +339,7 @@ fun EpisodeCard(
                 if (chip.isNotEmpty()) {
                     ImageChip(chip, Modifier.align(Alignment.BottomEnd).padding(start = 8.dp, end = 8.dp, bottom = 10.dp), maxWidth = width - 16.dp)
                 }
+                if (downloaded != null) DownloadBadge(downloaded, Modifier.align(Alignment.TopEnd).padding(8.dp))
                 if (progress != null) ProgressLine(progress, Modifier.align(Alignment.BottomCenter))
             }
         }
@@ -356,6 +359,23 @@ fun EpisodeCard(
             maxLines = 1,
             overflow = TextOverflow.Ellipsis,
         )
+    }
+}
+
+/** Значок «на приставке»: у недокачанной серии рядом — сколько процентов уже есть. */
+@Composable
+fun DownloadBadge(percent: Int, modifier: Modifier = Modifier) {
+    val label = stringResource(if (percent >= 100) R.string.download_done else R.string.download_loading)
+    Row(
+        modifier.height(22.dp).clip(CircleShape).background(Color.Black.copy(alpha = 0.72f)).padding(horizontal = if (percent >= 100) 4.dp else 8.dp)
+            .semantics { contentDescription = label },
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Icon(AppIcons.Download, contentDescription = null, tint = if (percent >= 100) AppColors.Success else AppColors.Text, modifier = Modifier.size(14.dp))
+        if (percent < 100) {
+            Spacer(Modifier.width(5.dp))
+            Text("$percent%", style = AppType.Caption.copy(fontWeight = FontWeight.SemiBold, fontSize = badgeSp(12f, 1.15f)), color = AppColors.Text, maxLines = 1, softWrap = false)
+        }
     }
 }
 

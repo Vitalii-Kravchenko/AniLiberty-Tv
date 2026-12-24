@@ -50,6 +50,8 @@ class AniLibertyApp : Application(), SingletonImageLoader.Factory {
     @Inject lateinit var frames: FrameCounter
     @Inject lateinit var ads: dagger.Lazy<com.anilibertytv.box.core.ads.AdsRepository>
     @Inject lateinit var prefetcher: dagger.Lazy<com.anilibertytv.box.core.prefetch.EpisodePrefetcher>
+    @Inject lateinit var downloader: dagger.Lazy<com.anilibertytv.box.core.prefetch.EpisodeDownloader>
+    @Inject lateinit var downloads: dagger.Lazy<com.anilibertytv.box.core.prefetch.DownloadStore>
     @Inject lateinit var content: ContentRepository
 
     override fun attachBaseContext(base: Context) = super.attachBaseContext(AppLocale.wrap(base))
@@ -71,6 +73,8 @@ class AniLibertyApp : Application(), SingletonImageLoader.Factory {
         // «Серии заранее» (§5.5): давно не смотренное и обрывки — при запуске и раз в сутки
         prefetcher.get().cleanupSoon()
         com.anilibertytv.box.core.prefetch.PrefetchCleanupWorker.schedule(this)
+        // скачанное вручную (§5.6): проверить и докачать то, что не успело
+        downloader.get().resumeSoon()
         channel.get().start()
         logCompilation()
         // реклама (§7.6): есть ли она сейчас — к первой серии ответ уже готов
@@ -114,7 +118,11 @@ class AniLibertyApp : Application(), SingletonImageLoader.Factory {
      * crossfade по умолчанию включён, но экраны выключают его в «Упрощённых» анимациях (rememberImageRequest).
      */
     override fun newImageLoader(context: PlatformContext): ImageLoader = ImageLoader.Builder(context)
-        .components { add(OkHttpNetworkFetcherFactory(callFactory = { okHttp })) }
+        .components {
+            // картинки скачанных аниме — из их папки (§5.6), раньше сети и общего кеша
+            add(com.anilibertytv.box.core.prefetch.DownloadedImages { downloads.get() })
+            add(OkHttpNetworkFetcherFactory(callFactory = { okHttp }))
+        }
         .apply {
             if (DeviceProfile.of(context).weak) {
                 allowRgb565(true)

@@ -1,5 +1,8 @@
 package com.anilibertytv.box.feature.common
 
+import com.anilibertytv.box.feature.download.downloadText
+import com.anilibertytv.box.feature.download.downloadOf
+import com.anilibertytv.box.feature.download.DownloadMenuRows
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -61,9 +64,11 @@ fun EpisodeMenu(
 ) {
     var confirm by remember { mutableStateOf(false) }
     val focus = remember { FocusRequester() }
+    val download = downloadOf(episode.id)
     val subtitle = listOfNotNull(
         episode.name?.takeIf { it.isNotBlank() },
         if (watched) stringResource(R.string.episode_menu_watched) else null,
+        download?.let { downloadText(it) },
     ).joinToString(" · ").ifEmpty { null }
     SideSheet(
         title = stringResource(R.string.episode_n, episode.number),
@@ -81,6 +86,8 @@ fun EpisodeMenu(
             { actions.setWatched(episode, !watched); onClose() },
             Modifier.focusRequester(focus),
         )
+        // скачать или удалить с приставки (§5.6)
+        DownloadMenuRows(release, episode, onClose)
         if (hasProgress) MenuRow(AppIcons.History, stringResource(R.string.episode_menu_remove), { actions.remove(episode); onClose() })
         MenuRow(AppIcons.Refresh, stringResource(R.string.episode_menu_reset), { confirm = true }, tint = AppColors.BrandSoft)
         LaunchedEffect(Unit) { focus.requestFocusAfterFrame() }
@@ -98,7 +105,7 @@ fun EpisodeMenu(
 }
 
 @Composable
-private fun MenuRow(icon: ImageVector, title: String, onClick: () -> Unit, modifier: Modifier = Modifier, tint: Color? = null) {
+internal fun MenuRow(icon: ImageVector, title: String, onClick: () -> Unit, modifier: Modifier = Modifier, tint: Color? = null) {
     Surface(
         interactionSource = rememberInteractions(),
         onClick = onClick,

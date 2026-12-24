@@ -55,6 +55,8 @@ enum class MyTab(val collection: CollectionType? = null) {
     Postponed(CollectionType.Postponed),
     Abandoned(CollectionType.Abandoned),
     History,
+    /** Серии, скачанные на приставку (§5.6): с сервером не связана. */
+    Downloads,
 }
 
 /** Постер «Моё»: релиз и то, что зритель в нём видел. */
@@ -85,6 +87,7 @@ class MyViewModel @Inject constructor(
     progress: ProgressRepository,
     session: SessionRepository,
     private val disk: DiskCache,
+    downloads: com.anilibertytv.box.core.prefetch.DownloadStore,
 ) : ViewModel() {
 
     val signedIn: StateFlow<Boolean?> = session.session
@@ -125,12 +128,13 @@ class MyViewModel @Inject constructor(
         .stateIn(viewModelScope, SharingStarted.Eagerly, null)
 
     /** Счётчики на вкладках: из ID в памяти, без запросов. */
-    val counts: StateFlow<Map<MyTab, Int>> = combine(library.favorites, library.collections) { favs, cols ->
+    val counts: StateFlow<Map<MyTab, Int>> = combine(library.favorites, library.collections, downloads.releases) { favs, cols, saved ->
         val byType = cols.values.groupingBy { it }.eachCount()
         MyTab.entries.mapNotNull { t ->
             when {
                 t == MyTab.Favorites -> t to favs.size
                 t.collection != null -> t to (byType[t.collection] ?: 0)
+                t == MyTab.Downloads -> t to saved.sumOf { it.episodes.size }
                 else -> null
             }
         }.toMap()
@@ -193,7 +197,7 @@ class MyViewModel @Inject constructor(
 
     val page: StateFlow<MyPage> = combine(_tab, signedIn) { t, user -> t to user }
         .flatMapLatest { (t, user) ->
-            if (user != true) {
+            if (user != true || t == MyTab.Downloads) {
                 kotlinx.coroutines.flow.flowOf(MyPage(t))
             } else if (t == MyTab.History) {
                 // место с этой приставки новее ответа сервера — показываем и открываем его
@@ -332,6 +336,7 @@ class MyViewModel @Inject constructor(
 
     private fun refreshIfStale() {
         val t = _tab.value
+        if (t == MyTab.Downloads) return
         if (!stale.remove(t)) return
         if (t != MyTab.History) { pagers[t]?.reread(); return }
         rereading?.cancel()

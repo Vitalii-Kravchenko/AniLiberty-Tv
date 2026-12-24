@@ -194,6 +194,9 @@ data class StorageState(
     val loaded: Boolean = false,
     val clearing: Boolean = false,
     val prefetch: PrefetchUi = PrefetchUi(),
+    /** Скачано вручную (§5.6): сколько серий и байт. */
+    val saved: Int = 0,
+    val savedBytes: Long = 0,
 )
 
 interface StorageActions {
@@ -204,6 +207,8 @@ interface StorageActions {
     fun setPrefetchLimit(bytes: Long?) {}
     fun removeAnime(id: Int) {}
     fun clearEpisodes() {}
+    /** «Загружено»: список скачанного вручную. */
+    fun openDownloads() {}
 }
 
 object NoStorageActions : StorageActions
@@ -235,7 +240,7 @@ class StorageViewModel @Inject constructor(
                 runCatching { okHttp.cache?.evictAll() }
             }
             val downloaded = withContext(Dispatchers.IO) { episodes.load() }
-            disk.clear(keep = downloaded.flatMap { listOf(it.alias, it.id.toString()) })
+            disk.clear(keep = downloaded.flatMap { listOf(it.alias, it.id.toString()) } + episodes.downloads.load().flatMap { listOf(it.alias, it.id.toString()) })
             _state.value = measure()
         }
     }
@@ -284,6 +289,7 @@ class StorageViewModel @Inject constructor(
         }
         StorageState(
             total = fs.totalBytes, free = fs.availableBytes, cache = cache, episodes = space.ours, loaded = true,
+            saved = episodes.downloads.load().sumOf { it.episodes.size }, savedBytes = episodes.downloads.totalBytes() + episodes.downloads.imageBytes(),
             prefetch = PrefetchUi(
                 mode = settings.mode, manual = settings.manualLimit, limit = space.limit, available = space.available,
                 perEpisode = space.perEpisode, height = height, capacity = space.capacity, items = items, used = space.ours,
@@ -311,7 +317,7 @@ internal fun StoragePane(state: StorageState, actions: StorageActions) {
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun StorageBar(state: StorageState) {
-    val bar = StorageMath.bar(state.total, state.free, state.cache + state.episodes)
+    val bar = StorageMath.bar(state.total, state.free, state.cache + state.episodes + state.savedBytes)
     Column(
         Modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp)).background(AppColors.Surface)
             .border(1.dp, AppColors.Border, RoundedCornerShape(14.dp)).padding(horizontal = 18.dp, vertical = 14.dp),
@@ -324,7 +330,7 @@ private fun StorageBar(state: StorageState) {
         Row(Modifier.fillMaxWidth().height(12.dp).clip(RoundedCornerShape(6.dp)).background(FreeColor)) {
             if (state.loaded && state.total > 0) {
                 listOf(
-                    bar.system to SystemColor, state.episodes to AppColors.Brand, state.cache to CacheColor,
+                    bar.system to SystemColor, state.savedBytes to AppColors.Success, state.episodes to AppColors.Brand, state.cache to CacheColor,
                 ).forEach { (v, c) -> if (v > 0) Box(Modifier.weight(v.toFloat()).fillMaxHeight().background(c)) }
                 if (bar.reserve > 0) Hatch(Modifier.weight(bar.reserve.toFloat()).fillMaxHeight())
                 if (bar.free > 0) Spacer(Modifier.weight(bar.free.toFloat()))
@@ -334,6 +340,7 @@ private fun StorageBar(state: StorageState) {
         if (state.loaded) {
             FlowRow(horizontalArrangement = Arrangement.spacedBy(16.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                 Legend(stringResource(R.string.pref_storage_system, StorageMath.format(bar.system))) { Swatch(SystemColor) }
+                if (state.savedBytes > 0) Legend(stringResource(R.string.pref_storage_saved, StorageMath.format(state.savedBytes))) { Swatch(AppColors.Success) }
                 if (state.episodes > 0) Legend(stringResource(R.string.pref_storage_episodes, StorageMath.format(state.episodes))) { Swatch(AppColors.Brand) }
                 Legend(stringResource(R.string.pref_storage_cache, StorageMath.format(state.cache))) { Swatch(CacheColor) }
                 Legend(stringResource(R.string.pref_storage_reserve, StorageMath.format(bar.reserve))) { Hatch(Modifier.size(10.dp).clip(RoundedCornerShape(3.dp))) }

@@ -1,5 +1,9 @@
 package com.anilibertytv.box
 
+import okhttp3.OkHttpClient
+import com.anilibertytv.box.core.diag.AppLog
+import com.anilibertytv.box.core.prefetch.EpisodeStore
+import com.anilibertytv.box.core.prefetch.DownloadLibrary
 import android.app.Application
 import android.os.Looper
 import androidx.room.Room
@@ -132,7 +136,8 @@ class StaleScreensTest {
 
     private fun home() = HomeViewModel(
         api, progress, prefs, session, SyncRepository(context, progress, db.pending(), account, api, session), library, account, disk,
-        CoverStore(api, disk), FranchiseCovers(api, disk), com.anilibertytv.box.core.data.ReleaseTexts(api, disk), context,
+        CoverStore(api, disk), FranchiseCovers(api, disk), com.anilibertytv.box.core.data.ReleaseTexts(api, disk),
+        DownloadLibrary(downloaderOf(context, EpisodeStore(context), api, disk, OkHttpClient(), AppLog(context)), progress), context,
     ).also { lastHome = it }
     private val HomeViewModel.data get() = (state.value as? UiState.Content)?.data
 

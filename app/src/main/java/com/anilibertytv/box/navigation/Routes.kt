@@ -25,6 +25,12 @@ import kotlinx.serialization.Serializable
 /** Релизы жанра. */
 @Serializable data class GenreRoute(val id: Int, val name: String)
 
+/** Скачанные серии (§5.6) — отдельным экраном: из окон о месте, «Памяти и кэша» и с главной без интернета. */
+@Serializable data object DownloadsRoute
+
+/** Настройки, открытые сразу на «Памяти и кэше». */
+@Serializable data object StorageSettingsRoute
+
 /** Франшиза: все части по порядку. */
 @Serializable data class FranchiseRoute(val id: String)
 

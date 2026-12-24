@@ -128,7 +128,7 @@ private const val SITE_RETRY_MAX = 10
 
 /** Экран ошибки (§4.15): иконка, заголовок, пояснение и «Повторить» с фокусом; вернулась сеть или ожил сайт — повторит сам. */
 @Composable
-fun ErrorState(title: String, text: String, onRetry: () -> Unit, details: String? = null) {
+fun ErrorState(title: String, text: String, onRetry: () -> Unit, details: String? = null, extra: (@Composable () -> Unit)? = null) {
     val siteDown = retryAndTellSiteDown(details, onRetry)
     val focus = remember { FocusRequester() }
     LaunchedEffect(Unit) { runCatching { focus.requestFocus() } }
@@ -147,6 +147,7 @@ fun ErrorState(title: String, text: String, onRetry: () -> Unit, details: String
         val report = com.anilibertytv.box.feature.report.LocalReportProblem.current
         androidx.compose.foundation.layout.FlowRow(horizontalArrangement = androidx.compose.foundation.layout.Arrangement.spacedBy(12.dp), verticalArrangement = androidx.compose.foundation.layout.Arrangement.spacedBy(12.dp)) {
             AppButton(stringResource(R.string.action_retry), onClick = onRetry, icon = AppIcons.Refresh, primary = true, modifier = Modifier.focusRequester(focus))
+            extra?.invoke()
             if (report != null) AppButton(stringResource(R.string.report_title), onClick = report, icon = AppIcons.Alert)
         }
     }

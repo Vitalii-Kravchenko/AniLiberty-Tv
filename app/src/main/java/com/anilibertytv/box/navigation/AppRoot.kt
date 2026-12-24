@@ -1,5 +1,11 @@
 package com.anilibertytv.box.navigation
 
+import com.anilibertytv.box.feature.settings.SettingsSection
+import com.anilibertytv.box.feature.download.DownloadsScreen
+import com.anilibertytv.box.feature.download.DownloadDialogs
+import com.anilibertytv.box.feature.download.DownloadNote
+import com.anilibertytv.box.feature.download.LocalDownloads
+import com.anilibertytv.box.feature.download.DownloadsViewModel
 import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.animation.AnimatedVisibility
@@ -139,6 +145,7 @@ fun AppRoot(
     root: RootViewModel = hiltViewModel(),
     saverVm: ScreensaverViewModel = hiltViewModel(),
     reportVm: ReportViewModel = hiltViewModel(),
+    downloadsVm: DownloadsViewModel = hiltViewModel(),
 ) {
     val nav = rememberNavController()
     // одна и та же функция на всё время: иначе смена значения перерисовала бы всё дерево
@@ -292,7 +299,7 @@ fun AppRoot(
             }
         },
     ) {
-      CompositionLocalProvider(LocalPageStart provides pageStart, LocalLibraryMarks provides marks, LocalReportProblem provides openReport) {
+      CompositionLocalProvider(LocalPageStart provides pageStart, LocalLibraryMarks provides marks, LocalReportProblem provides openReport, LocalDownloads provides downloadsVm) {
         AppScaffold(
             selected = selected,
             onSelect = { item ->
@@ -369,6 +376,7 @@ fun AppRoot(
                         splashing = splashing,
                         onOpenGenre = { g -> nav.navigate(GenreRoute(g.id, g.name)) },
                         onOpenFranchise = { nav.navigate(FranchiseRoute(it)) },
+                        onDownloads = { nav.navigate(DownloadsRoute) },
                     )
                 }
                 screen<LoginRoute>(nav) {
@@ -442,7 +450,16 @@ fun AppRoot(
                         onOpenFranchise = { nav.navigate(FranchiseRoute(it)) },
                     )
                 }
-                screen<SettingsRoute>(nav) { SettingsScreen(onOverscan = { calibrating = true }, onTeam = { nav.navigate(TeamRoute) }, onLogin = { nav.navigate(LoginRoute) }) }
+                screen<SettingsRoute>(nav) { SettingsScreen(onOverscan = { calibrating = true }, onTeam = { nav.navigate(TeamRoute) }, onLogin = { nav.navigate(LoginRoute) }, onDownloads = { nav.navigate(DownloadsRoute) }) }
+                screen<StorageSettingsRoute>(nav) {
+                    SettingsScreen(
+                        onOverscan = { calibrating = true }, onTeam = { nav.navigate(TeamRoute) }, onLogin = { nav.navigate(LoginRoute) },
+                        onDownloads = { nav.navigate(DownloadsRoute) { launchSingleTop = true } }, section = SettingsSection.Storage,
+                    )
+                }
+                screen<DownloadsRoute>(nav) {
+                    DownloadsScreen(onPlay = { nav.navigate(it) }, onOpenRelease = { nav.navigate(ReleaseRoute(it)) }, onBack = { nav.popBackStack() })
+                }
             }
         }
       }
@@ -482,6 +499,27 @@ fun AppRoot(
             onDone = { saveFailed = false },
             modifier = Modifier.align(Alignment.BottomEnd),
         )
+        // серию поставили на загрузку или она скачана (§5.6); в плеере это видно в «Эпизодах»
+        var downloadNote by remember { mutableStateOf<DownloadNote?>(null) }
+        var downloadNoteOn by remember { mutableStateOf(false) }
+        LaunchedEffect(Unit) { downloadsVm.notes.collect { downloadNote = it; downloadNoteOn = true } }
+        val note = downloadNote
+        HintToast(
+            shown = downloadNoteOn && !fullScreen,
+            title = when (note) {
+                is DownloadNote.Started -> stringResource(R.string.download_started, note.number)
+                is DownloadNote.Finished -> stringResource(R.string.download_finished, note.number)
+                null -> ""
+            },
+            text = when (note) {
+                is DownloadNote.Finished -> note.name
+                else -> stringResource(R.string.download_started_text)
+            },
+            icon = if (note is DownloadNote.Finished) AppIcons.Check else AppIcons.Download,
+            tint = if (note is DownloadNote.Finished) AppColors.Success else AppColors.Info,
+            onDone = { downloadNoteOn = false },
+            modifier = Modifier.align(Alignment.BottomEnd),
+        )
         // «Анимации: Авто» стали «Упрощёнными»: приставка не успевала (§3.5 п.10)
         val slowNotice by root.slowNotice.collectAsStateWithLifecycle()
         HintToast(
@@ -507,6 +545,8 @@ fun AppRoot(
         // страница аниме — цвета фона: она дальше проявляется так же, как при обычном переходе
         if (linkCover || link != null) Box(Modifier.fillMaxSize().background(if (linkCover || link is LinkTarget.Player) Color.Black else AppColors.Bg))
     }
+
+    DownloadDialogs(downloadsVm, onDownloads = { nav.navigate(DownloadsRoute) { launchSingleTop = true } }, onSettings = { nav.navigate(StorageSettingsRoute) { launchSingleTop = true } })
 
     // отчёт о проблеме (§6.8); после падения спрашиваем, когда заставка ушла и плеер не открыт
     val reportStep by reportVm.step.collectAsStateWithLifecycle()

@@ -46,6 +46,7 @@ class EpisodesOfflineTest {
     private val context = ApplicationProvider.getApplicationContext<Application>()
     private val disk = DiskCache(context)
     private val db = Room.inMemoryDatabaseBuilder(context, ProgressDatabase::class.java).allowMainThreadQueries().build()
+    private val downloads = com.anilibertytv.box.core.prefetch.DownloadStore(context)
     private var calls = 0
     @Volatile private var online = false
 
@@ -67,7 +68,7 @@ class EpisodesOfflineTest {
         val api = AniLibertyApi(client, mirrors)
         val progress = progressOf(db, viewers = session.viewer)
         val sync = SyncRepository(context, progress, db.pending(), account, api, session)
-        return EpisodesViewModel(SavedStateHandle(mapOf("idOrAlias" to "alias")), api, progress, session, sync, disk, context)
+        return EpisodesViewModel(SavedStateHandle(mapOf("idOrAlias" to "alias")), api, progress, session, sync, disk, downloads, context)
     }
 
     private val saved = ReleaseDto(id = 9, alias = "alias", episodes = listOf(EpisodeDto(id = "a", ordinal = 1.0), EpisodeDto(id = "b", ordinal = 2.0)))
@@ -81,7 +82,7 @@ class EpisodesOfflineTest {
     }
 
     @Before fun clean() = runBlocking { disk.clear() }
-    @After fun close() = db.finish()
+    @After fun close() { db.finish(); downloads.cache.release() }
 
     private fun until(what: String, block: () -> Boolean) {
         val end = System.currentTimeMillis() + 8_000
@@ -110,6 +111,16 @@ class EpisodesOfflineTest {
         runBlocking { disk.write(DiskCache.PLAYER_PREFIX + "alias", ReleaseDto.serializer(), saved) }
         val vm = vm()
         until("сохранённый список") { vm.ids == listOf("a", "b") }
+    }
+
+    /** «Картинки и данные» очистили, а серия скачана вручную: её страница лежит отдельно (§5.6). */
+    @Test fun listComesFromDownloads() {
+        downloads.update { listOf(com.anilibertytv.box.core.prefetch.DownloadedRelease(9, "alias", "Аниме", episodes = listOf(com.anilibertytv.box.core.prefetch.DownloadedEpisode("a", "1", 720, "https://x/1/720/a.m3u8")))) }
+        downloads.savePage(ReleaseSnapshot(saved))
+        val vm = vm()
+        until("сохранённый список") { vm.ids == listOf("a", "b") }
+        downloads.removeEpisode("a")
+        assertEquals(null, downloads.page("alias"))
     }
 
     @Test fun nothingSavedIsAnError() {

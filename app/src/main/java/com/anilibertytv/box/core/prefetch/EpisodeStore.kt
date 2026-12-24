@@ -10,17 +10,7 @@ import androidx.datastore.preferences.core.intPreferencesKey
 import androidx.datastore.preferences.core.longPreferencesKey
 import androidx.datastore.preferences.core.stringPreferencesKey
 import androidx.media3.common.util.UnstableApi
-import androidx.media3.database.StandaloneDatabaseProvider
 import androidx.media3.datasource.DataSource
-import androidx.media3.datasource.ByteArrayDataSource
-import androidx.media3.datasource.DataSourceUtil
-import androidx.media3.datasource.DataSpec
-import androidx.media3.datasource.cache.CacheDataSource
-import androidx.media3.datasource.cache.CacheWriter
-import androidx.media3.datasource.cache.CacheKeyFactory
-import androidx.media3.datasource.cache.ContentMetadata
-import androidx.media3.datasource.cache.NoOpCacheEvictor
-import androidx.media3.datasource.cache.SimpleCache
 import com.anilibertytv.box.BuildConfig
 import com.anilibertytv.box.core.datastore.appPrefs
 import com.anilibertytv.box.core.datastore.save
@@ -89,8 +79,13 @@ data class SpaceInfo(
  */
 @OptIn(UnstableApi::class)
 @Singleton
-class EpisodeStore @Inject constructor(@ApplicationContext private val context: Context) {
-    private val dir = File(context.cacheDir, "episodes")
+class EpisodeStore @Inject constructor(
+    @ApplicationContext context: Context,
+    /** Скачанное вручную (§5.6): играет раньше всего остального и второй раз не качается. */
+    val downloads: DownloadStore,
+) : SegmentCache(context, File(context.cacheDir, "episodes")) {
+    constructor(context: Context) : this(context, DownloadStore(context))
+
     private val indexFile = File(context.filesDir, "prefetch/index.json")
     private val lock = Any()
     private val clock = BoxClock(context)
@@ -98,60 +93,29 @@ class EpisodeStore @Inject constructor(@ApplicationContext private val context: 
     /** Время просмотра для списка [all]: часы приставки могли отстать ([BoxClock]). */
     fun now(all: List<CachedRelease>): Long = clock.stamp(System.currentTimeMillis()) { all.maxOfOrNull { it.lastWatchedMs } ?: 0L }
 
-    /** Создаётся при первом обращении: запуск приложения кеш серий не задерживает. */
-    val cache: SimpleCache by lazy { SimpleCache(dir, NoOpCacheEvictor(), StandaloneDatabaseProvider(context)) }
-
-    /** Ключ сегмента — адрес без подписи и параметров (§5.5). */
-    val keys = CacheKeyFactory { spec -> spec.key ?: HlsPlaylist.key(spec.uri.toString()) }
-
     private val _releases = MutableStateFlow<List<CachedRelease>>(emptyList())
     val releases: StateFlow<List<CachedRelease>> = _releases.asStateFlow()
     private var loaded = false
 
     /**
-     * Источник для плеера: что уже на диске — с диска, остальное из сети. Сам плеер в кеш не
-     * пишет: место занимает только загрузчик, по правилам и в пределах лимита.
+     * Источник для плеера: скачанное вручную, потом «Серии заранее», остальное из сети. Сам плеер в кеш
+     * не пишет: место занимают только загрузчики, по правилам и в пределах лимита.
+     *
+     * Откуда читать, решаем при каждом открытии: плеер держит источник всю серию, а загрузка могла
+     * начаться посреди неё и забрать куски из «Серий заранее».
      */
-    fun playerSource(upstream: DataSource.Factory): DataSource.Factory = CacheDataSource.Factory()
-        .setCache(cache)
-        .setCacheKeyFactory(keys)
-        .setUpstreamDataSourceFactory(upstream)
-        .setCacheWriteDataSinkFactory(null)
-        .setFlags(CacheDataSource.FLAG_IGNORE_CACHE_ON_ERROR)
+    fun playerSource(upstream: DataSource.Factory): DataSource.Factory {
+        val own = reading(upstream)
+        val both by lazy { downloads.reading(own) }
+        return DataSource.Factory { LateDataSource { (if (downloads.any()) both else own).createDataSource() } }
+    }
 
     // ── плейлист серии ──
-
-    /**
-     * Плейлист лежит рядом с сегментами, в папке серии, и удаляется вместе с ними. Без него скачанная
-     * серия без интернета не открывалась: сегменты на диске, а их список — только в сети.
-     */
-    fun savePlaylist(url: String, text: String) {
-        val key = HlsPlaylist.key(url)
-        if (isComplete(key)) return
-        runCatching {
-            val source = CacheDataSource(cache, ByteArrayDataSource(text.encodeToByteArray()))
-            CacheWriter(source, DataSpec.Builder().setUri(url).setKey(key).build(), null, null).cache()
-        }
-    }
 
     /** Есть ли на диске серия, которой принадлежит этот плейлист. */
     fun has(playlistUrl: String): Boolean = HlsPlaylist.folder(playlistUrl).let { f -> load().any { r -> r.episodes.any { it.folder == f } } }
 
-    fun savedPlaylist(url: String): String? {
-        val key = HlsPlaylist.key(url)
-        if (!isComplete(key)) return null
-        return runCatching {
-            val source = cacheOnly.createDataSource()
-            try {
-                source.open(DataSpec.Builder().setUri(url).setKey(key).build())
-                DataSourceUtil.readToEnd(source).decodeToString()
-            } finally {
-                source.close()
-            }
-        }.getOrNull()
-    }
-
-    private val cacheOnly get() = CacheDataSource.Factory().setCache(cache).setCacheKeyFactory(keys).setCacheWriteDataSinkFactory(null)
+    fun savedPlaylist(url: String): String? = downloads.savedPlaylist(url) ?: readPlaylist(url)
 
     /** Плейлист для плеера: из сети, а не вышло — сохранённый вместе с серией. */
     fun playlistSource(net: DataSource): DataSource = PlaylistSource(net, ::savedPlaylist)
@@ -179,32 +143,19 @@ class EpisodeStore @Inject constructor(@ApplicationContext private val context: 
 
     // ── байты на диске ──
 
-    /** Сегмент целиком на диске. */
-    fun isComplete(key: String): Boolean {
-        val length = ContentMetadata.getContentLength(cache.getContentMetadata(key))
-        return length > 0 && cache.isCached(key, 0, length)
-    }
+    /** Сегмент целиком на диске: здесь или среди скачанного вручную. */
+    fun isComplete(key: String): Boolean = downloads.isComplete(key) || holds(key)
 
     /** Качество (высота), в котором серия уже скачана целиком; по списку, без чтения самого кеша. */
-    fun completeHeight(episodeId: String): Int? =
-        load().firstNotNullOfOrNull { r -> r.episodes.firstOrNull { it.episodeId == episodeId && it.complete }?.height }
+    fun completeHeight(episodeId: String): Int? = downloads.completeHeight(episodeId)
+        ?: load().firstNotNullOfOrNull { r -> r.episodes.firstOrNull { it.episodeId == episodeId && it.complete }?.height }
 
     /** Без сети выбирать не из чего: качество, в котором серии на диске больше всего, пусть и не вся. */
     fun offlineHeight(episodeId: String): Int? = completeHeight(episodeId)
-        ?: load().flatMap { it.episodes }.filter { it.episodeId == episodeId }.maxByOrNull { bytes(it.folder) }?.height
-
-    private fun isVideo(key: String) = !key.endsWith(".m3u8")
-
-    /** Сколько сегментов папки серии уже целиком на диске. */
-    fun completeSegments(folder: String): Int = cache.keys.count { it.startsWith(folder) && isVideo(it) && isComplete(it) }
-
-    /** Видео серии на диске; плейлист не в счёт: остался он один — серии нет. */
-    fun bytes(folder: String): Long = cache.keys.filter { it.startsWith(folder) && isVideo(it) }.sumOf { cache.getCachedBytes(it, 0, Long.MAX_VALUE) }
+        ?: (load().flatMap { it.episodes }.filter { it.episodeId == episodeId }.map { it.height to bytes(it.folder) } + listOfNotNull(downloads.part(episodeId)))
+            .maxByOrNull { it.second }?.first
 
     fun bytes(r: CachedRelease): Long = r.episodes.sumOf { bytes(it.folder) }
-
-    /** Всё, что занимают серии (без чтения кеша, если он ещё не создан и папки нет). */
-    fun totalBytes(): Long = if (!dir.exists()) 0 else cache.cacheSpace
 
     /** Сборка для эмулятора: что сейчас на диске — в журнал, его читает проверка по отчётам (ReportsCheck). */
     fun trace(what: String) {
@@ -213,10 +164,6 @@ class EpisodeStore @Inject constructor(@ApplicationContext private val context: 
             "${r.alias}: " + r.episodes.joinToString { e -> "${e.number}=${completeSegments(e.folder)}/${e.segments}${if (e.complete) " целиком" else ""} (${e.height}p, ${android.net.Uri.parse(e.folder).host})" }
         }
         Log.i("Prefetch", "$what | ${totalBytes() / 1_000_000} МБ | $list")
-    }
-
-    fun removeFolder(folder: String) {
-        cache.keys.filter { it.startsWith(folder) }.forEach { runCatching { cache.removeResource(it) } }
     }
 
     fun removeRelease(id: Int) {
@@ -242,15 +189,13 @@ class EpisodeStore @Inject constructor(@ApplicationContext private val context: 
      * Память кончается — Android сам стирает кеш приложений и никому об этом не говорит. Кеш Media3
      * узнаёт, только когда читает стёртый кусок, и до тех пор считает его скачанным: в «Памяти и кэше»
      * оставалась серия «0 %, 0 МБ», а «Авто» держалось качества, которого на диске уже нет. Забываем
-     * стёртые куски; серия, от которой ничего не осталось, уходит из списка, неполная — уже не «целиком».
+     * стёртые куски ([forgetLost]); серия, от которой ничего не осталось, уходит из списка, неполная — уже не «целиком».
      * То же после пропажи питания: файлы есть, но записаны не до конца (у стёртого файла длина 0).
      */
     fun dropLost() {
         val list = load()
         if (list.isEmpty()) return
-        cache.keys.toList().forEach { key ->
-            cache.getCachedSpans(key).filter { s -> s.file?.let { it.length() != s.length } == true }.forEach { runCatching { cache.removeSpan(it) } }
-        }
+        forgetLost()
         if (list.onDisk() != list) update { it.onDisk() }
     }
 
