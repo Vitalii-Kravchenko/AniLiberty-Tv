@@ -1543,7 +1543,7 @@ class ReportsDownload : ReportsDiskBase() {
             "за $wall с прошло ${b - a} с; ${lastLine()}"
         }
         item("63.5", "«Эпизоды» в плеере: долгое OK — то же меню, серия продолжает идти") {
-            toControl("Эпизоды", right); tap(ok, 2_000)
+            toControl("Эпизоды", left); tap(ok, 2_000)
             check(has(By.text("Удерживайте OK — скачать"))) { "нет подсказки: ${texts().take(20)}" }
             tap(down, 600)
             hold(ok, 900); SystemClock.sleep(800); shot("63.5-menu")
@@ -1579,7 +1579,9 @@ class ReportsDownload : ReportsDiskBase() {
         item("63.9", "Без интернета: первый ряд главной — «Загружено», OK включает серию") {
             stop(); offline()
             start(); need(By.textContains("Нет соединения"), "плашка без интернета", 90_000); SystemClock.sleep(2_000)
-            tap(down, 1_500); shot("63.9-home")
+            // между баннером и рядом у гостя — плашка «Войдите»
+            for (i in 0..3) { tap(down, 1_000); if ("1 эпизод" in focusWords()) break }
+            shot("63.9-home")
             check(has(By.text("Загружено"))) { "нет ряда: ${texts().take(20)}" }
             check("1 эпизод" in focusWords()) { "фокус: ${focusWords()}" }
             tap(ok, 3_000)

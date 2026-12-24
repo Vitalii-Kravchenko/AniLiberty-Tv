@@ -76,7 +76,8 @@ val LocalDownloads = staticCompositionLocalOf<Downloads?> { null }
 fun downloadOf(id: String): EpisodeDownload? {
     val downloads = LocalDownloads.current ?: return null
     val flow = remember(downloads, id) { downloads.states.map { it[id] }.distinctUntilChanged() }
-    val state by flow.collectAsState(downloads.states.value[id])
+    val first = remember(downloads, id) { downloads.states.value[id] } // верное значение уже в первом кадре
+    val state by flow.collectAsState(first)
     return state
 }
 
@@ -85,7 +86,8 @@ fun downloadOf(id: String): EpisodeDownload? {
 fun hasDownloads(): Boolean {
     val downloads = LocalDownloads.current ?: return false
     val flow = remember(downloads) { downloads.states.map { it.isNotEmpty() }.distinctUntilChanged() }
-    val any by flow.collectAsState(downloads.states.value.isNotEmpty())
+    val first = remember(downloads) { downloads.states.value.isNotEmpty() }
+    val any by flow.collectAsState(first)
     return any
 }
 
@@ -127,7 +129,8 @@ fun DownloadMenuRows(release: ReleaseDto, episode: EpisodeDto, onClose: () -> Un
         { onClose(); downloads.remove(listOf(episode.id)) },
         modifier,
     )
-    val all = downloads.states.value.filterValues { it.releaseId == d.releaseId }.keys.toList()
+    val states by downloads.states.collectAsState()
+    val all = states.filterValues { it.releaseId == d.releaseId }.keys.toList()
     var confirm by remember { mutableStateOf(false) }
     if (all.size > 1) MenuRow(AppIcons.Trash, stringResource(R.string.download_remove_all, all.size), { confirm = true })
     if (confirm) {
@@ -236,7 +239,8 @@ class DownloadsViewModel @Inject constructor(private val downloader: EpisodeDown
 @Composable
 fun DownloadDialogs(vm: DownloadsViewModel, onDownloads: () -> Unit, onSettings: () -> Unit) {
     val dialog by vm.dialog.collectAsStateWithLifecycle()
-    dialog?.let { DownloadDialogContent(it, hasDownloads = vm.states.value.isNotEmpty(), vm::agree, vm::dismiss, onDownloads, onSettings) }
+    val states by vm.states.collectAsStateWithLifecycle()
+    dialog?.let { DownloadDialogContent(it, hasDownloads = states.isNotEmpty(), vm::agree, vm::dismiss, onDownloads, onSettings) }
 }
 
 @OptIn(ExperimentalLayoutApi::class)
