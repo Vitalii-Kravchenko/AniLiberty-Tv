@@ -1,5 +1,12 @@
 package com.anilibertytv.box
 
+import com.anilibertytv.box.feature.download.DownloadsEmpty
+import com.anilibertytv.box.feature.download.DownloadsContent
+import com.anilibertytv.box.core.prefetch.EpisodeDownload
+import com.anilibertytv.box.core.prefetch.DownloadPhase
+import com.anilibertytv.box.core.prefetch.DownloadItem
+import com.anilibertytv.box.core.prefetch.DownloadGroup
+import com.anilibertytv.shared.model.EpisodeDto
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.focusable
@@ -354,6 +361,15 @@ class RandomOkTest {
         MyContent(
             true, MyPage(tab, releases = PagedState(list.map { it.toMy(null, flagNew = false) }, total = n, end = true), history = PagedState(history, total = n, end = true)),
             emptyMap(), sort, period, actions, offline, status, filter, refs,
+            downloads = { otherwise, memory ->
+                // серии докачиваются и удаляются под фокусом
+                val groups = many.take(rev % 4).mapIndexed { g, r ->
+                    DownloadGroup(r, (1..(rev + g) % 5 + 1).map { i ->
+                        DownloadItem(EpisodeDto(id = "d${r.id}-$i", ordinal = i.toDouble()), 720, EpisodeDownload(r.id, 100, if (i % 2 == 0) DownloadPhase.Loading else DownloadPhase.Done))
+                    }, 1_000_000_000L)
+                }
+                if (groups.isEmpty()) DownloadsEmpty() else DownloadsContent(groups, {}, {}, otherwise, enter = false, memory = memory)
+            },
         )
     }
     @Test fun my() = walk { My() }

@@ -219,7 +219,7 @@ class HomeViewModel @Inject constructor(
     /** Видимые ряды главной в выбранном порядке (§7.5). */
     val rows: StateFlow<List<HomeRow>> = prefs.ui.map { u -> u.homeRows.filter { it.second }.map { it.first } }
         .distinctUntilChanged()
-        .stateIn(viewModelScope, SharingStarted.Eagerly, HomeRow.entries)
+        .stateIn(viewModelScope, SharingStarted.Eagerly, HomeRow.entries - HomeRow.Downloads)
 
     private suspend fun projectPromos() = prefs.ui.first().projectPromos
 

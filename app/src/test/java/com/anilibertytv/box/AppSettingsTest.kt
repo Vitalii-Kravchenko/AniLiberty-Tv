@@ -353,12 +353,14 @@ class AppSettingsTest {
     }
 
     @Test fun homeRowsCodec() {
-        assertEquals(HomeRow.entries.map { it to true }, HomeRow.decode(null))
+        assertEquals((HomeRow.entries - HomeRow.Downloads).map { it to true }, HomeRow.decode(null))
+        // скачанное — не ряд из настроек: только без интернета и всегда первым
+        assertEquals(HomeRow.decode(null), HomeRow.decode("-Downloads"))
         val rows = HomeRow.decode("Today,-Latest,Unknown,Today")
         // свои ряды первыми, неизвестный и повтор пропущены, остальные — в конец видимыми
         assertEquals(HomeRow.Today to true, rows[0])
         assertEquals(HomeRow.Latest to false, rows[1])
-        assertEquals(HomeRow.entries.size, rows.size)
+        assertEquals(HomeRow.entries.size - 1, rows.size)
         assertEquals(rows, HomeRow.decode(HomeRow.encode(rows)))
     }
 }

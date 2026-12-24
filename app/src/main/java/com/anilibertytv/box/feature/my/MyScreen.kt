@@ -1,5 +1,6 @@
 package com.anilibertytv.box.feature.my
 
+import com.anilibertytv.box.core.designsystem.FocusMemory
 import com.anilibertytv.box.feature.download.hasDownloads
 import com.anilibertytv.box.feature.download.DownloadsList
 import com.anilibertytv.box.feature.download.DownloadsEmpty
@@ -149,6 +150,12 @@ fun MyContent(
     status: HistoryStatus? = null,
     filter: FavoriteFilter = FavoriteFilter(),
     refs: UiState<FavoriteRefs>? = null,
+    /** Вкладка «Загружено»: свой список со своей моделью. */
+    downloads: @Composable (otherwise: FocusRequester, memory: FocusMemory<String>) -> Unit = { otherwise, seen ->
+        DownloadsList(actions.play, actions.openRelease, otherwise = otherwise, enter = false, memory = seen) {
+            Box(Modifier.padding(start = 40.dp, top = 32.dp, end = AppDimens.SafeH)) { DownloadsEmpty() }
+        }
+    },
 ) {
     if (signedIn == false) {
         // скачанное лежит на приставке и гостю видно так же, как и вошедшему (§5.6)
@@ -249,9 +256,7 @@ fun MyContent(
         }
         Spacer(Modifier.height(4.dp))
         if (tab == MyTab.Downloads) {
-            DownloadsList(actions.play, actions.openRelease, otherwise = firstTab, enter = false, memory = downloadsMemory) {
-                Box(Modifier.padding(start = 40.dp, top = 32.dp, end = AppDimens.SafeH)) { DownloadsEmpty() }
-            }
+            downloads(firstTab, downloadsMemory)
             return@Column
         }
         val pad = PaddingValues(start = 28.dp, end = AppDimens.SafeH, top = GridDimens.FocusRoom, bottom = AppDimens.SafeV + 24.dp)

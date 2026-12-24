@@ -274,7 +274,7 @@ fun HomeContent(
             details = state.message,
             extra = if (downloads.isEmpty()) null else ({ AppButton(stringResource(R.string.download_what), onClick = onDownloads, icon = AppIcons.Download) }),
         )
-        is UiState.Content -> HomeLoaded(state.data, onRetry, continueItems, loginHint, deviceOnly, onOpenRelease, onPlay, onLogin, onHideHint, onPromoShown, onPromoOpened, newEpisodes, if (state.data.offline && downloads.isNotEmpty()) listOf(HomeRow.Downloads) + rows else rows, favoriteUpdates, onOpenGenre, onOpenFranchise, covers, onWantCover, texts, downloads)
+        is UiState.Content -> HomeLoaded(state.data, onRetry, continueItems, loginHint, deviceOnly, onOpenRelease, onPlay, onLogin, onHideHint, onPromoShown, onPromoOpened, newEpisodes, if (state.data.offline && downloads.isNotEmpty()) listOf(HomeRow.Downloads) + (rows - HomeRow.Downloads) else rows - HomeRow.Downloads, favoriteUpdates, onOpenGenre, onOpenFranchise, covers, onWantCover, texts, downloads)
     }
 }
 

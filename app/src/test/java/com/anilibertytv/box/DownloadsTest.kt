@@ -244,7 +244,7 @@ class DownloadsTest {
         val calls = mutableListOf<PlayerRoute>()
         show(Fake()) {
             AppScaffold(RailItem.Home, {}) {
-                HomeContent(UiState.Content(Samples.home.copy(offline = true)), Samples.continueItems, loginHint = false, onRetry = {}, onPlay = { calls += it }, downloads = groups.take(1))
+                HomeContent(UiState.Content(Samples.home.copy(offline = true)), Samples.continueItems, loginHint = false, onRetry = {}, onPlay = { calls += it }, rows = com.anilibertytv.box.core.datastore.HomeRow.entries, downloads = groups.take(1))
             }
         }
         assertTrue(exists("Загружено"))
