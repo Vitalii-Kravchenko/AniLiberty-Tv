@@ -1359,8 +1359,12 @@ class ReportsHold : ReportsVideo() {
         return w
     }
 
-    /** Управление плеера погасло: теперь «Назад» закрывает плеер, а не его. */
-    private fun alone() { check(device.wait(Until.gone(controls), 20_000)) { "управление не гаснет: ${texts().take(8)}" }; SystemClock.sleep(1_000) }
+    /** Управление погасло, и «Назад» показал его снова: следующий «Назад» закрывает плеер. */
+    private fun leaveReady() {
+        check(device.wait(Until.gone(controls), 20_000)) { "управление не гаснет: ${texts().take(8)}" }
+        tap(back, 1_000)
+        check(has(controls)) { "«Назад» не показал управление: ${texts().take(8)}" }
+    }
 
     /** «Назад» и подряд снимки экрана, на одном листе: видно, что мелькает, пока экран возвращается. */
     private fun backFrames(name: String): String {
@@ -1430,12 +1434,10 @@ class ReportsHold : ReportsVideo() {
             toRow(); val card = focusWords()
             holdAndLook(ok, 1_500); onPage()
             tap(ok, 6_000); awaitProgress(290, 60_000)
-            alone(); tap(back, 3_000)
-            if (!has(page)) tap(back, 3_000)
-            onPage()
+            leaveReady(); tap(back, 3_000); onPage()
             val first = backFrames("62.7-from-page"); SystemClock.sleep(2_000)
             check(focusWords().substringAfter(" / ") == card.substringAfter(" / ")) { "со страницы: было «$card», стало «${focusWords()}»" }
-            tap(ok, 6_000); awaitProgress(290, 60_000); alone()
+            tap(ok, 6_000); awaitProgress(290, 60_000); leaveReady()
             val player = backFrames("62.7-from-player"); SystemClock.sleep(2_000)
             check(focusWords().substringAfter(" / ") == card.substringAfter(" / ")) { "из плеера: было «$card», стало «${focusWords()}»" }
             "со страницы: $first; из плеера: $player"
