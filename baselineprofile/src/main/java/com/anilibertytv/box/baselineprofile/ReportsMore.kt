@@ -569,27 +569,24 @@ class ReportsNetwork : ReportsDiskBase() {
                 val a = position(); val app = appBytes(); val device = deviceBytes()
                 val rate = speed(110_000)
                 val mine = appBytes()?.let { b -> app?.let { b - it } }
-                log("58.1 | приложение ${mine?.div(1_000_000)} МБ, всё устройство ${(deviceBytes() - device) / 1_000_000} МБ")
+                log("58.1 | с $a с: приложение ${mine?.div(1_000_000)} МБ, всё устройство ${(deviceBytes() - device) / 1_000_000} МБ")
                 // эмулятор в это время может обновлять свои приложения: считаем только наше
                 return (mine?.let { it * 8 / 1000.0 / 110_000 } ?: rate) to position() - a
             }
+            // со страницы — и то же место той же серии по ссылке: от сцены к сцене битрейт меняется в полтора раза
             play(alias, ep3, 200, "серия")
+            SystemClock.sleep(20_000)
+            stop()
+            link("anilibertytv://release/$alias")
+            need(By.textStartsWith("Продолжить"), "кнопка «Продолжить»", 60_000)
+            SystemClock.sleep(3_000)
+            check("Продолжить" in focusWords()) { "фокус: ${focusWords()}" }
+            tap(ok, 3_000)
+            val at = awaitProgress(-3, 60_000)
+            val page = watch()
+            play(alias, ep3, at, "серия")
             val direct = watch()
-            fun fromPage(): Pair<Double, Int> {
-                stop()
-                link("anilibertytv://release/$alias")
-                need(By.textStartsWith("Продолжить"), "кнопка «Продолжить»", 60_000)
-                SystemClock.sleep(3_000)
-                check("Продолжить" in focusWords()) { "фокус: ${focusWords()}" }
-                tap(ok, 3_000)
-                awaitProgress(-3, 60_000)
-                return watch()
-            }
-            var page = fromPage()
-            // своих байт система не говорит — в счёт попадает и то, что качает сам эмулятор. Лишнее от приложения
-            // было бы и во второй раз
-            if (appBytes() == null && page.first >= direct.first * 1.4) { log("58.1 | со страницы %.1f Мбит/с — ещё раз".format(page.first)); page = fromPage() }
-            val text = "по ссылке %.1f Мбит/с (${direct.second} с серии), со страницы %.1f Мбит/с (${page.second} с)".format(direct.first, page.first)
+            val text = "с $at с: со страницы %.1f Мбит/с (${page.second} с серии), по ссылке %.1f Мбит/с (${direct.second} с)".format(page.first, direct.first)
             check(direct.second > 90 && page.second > 90) { "серия стояла: $text" }
             check(page.first < direct.first * 1.4) { "лишнее: $text" }
             text

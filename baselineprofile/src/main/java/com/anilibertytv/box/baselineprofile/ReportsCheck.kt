@@ -232,8 +232,19 @@ abstract class ReportsBase {
     private val uid by lazy { Regex("uid:(\\d+)").find(sh("pm list packages -U $PACKAGE"))?.groupValues?.get(1) }
 
     /** Сколько байт пришло самому приложению: эмулятор и сам качает обновления. null — система не говорит. */
-    protected fun appBytes(): Long? = sh("dumpsys netstats").substringAfter("mAppUidStatsMap", "").lines()
-        .map { it.trim().split(Regex("\\s+")) }.firstOrNull { it.size >= 5 && it[0] == uid }?.get(1)?.toLongOrNull()
+    protected fun appBytes(): Long? {
+        sh("dumpsys netstats").substringAfter("mAppUidStatsMap", "").lines()
+            .map { it.trim().split(Regex("\\s+")) }.firstOrNull { it.size >= 5 && it[0] == uid }?.get(1)?.toLongOrNull()?.let { return it }
+        // Android 14 таблицу не печатает — складываем историю по приложениям
+        var ours = false; var section = false; var sum = 0L; var seen = false
+        sh("dumpsys netstats --poll detail").lines().forEach { l ->
+            if (l.startsWith("UID stats")) section = true else if (l.isNotEmpty() && !l[0].isWhitespace()) section = false
+            if (!section) return@forEach
+            if ("uid=" in l) ours = Regex("uid=(\\d+) .*tag=0x0\\b").find(l)?.groupValues?.get(1) == uid
+            else if (ours) Regex("\\brb=(\\d+)").find(l)?.let { sum += it.groupValues[1].toLong(); seen = true }
+        }
+        return sum.takeIf { seen }
+    }
 
     /** Сеть по умолчанию; null — сети нет. */
     private fun network(): String? = sh("dumpsys connectivity").lineSequence().firstOrNull { "Active default network" in it }
