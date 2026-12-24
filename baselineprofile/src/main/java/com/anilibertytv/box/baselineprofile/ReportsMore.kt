@@ -1095,9 +1095,15 @@ class ReportsThumbs : ReportsVideo() {
             val b = dropped()
             val s = series(far.map { (side, n) -> side to n + 3 })
             shot("61.3-player")
-            "$s; за это время потеряно кадров видео: ${b - a}; ${sh("logcat -d -v raw -s AppLog:I").lines().lastOrNull { "миниатюры" in it }.orEmpty()}"
+            "$s; за это время потеряно кадров видео: ${b - a}"
         }
         item("61.4", "После перемоток серия идёт") { "${awaitProgress(position(), 30_000)} с" }
+        item("61.5", "Сколько это стоило: кадров, времени, трафика, памяти") {
+            // итог пишется, когда плеер закрывают
+            for (n in 1..3) { if (has(By.text("В коллекцию"))) break; tap(back, 2_500) }
+            SystemClock.sleep(2_000)
+            checkNotNull(sh("logcat -d -v raw -s AppLog:I").lines().lastOrNull { "миниатюры:" in it }) { "итога в журнале нет" }
+        }
     }
 }
 
