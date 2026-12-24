@@ -61,6 +61,9 @@ internal object FrameRateMath {
     /** Почти: один лишний кадр раз в 20+ с — рывков уже не видно, гасить экран ради этого не стоит. */
     private const val CLOSE = 0.002f
 
+    /** С этой частоты меню листается плавно, а лишнее обновление экрана (8 мс и меньше) в серии не видно. */
+    private const val SMOOTH = 100f
+
     /**
      * Частота кадров по интервалам между ними (мкс). Интервалы должны идти ровно (80% у медианы),
      * иначе — пропуски или переход, ждём следующую выборку. Результат привязан к стандартной частоте.
@@ -116,7 +119,7 @@ internal object FrameRateMath {
      * видно. На 24–60 Гц «почти» заметно: 24 к/с на 23,976 Гц раз в 42 с теряют целый кадр, 29,97 к/с на 60 Гц
      * раз в 17 с сбиваются на 17 мс, — поэтому ищем точную частоту (29,97 или 59,94).
      */
-    fun settled(refresh: Float, fps: Float): Boolean = fits(refresh, fps, if (refresh >= 100f) CLOSE else EXACT)
+    fun settled(refresh: Float, fps: Float): Boolean = fits(refresh, fps, if (refresh >= SMOOTH) CLOSE else EXACT)
 
     /**
      * Режим экрана для [fps] или null — менять ничего не нужно (текущий уже подходит) или нечем.
@@ -125,12 +128,20 @@ internal object FrameRateMath {
      * деталей не убирает. В одном разрешении порядок такой (решение автора проекта): родная частота аниме,
      * затем кратные ей точно, затем почти — каждый раз с наибольшей. Для 23,976 к/с: 23,976 → 119,88 → 120 Гц,
      * для 24 к/с: 24 → 120 → 119,88 Гц.
+     *
+     * [smooth] — частота для всего приложения, а не для одной серии: сначала от 100 Гц, 119,88 → 120 → 23,976 → 24.
+     * Серия идёт на них так же ровно, а меню и каталог на 23,976 Гц листались бы рывками. Разрешение ради этого
+     * не уменьшаем: 4K с 23,976 Гц остаётся, даже если в Full HD есть 120.
      */
-    fun best(modes: List<Mode>, current: Mode, fps: Float): Mode? {
-        if (settled(current.refresh, fps)) return null
+    fun best(modes: List<Mode>, current: Mode, fps: Float, smooth: Boolean = false): Mode? {
+        if (settled(current.refresh, fps) && (!smooth || current.refresh >= SMOOTH)) return null
         val sizes = modes.filter { it.sameSize(current) || it.smaller(current) }.groupBy { it.width to it.height }
         for (size in sizes.keys.sortedByDescending { it.first * it.second }) {
-            sizes.getValue(size).filter { abs(it.refresh - fps) / fps <= EXACT }.minByOrNull { abs(it.refresh - fps) }?.let { return it }
+            if (smooth) for (tolerance in floatArrayOf(EXACT, CLOSE)) {
+                sizes.getValue(size).filter { it.refresh >= SMOOTH && fits(it.refresh, fps, tolerance) }.maxByOrNull { it.refresh }?.let { return it }
+            }
+            sizes.getValue(size).filter { abs(it.refresh - fps) / fps <= EXACT }.minByOrNull { abs(it.refresh - fps) }
+                ?.let { m -> return m.takeIf { it.id != current.id } }
             for (tolerance in floatArrayOf(EXACT, CLOSE)) {
                 sizes.getValue(size).filter { fits(it.refresh, fps, tolerance) }.maxByOrNull { it.refresh }?.let { m -> return m.takeIf { it.id != current.id } }
             }
@@ -141,12 +152,13 @@ internal object FrameRateMath {
     /**
      * То же, когда экран уже переключали: [home] — режим, который был до приложения. У следующей серии другая
      * частота — ищем от него, а не от уменьшенного разрешения; подходит он сам — возвращаемся в него.
+     * [smooth] — серия обычная: возвращаемся в тот же режим, что и при входе в приложение.
      */
-    fun next(modes: List<Mode>, home: Mode, current: Mode, fps: Float): Mode? = when {
+    fun next(modes: List<Mode>, home: Mode, current: Mode, fps: Float, smooth: Boolean = false): Mode? = when {
         settled(current.refresh, fps) -> null
-        settled(home.refresh, fps) -> home
+        settled(home.refresh, fps) && !smooth -> home
         // точной нет, а прежний режим подходит почти — возвращаемся в него, а не остаёмся на частоте прошлой серии
-        else -> (best(modes, home, fps) ?: home.takeIf { fits(it.refresh, fps, CLOSE) })?.takeIf { it.id != current.id }
+        else -> (best(modes, home, fps, smooth) ?: home.takeIf { fits(it.refresh, fps, CLOSE) })?.takeIf { it.id != current.id }
     }
 
     /** Меньше, чем [other], но не меньше Full HD и той же формы: на широком мониторе были бы полосы по бокам. */

@@ -1012,6 +1012,27 @@ class ReportsRates : ReportsVideo() {
             while (line() == null && SystemClock.elapsedRealtime() < until) SystemClock.sleep(1_000)
             checkNotNull(line()) { "${texts().take(8)}" }
         }
+        item("59.9", "Телевизор 4K 120 Гц: приложение на 119,88 Гц, 24 к/с экран не меняет, после 25 к/с — снова 119,88") {
+            device.pressHome(); SystemClock.sleep(2_000); stop()
+            sh("settings put global aniliberty_modes 3840x2160@60,3840x2160@25,3840x2160@24,3840x2160@23.976,3840x2160@120,3840x2160@119.88")
+            changes(); start(); SystemClock.sleep(8_000)
+            val on = changes()
+            check(on == listOf("$uhd 119.88 Гц")) { "вошли: $on" }
+            fun watch(alias: String, episode: String, leaveFirst: Boolean = true): List<String> {
+                if (leaveFirst) repeat(2) { tap(back, 1_500) }
+                link("anilibertytv://release/$alias?episode=$episode&t=400")
+                SystemClock.sleep(20_000)
+                awaitProgress(position(), 30_000)
+                return changes()
+            }
+            val at24 = watch("lookism", "657cd97f-8ab8-43b0-ae98-a2fa0946d20e", leaveFirst = false)
+            val at25 = watch("mo-dao-zu-shi", "95c2b50a-789e-11ec-ae92-0242ac120002")
+            val usual = watch("romelia-senki", "a3059470-3701-4fda-8775-10874faf7fdd")
+            device.pressHome(); SystemClock.sleep(4_000)
+            val off = changes()
+            check(at24.isEmpty() && at25 == listOf("$uhd 25 Гц") && usual == on && off == listOf("$uhd 60 Гц")) { "24 к/с: $at24, 25: $at25, 23,976: $usual, вышли: $off" }
+            "$on; 24 к/с — не менялся; 25 к/с: $at25; 23,976: $usual; вышли: $off"
+        }
         sh("settings delete global aniliberty_modes")
     }
 }

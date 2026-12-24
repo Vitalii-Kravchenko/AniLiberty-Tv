@@ -18,11 +18,15 @@ import kotlinx.coroutines.flow.StateFlow
  * Что решили для этого телевизора в прошлый раз: [screen] — все его режимы, [home] — какой был до нас,
  * [target] — какой включаем. Другой телевизор или другое разрешение в настройках приставки — выбираем заново.
  */
-internal data class SavedScreen(val screen: String, val home: String, val target: String) {
-    fun encode() = "$screen|$home|$target"
+internal data class SavedScreen(val screen: String, val home: String, val target: String, val order: Int = ORDER) {
+    fun encode() = "$screen|$home|$target|$order"
 
     companion object {
-        fun decode(s: String?): SavedScreen? = s?.split('|')?.takeIf { it.size == 3 }?.let { SavedScreen(it[0], it[1], it[2]) }
+        /** Каким порядком выбран режим. 1 (в записи номера нет) — 0.8.33, где 23,976 Гц шли раньше 119,88. */
+        const val ORDER = 2
+
+        fun decode(s: String?): SavedScreen? = s?.split('|')?.takeIf { it.size in 3..4 }
+            ?.let { SavedScreen(it[0], it[1], it[2], it.getOrNull(3)?.toIntOrNull() ?: 1) }
         fun name(m: Mode) = "${m.width}x${m.height}@${hz(m.refresh)}"
         fun screen(modes: List<Mode>) = modes.map(::name).distinct().sorted().joinToString(",")
     }
@@ -142,8 +146,8 @@ internal object AppScreen {
         val from = was ?: known?.let { k -> modes.firstOrNull { SavedScreen.name(it) == k.home } } ?: current
         home = from
         val fps = playing ?: USUAL
-        val target = (known?.takeIf { fps == USUAL }?.let { k -> modes.firstOrNull { SavedScreen.name(it) == k.target } }
-            ?: FrameRateMath.best(modes, from, fps) ?: from)
+        val target = (known?.takeIf { fps == USUAL && it.order == SavedScreen.ORDER }?.let { k -> modes.firstOrNull { SavedScreen.name(it) == k.target } }
+            ?: FrameRateMath.best(modes, from, fps, smooth = fps == USUAL) ?: from)
             // у телевизора бывают два режима с одними и теми же числами: из-за номера экран не гасим
             .let { t -> if (SavedScreen.name(t) == SavedScreen.name(current)) current else t }
         change(tv, target, if (FrameRateMath.even(target.refresh, fps)) "под ${hz(fps)} к/с" else "подходящей под ${hz(fps)} к/с нет, есть ${modes.joinToString { it.label() }}", log)
@@ -157,7 +161,7 @@ internal object AppScreen {
         val modes = tv.modes
         // экран мог ещё не успеть за прошлой просьбой: считаем от неё
         val current = modes.firstOrNull { it.id == tv.asked } ?: tv.current
-        val target = FrameRateMath.next(modes, from, current, fps)
+        val target = FrameRateMath.next(modes, from, current, fps, smooth = fps == USUAL)
         if (target != null) change(tv, target, "под видео ${hz(fps)} к/с", log)
         else if (!FrameRateMath.even(current.refresh, fps)) {
             log("частота экрана ${current.label()} осталась: под видео ${hz(fps)} к/с режима нет, есть ${modes.joinToString { it.label() }}")

@@ -205,11 +205,33 @@ class OptimizationIdeasTest {
             val exact = allowed.any { it.sameSize(got) && FrameRateMath.settled(it.refresh, fps) }
             if (exact) assertEquals("$at: ${got.refresh}", true, FrameRateMath.settled(got.refresh, fps))
             // приложение открыто на обычной частоте, серия — на другой, потом снова обычная: возвращаемся туда же
-            val usual = FrameRateMath.next(modes, home, home, 23.976f) ?: home
+            val usual = FrameRateMath.best(modes, home, 23.976f, smooth = true) ?: home
+            assertEquals("$at: частота приложения", allowed.any { FrameRateMath.even(it.refresh, 23.976f) }, FrameRateMath.even(usual.refresh, 23.976f))
+            // разрешение — то же, что выбрали бы и для одной серии: ради плавного меню его не уменьшаем
+            assertEquals("$at: разрешение приложения", true, usual.sameSize(FrameRateMath.best(modes, home, 23.976f) ?: home))
+            val quick = modes.any { it.sameSize(usual) && it.refresh >= 100f && FrameRateMath.even(it.refresh, 23.976f) }
+            assertEquals("$at: плавное меню", quick, usual.refresh >= 100f && FrameRateMath.even(usual.refresh, 23.976f))
             val during = FrameRateMath.next(modes, home, usual, fps) ?: usual
-            val after = FrameRateMath.next(modes, home, during, 23.976f) ?: during
+            val after = FrameRateMath.next(modes, home, during, 23.976f, smooth = true) ?: during
             assertEquals("$at: после серии", FrameRateMath.even(usual.refresh, 23.976f), FrameRateMath.even(after.refresh, 23.976f))
         }
+    }
+
+    /** Решение автора проекта для частоты всего приложения: меню должно листаться плавно. */
+    @Test fun `приложению — сначала 119,88 и 120 Гц, потом 23,976 и 24`() {
+        val now = Mode(0, 3840, 2160, 60f)
+        fun order(vararg rates: Float): List<Float> {
+            var left = rates.mapIndexed { i, r -> Mode(i + 1, 3840, 2160, r) }
+            return buildList { while (true) { val m = FrameRateMath.best(left + now, now, 23.976f, smooth = true) ?: break; add(m.refresh); left = left - m } }
+        }
+        assertEquals(listOf(119.88f, 120f, 23.976f, 24f), order(23.976f, 24f, 25f, 50f, 59.94f, 100f, 119.88f, 120f))
+        // в 4K есть 23,976, а 120 — только в Full HD: остаёмся в 4K
+        val uhd24 = Mode(1, 3840, 2160, 23.976f); val fhd120 = Mode(2, 1920, 1080, 119.88f)
+        assertEquals(uhd24, FrameRateMath.best(listOf(now, uhd24, fhd120), now, 23.976f, smooth = true))
+        // сама приставка стоит на 23,976
+        val uhd120 = Mode(3, 3840, 2160, 120f)
+        assertEquals(uhd120, FrameRateMath.best(listOf(uhd24, uhd120), uhd24, 23.976f, smooth = true))
+        assertNull(FrameRateMath.best(listOf(uhd24, fhd120), uhd24, 23.976f, smooth = true))
     }
 
     @Test fun `29,97 на 60 Гц и 30 на 59,94 — переходим на точную, если она есть`() {

@@ -6,6 +6,7 @@ import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.anilibertytv.box.feature.player.AppScreen
 import com.anilibertytv.box.feature.player.FrameRateMath.Mode
 import com.anilibertytv.box.feature.player.HoldWhileDark
+import com.anilibertytv.box.feature.player.SavedScreen
 import com.anilibertytv.box.feature.player.Tv
 import org.junit.After
 import org.junit.Assert.assertEquals
@@ -130,7 +131,7 @@ class AppScreenTest {
     @Test fun `выбор запоминается и берётся из памяти`() {
         val tv = Box(monitor, monitor[0])
         tv.enter()
-        assertTrue(memory, memory!!.endsWith("|3840x2160@60|1920x1080@119.88"))
+        assertTrue(memory, memory!!.endsWith("|3840x2160@60|1920x1080@119.88|2"))
         val first = memory
         tv.leave(); killed()
         tv.enter()
@@ -141,7 +142,7 @@ class AppScreenTest {
     @Test fun `в память попало другое, но подходящее — берём из памяти, а не ищем`() {
         val tv = Box(monitor, monitor[0])
         tv.enter(); tv.leave(); killed()
-        memory = memory!!.substringBeforeLast("|") + "|1920x1080@120"
+        memory = memory!!.replace("|1920x1080@119.88|", "|1920x1080@120|")
         tv.enter()
         assertEquals(5, tv.current.id)
     }
@@ -210,6 +211,41 @@ class AppScreenTest {
         assertEquals("выключено — серия экран не меняет", 1, tv.current.id)
         tv.enter()
         assertEquals(6, tv.current.id)
+    }
+
+    /** Телевизор 4K 120 Гц: в одном разрешении есть и 119,88, и 23,976 Гц. */
+    private val fast = listOf(
+        Mode(1, 3840, 2160, 60f), Mode(2, 3840, 2160, 50f), Mode(3, 3840, 2160, 25f), Mode(4, 3840, 2160, 24f), Mode(5, 3840, 2160, 23.976f),
+        Mode(6, 3840, 2160, 120f), Mode(7, 3840, 2160, 119.88f),
+    )
+
+    @Test fun `есть и 119,88, и 23,976 — приложение на 119,88, после 25 к_с возвращаемся туда же`() {
+        val tv = Box(fast, fast[0])
+        tv.enter()
+        assertEquals("119,88 Гц", 7, tv.current.id)
+        for (fps in listOf(23.976f, 24f, 29.97f, 30f)) tv.watch(fps)
+        assertEquals("ровно и так", 1, tv.blinks)
+        tv.watch(25f)
+        assertEquals(3, tv.current.id)
+        tv.watch(23.976f)
+        assertEquals("снова 119,88, а не 23,976", 7, tv.current.id)
+        closePlayer(); tv.leave()
+        assertEquals(1, tv.current.id)
+    }
+
+    @Test fun `обновились с 0_8_33 — прежний выбор 23,976 не мешает новому порядку`() {
+        val screen = SavedScreen.screen(fast)
+        memory = "$screen|3840x2160@60|3840x2160@23.976"
+        val tv = Box(fast, fast[0])
+        tv.enter()
+        assertEquals(7, tv.current.id)
+        assertEquals("$screen|3840x2160@60|3840x2160@119.88|2", memory)
+        // приложение обновилось, пока экран ещё на 23,976: прежний режим помним — 4K 60, а не 23,976
+        killed(); memory = "$screen|3840x2160@60|3840x2160@23.976"
+        val held = Box(fast, fast[0]).also { it.asked = 5; it.settle() }
+        held.enter()
+        assertEquals(7, held.current.id)
+        assertTrue(memory, "|3840x2160@60|" in memory!!)
     }
 
     @Test fun `пока экран чёрный, серия ждёт`() {
