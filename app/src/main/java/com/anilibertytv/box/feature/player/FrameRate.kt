@@ -101,13 +101,15 @@ internal object FrameRateMath {
      * Режим экрана для [fps] или null — менять ничего не нужно (текущий уже подходит) или нечем.
      * Сначала ищем частоту в том же разрешении, нет её — в следующем поменьше, и так до Full HD: ниже не
      * опускаемся, картинка дороже ровных кадров. Серии всё равно не больше 1080p, так что 4K → Full HD
-     * деталей не убирает. Из подходящих — с наибольшей частотой (50 Гц лучше 25 Гц: меню поверх видео
-     * остаётся плавным).
+     * деталей не убирает. В одном разрешении порядок такой (решение автора проекта): родная частота аниме,
+     * затем кратные ей точно, затем почти — каждый раз с наибольшей. Для 23,976 к/с: 23,976 → 119,88 → 120 Гц,
+     * для 24 к/с: 24 → 120 → 119,88 Гц.
      */
     fun best(modes: List<Mode>, current: Mode, fps: Float): Mode? {
         if (fits(current.refresh, fps, CLOSE)) return null
         val sizes = modes.filter { it.sameSize(current) || it.smaller(current) }.groupBy { it.width to it.height }
         for (size in sizes.keys.sortedByDescending { it.first * it.second }) {
+            sizes.getValue(size).filter { abs(it.refresh - fps) / fps <= EXACT }.minByOrNull { abs(it.refresh - fps) }?.let { return it }
             for (tolerance in floatArrayOf(EXACT, CLOSE)) {
                 sizes.getValue(size).filter { fits(it.refresh, fps, tolerance) }.maxByOrNull { it.refresh }?.let { return it }
             }

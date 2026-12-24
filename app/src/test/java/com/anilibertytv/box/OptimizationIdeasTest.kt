@@ -132,9 +132,16 @@ class OptimizationIdeasTest {
         assertNull(FrameRateMath.best(modes, Mode(9, 1920, 1080, 120f), 24f))
     }
 
-    @Test fun `из кратных берём большую частоту`() {
-        val list = listOf(Mode(1, 1920, 1080, 60f), Mode(2, 1920, 1080, 25f), Mode(3, 1920, 1080, 50f))
-        assertEquals(3, FrameRateMath.best(list, list[0], 25f)?.id)
+    /** Порядок автора проекта: родная частота, потом кратные — точные раньше почти точных, большие раньше меньших. */
+    @Test fun `сначала родная частота, потом кратные`() {
+        fun order(fps: Float, vararg rates: Float): List<Float> {
+            val now = Mode(0, 1920, 1080, 60f)
+            var left = rates.mapIndexed { i, r -> Mode(i + 1, 1920, 1080, r) }
+            return buildList { while (true) { val m = FrameRateMath.best(left + now, now, fps) ?: break; add(m.refresh); left = left - m } }
+        }
+        assertEquals(listOf(23.976f, 119.88f, 120f, 24f), order(23.976f, 24f, 50f, 59.94f, 120f, 119.88f, 23.976f))
+        assertEquals(listOf(24f, 120f, 119.88f, 23.976f), order(24f, 23.976f, 50f, 59.94f, 119.88f, 120f, 24f))
+        assertEquals(listOf(25f, 100f, 50f), order(25f, 24f, 50f, 25f, 100f, 120f))
     }
 
     @Test fun `настройка и системное соответствие частоте кадров`() {
