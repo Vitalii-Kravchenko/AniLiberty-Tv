@@ -32,9 +32,9 @@ class OptimizationIdeasTest {
 
     /** Декодер приставки отдаёт метки в целых миллисекундах: 41, 42, 42 (счётчик на Xiaomi без конца писал «измеряем»). */
     @Test fun `метки округлены до миллисекунд`() {
-        for (fps in listOf(24_000.0 / 1001, 25.0, 30_000.0 / 1001)) {
+        for (fps in listOf(24_000.0 / 1001, 24.0, 25.0, 30_000.0 / 1001)) {
             val d = LongArray(FrameRateMath.SAMPLES) { i -> ((i + 1) * 1_000 / fps).toLong() * 1_000 - (i * 1_000 / fps).toLong() * 1_000 }
-            assertEquals(fps.toFloat(), FrameRateMath.estimate(d)!!, 0.03f)
+            assertEquals(fps.toFloat(), FrameRateMath.estimate(d)!!, 0.001f)
         }
     }
 

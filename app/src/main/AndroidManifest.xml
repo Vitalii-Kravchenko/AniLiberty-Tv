@@ -39,7 +39,7 @@
 
         <activity
             android:name=".MainActivity"
-            android:configChanges="keyboard|keyboardHidden|navigation|screenSize|screenLayout|smallestScreenSize|density|uiMode"
+            android:configChanges="keyboard|keyboardHidden|navigation|screenSize|screenLayout|smallestScreenSize|density|uiMode|colorMode"
             android:exported="true"
             android:launchMode="singleTask">
             <intent-filter>

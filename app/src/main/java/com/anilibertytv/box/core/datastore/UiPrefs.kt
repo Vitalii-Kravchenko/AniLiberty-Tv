@@ -166,6 +166,7 @@ class UiPrefs(private val context: Context) {
         val countdown = intPreferencesKey("pl_countdown")
         val skipInstant = booleanPreferencesKey("pl_skip_instant")
         val frameRate = stringPreferencesKey("pl_frame_rate")
+        val screenMode = stringPreferencesKey("pl_screen_mode")
         val tunneling = booleanPreferencesKey("pl_tunneling")
         val seekPreview = stringPreferencesKey("pl_seek_preview")
         val homeRows = stringPreferencesKey("home_rows")
@@ -275,6 +276,11 @@ class UiPrefs(private val context: Context) {
     suspend fun setShowEndTime(on: Boolean) = edit { it[K.endTime] = on }
     suspend fun setPauseScreensaver(on: Boolean) = edit { it[K.pauseSaver] = on }
     suspend fun setFrameRate(v: FrameRateMatch) = edit { it[K.frameRate] = v.name }
+
+    /** Какой режим экрана выбрали для этого телевизора в прошлый раз (AppScreen). */
+    suspend fun screenMode(): String? = context.appPrefs.data.first()[K.screenMode]
+    suspend fun setScreenMode(v: String) = edit { it[K.screenMode] = v }
+
     suspend fun setTunneling(on: Boolean) = edit { it[K.tunneling] = on }
     suspend fun setSeekPreview(v: SeekPreviewPref) = edit { it[K.seekPreview] = v.name }
 

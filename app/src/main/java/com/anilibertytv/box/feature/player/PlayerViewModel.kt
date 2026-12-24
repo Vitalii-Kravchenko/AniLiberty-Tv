@@ -989,7 +989,8 @@ class PlayerViewModel @Inject constructor(
         val p = _player.value
         if (p != null) {
             resumeAfterStartMs = p.currentPosition
-            playAfterStart = p.playWhenReady
+            // серия ждала, пока экран сменит частоту, — это не пауза зрителя
+            playAfterStart = p.playWhenReady || HoldWhileDark.held
         }
         saveNow()
         // таймер очереди (30 с) в фоне может и не сработать: Android замораживает приложение раньше

@@ -3,6 +3,10 @@ package com.anilibertytv.box.feature.player
 import com.anilibertytv.box.core.diag.FrameCounter
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.compose.runtime.getValue
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.MainScope
+import kotlinx.coroutines.cancel
+import kotlinx.coroutines.launch
 import android.app.Activity
 import android.content.Context
 import android.content.ContextWrapper
@@ -11,8 +15,6 @@ import android.media.MediaFormat
 import android.os.Build
 import android.os.Handler
 import android.os.Looper
-import android.view.Display
-import android.view.Window
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.ui.platform.LocalView
@@ -48,8 +50,8 @@ internal object FrameRateMath {
         fun sameSize(other: Mode) = width == other.width && height == other.height
     }
 
-    /** Сколько интервалов между кадрами смотрим за раз: две секунды при 24 к/с. */
-    const val SAMPLES = 48
+    /** Сколько интервалов смотрим за раз: четыре секунды при 24 к/с. Меньше — и 24 не отличить от 23,976, если метки округлены до мс. */
+    const val SAMPLES = 96
 
     private val KNOWN = floatArrayOf(23.976f, 24f, 25f, 29.97f, 30f, 50f, 59.94f, 60f)
 
@@ -98,6 +100,12 @@ internal object FrameRateMath {
     fun even(refresh: Float, fps: Float): Boolean = fits(refresh, fps, CLOSE)
 
     /**
+     * Экран менять незачем: частота кратна точно или почти, но кадр держится на экране хотя бы два обновления.
+     * 24 к/с на 23,976 Гц — не то: там раз в 42 с пропадает целый кадр, и это видно.
+     */
+    fun settled(refresh: Float, fps: Float): Boolean = fits(refresh, fps, EXACT) || (refresh > fps * 1.5f && fits(refresh, fps, CLOSE))
+
+    /**
      * Режим экрана для [fps] или null — менять ничего не нужно (текущий уже подходит) или нечем.
      * Сначала ищем частоту в том же разрешении, нет её — в следующем поменьше, и так до Full HD: ниже не
      * опускаемся, картинка дороже ровных кадров. Серии всё равно не больше 1080p, так что 4K → Full HD
@@ -106,24 +114,24 @@ internal object FrameRateMath {
      * для 24 к/с: 24 → 120 → 119,88 Гц.
      */
     fun best(modes: List<Mode>, current: Mode, fps: Float): Mode? {
-        if (fits(current.refresh, fps, CLOSE)) return null
+        if (settled(current.refresh, fps)) return null
         val sizes = modes.filter { it.sameSize(current) || it.smaller(current) }.groupBy { it.width to it.height }
         for (size in sizes.keys.sortedByDescending { it.first * it.second }) {
             sizes.getValue(size).filter { abs(it.refresh - fps) / fps <= EXACT }.minByOrNull { abs(it.refresh - fps) }?.let { return it }
             for (tolerance in floatArrayOf(EXACT, CLOSE)) {
-                sizes.getValue(size).filter { fits(it.refresh, fps, tolerance) }.maxByOrNull { it.refresh }?.let { return it }
+                sizes.getValue(size).filter { fits(it.refresh, fps, tolerance) }.maxByOrNull { it.refresh }?.let { m -> return m.takeIf { it.id != current.id } }
             }
         }
         return null
     }
 
     /**
-     * То же, когда экран уже переключали: [home] — режим, который был до аниме. У следующей серии другая
+     * То же, когда экран уже переключали: [home] — режим, который был до приложения. У следующей серии другая
      * частота — ищем от него, а не от уменьшенного разрешения; подходит он сам — возвращаемся в него.
      */
     fun next(modes: List<Mode>, home: Mode, current: Mode, fps: Float): Mode? = when {
-        fits(current.refresh, fps, CLOSE) -> null
-        fits(home.refresh, fps, CLOSE) -> home
+        settled(current.refresh, fps) -> null
+        settled(home.refresh, fps) -> home
         else -> best(modes, home, fps)?.takeIf { it.id != current.id }
     }
 
@@ -152,9 +160,9 @@ internal object FrameRateMath {
 }
 
 /**
- * Частота экрана под серию (§14 п.1). Пока плеер на экране — режим экрана подобран под видео,
- * при уходе из плеера возвращается обычный. Включён скрытый счётчик кадров — заодно измеряем
- * видео для него ([PlaybackProbe]).
+ * Частота экрана под серию (§14 п.1). Обычную для аниме приложение включило само при входе ([AppScreen]);
+ * здесь — только серии с другой частотой. Включён скрытый счётчик кадров — заодно измеряем видео для него
+ * ([PlaybackProbe]).
  */
 @androidx.annotation.OptIn(UnstableApi::class)
 @Composable
@@ -166,23 +174,63 @@ internal fun MatchFrameRate(player: ExoPlayer?, setting: FrameRateMatch, log: (S
         val policy = FrameRateMath.policy(setting, systemPreference(view.context))
         p.videoChangeFrameRateStrategy =
             if (policy == FrameRatePolicy.Off) C.VIDEO_CHANGE_FRAME_RATE_STRATEGY_OFF else C.VIDEO_CHANGE_FRAME_RATE_STRATEGY_ONLY_IF_SEAMLESS
-        val window = view.context.findActivity()?.window
-        val switcher = if (policy == FrameRatePolicy.Switch && window != null) FrameRateSwitcher(window, p, log) else null
+        val tv = if (policy == FrameRatePolicy.Switch) view.context.findActivity()?.window?.let(::WindowTv) else null
+        val hold = tv?.let { HoldWhileDark(p) }
         val probe = if (counting) PlaybackProbe(view.context, p, frames) else null
-        if (switcher == null && probe == null) return@DisposableEffect onDispose {}
+        if (tv == null && probe == null) return@DisposableEffect onDispose {}
         val meter = VideoFpsMeter(p, log) { fps ->
-            switcher?.apply(fps)
+            tv?.let { AppScreen.show(it, fps, log) }
             probe?.fps = fps
         }
         onDispose {
             meter.release()
-            switcher?.release()
+            hold?.release()
             probe?.release()
         }
     }
+    // плеер закрыт совсем, а не до возвращения в приложение
+    DisposableEffect(Unit) { onDispose { AppScreen.playing = null } }
 }
 
-private fun systemPreference(context: Context): Int? =
+/** Пока экран переключается, он чёрный: серия ждёт и идёт дальше с того же места. */
+@UnstableApi
+internal class HoldWhileDark(private val player: Player) : Player.Listener {
+    private val scope = MainScope()
+
+    init {
+        player.addListener(this)
+        scope.launch(Dispatchers.Main.immediate) {
+            AppScreen.changing.collect { dark ->
+                if (dark) stop() else if (held) { held = false; player.playWhenReady = true }
+            }
+        }
+    }
+
+    private fun stop() {
+        if (!player.playWhenReady) return
+        held = true
+        player.playWhenReady = false
+    }
+
+    // серия готова, а экран ещё чёрный
+    override fun onPlayWhenReadyChanged(playWhenReady: Boolean, reason: Int) {
+        if (playWhenReady && AppScreen.changing.value) stop()
+    }
+
+    fun release() {
+        scope.cancel()
+        player.removeListener(this)
+        held = false
+    }
+
+    companion object {
+        /** Серия стоит из-за экрана, а не потому, что зритель нажал паузу. */
+        var held = false
+            private set
+    }
+}
+
+internal fun systemPreference(context: Context): Int? =
     if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
         runCatching { context.getSystemService(DisplayManager::class.java)?.matchContentFrameRateUserPreference }.getOrNull()
     } else {
@@ -317,135 +365,6 @@ private class VideoFpsMeter(private val player: ExoPlayer, private val log: (Str
         main.removeCallbacksAndMessages(null)
         player.clearVideoFrameMetadataListener(this)
         player.removeListener(this)
-    }
-}
-
-/**
- * Режим экрана, который был до аниме, — один на приложение: серии и сезоны сменяются, плеер создаётся
- * заново, а вернуться нужно туда, где экран был до первой из них. Всё — в главном потоке.
- */
-internal object HomeMode {
-    /** null — экран не переключали. */
-    var mode: FrameRateMath.Mode? = null
-        private set
-    private val main = Handler(Looper.getMainLooper())
-    private var end: Runnable? = null
-
-    /** Переключаем экран; [from] — что на нём сейчас. Возврат, который ещё идёт, отменяется. */
-    fun leave(from: FrameRateMath.Mode) {
-        end?.let(main::removeCallbacks)
-        end = null
-        if (mode == null) mode = from
-    }
-
-    /**
-     * Обратно. Просим именно прежний режим, а не «любой обычный»: на части приставок это разное. Экран
-     * вернулся — просьбу снимаем, иначе она спорила бы с настройками телевизора.
-     */
-    fun back(window: Window) {
-        val home = mode ?: return
-        end?.let(main::removeCallbacks)
-        window.request(home.id)
-        val done = Runnable {
-            end = null
-            mode = null
-            if (window.attributes.preferredDisplayModeId == home.id) window.request(0)
-        }
-        end = done
-        main.postDelayed(done, BACK_MS)
-    }
-
-    private const val BACK_MS = 8_000L
-}
-
-private fun Window.request(modeId: Int) { attributes = attributes.also { it.preferredDisplayModeId = modeId } }
-
-/**
- * Переключает режим экрана под частоту серии. На время смены плеер на паузе: экран гаснет
- * на 1–2 с (со сменой разрешения — дольше), серия продолжится с того же места.
- */
-@UnstableApi
-private class FrameRateSwitcher(
-    private val window: Window,
-    private val player: ExoPlayer,
-    private val log: (String) -> Unit,
-) {
-    private val main = Handler(Looper.getMainLooper())
-    private val displays = window.context.getSystemService(DisplayManager::class.java)
-
-    // главный поток
-    private var released = false
-    private var listener: DisplayManager.DisplayListener? = null
-    private var resume: Runnable? = null
-
-    fun apply(fps: Float) {
-        if (released || resume != null) return
-        val display = window.decorView.display ?: return
-        val modes = display.supportedModes.map { it.toMode() }
-        // экран мог ещё не успеть за прошлой просьбой: считаем от неё
-        val current = modes.firstOrNull { it.id == window.attributes.preferredDisplayModeId } ?: display.mode.toMode()
-        val target = FrameRateMath.next(modes, HomeMode.mode ?: current, current, fps)
-        if (target == null) {
-            // прежний плеер уже просил вернуть экран, а он подходит и этой серии
-            if (FrameRateMath.even(current.refresh, fps)) return
-            log("частота экрана ${name(current)} осталась: под видео ${hz(fps)} к/с режима нет, есть ${modes.joinToString { name(it) }}")
-            return
-        }
-        val resize = !target.sameSize(current)
-        val wasPlaying = player.playWhenReady
-        if (wasPlaying) player.playWhenReady = false
-        val done = Runnable { finish(wasPlaying) }
-        resume = done
-        val l = object : DisplayManager.DisplayListener {
-            override fun onDisplayChanged(displayId: Int) {
-                if (displayId == display.displayId && display.mode.modeId == target.id) {
-                    // экран переключился — ещё немного, пока телевизор покажет картинку
-                    main.removeCallbacks(done)
-                    main.postDelayed(done, if (resize) SETTLE_RESIZE_MS else SETTLE_MS)
-                }
-            }
-            override fun onDisplayAdded(displayId: Int) = Unit
-            override fun onDisplayRemoved(displayId: Int) = Unit
-        }
-        listener = l
-        displays?.registerDisplayListener(l, main)
-        HomeMode.leave(current)
-        window.request(target.id)
-        main.postDelayed(done, if (resize) TIMEOUT_RESIZE_MS else TIMEOUT_MS)
-        log("частота экрана ${name(current)} → ${name(target)} под видео ${hz(fps)} к/с")
-    }
-
-    private fun finish(play: Boolean) {
-        unregister()
-        resume = null
-        if (play && !released) player.playWhenReady = true
-    }
-
-    private fun unregister() {
-        listener?.let { displays?.unregisterDisplayListener(it) }
-        listener = null
-    }
-
-    /** Уходим из плеера (или он пересоздаётся): режим экрана, который был до аниме, обратно. */
-    fun release() {
-        released = true
-        resume?.let(main::removeCallbacks)
-        resume = null
-        unregister()
-        main.removeCallbacksAndMessages(null)
-        HomeMode.back(window)
-    }
-
-    private fun Display.Mode.toMode() = FrameRateMath.Mode(modeId, physicalWidth, physicalHeight, refreshRate)
-
-    private fun name(m: FrameRateMath.Mode) = "${m.width}×${m.height} ${hz(m.refresh)} Гц"
-
-    private companion object {
-        const val SETTLE_MS = 500L
-        const val TIMEOUT_MS = 3_000L
-        // другое разрешение телевизор и монитор подхватывают дольше
-        const val SETTLE_RESIZE_MS = 1_500L
-        const val TIMEOUT_RESIZE_MS = 6_000L
     }
 }
 

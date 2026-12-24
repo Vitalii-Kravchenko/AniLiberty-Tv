@@ -712,11 +712,11 @@
     <string name="pref_end_time">Показывать время окончания</string>
     <string name="pref_end_time_text">«Закончится в 23:41» справа от шкалы</string>
     <string name="pref_framerate">Частота экрана как у видео</string>
-    <string name="pref_framerate_text">Без рывков при плавном движении камеры: пока идёт серия, экран переходит на 24 или 120 Гц</string>
+    <string name="pref_framerate_text">Без рывков при плавном движении камеры: приложение включает частоту экрана, удобную для аниме, а при выходе возвращает прежнюю</string>
     <string name="pref_framerate_system">Как в системе</string>
     <string name="pref_framerate_system_text">По настройке телевизора «Соответствие частоте кадров»</string>
     <string name="pref_framerate_always">Всегда</string>
-    <string name="pref_framerate_always_text">Экран на секунду погаснет. Нет нужной частоты — разрешение на время серии станет меньше, но не ниже Full HD</string>
+    <string name="pref_framerate_always_text">При входе в приложение экран на секунду погаснет. Нет нужной частоты — разрешение станет меньше, но не ниже Full HD</string>
     <string name="pref_framerate_off">Выключено</string>
     <string name="pref_framerate_off_text">Частота экрана не меняется</string>
     <string name="pref_seek_preview">Кадры при перемотке</string>

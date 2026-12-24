@@ -22,6 +22,19 @@ import androidx.core.splashscreen.SplashScreen.Companion.installSplashScreen
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.metrics.performance.JankStats
 import com.anilibertytv.box.core.diag.FrameCounter
+import com.anilibertytv.box.core.diag.AppLog
+import com.anilibertytv.box.core.datastore.UiPrefs
+import com.anilibertytv.box.feature.player.AppScreen
+import com.anilibertytv.box.feature.player.FrameRateMath
+import com.anilibertytv.box.feature.player.FrameRatePolicy
+import com.anilibertytv.box.feature.player.WindowTv
+import com.anilibertytv.box.feature.player.systemPreference
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.lifecycleScope
+import androidx.lifecycle.repeatOnLifecycle
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.launch
 import com.anilibertytv.box.feature.settings.FrameOverlay
 import androidx.compose.ui.InternalComposeUiApi
 import androidx.compose.ui.platform.compositionContext
@@ -50,6 +63,8 @@ class MainActivity : ComponentActivity() {
     @Inject lateinit var updates: UpdateManager
     @Inject lateinit var motion: AppMotion
     @Inject lateinit var frames: FrameCounter
+    @Inject lateinit var prefs: UiPrefs
+    @Inject lateinit var log: AppLog
     private val root: RootViewModel by viewModels()
 
     /** Ссылка, по которой открыли приложение (§6.5); AppRoot переходит по ней и сбрасывает. */
@@ -114,6 +129,7 @@ class MainActivity : ComponentActivity() {
         if (savedInstanceState == null && !fromRecents(intent)) link.value = parseIntent(intent)
         val coldStart = savedInstanceState == null
         installMotionScale()
+        matchScreen()
         setContent {
             val target by link.collectAsStateWithLifecycle()
             val mode by motion.mode.collectAsStateWithLifecycle()
@@ -145,6 +161,25 @@ class MainActivity : ComponentActivity() {
             motion.onFrame(f.frameStartNanos, f.isJank)
             frames.onFrame(f.frameDurationUiNanos, f.isJank)
         } }.getOrNull()
+    }
+
+    /**
+     * «Частота экрана как у видео»: пока приложение на экране, частота — удобная для аниме (AppScreen).
+     * Включается при входе и сразу, как только включили настройку; при выходе экран прежний.
+     */
+    private fun matchScreen() = lifecycleScope.launch {
+        val tv = WindowTv(window)
+        repeatOnLifecycle(Lifecycle.State.STARTED) {
+            try {
+                prefs.player.map { FrameRateMath.policy(it.frameRate, systemPreference(this@MainActivity)) == FrameRatePolicy.Switch }
+                    .distinctUntilChanged().collect { on ->
+                        if (on) AppScreen.enter(tv, prefs.screenMode()) { log.i("screen", it) }?.let { prefs.setScreenMode(it) }
+                        else AppScreen.off(tv)
+                    }
+            } finally {
+                AppScreen.leave(tv)
+            }
+        }
     }
 
     /**
