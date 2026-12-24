@@ -24,6 +24,7 @@ internal class PlaybackProbe(context: Context, private val player: ExoPlayer, pr
     private val meter = DefaultBandwidthMeter.getSingletonInstance(context)
     private var software = false
     var fps: Float? = null
+    var varying = false
 
     private val tick = object : Runnable {
         override fun run() {
@@ -39,7 +40,7 @@ internal class PlaybackProbe(context: Context, private val player: ExoPlayer, pr
     }
 
     // у новой серии своя частота: до нового замера — «ещё не измерили»
-    override fun onMediaItemTransition(mediaItem: MediaItem?, reason: Int) { fps = null }
+    override fun onMediaItemTransition(mediaItem: MediaItem?, reason: Int) { fps = null; varying = false }
 
     override fun onVideoDecoderInitialized(eventTime: AnalyticsListener.EventTime, decoderName: String, initializedTimestampMs: Long, initializationDurationMs: Long) {
         software = isSoftware(decoderName)
@@ -51,6 +52,7 @@ internal class PlaybackProbe(context: Context, private val player: ExoPlayer, pr
             width = player.videoSize.width,
             height = player.videoSize.height,
             fps = fps,
+            varying = varying,
             codec = codec(player.videoFormat?.sampleMimeType),
             software = software,
             dropped = counters?.droppedBufferCount ?: 0,

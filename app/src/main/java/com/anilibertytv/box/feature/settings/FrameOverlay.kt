@@ -105,7 +105,7 @@ fun FrameOverlay(
                     even -> stringResource(R.string.frames_even, (device.refreshHz / fps).roundToInt())
                     else -> stringResource(R.string.frames_uneven, hz(device.refreshHz, ru))
                 }
-                val rate = if (fps != null) stringResource(R.string.frames_video_fps, hz(fps, ru)) else stringResource(R.string.frames_video_measuring)
+                val rate = if (fps != null) stringResource(R.string.frames_video_fps, hz(fps, ru)) else stringResource(if (video.varying) R.string.frames_video_varying else R.string.frames_video_measuring)
                 Line(
                     listOfNotNull(stringResource(R.string.frames_video, video.width, video.height), rate, rhythm).joinToString(" · "),
                     alarm = even == false,

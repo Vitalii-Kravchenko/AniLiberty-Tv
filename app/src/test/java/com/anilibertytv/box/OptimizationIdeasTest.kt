@@ -102,6 +102,26 @@ class OptimizationIdeasTest {
         assertEquals(10, FrameRateMath.next(with50, home, now, 25f)?.id)
     }
 
+    /** Медленная приставка теряет кадры: полной выборки подряд может не набраться. */
+    @Test fun `точные метки — хватает половины выборки, округлённые — нет`() {
+        val half = FrameRateMath.SAMPLES / 2
+        for (fps in listOf(24_000.0 / 1001, 24.0, 25.0, 30_000.0 / 1001, 30.0)) {
+            assertEquals(fps.toFloat(), FrameRateMath.early(deltas(fps, half))!!, 0.001f)
+        }
+        assertNull(FrameRateMath.early(LongArray(half) { i -> if (i % 3 == 0) 41_000 else 42_000 }))
+        // шаг записан ровно 42 мс (23,81 к/с) — это обычное аниме, а не «измеряем» без конца
+        assertEquals(23.976f, FrameRateMath.estimate(LongArray(FrameRateMath.SAMPLES) { 42_000 }))
+        assertEquals(29.97f, FrameRateMath.estimate(LongArray(FrameRateMath.SAMPLES) { 33_000 }))
+    }
+
+    @Test fun `частота переменная — видно по нескольким неудачным счётам`() {
+        val m = FrameCountMeter()
+        for (i in 0..40) assertNull(m.add(i * 27, i * 1_000L, true))
+        assertEquals(3, m.failed)
+        m.next()
+        assertEquals(0, m.failed)
+    }
+
     @Test fun `неровные кадры и мало данных — частоты нет`() {
         assertNull(FrameRateMath.estimate(LongArray(5) { 41_708 }))
         val mixed = deltas(23.976).also { d -> for (i in 0 until d.size / 3) d[i * 3] = 20_000 }

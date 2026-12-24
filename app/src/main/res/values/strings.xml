@@ -967,6 +967,7 @@
     <string name="frames_video">Аниме %1$d×%2$d</string>
     <string name="frames_video_fps">%1$s к/с</string>
     <string name="frames_video_measuring">к/с измеряем</string>
+    <string name="frames_video_varying">частота кадров переменная</string>
     <string name="frames_even">ровно, ×%1$d</string>
     <string name="frames_uneven">на %1$s Гц неровно</string>
     <string name="frames_software">%1$s на процессоре</string>

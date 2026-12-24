@@ -69,6 +69,8 @@ case "$class" in *Walk) host "block aniliberty-tv-reports.vitalii-kravchenko-wor
 # у каждого эмулятора и запуска — свои нажатия; номер пишется в журнал, с ним их можно повторить (SEED)
 seed=$(echo "${SEED:-}" | tr -cd 0-9)
 [ -n "$seed" ] || seed=$(echo "${GITHUB_RUN_ID:-1}-${3:-tv}-$scale" | cksum | cut -d' ' -f1)
+# средняя серия «Сейлор Мун: Кристалл» — на ней частота кадров не измерялась
+[ "$class" = ReportsRates ] && sailor=$(curl -s https://anilibria.top/api/v1/anime/releases/bishoujo-senshi-sailor-moon | jq -r '.episodes | .[length / 2 | floor].id')
 if [ "$class" = ReportsFps ]; then
   python3 .github/scripts/fps_titles.py "${PART:-0}" 4 > fps.txt; wc -l fps.txt
   adb push fps.txt /data/local/tmp/fps.txt && adb shell chmod 644 /data/local/tmp/fps.txt
@@ -78,7 +80,7 @@ A=-Pandroid.testInstrumentationRunnerArguments
   $A.class=com.anilibertytv.box.baselineprofile.$class $A.reports=1 $A.fontScale=$scale \
   $A.androidx.benchmark.suppressErrors=EMULATOR,LOW-BATTERY,DEBUGGABLE \
   $A.fresh=$fresh $A.announce=$announce $A.alias=romelia-senki $A.ep3=a3059470-3701-4fda-8775-10874faf7fdd $A.dur3=1421 $A.op3=118 \
-  $A.season=kanojo-okarishimasu $A.last=95d43834-789e-11ec-ae92-0242ac120002 $A.durLast=1437 $A.seed=$seed
+  $A.season=kanojo-okarishimasu $A.last=95d43834-789e-11ec-ae92-0242ac120002 $A.durLast=1437 $A.seed=$seed $A.sailor=${sailor:-none}
 code=$?
 kill $helper ${account:-} 2> /dev/null; pkill -f 'REPORTS_HOST:I'
 host "speed 0" > /dev/null 2>&1

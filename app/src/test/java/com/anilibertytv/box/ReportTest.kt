@@ -411,6 +411,9 @@ class ReportTest {
         compose.waitForIdle()
         compose.onNode(hasText("Аниме 1920×1080 · к/с измеряем")).assertExists()
         compose.onNode(hasText("H.265 на процессоре", substring = true)).assertExists()
+        video = VideoStats(1920, 1080, varying = true)
+        compose.waitForIdle()
+        compose.onNode(hasText("Аниме 1920×1080 · частота кадров переменная")).assertExists()
     }
 
     @Config(qualifiers = "ru-w960dp-h540dp-land-television-tvdpi")

@@ -997,8 +997,20 @@ class ReportsRates : ReportsVideo() {
         }
         item("59.7", "Приложение закрыто, серию открыли карточкой: экран переключается один раз, серия идёт") {
             stop(); SystemClock.sleep(1_000); changes()
-            val at = open("romelia-senki", "a3059470-3701-4fda-8775-10874faf7fdd", "23,976", listOf("$uhd 23.976 Гц"), leaveFirst = false)
-            at
+            // процесс новый, счётчик кадров выключен: смотрим только на экран и место в серии
+            link("anilibertytv://release/romelia-senki?episode=a3059470-3701-4fda-8775-10874faf7fdd&t=400")
+            SystemClock.sleep(20_000)
+            val did = changes()
+            check(did == listOf("$uhd 23.976 Гц")) { "экран: $did" }
+            "$did, с 400 с → ${awaitProgress(position(), 30_000)} с"
+        }
+        item("59.8", "«Сейлор Мун: Кристалл»: счётчик не пишет «измеряем» без конца") {
+            home(); settings(9); tap(up, 500); repeat(7) { tap(ok, 250) }
+            link("anilibertytv://release/bishoujo-senshi-sailor-moon?episode=${checkNotNull(args.getString("sailor"))}&t=400")
+            val until = SystemClock.elapsedRealtime() + 90_000
+            fun line() = texts().firstOrNull { it.startsWith("Аниме ") && "измеряем" !in it }
+            while (line() == null && SystemClock.elapsedRealtime() < until) SystemClock.sleep(1_000)
+            checkNotNull(line()) { "${texts().take(8)}" }
         }
         sh("settings delete global aniliberty_modes")
     }

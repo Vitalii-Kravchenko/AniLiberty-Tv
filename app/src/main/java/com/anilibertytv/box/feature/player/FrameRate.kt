@@ -76,8 +76,17 @@ internal object FrameRateMath {
         if (steady.size < deltasUs.size * 0.8) return null
         val fps = 1_000_000f / steady.average().toFloat()
         val known = KNOWN.minBy { abs(it - fps) }
-        return known.takeIf { abs(it - fps) / it < 0.005f }
+        if (abs(known - fps) / known < 0.005f) return known
+        // кадры ровные, но частота чуть в стороне (метки записаны с шагом ровно 42 мс — 23,81 к/с): ближайшая обычная
+        return rough(fps)
     }
+
+    /**
+     * По меткам с точностью до микросекунд частота ясна по половине выборки. Целые миллисекунды — нужна вся:
+     * иначе 24 не отличить от 23,976. Медленной приставке, которая теряет кадры, всей выборки подряд не набрать.
+     */
+    fun early(deltasUs: LongArray): Float? =
+        estimate(deltasUs)?.takeIf { fps -> fps == 25f || fps == 50f || deltasUs.count { it % 1_000 != 0L } > deltasUs.size / 2 }
 
     /**
      * Частота по числу кадров [frames] за [spanMs] серии — грубо, до полутора процентов: 24 от 25 отличает,
@@ -85,7 +94,10 @@ internal object FrameRateMath {
      */
     fun byCount(frames: Int, spanMs: Long): Float? {
         if (spanMs <= 0) return null
-        val fps = frames * 1_000f / spanMs
+        return rough(frames * 1_000f / spanMs)
+    }
+
+    private fun rough(fps: Float): Float? {
         val known = KNOWN.filter { it != 24f && it != 30f && it != 60f }.minBy { abs(it - fps) }
         return known.takeIf { abs(it - fps) / it < 0.015f }
     }
@@ -179,8 +191,8 @@ internal fun MatchFrameRate(player: ExoPlayer?, setting: FrameRateMatch, log: (S
         val probe = if (counting) PlaybackProbe(view.context, p, frames) else null
         if (tv == null && probe == null) return@DisposableEffect onDispose {}
         val meter = VideoFpsMeter(p, log) { fps ->
-            tv?.let { AppScreen.show(it, fps, log) }
-            probe?.fps = fps
+            if (fps != null) tv?.let { AppScreen.show(it, fps, log) }
+            probe?.let { it.fps = fps; it.varying = fps == null }
         }
         onDispose {
             meter.release()
@@ -253,7 +265,13 @@ internal class FrameCountMeter {
     private var lastFrames = 0
     private var last = 0L
 
+    /** Сколько раз подряд частота не похожа ни на одну из обычных: у серии она переменная. */
+    var failed = 0
+        private set
+
     fun reset() { from = -1 }
+
+    fun next() { reset(); failed = 0 }
 
     fun add(count: Int, positionMs: Long, playing: Boolean): Float? {
         val broken = count < lastFrames || positionMs - last !in 0..JUMP_MS
@@ -264,7 +282,7 @@ internal class FrameCountMeter {
         if (positionMs - from < SPAN_MS) return null
         val fps = FrameRateMath.byCount(count - frames, positionMs - from)
         // не похоже ни на одну: начинаем счёт заново
-        if (fps == null) reset()
+        if (fps == null) { reset(); failed++ }
         return fps
     }
 
@@ -279,10 +297,11 @@ internal class FrameCountMeter {
  * Частота кадров серии (в HLS-плейлистах AniLiberty её нет): один раз на серию. Обычно — по меткам времени
  * кадров, за две секунды. На части приставок так не выходит: метки идут неровно, а в туннельном режиме их нет
  * вовсе. Тогда считаем кадры ([FrameCountMeter]) — за десять секунд. Слушатель кадров у плеера только один,
- * поэтому смена режима экрана и счётчик кадров получают ответ отсюда. [onFps] — в главном потоке.
+ * поэтому смена режима экрана и счётчик кадров получают ответ отсюда. [onFps] — в главном потоке; null — частота
+ * переменная, экран под неё не подобрать.
  */
 @UnstableApi
-private class VideoFpsMeter(private val player: ExoPlayer, private val log: (String) -> Unit, private val onFps: (Float) -> Unit) :
+private class VideoFpsMeter(private val player: ExoPlayer, private val log: (String) -> Unit, private val onFps: (Float?) -> Unit) :
     VideoFrameMetadataListener, Player.Listener {
     private val main = Handler(Looper.getMainLooper())
 
@@ -310,6 +329,10 @@ private class VideoFpsMeter(private val player: ExoPlayer, private val log: (Str
                     log("частота кадров серии ${hz(fps)} к/с — по числу кадров; метки времени: ${uneven?.let(::steps) ?: "их нет"}")
                     decide(generation, fps)
                 }
+                if (!decided && counter.failed >= VARYING) {
+                    log("частота кадров серии переменная; метки времени: ${uneven?.let(::steps) ?: "их нет"}")
+                    decide(generation, null)
+                }
             }
             main.postDelayed(this, 1_000)
         }
@@ -325,11 +348,11 @@ private class VideoFpsMeter(private val player: ExoPlayer, private val log: (Str
         generation++
         decided = false
         uneven = null
-        counter.reset()
+        counter.next()
     }
 
     /** Ответ от прежней серии опоздал — он не про эту. */
-    private fun decide(from: Int, fps: Float) {
+    private fun decide(from: Int, fps: Float?) {
         if (decided || from != generation) return
         decided = true
         onFps(fps)
@@ -349,9 +372,12 @@ private class VideoFpsMeter(private val player: ExoPlayer, private val log: (Str
         // перемотка или пропуск кадров — выборка заново
         if (d !in 5_000L..100_000L) { count = 0; return }
         deltas[count++] = d
-        if (count < deltas.size) return
+        val fps = when (count) {
+            deltas.size / 2 -> FrameRateMath.early(deltas.copyOf(count)) ?: return
+            deltas.size -> FrameRateMath.estimate(deltas)
+            else -> return
+        }
         count = 0
-        val fps = FrameRateMath.estimate(deltas)
         if (fps == null) { uneven = deltas.copyOf(); return }
         val from = seenGeneration
         main.post { decide(from, fps) }
@@ -365,6 +391,10 @@ private class VideoFpsMeter(private val player: ExoPlayer, private val log: (Str
         main.removeCallbacksAndMessages(null)
         player.clearVideoFrameMetadataListener(this)
         player.removeListener(this)
+    }
+
+    private companion object {
+        const val VARYING = 3
     }
 }
 
