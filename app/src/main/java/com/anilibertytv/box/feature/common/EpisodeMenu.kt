@@ -1,5 +1,7 @@
 package com.anilibertytv.box.feature.common
 
+import androidx.tv.material3.LocalContentColor
+import androidx.compose.foundation.layout.Column
 import com.anilibertytv.box.feature.download.downloadText
 import com.anilibertytv.box.feature.download.downloadOf
 import com.anilibertytv.box.feature.download.DownloadMenuRows
@@ -68,7 +70,7 @@ fun EpisodeMenu(
     val subtitle = listOfNotNull(
         episode.name?.takeIf { it.isNotBlank() },
         if (watched) stringResource(R.string.episode_menu_watched) else null,
-        download?.let { downloadText(it) },
+        download?.let { downloadText(it, quality = true) },
     ).joinToString(" · ").ifEmpty { null }
     SideSheet(
         title = stringResource(R.string.episode_n, episode.number),
@@ -105,7 +107,7 @@ fun EpisodeMenu(
 }
 
 @Composable
-internal fun MenuRow(icon: ImageVector, title: String, onClick: () -> Unit, modifier: Modifier = Modifier, tint: Color? = null) {
+internal fun MenuRow(icon: ImageVector, title: String, onClick: () -> Unit, modifier: Modifier = Modifier, tint: Color? = null, text: String? = null) {
     Surface(
         interactionSource = rememberInteractions(),
         onClick = onClick,
@@ -122,7 +124,10 @@ internal fun MenuRow(icon: ImageVector, title: String, onClick: () -> Unit, modi
         Row(Modifier.heightIn(min = 52.dp).padding(horizontal = 14.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
             Icon(icon, contentDescription = null, modifier = Modifier.size(22.dp))
             Spacer(Modifier.width(16.dp))
-            Text(title, style = AppType.BodyL, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            Column {
+                Text(title, style = AppType.BodyL, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                if (text != null) Text(text, style = AppType.Caption, color = LocalContentColor.current.copy(alpha = 0.7f), maxLines = 1, overflow = TextOverflow.Ellipsis)
+            }
         }
     }
     Spacer(Modifier.height(4.dp))

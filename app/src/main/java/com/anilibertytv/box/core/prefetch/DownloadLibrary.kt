@@ -55,7 +55,7 @@ class DownloadLibrary @Inject constructor(private val downloader: EpisodeDownloa
                 release = page,
                 items = r.episodes.map { e ->
                     val ep = page.episodes.firstOrNull { it.id == e.id } ?: EpisodeDto(id = e.id, ordinal = e.number.toDoubleOrNull() ?: 0.0)
-                    DownloadItem(ep, e.height, states[e.id] ?: EpisodeDownload(r.id, e.percent, if (e.complete) DownloadPhase.Done else DownloadPhase.Queued), tcs[e.id])
+                    DownloadItem(ep, e.height, states[e.id] ?: EpisodeDownload(r.id, e.percent, if (e.complete) DownloadPhase.Done else DownloadPhase.Queued, e.height), tcs[e.id])
                 },
                 bytes = r.episodes.sumOf { if (it.complete) it.size else it.estimate * it.percent / 100 },
             )

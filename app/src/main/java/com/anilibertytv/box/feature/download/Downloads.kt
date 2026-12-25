@@ -1,5 +1,15 @@
 package com.anilibertytv.box.feature.download
 
+import com.anilibertytv.shared.player.Quality
+import com.anilibertytv.box.core.prefetch.DownloadChoice
+import com.anilibertytv.box.core.designsystem.SettingsRow
+import com.anilibertytv.box.core.designsystem.RowTrailing
+import androidx.tv.material3.Icon
+import androidx.compose.runtime.produceState
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -64,7 +74,10 @@ import javax.inject.Inject
 /** Загрузка серий вручную (§5.6) для любого экрана: что скачано, «Скачать» и «Удалить». */
 interface Downloads {
     val states: StateFlow<Map<String, EpisodeDownload>>
-    fun download(r: ReleaseDto, ep: EpisodeDto) {}
+    /** [quality] — выбранное только для этой серии; null — как для всех («Качество загрузки»). */
+    fun download(r: ReleaseDto, ep: EpisodeDto, quality: Quality? = null) {}
+    /** В каких качествах её можно скачать и сколько она займёт. */
+    suspend fun choices(r: ReleaseDto, ep: EpisodeDto): List<DownloadChoice> = emptyList()
     fun remove(episodeIds: List<String>) {}
 }
 
@@ -91,9 +104,9 @@ fun hasDownloads(): Boolean {
     return any
 }
 
-/** «Скачивается · 43%», «В очереди», «Нет интернета · 43%»; скачанная — «На приставке». */
+/** «Скачивается · 43%», «В очереди», «Нет интернета · 43%»; скачанная — «На приставке»; с [quality] — и «· 720p». */
 @Composable
-fun downloadText(d: EpisodeDownload): String {
+fun downloadText(d: EpisodeDownload, quality: Boolean = false): String {
     val name = stringResource(
         when (d.phase) {
             DownloadPhase.Queued -> R.string.download_queued
@@ -104,7 +117,8 @@ fun downloadText(d: EpisodeDownload): String {
             DownloadPhase.Done -> R.string.download_done
         },
     )
-    return if (d.phase == DownloadPhase.Done || (d.phase == DownloadPhase.Queued && d.percent == 0)) name else stringResource(R.string.download_percent, name, d.percent)
+    val text = if (d.phase == DownloadPhase.Done || (d.phase == DownloadPhase.Queued && d.percent == 0)) name else stringResource(R.string.download_percent, name, d.percent)
+    return if (quality && d.height > 0) "$text · ${d.height}p" else text
 }
 
 /** «удерживайте OK — скачать» в подписи списка серий: иначе жеста никто не найдёт. */
@@ -113,14 +127,24 @@ fun downloadHint(r: ReleaseDto): String? =
     if (LocalDownloads.current == null || r.isBlockedByGeo || r.isBlockedByCopyrights || r.episodes.none { it.hasHls }) null
     else stringResource(R.string.download_hint)
 
-/** Пункты меню серии: «Скачать», «Отменить загрузку» или «Удалить с приставки». */
+/** Пункты меню серии: «Скачать» и «Другое качество», «Отменить загрузку» или «Удалить с приставки». */
 @Composable
 fun DownloadMenuRows(release: ReleaseDto, episode: EpisodeDto, onClose: () -> Unit, modifier: Modifier = Modifier) {
     val downloads = LocalDownloads.current ?: return
     val d = downloadOf(episode.id)
     if (d == null) {
         if (!episode.hasHls || release.isBlockedByGeo || release.isBlockedByCopyrights) return
-        MenuRow(AppIcons.Download, stringResource(R.string.download_action), { onClose(); downloads.download(release, episode) }, modifier)
+        val choices by produceState<List<DownloadChoice>?>(null, downloads, episode.id) { value = downloads.choices(release, episode) }
+        // место под подпись — сразу: пункты под «Скачать» не сдвигаются, когда размер посчитан
+        val usual = choices?.firstOrNull { it.usual }?.let { choiceText(it) } ?: if (choices == null) " " else null
+        MenuRow(AppIcons.Download, stringResource(R.string.download_action), { onClose(); downloads.download(release, episode) }, modifier, text = usual)
+        var pick by remember { mutableStateOf(false) }
+        if (Quality.available(episode).size > 1) {
+            MenuRow(AppIcons.Quality, stringResource(R.string.download_other), { pick = true }, text = stringResource(R.string.download_other_text))
+        }
+        choices?.takeIf { pick }?.let { list ->
+            DownloadQualitySheet(episode, list, { pick = false; onClose(); downloads.download(release, episode, it) }, { pick = false })
+        }
         return
     }
     MenuRow(
@@ -145,13 +169,44 @@ fun DownloadMenuRows(release: ReleaseDto, episode: EpisodeDto, onClose: () -> Un
     }
 }
 
+/** «1080p · ≈ 0,9 ГБ». */
+@Composable
+private fun choiceText(c: DownloadChoice): String = stringResource(R.string.download_quality_size, c.quality.label, StorageMath.format(c.bytes))
+
+/** «Другое качество»: только для этой серии, загрузка начнётся сразу. Где поменять для всех — сказано тут же. */
+@Composable
+internal fun DownloadQualitySheet(episode: EpisodeDto, choices: List<DownloadChoice>, onPick: (Quality) -> Unit, onClose: () -> Unit) {
+    val focus = remember { FocusRequester() }
+    val first = choices.firstOrNull { it.usual } ?: choices.firstOrNull()
+    SideSheet(title = stringResource(R.string.download_quality_title, episode.number), onClose = onClose, width = 560.dp) {
+        Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+            choices.forEach { c ->
+                val size = stringResource(R.string.download_size, StorageMath.format(c.bytes))
+                SettingsRow(
+                    c.quality.label,
+                    if (c.usual) stringResource(R.string.download_quality_usual, size) else size,
+                    RowTrailing.Check(c.usual), { onPick(c.quality) },
+                    modifier = if (c == first) Modifier.focusRequester(focus) else Modifier,
+                )
+            }
+        }
+        Spacer(Modifier.height(16.dp))
+        Row(Modifier.padding(horizontal = 16.dp)) {
+            Icon(AppIcons.Info, contentDescription = null, tint = AppColors.Info, modifier = Modifier.padding(top = 1.dp).size(20.dp))
+            Spacer(Modifier.width(12.dp))
+            Text(stringResource(R.string.download_quality_note), style = AppType.Body, color = AppColors.Muted)
+        }
+        LaunchedEffect(Unit) { focus.requestFocusAfterFrame() }
+    }
+}
+
 /** Меню серии в «Эпизодах» плеера: включить её и всё про загрузку. Прогресс здесь не трогаем — серия идёт. */
 @Composable
 fun PlayerEpisodeMenu(release: ReleaseDto, episode: EpisodeDto, onPlay: () -> Unit, onClose: () -> Unit) {
     val focus = remember { FocusRequester() }
     val d = downloadOf(episode.id)
     SideSheet(title = stringResource(R.string.episode_n, episode.number), onClose = onClose) {
-        val subtitle = listOfNotNull(episode.name?.takeIf { it.isNotBlank() }, d?.let { downloadText(it) }).joinToString(" · ")
+        val subtitle = listOfNotNull(episode.name?.takeIf { it.isNotBlank() }, d?.let { downloadText(it, quality = true) }).joinToString(" · ")
         if (subtitle.isNotEmpty()) {
             Text(subtitle, style = AppType.Body, color = AppColors.Muted, maxLines = 2, overflow = TextOverflow.Ellipsis)
             Spacer(Modifier.height(14.dp))
@@ -171,7 +226,8 @@ sealed interface DownloadDialog {
 
 /** Подсказка внизу экрана: серию поставили на загрузку или она скачана. */
 sealed interface DownloadNote {
-    data class Started(val number: String) : DownloadNote
+    /** [own] — качество выбрали только для этой серии. */
+    data class Started(val number: String, val quality: Quality, val own: Boolean) : DownloadNote
     data class Finished(val name: String, val number: String) : DownloadNote
 }
 
@@ -185,7 +241,7 @@ class DownloadsViewModel @Inject constructor(private val downloader: EpisodeDown
     private val _notes = MutableSharedFlow<DownloadNote>(extraBufferCapacity = 4)
     val notes: SharedFlow<DownloadNote> = _notes.asSharedFlow()
 
-    private data class Asked(val r: ReleaseDto, val ep: EpisodeDto, val limit: Boolean = false, val metered: Boolean = false)
+    private data class Asked(val r: ReleaseDto, val ep: EpisodeDto, val quality: Quality?, val limit: Boolean = false, val metered: Boolean = false)
     private var asked: Asked? = null
     private var asking: Job? = null
 
@@ -199,17 +255,19 @@ class DownloadsViewModel @Inject constructor(private val downloader: EpisodeDown
         }
     }
 
-    override fun download(r: ReleaseDto, ep: EpisodeDto) = ask(Asked(r, ep))
+    override fun download(r: ReleaseDto, ep: EpisodeDto, quality: Quality?) = ask(Asked(r, ep, quality))
+    override suspend fun choices(r: ReleaseDto, ep: EpisodeDto): List<DownloadChoice> = downloader.choices(ep, r.id)
 
     private fun ask(a: Asked) {
         asked = a
         asking?.cancel()
         asking = viewModelScope.launch {
-            when (val answer = downloader.ask(a.ep, a.limit, a.metered)) {
+            when (val answer = downloader.ask(a.ep, a.limit, a.metered, a.quality, a.r.id)) {
                 DownloadAsk.Go -> {
                     asked = null
-                    downloader.enqueue(a.r, a.ep, a.metered)
-                    _notes.tryEmit(DownloadNote.Started(a.ep.number))
+                    val usual = downloader.choices(a.ep).firstOrNull { it.usual }?.quality
+                    val q = downloader.enqueue(a.r, a.ep, a.metered, a.quality)
+                    if (q != null) _notes.tryEmit(DownloadNote.Started(a.ep.number, q, own = a.quality != null && q != usual))
                 }
                 DownloadAsk.Nothing -> asked = null
                 is DownloadAsk.NoSpace -> _dialog.value = DownloadDialog.NoSpace(answer.need, answer.free)

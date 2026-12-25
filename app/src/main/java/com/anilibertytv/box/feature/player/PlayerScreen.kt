@@ -81,7 +81,7 @@ interface PlayerActions {
     fun setSpeed(v: Float) {}
     fun setFrame(f: FrameMode) {}
     fun retry() {}
-    fun lowerQuality() {}
+    fun failedQuality(q: Quality) {}
     fun clearToast() {}
 }
 
@@ -105,7 +105,7 @@ private class VmActions(private val vm: PlayerViewModel) : PlayerActions {
     override fun setSpeed(v: Float) = vm.setSpeed(v)
     override fun setFrame(f: FrameMode) = vm.setFrame(f)
     override fun retry() = vm.retry()
-    override fun lowerQuality() = vm.lowerQuality()
+    override fun failedQuality(q: Quality) = vm.failedQuality(q)
     override fun clearToast() = vm.clearToast()
 }
 

@@ -552,7 +552,7 @@ fun UpdatedToast(version: String?, onDone: () -> Unit, modifier: Modifier = Modi
     )
 }
 
-/** Тост внизу справа на 6 с, фокус не забирает (макет 40). */
+/** Тост внизу справа на 6 с, фокус не забирает (макет 40). Длинное название аниме переносится, а не растягивает его. */
 @Composable
 fun HintToast(
     shown: Boolean,
@@ -573,6 +573,7 @@ fun HintToast(
         Row(
             Modifier
                 .padding(end = AppDimens.SafeH, bottom = AppDimens.SafeV)
+                .widthIn(max = 420.dp)
                 .clip(RoundedCornerShape(10.dp))
                 .background(Color(0xFF1E1E1E))
                 .border(1.dp, Color.White.copy(alpha = 0.06f), RoundedCornerShape(10.dp))
@@ -583,7 +584,7 @@ fun HintToast(
             Spacer(Modifier.width(10.dp))
             Column {
                 Text(title, style = AppType.BodyStrong)
-                if (!text.isNullOrEmpty()) Text(text, style = AppType.Caption, color = AppColors.Muted)
+                if (!text.isNullOrEmpty()) Text(text, style = AppType.Caption, color = AppColors.Muted, maxLines = 3, overflow = TextOverflow.Ellipsis)
             }
         }
     }

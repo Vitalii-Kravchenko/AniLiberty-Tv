@@ -88,7 +88,7 @@ class PlayerKeysTest {
     @Test fun offlineIsExplainedAndRecovers() {
         start(Samples.player.copy(problem = Problem.Playback("ERROR_CODE_IO_NETWORK_CONNECTION_FAILED", offline = true)))
         compose.onNodeWithText("Нет интернета").assertExists()
-        compose.onNodeWithText("Другое качество").assertDoesNotExist()
+        compose.onNodeWithText("Включить в", substring = true).assertDoesNotExist()
         compose.onNode(isFocused() and hasText("Повторить")).assertExists()
         assertEquals(emptyList<String>(), actions.calls)
         val cm = compose.activity.getSystemService(ConnectivityManager::class.java)

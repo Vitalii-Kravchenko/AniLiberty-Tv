@@ -16,6 +16,14 @@ object DownloadSpace {
         return (perEpisode * sec / USUAL_SEC - onDisk).coerceAtLeast(0)
     }
 
+    /** По скачанным сериям того же аниме ([known]: байты и длительность); не по чему — null. */
+    fun like(known: List<Pair<Long, Int>>, durationSec: Int?): Long? {
+        val timed = known.filter { it.first > 0 && it.second > 0 }
+        if (timed.isEmpty()) return null
+        val perSec = timed.sumOf { it.first }.toDouble() / timed.sumOf { it.second }
+        return (perSec * (durationSec?.takeIf { it > 0 } ?: (timed.sumOf { it.second } / timed.size))).toLong()
+    }
+
     /**
      * Сколько можно занять, не трогая запас системы. [prefetched] — «Серии заранее»: они уступают место
      * тому, что человек попросил сам. [queued] — обещано сериям, которые уже в очереди.

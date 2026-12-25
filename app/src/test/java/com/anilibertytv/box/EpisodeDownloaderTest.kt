@@ -1,5 +1,6 @@
 package com.anilibertytv.box
 
+import com.anilibertytv.box.core.datastore.UiPrefs
 import android.app.Application
 import android.net.ConnectivityManager
 import android.net.NetworkCapabilities
@@ -233,6 +234,38 @@ class EpisodeDownloaderTest {
         downloader.remove(listOf("e2"))
         until("всё удалено") { store.load().isEmpty() && store.totalBytes() == 0L }
         assertNull(store.page("anime"))
+    }
+
+    /** Качество: выбранное для серии → «Качество загрузки» → как в плеере; нет такого — ближайшее. */
+    @Test fun qualityOfDownload() = runBlocking {
+        val prefs = UiPrefs(context)
+        fun url(n: Int, h: Int) = playlist(n).replace("/720/", "/$h/")
+        fun all(n: Int) = episode(n).copy(hls1080 = url(n, 1080), hls480 = url(n, 480))
+        suspend fun usual(ep: EpisodeDto) = downloader.choices(ep).single { it.usual }.quality
+        try {
+            prefs.setQuality(Quality.P1080)
+            assertEquals("как в плеере", Quality.P1080, usual(all(1)))
+            prefs.setDownloadQuality(Quality.P480)
+            assertEquals("из настроек", Quality.P480, usual(all(1)))
+            assertEquals("в 480p серии нет", Quality.P720, usual(episode(1)))
+            val list = downloader.choices(all(1))
+            assertEquals(listOf(Quality.P1080, Quality.P720, Quality.P480), list.map { it.quality })
+            assertTrue("$list", list.zipWithNext().all { (a, b) -> a.bytes > b.bytes })
+
+            assertEquals(Quality.P480, downloader.enqueue(release, all(1)))
+            assertEquals("только эта серия", Quality.P720, downloader.enqueue(release, all(2), chosen = Quality.P720))
+            until("обе") { done(1) && done(2) }
+            assertEquals(480, store.find("e1")!!.height)
+            assertEquals(720, store.find("e2")!!.height)
+            assertEquals(720, downloader.states.value["e2"]!!.height)
+            assertTrue("идёт с диска", store.plays("e2", 720))
+            assertTrue("1080p — из сети", !store.plays("e2", 1080) && !store.plays("e2", null) && !store.plays("e3", null))
+            assertTrue("$asked", asked.any { it.startsWith("1/1/480/") } && asked.none { it.startsWith("1/1/720/") || it.startsWith("1/1/1080/") })
+            prefs.setDownloadQuality(null)
+            assertEquals("снова как в плеере", Quality.P1080, usual(all(3)))
+        } finally {
+            prefs.setQuality(null); prefs.setDownloadQuality(null)
+        }
     }
 
     @Test fun asksAboutSpaceAndMeteredNetwork() = runBlocking {

@@ -1,5 +1,6 @@
 package com.anilibertytv.box.core.prefetch
 
+import com.anilibertytv.shared.player.Quality
 import android.app.ActivityManager
 import android.content.Context
 import android.os.StatFs
@@ -117,8 +118,11 @@ class EpisodeStore @Inject constructor(
 
     fun savedPlaylist(url: String): String? = downloads.savedPlaylist(url) ?: readPlaylist(url)
 
-    /** Плейлист для плеера: из сети, а не вышло — сохранённый вместе с серией. */
-    fun playlistSource(net: DataSource): DataSource = PlaylistSource(net, ::savedPlaylist)
+    /**
+     * Плейлист для плеера: из сети, а не вышло — сохранённый вместе с серией. Скачанной вручную сеть не
+     * нужна совсем: при плохом интернете она ждала бы ответа, хотя вся лежит на приставке.
+     */
+    fun playlistSource(net: DataSource): DataSource = PlaylistSource(net, ::savedPlaylist, first = downloads::wholePlaylist)
 
     // ── список аниме ──
 
@@ -235,7 +239,11 @@ class EpisodeStore @Inject constructor(
     suspend fun setMode(m: PrefetchMode) = context.appPrefs.save { it[K.mode] = m.name }
     suspend fun setLimit(bytes: Long?) = context.appPrefs.save { it[K.limit] = bytes ?: 0L }
 
-    suspend fun measured(height: Int): Long? = context.appPrefs.data.first()[avgKey(height)]
+    /** Сколько весит обычная серия в этом качестве. */
+    suspend fun perEpisode(height: Int): Long {
+        val saved = context.appPrefs.data.first()
+        return PrefetchSpace.episode(height, Quality.entries.mapNotNull { q -> saved[avgKey(q.height)]?.let { q.height to it } }.toMap())
+    }
 
     /** Серия скачана целиком: её размер уточняет среднее для этого качества. */
     suspend fun recordSize(height: Int, bytes: Long) {
@@ -259,7 +267,7 @@ class EpisodeStore @Inject constructor(
         val available = PrefetchSpace.available(total, free, ours)
         val s = settings.first()
         val limit = PrefetchSpace.limit(s.manualLimit, available)
-        val perEpisode = PrefetchSpace.episode(height, measured(height))
+        val perEpisode = perEpisode(height)
         val lowRam = context.getSystemService(ActivityManager::class.java)?.isLowRamDevice == true
         return SpaceInfo(total, free, ours, available, limit, perEpisode, height, PrefetchSpace.capacity(total, lowRam, available, limit, perEpisode))
     }

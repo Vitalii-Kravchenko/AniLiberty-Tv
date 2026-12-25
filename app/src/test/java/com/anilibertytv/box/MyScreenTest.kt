@@ -1,5 +1,8 @@
 package com.anilibertytv.box
 
+import com.anilibertytv.box.navigation.PageStart
+import com.anilibertytv.box.navigation.LocalPageStart
+import androidx.compose.runtime.saveable.rememberSaveableStateHolder
 import androidx.activity.ComponentActivity
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
@@ -116,6 +119,41 @@ class MyScreenTest {
         assertTrue(compose.onAllNodes(hasText("Эпизод 9 из 12")).fetchSemanticsNodes().isNotEmpty())
         compose.onAllNodes(hasText("НОВАЯ", substring = true)).fetchSemanticsNodes().let { assertTrue(it.isNotEmpty()) }
         shot("my-watching")
+    }
+
+    /**
+     * «Моё» из бокового меню: открыта та вкладка, что и была, фокус на ней. С «Загружено» он вставал
+     * на «Избранное», и через миг вместо скачанного открывалось оно.
+     */
+    @Test fun railKeepsTab() {
+        var tab by mutableStateOf(MyTab.Downloads)
+        var shown by mutableStateOf(true)
+        val pageStart = PageStart()
+        val calls = mutableListOf<MyTab>()
+        compose.setContent {
+            val holder = rememberSaveableStateHolder()
+            AniLibertyTheme {
+                CompositionLocalProvider(LocalPageStart provides pageStart) {
+                    AppScaffold(RailItem.My, {}) {
+                        if (shown) holder.SaveableStateProvider("my") {
+                            MyContent(true, watching.copy(tab = tab), counts, FavoriteSort.FreshDesc, null, MyActions(select = { calls += it }), downloads = { _, _ -> })
+                        }
+                    }
+                }
+            }
+        }
+        for (t in listOf(MyTab.Downloads, MyTab.History, MyTab.Watching, MyTab.Favorites)) {
+            compose.runOnUiThread { shown = false }
+            compose.waitForIdle()
+            calls.clear()
+            compose.runOnUiThread { pageStart.request(RailItem.My); tab = t; shown = true }
+            compose.waitForIdle()
+            compose.mainClock.advanceTimeBy(1000)
+            compose.waitForIdle()
+            val name = mapOf(MyTab.Downloads to "Загружено", MyTab.History to "История", MyTab.Watching to "Смотрю", MyTab.Favorites to "Избранное").getValue(t)
+            compose.onNode(isFocused()).assertTextContains(name)
+            assertTrue("$t → $calls", calls.all { it == t })
+        }
     }
 
     /** Без сети — сохранённая первая страница, плашка в строке заголовка рядом с сортировкой (§6.4). */

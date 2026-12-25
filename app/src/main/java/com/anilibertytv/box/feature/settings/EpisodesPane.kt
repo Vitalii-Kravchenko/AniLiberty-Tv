@@ -1,5 +1,6 @@
 package com.anilibertytv.box.feature.settings
 
+import com.anilibertytv.shared.player.Quality
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
@@ -74,6 +75,16 @@ data class PrefetchUi(
     val used: Long = 0,
 )
 
+/** «Качество загрузки» (§5.6): [chosen] null — «Как в плеере», тогда [player]; [sizes] — сколько весит обычная серия. */
+@Immutable
+data class DownloadQualityUi(
+    val chosen: Quality? = null,
+    val player: Quality = Quality.P1080,
+    val sizes: Map<Quality, Long> = Quality.entries.associateWith { PrefetchSpace.upper(it.height) },
+) {
+    fun size(q: Quality?): String = StorageMath.format(sizes[q ?: player] ?: PrefetchSpace.upper((q ?: player).height))
+}
+
 /** Аниме со скачанными сериями: «Ночь дурака · эп. 5 и 6 · 1080p · смотрели сегодня». */
 @Immutable
 data class PrefetchItem(
@@ -121,6 +132,12 @@ internal fun EpisodesSection(state: StorageState, actions: StorageActions, now: 
         RowTrailing.Value(if (state.saved > 0) "${com.anilibertytv.box.core.util.Format.episodes(androidx.compose.ui.platform.LocalResources.current, state.saved)} · ${StorageMath.format(state.savedBytes)}" else "—"),
         actions::openDownloads,
         enabled = state.saved > 0,
+    )
+    SettingsRow(
+        stringResource(R.string.pref_download_quality),
+        stringResource(R.string.pref_download_quality_text, state.download.size(state.download.chosen)),
+        RowTrailing.Value(qualityLabel(state.download, state.download.chosen)),
+        { sheet = "quality" },
     )
     SectionHeader(stringResource(R.string.pref_prefetch))
     val q = "${p.height}p"
@@ -179,6 +196,19 @@ internal fun EpisodesSection(state: StorageState, actions: StorageActions, now: 
             onPick = { actions.setPrefetchMode(it); sheet = null },
             onClose = { sheet = null },
         )
+        "quality" -> OptionsSheet(
+            title = stringResource(R.string.pref_download_quality),
+            options = listOf<Quality?>(null) + Quality.entries,
+            selected = state.download.chosen,
+            label = { qualityLabel(state.download, it) },
+            text = {
+                val size = stringResource(R.string.download_size, state.download.size(it))
+                if (it == null) stringResource(R.string.pref_download_quality_player_text, size) else size
+            },
+            onPick = { actions.setDownloadQuality(it); sheet = null },
+            onClose = { sheet = null },
+            footer = stringResource(R.string.pref_download_quality_note),
+        )
         "limit" -> LimitSheet(p, onPick = { actions.setPrefetchLimit(it); sheet = null }, onClose = { sheet = null })
     }
     if (confirmClear) {
@@ -192,6 +222,10 @@ internal fun EpisodesSection(state: StorageState, actions: StorageActions, now: 
         )
     }
 }
+
+/** «Как в плеере · 1080p» или само качество. */
+@Composable
+private fun qualityLabel(d: DownloadQualityUi, q: Quality?): String = q?.label ?: stringResource(R.string.pref_download_quality_player, d.player.label)
 
 private fun modeLabel(m: PrefetchMode) = when (m) {
     PrefetchMode.Both -> R.string.pref_prefetch_both

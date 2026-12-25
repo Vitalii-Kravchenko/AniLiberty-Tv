@@ -115,10 +115,17 @@ class DownloadStore @Inject constructor(@ApplicationContext context: Context) :
 
     fun completeHeight(episodeId: String): Int? = find(episodeId)?.takeIf { it.complete }?.height
 
+    /** Серия идёт с диска целиком: скачана, и в том же качестве, что играет. */
+    fun plays(episodeId: String?, height: Int?): Boolean = episodeId != null && height != null && completeHeight(episodeId) == height
+
     /** Качество и сколько байт серии уже есть — пока она не скачана целиком. */
     fun part(episodeId: String): Pair<Int, Long>? = find(episodeId)?.let { it.height to bytes(it.folder) }
 
     fun savedPlaylist(url: String): String? = if (any()) readPlaylist(url) else null
+
+    /** Плейлист серии, которая скачана целиком. */
+    fun wholePlaylist(url: String): String? =
+        if (load().any { r -> r.episodes.any { it.complete && HlsPlaylist.key(it.url) == HlsPlaylist.key(url) } }) readPlaylist(url) else null
 
     /** Плейлист устарел (сервер переложил файлы): забываем его, чтобы взять новый. */
     fun forgetPlaylist(url: String) {

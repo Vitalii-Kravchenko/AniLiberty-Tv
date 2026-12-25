@@ -209,7 +209,7 @@
     <string name="player_playback_text">Не получилось загрузить видео. Можно повторить, выбрать качество ниже или перейти к следующему эпизоду.</string>
     <string name="player_external_title">Этот эпизод доступен только во внешнем плеере</string>
     <string name="player_external_text">Откройте страницу релиза на телефоне или компьютере по QR-коду.</string>
-    <string name="player_other_quality">Другое качество</string>
+    <string name="player_in_quality">Включить в %1$s</string>
     <string name="player_all_aired_watched">ВСЕ ВЫШЕДШИЕ ЭПИЗОДЫ ПРОСМОТРЕНЫ</string>
     <string name="player_season_watched">СЕЗОН ПРОСМОТРЕН</string>
     <string name="player_ongoing_note">Новые эпизоды выходят по мере готовности — они появятся в «Продолжить просмотр».</string>
@@ -222,6 +222,10 @@
     <string name="player_saver_hint">нажмите любую кнопку, чтобы продолжить</string>
     <string name="player_no_episodes">У релиза пока нет эпизодов</string>
     <string name="player_quality_lowered">Качество снижено до %1$s: медленное соединение</string>
+    <string name="player_quality_needs_net">Нужен интернет</string>
+    <string name="player_quality_offline">Нет интернета: в %1$s серия не загрузится</string>
+    <string name="player_offline_to_disk">Нет интернета — серия идёт с приставки, в %1$s</string>
+    <string name="player_failed_to_disk">Видео не загружается — серия идёт с приставки, в %1$s</string>
     <string name="player_slow_hint">Видео подгружается медленно — можно выбрать качество ниже</string>
     <string name="frame_fit">Вписать</string>
     <string name="frame_fill">Заполнить экран</string>
@@ -979,6 +983,13 @@
     <!-- Загрузка серий вручную (§5.6) -->
     <string name="download_title">Загружено</string>
     <string name="download_action">Скачать на приставку</string>
+    <string name="download_other">Другое качество</string>
+    <string name="download_other_text">Выбрать только для этой серии</string>
+    <string name="download_quality_title">Эпизод %1$s — качество загрузки</string>
+    <string name="download_quality_size">%1$s · ≈ %2$s</string>
+    <string name="download_size">≈ %1$s</string>
+    <string name="download_quality_usual">%1$s · как для всех серий</string>
+    <string name="download_quality_note">Загрузка начнётся сразу, выбор — только для этой серии. Поменять качество для всех: «Настройки» → «Память и кэш» → «Качество загрузки».</string>
     <string name="download_cancel">Отменить загрузку</string>
     <string name="download_remove">Удалить с приставки</string>
     <string name="download_remove_all">Удалить все скачанные (%1$d)</string>
@@ -1005,13 +1016,19 @@
     <string name="download_what">Что загружено</string>
     <string name="download_settings">Открыть настройки</string>
     <string name="download_anyway">Скачать всё равно</string>
-    <string name="download_started">Эпизод %1$s скачивается</string>
+    <string name="download_started">Эпизод %1$s скачивается · %2$s</string>
     <string name="download_started_text">Все загрузки — «Моё» → «Загружено»</string>
+    <string name="download_started_own">Качество для всех серий — «Настройки» → «Память и кэш»</string>
     <string name="download_finished">Эпизод %1$s скачан</string>
     <string name="home_over_downloads">ЗАГРУЖЕНО НА ПРИСТАВКУ</string>
     <string name="home_row_downloads_hint">смотреть без интернета · удерживайте OK — страница аниме</string>
     <string name="pref_saved">Скачано вами</string>
     <string name="pref_saved_text">Сами не удаляются. Посмотреть и удалить лишнее</string>
+    <string name="pref_download_quality">Качество загрузки</string>
+    <string name="pref_download_quality_text">Серия ≈ %1$s. Для одной серии — «Другое качество» в её меню</string>
+    <string name="pref_download_quality_player">Как в плеере · %1$s</string>
+    <string name="pref_download_quality_player_text">%1$s · меняется вместе с качеством в плеере</string>
+    <string name="pref_download_quality_note">Действует на новые загрузки: уже скачанные серии останутся как есть. Нет такого качества у серии — скачается ближайшее.</string>
     <string name="pref_saved_none">Пока ничего. Удерживайте OK на серии — «Скачать на приставку»</string>
     <string name="pref_storage_saved">Скачано вами %1$s</string>
 </resources>

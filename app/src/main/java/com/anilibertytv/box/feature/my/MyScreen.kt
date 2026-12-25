@@ -192,6 +192,10 @@ fun MyContent(
         lastFocus = null
         downloadsMemory.value = null
         tabs.scrollToItem(0)
+        // открыта одна из последних вкладок («Загружено»): в начале ряда её нет, фокус вставал на
+        // «Избранное», и через миг открывалось оно
+        val chip = tabs.layoutInfo.visibleItemsInfo.firstOrNull { it.index == tab.ordinal }
+        if (chip == null || chip.offset + chip.size > tabs.layoutInfo.viewportEndOffset) tabs.scrollToItem(tab.ordinal)
         grid.requestScrollToItem(0)
         firstTab.requestFocusAfterFrame()
     }

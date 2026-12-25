@@ -73,7 +73,11 @@ enum class DownloadPhase {
     Done,
 }
 
-data class EpisodeDownload(val releaseId: Int, val percent: Int, val phase: DownloadPhase)
+/** [height] — в каком качестве серия скачана или скачивается. */
+data class EpisodeDownload(val releaseId: Int, val percent: Int, val phase: DownloadPhase, val height: Int = 0)
+
+/** В каком качестве можно скачать серию. [usual] — в этом она скачается, если ничего не выбирать. */
+data class DownloadChoice(val quality: Quality, val bytes: Long, val usual: Boolean)
 
 /** Ответ на «Скачать»: можно сразу или сначала надо спросить. */
 sealed interface DownloadAsk {
@@ -124,7 +128,7 @@ class EpisodeDownloader @Inject constructor(
         buildMap {
             list.forEach { r ->
                 r.episodes.forEach { e ->
-                    put(e.id, EpisodeDownload(r.id, e.percent, if (e.complete) DownloadPhase.Done else now?.takeIf { it.id == e.id }?.phase ?: DownloadPhase.Queued))
+                    put(e.id, EpisodeDownload(r.id, e.percent, if (e.complete) DownloadPhase.Done else now?.takeIf { it.id == e.id }?.phase ?: DownloadPhase.Queued, e.height))
                 }
             }
         }
@@ -144,12 +148,21 @@ class EpisodeDownloader @Inject constructor(
 
     // ── «Скачать» ──
 
-    /** Можно ли качать [ep]. [limitAgreed], [meteredAgreed] — на что человек уже ответил «всё равно». */
-    suspend fun ask(ep: EpisodeDto, limitAgreed: Boolean = false, meteredAgreed: Boolean = false): DownloadAsk = withContext(Dispatchers.IO) {
+    /** Во всех качествах серии: сколько она займёт и в каком скачается сама. */
+    suspend fun choices(ep: EpisodeDto, releaseId: Int = 0): List<DownloadChoice> = withContext(Dispatchers.IO) {
+        val usual = quality(ep)
+        Quality.available(ep).map { DownloadChoice(it, size(ep, it, releaseId), it == usual) }
+    }
+
+    /**
+     * Можно ли качать [ep]. [chosen] — качество только этой серии, null — как для всех.
+     * [limitAgreed], [meteredAgreed] — на что человек уже ответил «всё равно».
+     */
+    suspend fun ask(ep: EpisodeDto, limitAgreed: Boolean = false, meteredAgreed: Boolean = false, chosen: Quality? = null, releaseId: Int = 0): DownloadAsk = withContext(Dispatchers.IO) {
         if (store.find(ep.id) != null) return@withContext DownloadAsk.Nothing
-        val q = quality(ep) ?: return@withContext DownloadAsk.Nothing
+        val q = quality(ep, chosen) ?: return@withContext DownloadAsk.Nothing
         val space = prefetched.space(q.height)
-        val need = need(ep, q)
+        val need = need(ep, q, releaseId)
         val queued = store.load().flatMap { it.episodes }.filterNot { it.complete }.sumOf { (it.estimate - store.bytes(it.folder)).coerceAtLeast(0) }
         val fs = StatFs(context.filesDir.path)
         val free = DownloadSpace.free(fs.totalBytes, fs.availableBytes, prefetched.totalBytes(), queued)
@@ -161,18 +174,32 @@ class EpisodeDownloader @Inject constructor(
         }
     }
 
-    /** То же качество, в котором серию включит плеер; скачанная «Сериями заранее» — в её качестве. */
-    private suspend fun quality(ep: EpisodeDto): Quality? =
-        PlaybackQuality.pick(ep, prefs.playerNow().quality, prefetched.completeHeight(ep.id)) { PlaybackQuality.auto(context) }
+    /**
+     * Выбранное для этой серии, потом «Качество загрузки» из настроек. «Как в плеере» — то, в котором серию
+     * включит плеер; скачанная «Сериями заранее» — в её качестве. Такого у серии нет — ближайшее.
+     */
+    private suspend fun quality(ep: EpisodeDto, chosen: Quality? = null): Quality? =
+        (chosen ?: prefs.downloadQuality())?.let { Quality.pick(ep, it) } ?: PlaybackQuality.pick(ep, prefs.playerNow().quality, prefetched.completeHeight(ep.id)) { PlaybackQuality.auto(context) }
 
-    private suspend fun need(ep: EpisodeDto, q: Quality): Long {
-        val ready = q.url(ep)?.let { prefetched.bytes(HlsPlaylist.folder(it)) } ?: 0
-        return DownloadSpace.need(prefetched.space(q.height).perEpisode, ep.duration, ready)
+    /**
+     * Сколько весит серия. У аниме уже есть скачанные в этом качестве — по ним: у разных аниме серии
+     * отличаются вдвое, и среднее по всем не раз пропускало загрузку сверх «Места под серии».
+     */
+    private suspend fun size(ep: EpisodeDto, q: Quality, releaseId: Int): Long {
+        val same = store.load().firstOrNull { it.id == releaseId }?.episodes.orEmpty().filter { it.complete && it.height == q.height && it.size > 0 }
+        val length = if (same.isEmpty()) emptyMap() else store.page(releaseId.toString())?.release?.episodes.orEmpty().associate { it.id to (it.duration ?: 0) }
+        return DownloadSpace.like(same.map { it.size to (length[it.id] ?: 0) }, ep.duration) ?: DownloadSpace.need(prefetched.perEpisode(q.height), ep.duration)
     }
 
-    suspend fun enqueue(r: ReleaseDto, ep: EpisodeDto, metered: Boolean = false) = withContext(Dispatchers.IO) {
-        val q = quality(ep) ?: return@withContext
-        val url = q.url(ep) ?: return@withContext
+    private suspend fun need(ep: EpisodeDto, q: Quality, releaseId: Int): Long {
+        val ready = q.url(ep)?.let { prefetched.bytes(HlsPlaylist.folder(it)) } ?: 0
+        return (size(ep, q, releaseId) - ready).coerceAtLeast(0)
+    }
+
+    /** Возвращает качество, в котором серия скачается; null — видео у неё нет. */
+    suspend fun enqueue(r: ReleaseDto, ep: EpisodeDto, metered: Boolean = false, chosen: Quality? = null): Quality? = withContext(Dispatchers.IO) {
+        val q = quality(ep, chosen) ?: return@withContext null
+        val url = q.url(ep) ?: return@withContext null
         val size = DownloadSpace.need(prefetched.space(q.height).perEpisode, ep.duration)
         store.update { list ->
             if (list.any { x -> x.episodes.any { it.id == ep.id } }) return@update list
@@ -187,6 +214,7 @@ class EpisodeDownloader @Inject constructor(
         savePictures(r.id)
         start()
         DownloadWorker.schedule(context)
+        q
     }
 
     /** Удалить с приставки: скачанную, недокачанную или ещё не начатую. */

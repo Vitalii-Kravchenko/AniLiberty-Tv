@@ -39,8 +39,17 @@ object PrefetchSpace {
         else -> 350_000_000L
     }
 
-    /** Размер серии: среднее по уже скачанным на этом устройстве, иначе верхняя граница. */
-    fun episode(height: Int, measured: Long?): Long = measured?.takeIf { it > 0 } ?: upper(height)
+    /**
+     * Размер серии: среднее по уже скачанным на этом устройстве ([measured]: высота → байты). В этом качестве
+     * ещё не скачивали — считаем от другого: иначе 720p выходило почти как 1080p. Ничего не скачивали —
+     * верхняя граница.
+     */
+    fun episode(height: Int, measured: Map<Int, Long>): Long {
+        val known = measured.filterValues { it > 0 }
+        known[height]?.let { return it }
+        val (h, bytes) = known.entries.maxByOrNull { it.key } ?: return upper(height)
+        return (upper(height).toDouble() * bytes / upper(h)).toLong()
+    }
 
     /** «Доступно для серий» = свободное + уже скачанные серии − запас системы. */
     fun available(total: Long, free: Long, ours: Long): Long = (free + ours - StorageMath.reserve(total)).coerceAtLeast(0)

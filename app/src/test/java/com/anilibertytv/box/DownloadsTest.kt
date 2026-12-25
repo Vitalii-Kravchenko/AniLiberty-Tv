@@ -1,5 +1,13 @@
 package com.anilibertytv.box
 
+import com.anilibertytv.box.feature.update.HintToast
+import com.anilibertytv.box.core.designsystem.AppColors
+import com.anilibertytv.box.core.designsystem.AppIcons
+import androidx.compose.ui.test.onRoot
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.Alignment
+import com.anilibertytv.shared.player.Quality
+import com.anilibertytv.box.core.prefetch.DownloadChoice
 import androidx.activity.ComponentActivity
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -71,12 +79,13 @@ class DownloadsTest {
     @get:Rule val compose = createAndroidComposeRule<ComponentActivity>()
 
     private val r = Samples.release
-    private fun state(percent: Int, phase: DownloadPhase) = EpisodeDownload(r.id, percent, phase)
+    private fun state(percent: Int, phase: DownloadPhase) = EpisodeDownload(r.id, percent, phase, 720)
 
     private inner class Fake(map: Map<String, EpisodeDownload> = emptyMap()) : Downloads {
         override val states = MutableStateFlow(map)
         val calls = mutableListOf<String>()
-        override fun download(r: ReleaseDto, ep: EpisodeDto) { calls += "download:${ep.number}" }
+        override fun download(r: ReleaseDto, ep: EpisodeDto, quality: Quality?) { calls += "download:${ep.number}" + quality?.let { ":${it.label}" }.orEmpty() }
+        override suspend fun choices(r: ReleaseDto, ep: EpisodeDto) = Quality.available(ep).map { DownloadChoice(it, if (it == Quality.P1080) 900 * MB else it.height / 2 * MB, it == Quality.P1080) }
         override fun remove(episodeIds: List<String>) { calls += "remove:$episodeIds"; states.value -= episodeIds.toSet() }
     }
 
@@ -123,10 +132,60 @@ class DownloadsTest {
         assertEquals(listOf("download:4"), f.calls)
     }
 
+    /** В меню видно, в каком качестве скачается; «Другое качество» — только этой серии, и сказано, где поменять для всех. */
+    private fun otherQuality(fontScale: Float, suffix: String) {
+        val f = Fake()
+        menu(f, r.episodes[3].copy(hls1080 = "a", hls720 = "b", hls480 = "c"), "download-menu-quality$suffix", fontScale)
+        assertTrue(exists("1080p · ≈ 0,9 ГБ") || exists("1080p · ≈ 900 МБ"))
+        focus(hasText("Другое качество"))
+        key(Key.DirectionCenter)
+        shot("download-quality$suffix")
+        assertTrue(exists("как для всех серий"))
+        assertTrue(exists("«Настройки» → «Память и кэш» → «Качество загрузки»"))
+        key(Key.DirectionDown); key(Key.DirectionCenter)
+        assertEquals(listOf("download:4:720p"), f.calls)
+    }
+
+    @Test fun otherQualityForOneEpisode() = otherQuality(1f, "")
+
+    @Config(qualifiers = "ru-w960dp-h540dp-land-television-tvdpi")
+    @Test fun otherQuality720pFont130() = otherQuality(1.3f, "-720p-font130")
+
+    /** Тост «скачан»: длинное название переносится, а не растягивает его на весь экран. */
+    private fun toast(fontScale: Float, name: String) {
+        compose.setContent {
+            val d = LocalDensity.current
+            CompositionLocalProvider(LocalDensity provides Density(d.density, fontScale)) {
+                AniLibertyTheme {
+                    Box(Modifier.fillMaxSize()) {
+                        HintToast(true, "Эпизод 1 скачан", "О моём перерождении в слизь: Повседневная жизнь правителя и его верных подданных, часть вторая", AppIcons.Check, AppColors.Success, {}, Modifier.align(Alignment.BottomEnd))
+                    }
+                }
+            }
+        }
+        compose.mainClock.advanceTimeBy(1000)
+        val b = compose.onNode(hasText("О моём перерождении", substring = true)).fetchSemanticsNode().boundsInRoot
+        val root = compose.onRoot().fetchSemanticsNode().boundsInRoot
+        assertTrue("$b из $root", b.width < root.width * 0.45f)
+        shot(name)
+    }
+
+    @Test fun finishedToast() = toast(1f, "download-toast")
+
+    @Config(qualifiers = "ru-w960dp-h540dp-land-television-tvdpi")
+    @Test fun finishedToast720pFont130() = toast(1.3f, "download-toast-720p-font130")
+
+    /** Качество у серии одно — выбирать не из чего. */
+    @Test fun oneQualityNoChoice() {
+        menu(Fake(), r.episodes[3].copy(hls1080 = null, hls720 = "b", hls480 = null), "download-menu-one-quality")
+        assertTrue(exists("Скачать на приставку"))
+        assertTrue(!exists("Другое качество"))
+    }
+
     @Test fun menuOfLoadingEpisode() {
         val f = Fake(some)
         menu(f, r.episodes[1], "download-menu-loading")
-        assertTrue(exists("Скачивается · 43%"))
+        assertTrue(exists("Скачивается · 43% · 720p"))
         focus(hasText("Отменить загрузку"))
         key(Key.DirectionCenter)
         assertEquals(listOf("remove:[${r.episodes[1].id}]"), f.calls)

@@ -1,5 +1,6 @@
 package com.anilibertytv.box.feature.player
 
+import java.util.concurrent.TimeUnit
 import kotlinx.coroutines.withContext
 import com.anilibertytv.box.core.util.Freshness
 import com.anilibertytv.box.core.diag.FrameCounter
@@ -119,6 +120,8 @@ data class PlayerUi(
     val quality: Quality? = null,
     /** Что играет на самом деле. */
     val playing: Quality? = null,
+    /** Качество, в котором эта серия уже целиком на приставке. */
+    val onDisk: Quality? = null,
     val speed: Float = 1f,
     val frame: FrameMode = FrameMode.Fit,
     /** Диалог «Продолжить с …»: позиция в секундах. */
@@ -148,6 +151,7 @@ data class AdUi(
 data class Tick(
     val positionMs: Long = 0,
     val durationMs: Long = 0,
+    /** Буфер плеера. У скачанной вручную серии (§5.6) его, как и [cachedMs], не показываем: из сети ничего не грузится. */
     val bufferedMs: Long = 0,
     /** Текущая серия на диске до этого места (§5.5). */
     val cachedMs: Long = 0,
@@ -215,7 +219,8 @@ class PlayerViewModel @Inject constructor(
     private var pending: PendingStart? = null
 
     // видео не кладём в http-кеш картинок и API: общий пул соединений, но без Cache
-    private val dataSource = OkHttpDataSource.Factory(okHttp.newBuilder().cache(null).build())
+    // молчит 10 с — соединение мёртвое или сервер завис: быстрее повторить, чем ждать обычные 20
+    private val dataSource = OkHttpDataSource.Factory(okHttp.newBuilder().cache(null).readTimeout(VIDEO_SILENT_SEC, TimeUnit.SECONDS).build())
         .setUserAgent(ApiConfig.userAgent(BuildConfig.VERSION_NAME))
     // серия читается с диска, если «Серии заранее» её уже скачали (§5.5); реклама — всегда из сети
     private val mediaSourceFactory = HlsMediaSource.Factory(videoSource()).setAllowChunklessPreparation(true)
@@ -417,7 +422,7 @@ class PlayerViewModel @Inject constructor(
         val quality = pickQuality(ep)
         _ui.update {
             it.copy(
-                episode = ep, qualities = Quality.available(ep), playing = quality,
+                episode = ep, qualities = Quality.available(ep), playing = quality, onDisk = onDisk(ep),
                 resumeAsk = if (askNow) posSec else null, problem = null, finished = false,
             )
         }
@@ -508,6 +513,8 @@ class PlayerViewModel @Inject constructor(
         }
         log.w("ads", "реклама не показана (${outcome.name}${code?.let { ", код $it" } ?: ""}): $why")
     }
+
+    private fun onDisk(ep: EpisodeDto?): Quality? = ep?.let { episodeStore.completeHeight(it.id) }?.let { h -> Quality.entries.firstOrNull { it.height == h } }
 
     private fun pickQuality(ep: EpisodeDto): Quality? {
         val offline = !isOnline(context)
@@ -650,6 +657,14 @@ class PlayerViewModel @Inject constructor(
                 }
             } else {
                 saveNow()
+                // смотрели в другом качестве, а серия лежит на приставке: идёт она, а не экран ошибки
+                val disk = onDisk(ep)?.takeIf { it != q && it in _ui.value.qualities }
+                if (disk != null) {
+                    retries = 0
+                    switchTo(ep, disk)
+                    toast(context.getString(if (offline) R.string.player_offline_to_disk else R.string.player_failed_to_disk, disk.label))
+                    return
+                }
                 _ui.update { it.copy(problem = Problem.Playback(error.errorCodeName, offline)) }
             }
         }
@@ -745,10 +760,14 @@ class PlayerViewModel @Inject constructor(
                 val showNext = ui.next != null && !nextDismissed && dur > 0 && pos >= nextFrom && ui.resumeAsk == null
                 prefetcher.progress(pos, dur, (p.bufferedPosition - pos).coerceAtLeast(0), p.isPlaying, p.playWhenReady, p.isLoading)
                 val pf = prefetcher.progress.value
+                // серию докачали или удалили, пока она играет
+                val disk = onDisk(ep)
+                if (disk != ui.onDisk) _ui.update { if (it.episode?.id == ep?.id) it.copy(onDisk = disk) else it }
+                val saved = episodeStore.downloads.plays(ep?.id, ui.playing?.height)
                 _tick.update {
                     it.copy(
-                        positionMs = pos, durationMs = dur, bufferedMs = p.bufferedPosition,
-                        cachedMs = if (pf.episodeId == ep?.id) pf.cachedToMs else 0, nextReady = pf.nextReady,
+                        positionMs = pos, durationMs = dur, bufferedMs = if (saved) 0 else p.bufferedPosition,
+                        cachedMs = if (!saved && pf.episodeId == ep?.id) pf.cachedToMs else 0, nextReady = pf.nextReady,
                         isPlaying = p.isPlaying, buffering = p.playbackState == Player.STATE_BUFFERING || p.playbackState == Player.STATE_IDLE,
                         segment = segment, nextCard = showNext || (it.nextCard && p.playbackState == Player.STATE_ENDED),
                     )
@@ -876,11 +895,17 @@ class PlayerViewModel @Inject constructor(
 
     fun setQuality(q: Quality?) {
         val ep = _ui.value.episode ?: return
+        // без сети другое качество взять неоткуда: раньше вместо серии крутилось кольцо и открывался экран ошибки
+        if (!isOnline(context) && q != null && q != _ui.value.playing && q.height != episodeStore.offlineHeight(ep.id)) {
+            toast(context.getString(R.string.player_quality_offline, q.label))
+            return
+        }
         autoCap = null
         _ui.update { it.copy(quality = q) }
         viewModelScope.launch { prefs.setQuality(q) }
-        val actual = Quality.pick(ep, q ?: autoQuality()) ?: return
-        if (actual != _ui.value.playing) switchTo(ep, actual)
+        // «Авто»: серия на приставке — играет она, как и при запуске
+        val actual = pickQuality(ep) ?: return
+        if (actual != _ui.value.playing && (isOnline(context) || actual.height == episodeStore.offlineHeight(ep.id))) switchTo(ep, actual)
     }
 
     /** Смена качества без потери места (§5.2): новый MediaItem + та же позиция. */
@@ -914,13 +939,12 @@ class PlayerViewModel @Inject constructor(
     }
 
     /** «Другое качество» на экране ошибки: на ступень ниже. */
-    fun lowerQuality() {
-        val ui = _ui.value
-        val ep = ui.episode ?: return
-        val lower = ui.qualities.firstOrNull { q -> ui.playing != null && q.height < ui.playing.height } ?: return
+    fun failedQuality(q: Quality) {
+        val ep = _ui.value.episode ?: return
         retries = 0
-        _ui.update { it.copy(quality = lower) }
-        switchTo(ep, lower)
+        autoCap = null
+        _ui.update { it.copy(quality = q) }
+        switchTo(ep, q)
     }
 
     fun logInfo(message: String) = log.i("player", message)
@@ -1145,6 +1169,8 @@ class PlayerViewModel @Inject constructor(
     }
 
     companion object {
+        private const val VIDEO_SILENT_SEC = 10L
+
         /** Где остановились, когда свернули ([rememberPlace]). */
         private const val AT_EPISODE = "at_episode"
         private const val AT_SEC = "at_sec"

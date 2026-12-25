@@ -156,6 +156,7 @@ class UiPrefs(private val context: Context) {
         val watchNextHidden = stringSetPreferencesKey("ui_watch_next_hidden")
         val tvChannel = booleanPreferencesKey("ui_tv_channel")
         val quality = stringPreferencesKey("pl_quality")
+        val downloadQuality = stringPreferencesKey("download_quality")
         val speed = floatPreferencesKey("pl_speed")
         val autoNext = booleanPreferencesKey("pl_auto_next")
         val skipOp = stringPreferencesKey("pl_skip_op")
@@ -309,6 +310,10 @@ class UiPrefs(private val context: Context) {
 
     /** Качество, выбранное в плеере, становится качеством по умолчанию (null — «Авто»). */
     suspend fun setQuality(q: Quality?) = edit { if (q == null) it.remove(K.quality) else it[K.quality] = q.name }
+
+    /** «Качество загрузки» (§5.6): null — «Как в плеере». */
+    suspend fun downloadQuality(): Quality? = context.appPrefs.data.first()[K.downloadQuality]?.let { runCatching { Quality.valueOf(it) }.getOrNull() }
+    suspend fun setDownloadQuality(q: Quality?) = edit { if (q == null) it.remove(K.downloadQuality) else it[K.downloadQuality] = q.name }
 
     /** Скорость одна для всех эпизодов, как на сайте. */
     suspend fun setSpeed(v: Float) = edit { it[K.speed] = v }

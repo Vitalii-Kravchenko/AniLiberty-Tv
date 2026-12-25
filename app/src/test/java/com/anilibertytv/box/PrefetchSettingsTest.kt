@@ -1,5 +1,7 @@
 package com.anilibertytv.box
 
+import com.anilibertytv.shared.player.Quality
+import com.anilibertytv.box.feature.settings.DownloadQualityUi
 import androidx.activity.ComponentActivity
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.input.key.Key
@@ -74,6 +76,7 @@ class PrefetchSettingsTest {
         override fun setPrefetchLimit(bytes: Long?) { calls += "limit:$bytes" }
         override fun removeAnime(id: Int) { calls += "remove:$id" }
         override fun clearEpisodes() { calls += "clear" }
+        override fun setDownloadQuality(q: Quality?) { calls += "quality:$q" }
     }
 
     private fun show(state: StorageState, actions: StorageActions = Recorder(), fontScale: Float = 1f) {
@@ -109,6 +112,20 @@ class PrefetchSettingsTest {
         key(Key.DirectionCenter)
         assertEquals(listOf("load", "remove:1"), a.calls)
         shot("settings-storage-episodes-bottom")
+    }
+
+    /** «Качество загрузки»: по умолчанию — как в плеере, видно, какое это сейчас и сколько весит серия. */
+    @Test fun downloadQuality() {
+        val a = Recorder()
+        show(box.copy(download = DownloadQualityUi(sizes = mapOf(Quality.P1080 to 900_000_000L, Quality.P720 to 450_000_000L, Quality.P480 to 225_000_000L))), a)
+        compose.onNode(hasText("Качество загрузки") and hasText("Как в плеере · 1080p")).assertExists()
+        compose.onNode(hasText("Качество загрузки") and hasClickAction()).requestFocus()
+        compose.waitForIdle()
+        shot("settings-storage-quality-row")
+        key(Key.DirectionCenter)
+        shot("settings-storage-quality")
+        key(Key.DirectionDown); key(Key.DirectionDown); key(Key.DirectionCenter)
+        assertEquals("quality:P720", a.calls.last())
     }
 
     @Test fun limitSheet() {

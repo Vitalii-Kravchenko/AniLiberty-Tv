@@ -1,5 +1,9 @@
 package com.anilibertytv.box.feature.player
 
+import com.anilibertytv.box.core.util.isOnline
+import androidx.tv.material3.LocalContentColor
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.draw.alpha
 import com.anilibertytv.box.feature.download.PlayerEpisodeMenu
 import com.anilibertytv.box.feature.download.LocalDownloads
 import com.anilibertytv.box.feature.download.downloadText
@@ -1048,8 +1052,11 @@ fun ChoicePanel(
     shown: () -> Float,
     onPick: (Choice) -> Unit,
     modifier: Modifier = Modifier,
+    /** Сети нет: качества, которых нет на приставке, не включатся. */
+    offline: Boolean = LocalContext.current.let { c -> remember(active, kind) { kind == PlayerPanel.Quality && !isOnline(c) } },
 ) {
-    data class Item(val label: String, val choice: Choice, val selected: Boolean)
+    /** [note] — вторая строка, [saved] — качество уже на приставке, [dim] — сейчас не включится. */
+    data class Item(val label: String, val choice: Choice, val selected: Boolean, val note: String? = null, val saved: Boolean = false, val dim: Boolean = false)
 
     val res = LocalResources.current
     val (title, items) = when (kind) {
@@ -1057,7 +1064,12 @@ fun ChoicePanel(
             val playing = ui.playing?.label
             val auto = if (ui.quality == null && playing != null) res.getString(R.string.player_auto_with, playing) else res.getString(R.string.player_auto)
             add(Item(auto, Choice.Q(null), ui.quality == null))
-            ui.qualities.forEach { add(Item(it.label, Choice.Q(it), ui.quality == it)) }
+            ui.qualities.forEach { q ->
+                val saved = q == ui.onDisk
+                val dim = offline && !saved && q != ui.playing
+                val note = if (saved) R.string.download_done else if (dim) R.string.player_quality_needs_net else null
+                add(Item(q.label, Choice.Q(q), ui.quality == q, note?.let(res::getString), saved, dim))
+            }
         }
         PlayerPanel.Speed -> res.getString(R.string.player_speed) to Speeds.map { v ->
             Item(if (v == 1f) res.getString(R.string.player_speed_normal, speedLabel(v)) else speedLabel(v), Choice.S(v), ui.speed == v)
@@ -1084,9 +1096,18 @@ fun ChoicePanel(
                     modifier = Modifier
                         .focusProperties { canFocus = active }
                         .then(if (item.selected) Modifier.focusRequester(selectedFocus) else Modifier),
-                ) { _ ->
-                    Row(Modifier.padding(horizontal = 14.dp, vertical = 12.dp), verticalAlignment = Alignment.CenterVertically) {
-                        Text(item.label, style = AppType.BodyL, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
+                ) { focused ->
+                    Row(Modifier.padding(horizontal = 14.dp, vertical = 12.dp).alpha(if (item.dim && !focused) 0.5f else 1f), verticalAlignment = Alignment.CenterVertically) {
+                        Column(Modifier.weight(1f)) {
+                            Text(item.label, style = AppType.BodyL, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                            if (item.note != null) Row(verticalAlignment = Alignment.CenterVertically) {
+                                if (item.saved) {
+                                    Icon(AppIcons.Download, contentDescription = null, tint = AppColors.Success, modifier = Modifier.size(14.dp))
+                                    Spacer(Modifier.width(6.dp))
+                                }
+                                Text(item.note, style = AppType.Caption, color = LocalContentColor.current.copy(alpha = 0.7f), maxLines = 1, overflow = TextOverflow.Ellipsis)
+                            }
+                        }
                         if (item.selected) Icon(AppIcons.Check, contentDescription = stringResource(R.string.cd_selected), modifier = Modifier.size(20.dp))
                     }
                 }
@@ -1110,7 +1131,6 @@ fun ProblemScreen(ui: PlayerUi, problem: Problem, focus: PlayerFocus, actions: P
             else stringResource(R.string.player_playback_title) to stringResource(R.string.player_playback_text)
         Problem.ExternalOnly -> stringResource(R.string.player_external_title) to stringResource(R.string.player_external_text)
     }
-    val lower = ui.qualities.any { q -> ui.playing != null && q.height < ui.playing.height }
     val next = ui.next
     Box(Modifier.fillMaxSize().background(AppColors.Bg.copy(alpha = 0.94f)).padding(overlayPadding()), contentAlignment = Alignment.Center) {
         Row(verticalAlignment = Alignment.CenterVertically) {
@@ -1143,7 +1163,9 @@ fun ProblemScreen(ui: PlayerUi, problem: Problem, focus: PlayerFocus, actions: P
                         }
                         else -> {
                             AppButton(stringResource(R.string.action_retry), actions::retry, Modifier.focusRequester(focus.blocking), icon = AppIcons.Refresh)
-                            if (problem is Problem.Playback && !problem.offline && lower) AppButton(stringResource(R.string.player_other_quality), actions::lowerQuality, icon = AppIcons.Quality)
+                            if (problem is Problem.Playback && !problem.offline) ui.qualities.filter { it != ui.playing }.forEach { q ->
+                                AppButton(stringResource(R.string.player_in_quality, q.label), { actions.failedQuality(q) }, icon = AppIcons.Quality)
+                            }
                             if (problem is Problem.Playback && next != null) AppButton(stringResource(R.string.player_next), actions::playNext, icon = AppIcons.Next)
                             AppButton(stringResource(R.string.action_back), onBack)
                         }

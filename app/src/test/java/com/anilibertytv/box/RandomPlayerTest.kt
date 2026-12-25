@@ -1,5 +1,6 @@
 package com.anilibertytv.box
 
+import com.anilibertytv.shared.player.Quality
 import androidx.activity.ComponentActivity
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
@@ -113,7 +114,7 @@ class RandomPlayerTest {
         override fun restartRelease() { calls += "restart"; open(episodes[0]) }
         override fun dismissNext() { calls += "dismiss"; dismissed = true; publish() }
         override fun retry() { calls += "retry"; ui = ui.copy(problem = null, release = Samples.release); stall = 500; publish() }
-        override fun lowerQuality() { calls += "lower"; ui = ui.copy(problem = null); stall = 500; publish() }
+        override fun failedQuality(q: Quality) { calls += "lower"; ui = ui.copy(problem = null); stall = 500; publish() }
         override fun clearToast() { ui = ui.copy(toast = null) }
     }
 

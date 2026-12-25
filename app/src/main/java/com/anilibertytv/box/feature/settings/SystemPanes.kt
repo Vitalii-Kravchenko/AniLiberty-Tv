@@ -1,5 +1,8 @@
 package com.anilibertytv.box.feature.settings
 
+import androidx.compose.ui.draw.clipToBounds
+import com.anilibertytv.shared.player.Quality
+import com.anilibertytv.box.core.player.PlaybackQuality
 import android.content.Context
 import android.os.StatFs
 import androidx.compose.foundation.Canvas
@@ -197,6 +200,7 @@ data class StorageState(
     /** Скачано вручную (§5.6): сколько серий и байт. */
     val saved: Int = 0,
     val savedBytes: Long = 0,
+    val download: DownloadQualityUi = DownloadQualityUi(),
 )
 
 interface StorageActions {
@@ -207,6 +211,8 @@ interface StorageActions {
     fun setPrefetchLimit(bytes: Long?) {}
     fun removeAnime(id: Int) {}
     fun clearEpisodes() {}
+    /** «Качество загрузки»; null — «Как в плеере». */
+    fun setDownloadQuality(q: Quality?) {}
     /** «Загружено»: список скачанного вручную. */
     fun openDownloads() {}
 }
@@ -253,6 +259,10 @@ class StorageViewModel @Inject constructor(
         viewModelScope.launch { episodes.setLimit(bytes); load() }
     }
 
+    override fun setDownloadQuality(q: Quality?) {
+        viewModelScope.launch { prefs.setDownloadQuality(q); load() }
+    }
+
     override fun removeAnime(id: Int) {
         viewModelScope.launch {
             withContext(Dispatchers.IO) { episodes.removeRelease(id) }
@@ -273,7 +283,8 @@ class StorageViewModel @Inject constructor(
         // «Картинки и данные»: картинки, HTTP-кеш и сохранённые ответы API для работы без сети (§6.4)
         val cache = listOf("images", "http").sumOf { sizeOf(File(context.cacheDir, it)) } + disk.bytes()
         // расчёт места под серии — по качеству «по умолчанию» из «Плеера» («Авто» считаем как 1080p)
-        val height = prefs.playerNow().quality?.height ?: 1080
+        val player = prefs.playerNow().quality
+        val height = player?.height ?: 1080
         val space = episodes.space(height)
         val settings = episodes.settings.first()
         val items = episodes.load().sortedByDescending { it.lastWatchedMs }.map { r ->
@@ -290,6 +301,7 @@ class StorageViewModel @Inject constructor(
         StorageState(
             total = fs.totalBytes, free = fs.availableBytes, cache = cache, episodes = space.ours, loaded = true,
             saved = episodes.downloads.load().sumOf { it.episodes.size }, savedBytes = episodes.downloads.totalBytes() + episodes.downloads.imageBytes(),
+            download = DownloadQualityUi(prefs.downloadQuality(), player ?: PlaybackQuality.auto(context), Quality.entries.associateWith { episodes.perEpisode(it.height) }),
             prefetch = PrefetchUi(
                 mode = settings.mode, manual = settings.manualLimit, limit = space.limit, available = space.available,
                 perEpisode = space.perEpisode, height = height, capacity = space.capacity, items = items, used = space.ours,
@@ -374,7 +386,8 @@ private fun Swatch(color: Color, outline: Boolean = false) {
 /** Штриховка «запаса системы», как в макете. */
 @Composable
 private fun Hatch(modifier: Modifier) {
-    Canvas(modifier.background(FreeColor)) {
+    // штрихи наклонные и выходят за края: без обрезки они ложились на соседнюю часть полосы
+    Canvas(modifier.clipToBounds().background(FreeColor)) {
         val step = 6.dp.toPx()
         var x = -size.height
         while (x < size.width) {

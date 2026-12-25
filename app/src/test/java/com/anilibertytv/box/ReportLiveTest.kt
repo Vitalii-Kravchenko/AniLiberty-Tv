@@ -38,7 +38,7 @@ class ReportLiveTest {
         assumeTrue("REPORTS_LIVE_URL не задан", !url.isNullOrBlank())
         val context = ApplicationProvider.getApplicationContext<Context>()
         val log = AppLog(context)
-        val okHttp = NetworkModule.okHttp(context, log)
+        val okHttp = NetworkModule.okHttp(context, log, com.anilibertytv.box.core.network.DeadConnections(okhttp3.ConnectionPool()))
         val client = NetworkModule.httpClient(okHttp)
         val mirrors = MirrorManager(ApiConfig.defaultMirrors, onSwitch = { from, to -> log.w("mirror", "$from не отвечает, теперь $to") })
 

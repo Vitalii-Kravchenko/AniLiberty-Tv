@@ -1,5 +1,9 @@
 package com.anilibertytv.box
 
+import org.junit.Assert.assertTrue
+import com.anilibertytv.shared.player.Quality
+import com.anilibertytv.box.core.prefetch.DownloadedRelease
+import com.anilibertytv.box.core.prefetch.DownloadedEpisode
 import android.app.Application
 import com.anilibertytv.box.core.diag.FrameCounter
 import com.anilibertytv.box.core.designsystem.AppMotion
@@ -159,6 +163,55 @@ class PlayerRetryTest {
         run(600)
         assertEquals(false, vm.tick.value.nextCard)
         assertEquals(com.anilibertytv.shared.player.PlaybackRules.Segment.Ending, vm.tick.value.segment)
+    }
+
+    private fun network(on: Boolean) {
+        val cm = context.getSystemService(ConnectivityManager::class.java)
+        val caps = ShadowNetworkCapabilities.newInstance()
+        if (on) shadowOf(caps).addCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET)
+        shadowOf(cm).setNetworkCapabilities(cm.activeNetwork, caps)
+    }
+
+    private fun downloaded(height: Int?) = episodes.downloads.update {
+        if (height == null) emptyList()
+        else listOf(DownloadedRelease(9, "alias", "Аниме", episodes = listOf(DownloadedEpisode("a", "1", height, "https://video.test/a.m3u8", 1, 1, complete = true))))
+    }
+
+    private fun twoQualities() { first = ep("a", 1).replace("}", ""","hls_1080":"https://video.test/a1080.m3u8"}""") }
+
+    /** Без сети другое качество взять неоткуда: серия с приставки идёт дальше, а не экран ошибки. */
+    @Test fun offlineKeepsDownloadedQuality() {
+        twoQualities(); downloaded(720); network(false)
+        try {
+            until("серия с приставки") { vm.ui.value.playing == Quality.P720 && vm.player.value?.currentMediaItem != null }
+            assertEquals(Quality.P720, vm.ui.value.onDisk)
+            vm.setQuality(Quality.P1080)
+            assertEquals(Quality.P720, vm.ui.value.playing)
+            assertNull("выбор не запомнили", vm.ui.value.quality)
+            assertTrue("${vm.ui.value.toast}", vm.ui.value.toast.orEmpty().contains("1080p"))
+        } finally { downloaded(null) }
+    }
+
+    /** Смотрели в 1080p из сети, видео перестало грузиться: идёт скачанная, экрана ошибки нет. */
+    @Test fun failedStreamFallsBackToDownloaded() {
+        twoQualities(); downloaded(720)
+        runBlocking { prefs.setQuality(Quality.P1080) }
+        try {
+            until("1080p из сети") { vm.ui.value.playing == Quality.P1080 }
+            until("скачанная") { check(vm.ui.value.problem == null); vm.ui.value.playing == Quality.P720 }
+            assertTrue("${vm.ui.value.toast}", vm.ui.value.toast.orEmpty().contains("с приставки"))
+        } finally { downloaded(null); runBlocking { prefs.setQuality(null) } }
+    }
+
+    /** «Авто» со скачанной серией — она, а не 1080p из сети. */
+    @Test fun autoPicksDownloaded() {
+        twoQualities(); downloaded(720)
+        runBlocking { prefs.setQuality(Quality.P1080) }
+        try {
+            until("1080p") { vm.ui.value.playing == Quality.P1080 }
+            vm.setQuality(null)
+            assertEquals(Quality.P720, vm.ui.value.playing)
+        } finally { downloaded(null); runBlocking { prefs.setQuality(null) } }
     }
 
     @Test fun retryDoesNotStartInBackground() {

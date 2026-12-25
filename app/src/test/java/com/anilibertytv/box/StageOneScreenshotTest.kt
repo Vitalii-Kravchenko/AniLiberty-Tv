@@ -1,5 +1,6 @@
 package com.anilibertytv.box
 
+import com.anilibertytv.shared.player.Quality
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
@@ -168,6 +169,10 @@ class StageOneScreenshotTest {
                 Player(ui = Samples.player.copy(episode = bare[3], episodes = bare), tick = playing.copy(positionMs = 1_420_000, segment = null, nextCard = true))
             }
             shot("s1-player-quality$sfx", fs) { Player(controls = true, panel = PlayerPanel.Quality) }
+            shot("s1-player-quality-saved$sfx", fs) { Player(ui = Samples.player.copy(playing = Quality.P720, onDisk = Quality.P720), controls = true, panel = PlayerPanel.Quality) }
+            shot("s1-player-quality-offline$sfx", fs) {
+                com.anilibertytv.box.feature.player.ChoicePanel(PlayerPanel.Quality, Samples.player.copy(playing = Quality.P720, onDisk = Quality.P720), active = true, shown = { 1f }, onPick = {}, offline = true)
+            }
             shot("s1-player-resume$sfx", fs) { Player(ui = Samples.player.copy(resumeAsk = 751), tick = paused) }
             shot("s1-player-next$sfx", fs, settle = 3_000) {
                 Player(ui = Samples.player.copy(episode = Samples.episodes[3]), tick = playing.copy(positionMs = 1_420_000, segment = null, nextCard = true))

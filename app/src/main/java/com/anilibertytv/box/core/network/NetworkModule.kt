@@ -1,5 +1,6 @@
 package com.anilibertytv.box.core.network
 
+import okhttp3.ConnectionPool
 import com.anilibertytv.box.core.util.hasInternet
 import com.anilibertytv.box.core.diag.LoadFailure
 import android.content.Context
@@ -33,7 +34,13 @@ object NetworkModule {
 
     @Provides
     @Singleton
-    fun okHttp(@ApplicationContext context: Context, log: AppLog): OkHttpClient = OkHttpClient.Builder()
+    fun deadConnections(@ApplicationContext context: Context): DeadConnections = DeadConnections(ConnectionPool()).also { it.watch(context) }
+
+    @Provides
+    @Singleton
+    fun okHttp(@ApplicationContext context: Context, log: AppLog, dead: DeadConnections): OkHttpClient = OkHttpClient.Builder()
+        .connectionPool(dead.pool)
+        .eventListenerFactory(dead)
         .connectTimeout(ApiConfig.CONNECT_TIMEOUT_MS, TimeUnit.MILLISECONDS)
         .readTimeout(ApiConfig.REQUEST_TIMEOUT_MS, TimeUnit.MILLISECONDS)
         .cache(Cache(File(context.cacheDir, "http"), 50L * 1024 * 1024))

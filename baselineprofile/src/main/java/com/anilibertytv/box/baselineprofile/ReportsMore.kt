@@ -292,7 +292,7 @@ abstract class ReportsDiskBase : ReportsVideo() {
     protected fun storage(shotName: String): List<String> {
         settings(8); SystemClock.sleep(1_500)
         val top = texts()
-        repeat(4) { tap(down, 400) }
+        repeat(5) { tap(down, 400) }
         shot(shotName)
         return (top + texts()).distinct()
     }
@@ -1509,13 +1509,16 @@ class ReportsDownload : ReportsDiskBase() {
             card(alias, "2")
             check(texts().any { "удерживайте OK — скачать" in it }) { "нет подсказки: ${texts().take(20)}" }
             choose("Скачать на приставку"); shot("63.1-menu")
+            val size = focusWords()
+            check(Regex("\\d+p · ≈ ").containsMatchIn(size) && has(By.text("Другое качество"))) { "нет качества и размера: $size; ${texts().takeLast(10)}" }
             tap(ok, 1_500)
             val toast = texts().firstOrNull { "скачивается" in it }
             shot("63.1-started")
             val l = awaitLine(60_000, "первый кусок") { Regex("2=[1-9]\\d*/").containsMatchIn(it) }
             check(toast != null) { "нет подсказки «скачивается»: ${texts().take(20)}" }
             check("Эпизод 2" in focusWords()) { "фокус: ${focusWords()}" }
-            "$toast; $l"
+            check(Regex("\\d+p · ≈ ").find(size)!!.value.substringBefore(" ") in toast!!) { "в меню «$size», в подсказке «$toast»" }
+            "$size; $toast; $l"
         }
         item("63.2", "Приложение свернули — загрузка продолжается") {
             val was = lines().size
@@ -1595,6 +1598,30 @@ class ReportsDownload : ReportsDiskBase() {
             check(d > b + 200) { "перемотка: $b → $c → $d" }
             "без сети: $a → $b, перемотка на $c → $d с"
         }
+        item("63.16", "Без интернета: другое качество не ломает серию, скачанное отмечено; сеть вернулась — включается") {
+            val label = Regex("(^| )(1080|720|480)p( |$)")
+            toControl(label, right); tap(ok, 1_500); shot("63.16-panel")
+            check(has(By.text("Качество")) && has(By.text("На приставке")) && has(By.text("Нужен интернет"))) { "панель: ${texts().takeLast(12)}" }
+            for (i in 0..5) { if ("Нужен интернет" in focusWords()) break; tap(down, 450) }
+            for (i in 0..5) { if ("Нужен интернет" in focusWords()) break; tap(up, 450) }
+            val other = focusWords()
+            val a = position()
+            tap(ok, 1_200); shot("63.16-toast")
+            val toast = texts().firstOrNull { "Нет интернета" in it }
+            val b = awaitProgress(a + 10, 40_000)
+            check(toast != null && !has(By.text("Повторить"))) { "подсказка: $toast; ${texts().take(12)}" }
+            // то же приложение, без перезапуска: на приставке после этого видео не грузилось
+            online(); SystemClock.sleep(8_000)
+            toControl(label, right); tap(ok, 1_500)
+            val row = other.substringBefore(" / ")
+            for (i in 0..5) { if (row in focusWords()) break; tap(down, 450) }
+            for (i in 0..5) { if (row in focusWords()) break; tap(up, 450) }
+            check("Нужен интернет" !in texts()) { "сеть есть: ${texts().takeLast(12)}" }
+            tap(ok, 3_000)
+            val c = awaitProgress(b + 15, 90_000)
+            check(!has(By.text("Повторить"))) { "ошибка: ${texts().take(12)}" }
+            "«$other» → «$toast», серия шла $a → $b; из сети в $row до $c с"
+        }
         item("63.10", "Без интернета: страница аниме открывается с описанием, сериями и картинками") {
             if (!cut) offline()
             stop(); link("anilibertytv://release/$alias")
@@ -1652,6 +1679,37 @@ class ReportsDownload : ReportsDiskBase() {
             val l = awaitLine(30_000, "удаление", from) { it.startsWith("удалено") && "| 0 МБ |" in it }
             check("Эпизод 2" in focusWords()) { "фокус: ${focusWords()}" }
             l
+        }
+        item("63.14", "«Другое качество»: только эта серия, сказано, где поменять для всех") {
+            card(alias, "3"); choose("Другое качество"); tap(ok, 1_500); shot("63.14-sheet")
+            val note = texts().firstOrNull { "«Качество загрузки»" in it }
+            check(note != null && "как для всех серий" in focusWords()) { "фокус ${focusWords()}; ${texts().takeLast(10)}" }
+            for (i in 0..3) { if ("480p" in focusWords()) break; tap(down, 450) }
+            val size = focusWords()
+            val from = lines().size
+            tap(ok, 1_200); shot("63.14-toast")
+            val t = texts()
+            val l = awaitLine(20_000, "в очередь", from) { it.startsWith("в очередь: серия 3") }
+            check(Regex("[; ]3=[^,;]*\\(480p\\)").containsMatchIn(l)) { l }
+            check(t.any { it == "Эпизод 3 скачивается · 480p" } && t.any { "Качество для всех серий" in it }) { "$t" }
+            check("Эпизод 3" in focusWords()) { "фокус: ${focusWords()}" }
+            hold(ok, 900); SystemClock.sleep(800); shot("63.14-menu")
+            val menu = texts().firstOrNull { it.endsWith("· 480p") }
+            tap(back, 1_000)
+            check(menu != null) { "в меню нет качества" }
+            "$size; $menu; $l"
+        }
+        item("63.15", "Настройка «Качество загрузки»: следующая серия — в нём") {
+            home(); settings(8); SystemClock.sleep(1_500)
+            toRow("Качество загрузки"); val was = focusWords(); shot("63.15-row")
+            check("Как в плеере" in was) { was }
+            tap(ok, 1_500); shot("63.15-sheet")
+            for (i in 0..4) { if (focusWords().split(" / ").any { it == "720p" }) break; tap(down, 450) }
+            tap(ok, 1_500)
+            check("720p" in focusWords() && "Качество загрузки" in focusWords()) { "строка: ${focusWords()}" }
+            card(alias, "4"); choose("Скачать на приставку")
+            check("720p · ≈ " in focusWords()) { "меню: ${focusWords()}" }
+            "$was → ${focusWords()}".also { tap(back, 1_000) }
         }
     }
 }
