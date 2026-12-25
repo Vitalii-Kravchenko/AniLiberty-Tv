@@ -23,13 +23,13 @@ import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
 
 /**
- * Кадры заставки для анимации на странице репозитория (README): 25 кадров в секунду по
+ * Кадры заставки для анимации на странице репозитория (README): 31 кадр в секунду, 1080p, по
  * часам Compose — ровно так, как заставка идёт на приставке, без рывков эмулятора.
  * Обычной проверкой не запускается: только с ANILIBERTY_MEDIA=1, кадры — build/outputs/media/.
  */
 @RunWith(AndroidJUnit4::class)
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
-@Config(sdk = [35], qualifiers = "ru-w960dp-h540dp-land-television-mdpi")
+@Config(sdk = [35], qualifiers = "ru-w960dp-h540dp-land-television-xhdpi")
 class SplashMediaTest {
     @get:Rule val compose = createComposeRule()
 
@@ -47,9 +47,9 @@ class SplashMediaTest {
                 SplashOverlay(ready = true, target = badge, onFinished = { done = true })
             }
         }
-        for (i in 0..90) {
+        for (i in 0..115) {
             compose.onRoot().captureRoboImage("build/outputs/media/splash-${i.toString().padStart(3, '0')}.png")
-            compose.mainClock.advanceTimeBy(40)
+            compose.mainClock.advanceTimeBy(32)
         }
     }
 }
