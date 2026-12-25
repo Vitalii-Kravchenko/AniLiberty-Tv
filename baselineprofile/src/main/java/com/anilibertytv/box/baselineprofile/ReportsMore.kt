@@ -1625,6 +1625,30 @@ class ReportsDownload : ReportsDiskBase() {
             check(!has(By.text("Повторить"))) { "ошибка: ${texts().take(12)}" }
             "«$other» → «$toast», серия шла $a → $b; из сети в $row до $c с"
         }
+        item("63.18", "Скачанная серия на паузе, «Домой» (коротко и с удержанием) и обратно: кольца нет, ▶ работает") {
+            val ring = mutableListOf<String>()
+            fun stuck() = sh("logcat -d -v raw -s AppLog:I").lines().filter { "серия встала" in it }
+            val before = stuck().size
+            for (n in 1..16) {
+                if (n == 9) { online(); SystemClock.sleep(5_000) }
+                // ↓ — управление с фокусом на «Паузе», OK — пауза, как у зрителя
+                toControl("Пауза", right); tap(ok, 300 + n * 97L)
+                val long = n % 3 == 0
+                if (long) { sh("input keyevent --longpress KEYCODE_HOME"); SystemClock.sleep(1_500); sh("input keyevent KEYCODE_BACK"); SystemClock.sleep(500) }
+                else sh("input keyevent KEYCODE_HOME")
+                SystemClock.sleep(if (n % 4 == 0) 200 else 1_500)
+                start(); SystemClock.sleep(if (n % 2 == 0) 700 else 4_000)
+                val at = runCatching { position() }.getOrDefault(-1)
+                val from = SystemClock.elapsedRealtime()
+                sh("input keyevent KEYCODE_MEDIA_PLAY")
+                val p = runCatching { awaitProgress(at, 25_000) }
+                val took = (SystemClock.elapsedRealtime() - from) / 1000
+                if (p.isFailure || took > 12) { shot("63.18-$n"); ring += "№$n ${if (long) "удержание" else "коротко"}: $at → ${p.getOrNull()} за $took с" }
+            }
+            val own = stuck().drop(before)
+            check(ring.isEmpty() && own.isEmpty()) { "вставала: $ring; журнал: $own" }
+            "16 раз без кольца"
+        }
         item("63.17", "«Моё» → «Загружено»: начатая серия идёт с её места, без вопроса") {
             val was = position()
             online(); home(); scope.open(Section.My); SystemClock.sleep(2_500)

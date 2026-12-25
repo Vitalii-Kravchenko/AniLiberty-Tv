@@ -1,5 +1,6 @@
 package com.anilibertytv.box.feature.player
 
+import android.os.SystemClock
 import java.util.concurrent.TimeUnit
 import kotlinx.coroutines.withContext
 import com.anilibertytv.box.core.util.Freshness
@@ -236,11 +237,16 @@ class PlayerViewModel @Inject constructor(
     val prefetch: StateFlow<PrefetchProgress> = prefetcher.progress
 
     private var stopped = false
+    /** Когда вернулись в приложение (монотонно); 0 — не уходили. Для журнала. */
+    private var startedAt = 0L
     private var resumeAfterStartMs: Long = 0
     private var playAfterStart = true
 
     /** Давно ли свернули: через пару минут место в аккаунте могло стать новее. */
     private val away = Freshness(SyncRepository.PULL_INTERVAL_MS)
+    private val stuck = StuckWatch()
+    /** Ушли с экрана плеера: он остановлен насовсем ([onLeaving]). */
+    private var left = false
     private var tickJob: Job? = null
     private var seekJob: Job? = null
     private var lastSaveMs = 0L
@@ -573,6 +579,7 @@ class PlayerViewModel @Inject constructor(
     }
 
     private fun prepare(ep: EpisodeDto, q: Quality, positionMs: Long, playWhenReady: Boolean) {
+        if (left) return
         val url = q.url(ep) ?: return
         val r = _ui.value.release
         val item = MediaItem.Builder()
@@ -597,6 +604,7 @@ class PlayerViewModel @Inject constructor(
             prefetcher.begin(PlaySession(r, ep, next, q, skips(ep), skips(next), nextQuality = { next?.let(::pickQuality) }, owner = this))
         }
         val p = ensurePlayer()
+        if (p.currentMediaItem != null && p.currentMediaItem?.mediaId != ep.id) stuck.reset()
         p.setMediaItem(item, positionMs)
         p.setPlaybackSpeed(_ui.value.speed)
         p.playWhenReady = playWhenReady
@@ -632,6 +640,8 @@ class PlayerViewModel @Inject constructor(
         }
 
         override fun onPlayerError(error: PlaybackException) {
+            // сбой случился, пока выходили: повтор включил бы серию уже после выхода
+            if (left) return
             val p = _player.value ?: return
             val ep = _ui.value.episode ?: return
             val q = _ui.value.playing ?: return
@@ -772,6 +782,7 @@ class PlayerViewModel @Inject constructor(
                         segment = segment, nextCard = showNext || (it.nextCard && p.playbackState == Player.STATE_ENDED),
                     )
                 }
+                if (unstick(p, pos, dur)) return@launch
                 if (segment != null && p.isPlaying) {
                     val mode = if (segment == Segment.Opening) ui.settings.skipOpening else ui.settings.skipEnding
                     if (mode == SkipMode.Instant) skip()
@@ -785,6 +796,44 @@ class PlayerViewModel @Inject constructor(
                 delay(250)
             }
         }
+    }
+
+    /**
+     * Кольцо крутится, а ждать нечего ([StuckWatch]). Ответ true — плеер создан заново, и этот отсчёт кончился.
+     * То же, если плеер остановила система («Домой», голосовой помощник): сам он не продолжит и по ▶.
+     */
+    private fun unstick(p: ExoPlayer, pos: Long, dur: Long): Boolean {
+        val ui = _ui.value
+        val ep = ui.episode ?: return false
+        val q = ui.playing ?: return false
+        val state = p.playbackState
+        if (state == Player.STATE_READY || state == Player.STATE_ENDED) stuck.reset()
+        val idle = state == Player.STATE_IDLE && retryJob?.isActive != true
+        val full = state == Player.STATE_BUFFERING && StuckWatch.enough(pos, p.bufferedPosition, dur, ui.speed)
+        // экран переключает частоту — кадра нет по делу
+        val waits = (idle || full) && !left && ui.problem == null && !ui.finished && !AppScreen.changing.value
+        val step = stuck.check(waits, SystemClock.elapsedRealtime())
+        if (step == StuckWatch.Step.None) return false
+        val c = p.videoDecoderCounters?.also { it.ensureUpdated() }
+        log.w(
+            "player",
+            "серия встала при готовых данных (${if (idle) "остановлена" else "ждёт кадр"}, ${step.name}): место ${pos / 1000} с, запас ${(p.bufferedPosition - pos) / 1000} с, " +
+                "${if (p.playWhenReady) "играет" else "пауза"}, загрузка ${p.isLoading}, с диска ${episodeStore.downloads.plays(ep.id, q.height)}, " +
+                "видео ${p.videoFormat?.sampleMimeType} ${p.videoSize.width}×${p.videoSize.height}, " +
+                "декодер: вход ${c?.queuedInputBufferCount}, показано ${c?.renderedOutputBufferCount}, пропущено ${c?.skippedOutputBufferCount}, запусков ${c?.decoderInitCount}, " +
+                "после возвращения ${if (startedAt == 0L) "—" else "${(SystemClock.elapsedRealtime() - startedAt) / 1000} с"}",
+        )
+        lastSeekAtMs = System.currentTimeMillis()
+        if (step == StuckWatch.Step.Seek) {
+            // перемотку в ту же миллисекунду плеер пропускает
+            p.seekTo(if (pos > 0) pos - 1 else 1)
+            if (idle) p.prepare()
+            return false
+        }
+        val play = p.playWhenReady || HoldWhileDark.held
+        releasePlayer()
+        prepare(ep, q, pos, play)
+        return true
     }
 
     // ---------- действия из интерфейса ----------
@@ -938,7 +987,7 @@ class PlayerViewModel @Inject constructor(
         prepare(ep, ui.playing ?: pickQuality(ep) ?: return, pos, true)
     }
 
-    /** «Другое качество» на экране ошибки: на ступень ниже. */
+    /** Другое качество с экрана ошибки. */
     fun failedQuality(q: Quality) {
         val ep = _ui.value.episode ?: return
         retries = 0
@@ -967,6 +1016,7 @@ class PlayerViewModel @Inject constructor(
     fun onStart() {
         if (!stopped) return
         stopped = false
+        startedAt = SystemClock.elapsedRealtime()
         prefetcher.resume()
         // свернули во время рекламы: эпизод ещё не запущен — реклама заново, как на сайте
         pending?.let { startContent(it); return }
@@ -1003,6 +1053,7 @@ class PlayerViewModel @Inject constructor(
      * на потоке плеера, поэтому release() в [onStop] потом не держит главный поток.
      */
     fun onLeaving() {
+        left = true
         saveNow()
         retryJob?.cancel()
         _adPlayer.value?.pause()

@@ -165,6 +165,20 @@ class PlayerRetryTest {
         assertEquals(com.anilibertytv.shared.player.PlaybackRules.Segment.Ending, vm.tick.value.segment)
     }
 
+    /** Плеер остановила система: сам он не продолжал, и ▶ не помогал. */
+    @Test fun stoppedBySystemContinues() {
+        until("плеер") { vm.player.value?.currentMediaItem != null }
+        vm.player.value!!.stop()
+        until("снова грузит") { vm.player.value!!.let { it.playbackState != Player.STATE_IDLE || it.playerError != null } }
+    }
+
+    /** А вышли из плеера — не включаем: он уже ушёл с экрана. */
+    @Test fun leftPlayerStaysStopped() {
+        until("плеер") { vm.player.value?.currentMediaItem != null }
+        vm.onLeaving()
+        repeat(10) { run(1_000); assertEquals(Player.STATE_IDLE, vm.player.value!!.playbackState) }
+    }
+
     private fun network(on: Boolean) {
         val cm = context.getSystemService(ConnectivityManager::class.java)
         val caps = ShadowNetworkCapabilities.newInstance()
