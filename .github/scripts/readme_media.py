@@ -1,46 +1,120 @@
 #!/usr/bin/env python3
-"""Картинки для README из прохода по эмулятору (ветка media, workflow «Скриншоты для README»).
+"""Картинки и анимации для README из прохода по эмулятору (ветка media, workflow «Скриншоты для README»).
 
-Аргументы: папка со снимками tour.sh (media/), папка docs/media, лучший из снимков плеера (1–4).
-Делает JPG 1280×720 и анимацию tour.webp — экраны сменяются плавно. Заставку (splash.webp) не трогает:
-её снимает SplashMediaTest.
+    readme_media.py <папка со снимками ReadmeShots> <кадры заставки> <docs/media> [имя файла …]
+
+Без имён собирает всё. Кадры заставки снимает SplashMediaTest (app/build/outputs/media). Углы скруглены
+прозрачностью: на странице картинки одинаково смотрятся в светлой и тёмной теме. Анимации — WebP: в GIF
+всего 256 цветов, на кадрах аниме это полосы.
 """
+import glob
 import os
+import subprocess
 import sys
+from concurrent.futures import ProcessPoolExecutor
 
-from PIL import Image
+import numpy as np
+from PIL import Image, ImageDraw
 
-src, out, player = sys.argv[1:4]
-PLAYER = f"09-player-controls-{player}"
+src, splash, out = sys.argv[1:4]
+only = set(sys.argv[4:])
+
+# файл в docs/media → снимок
 SHOTS = {
-    "home.jpg": "03-home-rows.png",
-    "release.jpg": "05-release.png",
-    "player.jpg": PLAYER + ".png",
-    "search.jpg": "16-search.png",
-    "catalog.jpg": "13-catalog.png",
-    "genres.jpg": "17-genres.png",
-    "settings.jpg": "19-settings-interface.png",
-    "first-run.jpg": "01-overscan.png",
+    "home": "continue-2", "release": "release", "episode-menu": "download-menu", "downloads": "downloads",
+    "offline": "offline", "player": "player-0", "player-skip": "player-skip-1", "player-next": "player-next-2",
+    "player-episodes": "player-episodes", "schedule": "schedule", "my": "my", "franchises": "franchises",
+    "settings": "settings-player", "storage": "settings-storage", "first-run": "first-run",
 }
-TOUR = ["03-home-rows", "05-release", PLAYER, "13-catalog", "14-schedule", "16-search", "17-genres", "19-settings-interface"]
-FADE = 7        # кадров на переход
-HOLD_MS, FADE_MS = 2200, 60
+# анимация → запись, начало и конец в секундах (None — до конца)
+FILMS = {
+    "tour": ("film-home", 0, None), "download": ("film-download", 0, None), "seek": ("film-player", 0, None),
+    "search": ("film-search", 0, None), "catalog": ("film-catalog", 0, None),
+}
+SIZE = (1600, 900)
+FRAME_MS = 33
+STILL_MS = 1100      # дольше неподвижный экран не держим
+LAST_MS = 1800
 
-load = lambda n: Image.open(os.path.join(src, n)).convert("RGB")
-for name, shot in SHOTS.items():
-    load(shot).resize((1280, 720), Image.LANCZOS).save(os.path.join(out, name), quality=88, optimize=True, progressive=True)
 
-screens = [load(n + ".png").resize((960, 540), Image.LANCZOS) for n in TOUR]
-frames, times = [], []
-for i, a in enumerate(screens):
-    b = screens[(i + 1) % len(screens)]
-    frames.append(a); times.append(HOLD_MS)
-    for k in range(1, FADE + 1):
-        frames.append(Image.blend(a, b, k / (FADE + 1))); times.append(FADE_MS)
-# каждый экран — опорный кадр: иначе на нём остаётся след прошлого
-frames[0].save(
-    os.path.join(out, "tour.webp"), save_all=True, append_images=frames[1:], duration=times, loop=0,
-    quality=62, method=4, kmin=FADE, kmax=FADE + 1,
-)
-for f in sorted(os.listdir(out)):
-    print(f, os.path.getsize(os.path.join(out, f)) // 1024, "КБ")
+def corners(size):
+    """Скруглённый прямоугольник: рисуется вчетверо крупнее, край выходит гладким."""
+    w, h = size
+    m = Image.new("L", (w * 4, h * 4), 0)
+    ImageDraw.Draw(m).rounded_rectangle((0, 0, w * 4 - 1, h * 4 - 1), radius=w * 4 // 60, fill=255)
+    return m.resize(size, Image.LANCZOS)
+
+
+def rounded(im, mask):
+    im = im.convert("RGB"); im.putalpha(mask)
+    return im
+
+
+def frames(path, start, end):
+    cut = (["-ss", str(start)] if start else []) + (["-to", str(end)] if end else [])
+    raw = subprocess.run(
+        ["ffmpeg", "-v", "error", *cut, "-i", path, "-vf", f"scale={SIZE[0]}:{SIZE[1]}:flags=lanczos", "-f", "rawvideo", "-pix_fmt", "rgb24", "-"],
+        capture_output=True, check=True,
+    ).stdout
+    return np.frombuffer(raw, np.uint8).reshape(-1, SIZE[1], SIZE[0], 3)
+
+
+def moving(a, b, noise=10):
+    """Экран изменился: шум сжатия записи — не движение."""
+    return int((np.abs(a[::2, ::2, 1].astype(np.int16) - b[::2, ::2, 1]) > noise).sum()) > 60
+
+
+def squeeze(all_frames, noise=10):
+    """Одинаковые кадры — один, на время их показа; из них берём последний: он чище."""
+    keep, times = [all_frames[0]], [FRAME_MS]
+    for f in all_frames[1:]:
+        if moving(keep[-1], f, noise):
+            keep.append(f); times.append(FRAME_MS)
+        else:
+            keep[-1] = f; times[-1] += FRAME_MS
+    times = [min(t, STILL_MS) for t in times]
+    times[-1] = LAST_MS
+    return keep, times
+
+
+def save(name, images, times, quality=88, whole=False):
+    """[whole] — каждый кадр целиком: у разностных на плавном свечении остаётся след прошлых."""
+    path = os.path.join(out, name + ".webp")
+    images[0].save(path, save_all=True, append_images=images[1:], duration=times, loop=0, quality=quality, alpha_quality=100, method=4, kmin=0 if whole else 9, kmax=1 if whole else 30)
+    print(f"{name}.webp: кадров {len(images)}, {sum(times) / 1000:.1f} с, {os.path.getsize(path) // 1024} КБ", flush=True)
+
+
+def shot(name):
+    im = Image.open(os.path.join(src, SHOTS[name] + ".jpg")).resize(SIZE, Image.LANCZOS)
+    path = os.path.join(out, name + ".webp")
+    rounded(im, corners(SIZE)).save(path, quality=90, method=6, alpha_quality=100)
+    print(f"{name}.webp: {os.path.getsize(path) // 1024} КБ", flush=True)
+
+
+def film(name):
+    record, start, end = FILMS[name]
+    keep, times = squeeze(frames(os.path.join(src, record + ".mp4"), start, end))
+    mask = corners(SIZE)
+    save(name, [rounded(Image.fromarray(f), mask) for f in keep], times)
+
+
+def logo(name):
+    """Заставка, потом — уже настоящая главная: в тесте заставки за ней пусто."""
+    load = lambda p: Image.open(p).convert("RGB").resize(SIZE, Image.LANCZOS)
+    pics = [load(p) for p in sorted(glob.glob(os.path.join(splash, "splash-*.png")))]
+    home = load(os.path.join(src, "hero-3.jpg"))
+    gone = next(i for i in range(len(pics) - 1, 0, -1) if moving(np.asarray(pics[i]), np.asarray(pics[i - 1])))
+    begin = max(0, gone - 14)
+    pics = pics[:begin] + [Image.blend(pics[i], home, (i - begin + 1) / (gone - begin + 1)) for i in range(begin, gone + 1)]
+    keep, times = squeeze([np.asarray(p) for p in pics], noise=1)
+    times[-1] = 3500
+    mask = corners(SIZE)
+    save(name, [rounded(Image.fromarray(f), mask) for f in keep], times, 92, whole=True)
+
+
+if __name__ == "__main__":
+    os.makedirs(out, exist_ok=True)
+    jobs = [(film, n) for n in FILMS] + [(logo, "splash")] + [(shot, n) for n in SHOTS]
+    with ProcessPoolExecutor() as pool:
+        for done in [pool.submit(do, n) for do, n in jobs if not only or n in only]:
+            done.result()

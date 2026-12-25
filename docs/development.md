@@ -42,7 +42,7 @@
 
 Пока выпуск собирается, не пушить изменения в `.github/workflows`: GitHub не даёт автоматике создать релиз на коммите, где эти файлы не такие, как в верхушке `main`, и последний шаг падает с `403 Resource not accessible by integration` (так было с 0.8.18). Уже случилось — запустить выпуск ещё раз.
 
-Скриншоты для README снимает workflow **«Скриншоты для README»** (`.github/scripts/tour.sh`, проход пультом на эмуляторе) в ветку `media`, картинки и тур из них собирает `.github/scripts/readme_media.py`, анимацию заставки — `SplashMediaTest` (`ANILIBERTY_MEDIA=1 ./gradlew :app:recordRoborazziDebug --tests '*SplashMediaTest'`).
+Скриншоты для README снимает workflow **«Скриншоты для README»** (`ReadmeShots` из `baselineprofile`, проход пультом на эмуляторе с придуманным аккаунтом) в ветку `media`. Картинки и анимации из них собирает `.github/scripts/readme_media.py`, кадры заставки — `SplashMediaTest` (`ANILIBERTY_MEDIA=1 ./gradlew :app:recordRoborazziDebug --tests '*SplashMediaTest'`).
 
 ## Этапы
 
