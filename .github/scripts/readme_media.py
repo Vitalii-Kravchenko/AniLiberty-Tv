@@ -21,14 +21,14 @@ only = set(sys.argv[4:])
 
 # файл в docs/media → снимок
 SHOTS = {
-    "home": "continue-2", "release": "release", "episode-menu": "download-menu", "downloads": "downloads",
+    "home": "continue-2", "release": "release", "episode-menu": "download-menu", "downloads": "downloads-top",
     "offline": "offline", "player": "player-0", "player-skip": "player-skip-1", "player-next": "player-next-2",
     "player-episodes": "player-episodes", "schedule": "schedule", "my": "my", "franchises": "franchises",
-    "settings": "settings-player", "storage": "settings-storage", "first-run": "first-run",
+    "settings": "settings-player", "storage": "settings-storage",
 }
 # анимация → запись, начало и конец в секундах (None — до конца)
 FILMS = {
-    "tour": ("film-home", 1.3, None), "download": ("film-download", 0, None), "seek": ("film-player", 0, None),
+    "tour": ("film-home", 1.75, None), "download": ("film-download", 0, None), "seek": ("film-player", 1.3, None),
     "search": ("film-search", 0, None), "catalog": ("film-catalog", 0, None),
 }
 SIZE = (1600, 900)
@@ -81,6 +81,8 @@ def save(name, images, times, quality=88, whole=False):
     """[whole] — каждый кадр целиком: у разностных на плавном свечении остаётся след прошлых."""
     path = os.path.join(out, name + ".webp")
     images[0].save(path, save_all=True, append_images=images[1:], duration=times, loop=0, quality=quality, alpha_quality=100, method=4, kmin=0 if whole else 9, kmax=1 if whole else 30)
+    # больше 10 МБ GitHub отдаёт не картинкой, и на странице её не видно
+    assert os.path.getsize(path) < 9_700_000, f"{name}.webp тяжелее 9,7 МБ"
     print(f"{name}.webp: кадров {len(images)}, {sum(times) / 1000:.1f} с, {os.path.getsize(path) // 1024} КБ", flush=True)
 
 
@@ -95,7 +97,7 @@ def film(name):
     record, start, end = FILMS[name]
     keep, times = squeeze(frames(os.path.join(src, record + ".mp4"), start, end))
     mask = corners(SIZE)
-    save(name, [rounded(Image.fromarray(f), mask) for f in keep], times)
+    save(name, [rounded(Image.fromarray(f), mask) for f in keep], times, 84 if name == "tour" else 88)
 
 
 def logo(name):
@@ -115,6 +117,7 @@ def logo(name):
 if __name__ == "__main__":
     os.makedirs(out, exist_ok=True)
     jobs = [(film, n) for n in FILMS] + [(logo, "splash")] + [(shot, n) for n in SHOTS]
-    with ProcessPoolExecutor() as pool:
+    # запись целиком в памяти — до 2 ГБ на анимацию: больше двух сразу не берём
+    with ProcessPoolExecutor(2) as pool:
         for done in [pool.submit(do, n) for do, n in jobs if not only or n in only]:
             done.result()
