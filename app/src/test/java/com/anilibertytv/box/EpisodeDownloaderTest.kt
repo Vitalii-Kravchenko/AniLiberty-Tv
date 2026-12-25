@@ -20,13 +20,16 @@ import com.anilibertytv.box.core.prefetch.CachedRelease
 import com.anilibertytv.box.core.prefetch.DownloadAsk
 import com.anilibertytv.box.core.prefetch.DownloadPhase
 import com.anilibertytv.box.core.prefetch.DownloadStore
+import com.anilibertytv.box.core.prefetch.EpisodePrefetcher
 import com.anilibertytv.box.core.prefetch.EpisodeStore
+import com.anilibertytv.box.core.prefetch.PlaySession
 import com.anilibertytv.shared.api.AniLibertyApi
 import com.anilibertytv.shared.mirror.MirrorManager
 import com.anilibertytv.shared.api.createHttpClient
 import com.anilibertytv.shared.model.EpisodeDto
 import com.anilibertytv.shared.model.NameDto
 import com.anilibertytv.shared.model.ReleaseDto
+import com.anilibertytv.shared.player.Quality
 import com.anilibertytv.shared.prefetch.HlsPlaylist
 import io.ktor.client.engine.mock.MockEngine
 import io.ktor.client.engine.mock.respond
@@ -92,6 +95,7 @@ class EpisodeDownloaderTest {
     )
     private lateinit var episodes: EpisodeStore
     private lateinit var downloader: com.anilibertytv.box.core.prefetch.EpisodeDownloader
+    private lateinit var prefetcher: EpisodePrefetcher
     private val store get() = episodes.downloads
 
     private fun space(freeGb: Double) = ShadowStatFs.registerStats(context.filesDir.path, (32e9 / 4096).toInt(), (freeGb * 1e9 / 4096).toInt(), (freeGb * 1e9 / 4096).toInt())
@@ -107,7 +111,8 @@ class EpisodeDownloaderTest {
 
     private fun open() {
         episodes = EpisodeStore(context)
-        downloader = downloaderOf(context, episodes, api, disk, http, AppLog(context))
+        prefetcher = EpisodePrefetcher(context, episodes, http, AppLog(context))
+        downloader = downloaderOf(context, episodes, api, disk, http, AppLog(context), prefetcher)
     }
 
     @Before fun setUp() {
@@ -181,6 +186,38 @@ class EpisodeDownloaderTest {
         downloader.resumeSoon()
         until("серия") { done(1) }
         assertEquals(listOf("1/1/720/s_00001.ts", "1/1/720/s_00002.ts"), asked.filter { it.endsWith(".ts") })
+    }
+
+    /** Серию включили посреди куска: загрузка бросает его сразу, а не занимает интернет, пока не докачает. */
+    @Test fun givesWayToThePlayerInTheMiddleOfAPiece() {
+        gate = CountDownLatch(1)
+        enqueue(1)
+        until("качается второй кусок") { asked.lastOrNull()?.endsWith("_00001.ts") == true }
+        val other = ReleaseDto(id = 2, alias = "other", name = NameDto(main = "Другое"), episodes = listOf(episode(3)))
+        prefetcher.begin(PlaySession(other, episode(3), null, Quality.P720))
+        prefetcher.progress(0, 1_440_000, 0, isPlaying = false, wantsPlay = true, isLoading = true)
+        Thread.sleep(800)
+        gate!!.countDown(); gate = null
+        Thread.sleep(800)
+        assertEquals("кусок брошен, следующий не начат", 1, asked.count { it.endsWith("_00001.ts") })
+        assertEquals(1, store.find("e1")!!.done)
+        assertEquals("это не обрыв сети", DownloadPhase.Loading, downloader.states.value["e1"]?.phase)
+        prefetcher.progress(1_000, 1_440_000, 40_000, isPlaying = true, wantsPlay = true)
+        until("серия докачана") { done(1) }
+    }
+
+    /** Места нет совсем: кеш серий не открывается, а видео всё равно идёт из сети. */
+    @Test fun playsFromTheNetworkWhenTheCacheDoesNotOpen() {
+        val place = java.io.File(context.cacheDir, "episodes")
+        place.deleteRecursively(); place.writeText("x")
+        val source = episodes.playerSource { ByteArrayDataSource(ByteArray(1000)) }.createDataSource()
+        val spec = DataSpec(android.net.Uri.parse(playlist(1).replace("list.m3u8", "s_00000.ts")))
+        // первая попытка — ошибка кеша, вторую делает сам плеер
+        assertTrue(runCatching { source.open(spec) }.exceptionOrNull() is IOException)
+        source.close()
+        assertEquals(1000L, source.open(spec))
+        source.close()
+        place.delete()
     }
 
     @Test fun removeWhileLoading() {

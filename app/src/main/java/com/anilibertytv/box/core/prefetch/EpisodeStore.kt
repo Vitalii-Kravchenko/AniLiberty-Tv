@@ -107,7 +107,7 @@ class EpisodeStore @Inject constructor(
     fun playerSource(upstream: DataSource.Factory): DataSource.Factory {
         val own = reading(upstream)
         val both by lazy { downloads.reading(own) }
-        return DataSource.Factory { LateDataSource { (if (downloads.any()) both else own).createDataSource() } }
+        return DataSource.Factory { LateDataSource { if (downloads.any()) both else own } }
     }
 
     // ── плейлист серии ──

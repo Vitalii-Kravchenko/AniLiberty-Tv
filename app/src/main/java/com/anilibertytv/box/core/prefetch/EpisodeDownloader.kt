@@ -36,6 +36,7 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
@@ -45,7 +46,6 @@ import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.isActive
-import kotlinx.coroutines.job
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.runInterruptible
 import kotlinx.coroutines.withContext
@@ -53,6 +53,8 @@ import kotlinx.coroutines.withTimeoutOrNull
 import okhttp3.OkHttpClient
 import okhttp3.Request
 import java.io.IOException
+import java.io.InterruptedIOException
+import java.util.concurrent.atomic.AtomicBoolean
 import javax.inject.Inject
 import javax.inject.Singleton
 import kotlin.coroutines.coroutineContext
@@ -304,7 +306,7 @@ class EpisodeDownloader @Inject constructor(
                 }
                 _idle.value = false
                 set(e, DownloadPhase.Loading)
-                written += download(seg)
+                written += download(seg) ?: continue
                 failures = 0
                 store.edit(e.id) { it.copy(segments = segments.size, done = segments.count { s -> store.holds(s.key()) }) }
                 store.trace("загрузка")
@@ -374,19 +376,32 @@ class EpisodeDownloader @Inject constructor(
         store.edit(e.id) { it.copy(url = url, height = height, segments = 0, done = 0) }
     }
 
-    /** Один кусок целиком; возвращает его размер. Скачанное «Сериями заранее» переносится, а не качается. */
-    private suspend fun download(seg: HlsSegment): Long {
+    /**
+     * Один кусок целиком; возвращает его размер. Скачанное «Сериями заранее» переносится, а не качается.
+     * null — уступили плееру: он начал серию или встал, а кусок в 5–10 МБ занимал бы интернет ещё несколько
+     * секунд. Что успели скачать, остаётся на диске, продолжим с этого же байта.
+     */
+    private suspend fun download(seg: HlsSegment): Long? = coroutineScope {
         val key = seg.key()
         val source = CacheDataSource.Factory().setCache(store.cache).setCacheKeyFactory(store.keys).setUpstreamDataSourceFactory(prefetched.reading(network)).createDataSource()
         val writer = CacheWriter(source, DataSpec.Builder().setUri(seg.url).setKey(key).build(), null, null)
-        val handle = coroutineContext.job.invokeOnCompletion { writer.cancel() }
+        val gaveWay = AtomicBoolean()
+        // поток загрузчика занят чтением — следим из другого
+        val watch = if (prefetched.holds(key)) null else launch(Dispatchers.Default) {
+            while (!prefetcher.playerNeedsNetwork()) delay(300)
+            gaveWay.set(true)
+            writer.cancel()
+        }
         try {
             runInterruptible { writer.cache() }
+        } catch (x: InterruptedIOException) {
+            if (gaveWay.get()) return@coroutineScope null
+            throw x
         } finally {
-            handle.dispose()
+            watch?.cancel()
         }
         if (prefetched.cache.getCachedBytes(key, 0, Long.MAX_VALUE) > 0) prefetched.cache.removeResource(key)
-        return store.cache.getCachedBytes(key, 0, Long.MAX_VALUE)
+        store.cache.getCachedBytes(key, 0, Long.MAX_VALUE)
     }
 
     private suspend fun completed(e: DownloadedEpisode, segments: List<HlsSegment>) {

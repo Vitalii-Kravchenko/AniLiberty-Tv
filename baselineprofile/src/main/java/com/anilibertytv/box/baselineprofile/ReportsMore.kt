@@ -1221,7 +1221,7 @@ class ReportsUpgrade : ReportsDiskBase() {
     private fun version(): String = Regex("versionName=(\\S+)").find(sh("dumpsys package $PACKAGE"))?.groupValues?.get(1) ?: "?"
 
     /** Строки «Загружено» и серии на диске: что показывает «Память и кэш». */
-    private fun onDisk(name: String): String = storage(name).filter { it.contains("Загружено", ignoreCase = true) || "эп. " in it }.joinToString(" ")
+    private fun onDisk(name: String): String = storage(name).filter { it.startsWith("Загружено ·", ignoreCase = true) || "эп. " in it }.joinToString(" ")
 
     /** Значение строки настроек: подписи в ней — «Заставка», пояснение, «Стена постеров». */
     private fun value(section: Int, row: String): String { home(); settings(section); toRow(row); return focusWords() }
@@ -1535,12 +1535,15 @@ class ReportsDownload : ReportsDiskBase() {
             "было $before кусков → $first"
         }
         item("63.4", "Загрузка идёт, а смотрят другую серию: видео не встаёт") {
+            val asked = SystemClock.elapsedRealtime()
             play(alias, checkNotNull(args.getString("ep3")), 60, "серия")
-            val a = position(); val t0 = SystemClock.elapsedRealtime()
+            val shown = SystemClock.elapsedRealtime()
+            // «1:00» на экране уже тогда, когда серия ещё набирает буфер: сначала — сколько она стартовала
+            val a = awaitProgress(60, 40_000); val t0 = SystemClock.elapsedRealtime()
             SystemClock.sleep(45_000)
             val b = position(); val wall = (SystemClock.elapsedRealtime() - t0) / 1000
             check(b - a >= wall - 6) { "видео вставало: за $wall с прошло ${b - a} с" }
-            "за $wall с прошло ${b - a} с; ${lastLine()}"
+            "старт ${(shown - asked) / 1000} + ${(t0 - shown) / 1000} с; за $wall с прошло ${b - a} с; ${lastLine()}"
         }
         item("63.5", "«Эпизоды» в плеере: долгое OK — то же меню, серия продолжает идти") {
             toControl("Эпизоды", left); tap(ok, 2_000)
