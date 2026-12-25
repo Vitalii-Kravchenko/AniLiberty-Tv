@@ -61,7 +61,7 @@ jobs:
           disable-animations: false
           emulator-options: -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -camera-back none -no-snapshot
           script: |
-            adb shell "setprop debug.readme.only '$ONLY'"
+            adb shell settings put global aniliberty_readme "${ONLY:-null}"
             bash .github/scripts/reports-check.sh ReadmeShots 1.0 tv_1080p
 
       - name: В ветку media

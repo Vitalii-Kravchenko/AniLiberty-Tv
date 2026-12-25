@@ -17,7 +17,7 @@ class ReadmeShots : ReportsDiskBase() {
     private val server = AccountServer({ host(it) }) { sh("getprop debug.reports.answer").trim() }
 
     /** Только эти снимки (поле «only» у workflow); пусто — все. */
-    private val only by lazy { sh("getprop debug.readme.only").trim().split(",").filter { it.isNotEmpty() } }
+    private val only by lazy { sh("settings get global aniliberty_readme").trim().split(",").filter { it.isNotEmpty() && it != "null" } }
 
     private fun take(name: String, what: String, body: () -> String) { if (only.isEmpty() || name in only) item(name, what, body) }
 
@@ -38,6 +38,15 @@ class ReadmeShots : ReportsDiskBase() {
     private fun release(alias: String) {
         link("anilibertytv://release/$alias")
         need(By.text("В коллекцию"), "страница аниме", 40_000); SystemClock.sleep(5_000)
+    }
+
+    /** Поставить серию на загрузку; место под серии занято — всё равно. */
+    private fun download(alias: String, n: String) {
+        card(alias, n); choose("Скачать на приставку"); tap(ok, 2_500)
+        if (has(By.text("Скачать всё равно"))) {
+            for (i in 0..3) { if ("Скачать всё равно" in focusWords()) break; tap(right, 500) }
+            tap(ok, 2_000)
+        }
     }
 
     /** «Моё» на вкладке [tab]. */
@@ -91,12 +100,14 @@ class ReadmeShots : ReportsDiskBase() {
             settings(6); toRow("Анимации"); tap(ok, 1_500); pick("Полные"); home(); "выбраны"
         }
 
-        take("options", "Место под серии — наибольшее, кадры при перемотке — включены") {
+        take("options", "Место под серии — наибольшее") {
+            home()
             settings(8); SystemClock.sleep(1_500); toRow("Место под серии"); tap(ok, 1_500); repeat(10) { tap(down, 250) }
-            val size = focusWords(); tap(ok, 1_500); home()
-            settings(2); toRow("Кадры при перемотке"); tap(ok, 1_200); tap(down, 500)
-            val frames = focusWords(); tap(ok, 1_500); home()
-            "$size | $frames"
+            val size = focusWords(); shot("options-size"); tap(ok, 1_500); size
+        }
+        take("options-frames", "Кадры при перемотке — включены") {
+            home(); settings(2); toRow("Кадры при перемотке"); tap(ok, 1_200); tap(down, 500)
+            val frames = focusWords(); shot("options-seek"); tap(ok, 1_500); home(); frames
         }
 
         // загрузка — первой: пока снимаем остальное, серии скачиваются
@@ -107,9 +118,9 @@ class ReadmeShots : ReportsDiskBase() {
             repeat(6) { tap(up, 250) }; toRow("Скачать на приставку", 8); tap(ok, 2_000); focusWords()
         }
         take("download-progress", "Серии скачиваются: проценты на карточках") {
-            for (n in listOf("3", "4")) { card(alias, n); choose("Скачать на приставку"); tap(ok, 1_500) }
+            for (n in listOf("3", "4")) download(alias, n)
             // ещё два аниме — чтобы в «Загружено» было на что посмотреть
-            for ((a, n) in listOf("sora-wa-akai-kawa-no-hotori" to "3", "shuiro-no-kamen" to "5")) { card(a, n); choose("Скачать на приставку"); tap(ok, 1_500) }
+            for ((a, n) in listOf("sora-wa-akai-kawa-no-hotori" to "3", "shuiro-no-kamen" to "5")) download(a, n)
             card(alias, "2"); SystemClock.sleep(25_000); focusWords()
         }
 
