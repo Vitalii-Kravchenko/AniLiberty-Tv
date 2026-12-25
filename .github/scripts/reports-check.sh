@@ -42,7 +42,7 @@ host() {
 }
 adb logcat -c || true
 # аккаунт проверяем с подставным сервером: всё, кроме аккаунта, он берёт с сайта
-case "$class" in ReportsAccount*)
+case "$class" in ReportsAccount*|ReadmeShots)
   python3 .github/scripts/fake_account.py > account.txt 2>&1 &
   account=$!
   for _ in $(seq 1 90); do grep -q готов account.txt && break; sleep 1; done

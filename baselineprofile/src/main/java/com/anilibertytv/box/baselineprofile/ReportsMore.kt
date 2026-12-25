@@ -271,6 +271,26 @@ abstract class ReportsDiskBase : ReportsVideo() {
     protected fun release() = fill.forEach { sh("rm -f $it") }
     protected fun freeMb() = sh("df -k /data").trim().lines().last().split(Regex("\\s+"))[3].toLong() / 1024
 
+    /** Страница аниме, фокус на карточке серии [n]. */
+    protected fun card(alias: String, n: String) {
+        link("anilibertytv://release/$alias")
+        need(By.text("В коллекцию"), "страница аниме", 40_000); SystemClock.sleep(2_000)
+        for (i in 0..12) { if ("Эпизод " in focusWords()) break; tap(down, 500) }
+        for (i in 0..14) {
+            val now = Regex("Эпизод (\\d+)").find(focusWords())?.groupValues?.get(1)?.toInt() ?: error("не на серии: ${focusWords()}")
+            if (now == n.toInt()) return
+            tap(if (now < n.toInt()) right else left, 500)
+        }
+        error("не дошли до серии $n: ${focusWords()}")
+    }
+
+    /** Меню серии по долгому OK и пункт в нём. */
+    protected fun choose(what: String) {
+        hold(ok, 900)
+        need(By.text(what), "пункт «$what»", 10_000)
+        toRow(what, 8)
+    }
+
     protected fun traces(): List<String> = sh("logcat -d -v raw -s Prefetch:I").lines().map { it.trim() }.filter { " | " in it }
     protected fun last(): String = traces().lastOrNull() ?: "журнал пуст"
 
@@ -1480,26 +1500,6 @@ class ReportsDownload : ReportsDiskBase() {
             SystemClock.sleep(1_500)
         }
         error("$what: не дождались за ${ms / 1000} с; ${lastLine()}")
-    }
-
-    /** Страница аниме, фокус на карточке серии [n]. */
-    private fun card(alias: String, n: String) {
-        link("anilibertytv://release/$alias")
-        need(By.text("В коллекцию"), "страница аниме", 40_000); SystemClock.sleep(2_000)
-        for (i in 0..12) { if ("Эпизод " in focusWords()) break; tap(down, 500) }
-        for (i in 0..14) {
-            val now = Regex("Эпизод (\\d+)").find(focusWords())?.groupValues?.get(1)?.toInt() ?: error("не на серии: ${focusWords()}")
-            if (now == n.toInt()) return
-            tap(if (now < n.toInt()) right else left, 500)
-        }
-        error("не дошли до серии $n: ${focusWords()}")
-    }
-
-    /** Меню серии по долгому OK и пункт в нём. */
-    private fun choose(what: String) {
-        hold(ok, 900)
-        need(By.text(what), "пункт «$what»", 10_000)
-        toRow(what, 8)
     }
 
     @Test fun downloads() {

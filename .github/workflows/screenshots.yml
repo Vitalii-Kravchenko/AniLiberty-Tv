@@ -1,6 +1,6 @@
 # Скриншоты и видео для страницы репозитория: настоящее приложение (сборка benchmark — как
 # релиз, с профилем запуска) на эмуляторе Android TV 1080p с живыми данными AniLiberty.
-# Сценарий пультом — .github/scripts/tour.sh. Исходники (PNG, MP4) уходят в ветку `media`;
+# Сценарий — ReadmeShots (baselineprofile), аккаунт — придуманный. Исходники уходят в ветку `media`;
 # в main попадают уже отобранные и сжатые файлы (docs/media). Запуск: Actions → «Скриншоты
 # для README» → Run workflow.
 name: Скриншоты для README
@@ -18,7 +18,7 @@ permissions:
 jobs:
   tour:
     runs-on: ubuntu-latest
-    timeout-minutes: 60
+    timeout-minutes: 90
     steps:
       - uses: actions/checkout@v7
 
@@ -41,10 +41,7 @@ jobs:
           sudo udevadm trigger --name-match=kvm
 
       - name: Сборка
-        run: |
-          ./gradlew :app:assembleBenchmarkRelease -Paniliberty.x86=true
-          cp "$(find app/build/outputs/apk -name '*benchmarkRelease*.apk' -o -name '*benchmark*.apk' | head -1)" app.apk
-          ls -la app.apk
+        run: ./gradlew :app:assembleBenchmarkRelease :baselineprofile:assembleBenchmarkRelease -Paniliberty.x86=true
 
       - name: Проход пультом
         uses: reactivecircus/android-emulator-runner@v2
@@ -54,17 +51,29 @@ jobs:
           arch: x86
           profile: tv_1080p
           ram-size: 2048M
+          disk-size: 24G
           disable-animations: false
           emulator-options: -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -camera-back none -no-snapshot
-          script: bash .github/scripts/tour.sh app.apk
+          script: bash .github/scripts/reports-check.sh ReadmeShots 1.0 tv_1080p
 
       - name: В ветку media
         if: always()
         run: |
+          sudo apt-get update > /dev/null; sudo apt-get install -y imagemagick ffmpeg > /dev/null
+          mv reports/ReadmeShots-tv_1080p-1.0 media
+          # без потерь снимков набегает больше 100 МБ
+          find media -name '*.png' -print0 | xargs -0 -r -n 8 -P 4 mogrify -format jpg -quality 96 -sampling-factor 4:4:4
+          # записи сняты с анимациями, замедленными впятеро (ReadmeShots.SLOW)
+          for f in media/film-*.mp4; do
+            [ -e "$f" ] || continue
+            ffprobe -v error -count_packets -show_entries stream=nb_read_packets,duration -of csv=p=0 "$f"
+            ffmpeg -v error -y -i "$f" -vf "setpts=PTS/5,fps=30" -an -c:v libx264 -preset slow -crf 12 -pix_fmt yuv420p "${f%.mp4}.fast.mp4" && mv "${f%.mp4}.fast.mp4" "$f"
+          done
+          find media -type f ! -name '*.jpg' ! -name '*.mp4' ! -name result.txt -delete
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
           git checkout --orphan media
           git rm -rq --cached .
           git add -f media/
-          git commit -qm "Скриншоты и видео с эмулятора Android TV"
+          git commit -qm "Скриншоты с эмулятора Android TV"
           git push -f origin media
