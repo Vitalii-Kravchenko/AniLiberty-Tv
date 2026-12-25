@@ -14,6 +14,7 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -290,6 +291,25 @@ class DownloadsTest {
         assertEquals("play:${r.episodes[5].id}", calls.last())
         key(Key.DirectionRight); key(Key.DirectionCenter)
         assertTrue(calls.last(), calls.last().startsWith("open:"))
+    }
+
+    /** «Загружено»: начатая серия идёт с её места без вопроса, досмотренная и новая — сначала. */
+    @Test fun listStartsWithoutQuestion() {
+        val ep = r.episodes[5]
+        fun item(tc: com.anilibertytv.shared.progress.LocalTimecode?) = groups.first().let { g -> g.copy(items = listOf(g.items.first().copy(episode = ep, timecode = tc))) }
+        val calls = mutableListOf<PlayerRoute>()
+        val shown = MutableStateFlow(listOf(item(null)))
+        show(Fake()) {
+            val g by shown.collectAsState()
+            AppScaffold(RailItem.My, {}) { DownloadsContent(g, { calls += it }, {}, remember { FocusRequester() }) }
+        }
+        val started = Samples.timecodes[r.episodes[4].id]!!.copy(episodeId = ep.id, positionSec = 300, watched = false)
+        listOf(null, started, started.copy(watched = true)).forEach { tc ->
+            shown.value = listOf(item(tc)); compose.waitForIdle()
+            key(Key.DirectionCenter)
+        }
+        assertEquals(listOf(0, 300, 0), calls.map { it.startSec })
+        assertTrue(calls.all { it.episodeId == ep.id && !it.fromBeginning })
     }
 
     @Config(qualifiers = "ru-w960dp-h540dp-land-television-tvdpi")

@@ -242,7 +242,8 @@ fun DownloadsContent(
                                 progress = tc?.let { if (dur > 0 && !watched) it.positionSec.toFloat() / dur else null },
                                 watched = watched,
                                 width = cardW,
-                                onClick = { onPlay(PlayerRoute(c.g.release.routeKey, ep.id)) },
+                                // без вопроса «Продолжить просмотр?», как в «Истории»; сначала — в меню серии
+                                onClick = { onPlay(PlayerRoute(c.g.release.routeKey, ep.id, startSec = if (watched) 0 else tc?.positionSec ?: 0)) },
                                 onLongClick = { menuFor = ep.id },
                                 modifier = mod,
                             )

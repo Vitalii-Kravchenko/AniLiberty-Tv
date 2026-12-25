@@ -1623,6 +1623,16 @@ class ReportsDownload : ReportsDiskBase() {
             check(!has(By.text("Повторить"))) { "ошибка: ${texts().take(12)}" }
             "«$other» → «$toast», серия шла $a → $b; из сети в $row до $c с"
         }
+        item("63.17", "«Моё» → «Загружено»: начатая серия идёт с её места, без вопроса") {
+            val was = position()
+            online(); home(); scope.open(Section.My); SystemClock.sleep(2_500)
+            check("Эпизод 2" in focusWords()) { "фокус: ${focusWords()}" }
+            tap(ok, 4_000)
+            check(!has(By.textContains("Продолжить просмотр"))) { "вопрос: ${texts().take(12)}" }
+            val at = awaitProgress(was - 30, 60_000); shot("63.17")
+            check(at < was + 90) { "было $was, началось с $at" }
+            "ушли на $was с, идёт с $at с"
+        }
         item("63.10", "Без интернета: страница аниме открывается с описанием, сериями и картинками") {
             if (!cut) offline()
             stop(); link("anilibertytv://release/$alias")
