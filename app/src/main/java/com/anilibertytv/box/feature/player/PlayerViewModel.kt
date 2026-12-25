@@ -812,9 +812,10 @@ class PlayerViewModel @Inject constructor(
         val full = state == Player.STATE_BUFFERING && StuckWatch.enough(pos, p.bufferedPosition, dur, ui.speed)
         // экран переключает частоту — кадра нет по делу
         val waits = (idle || full) && !left && ui.problem == null && !ui.finished && !AppScreen.changing.value
-        val step = stuck.check(waits, SystemClock.elapsedRealtime())
-        if (step == StuckWatch.Step.None) return false
         val c = p.videoDecoderCounters?.also { it.ensureUpdated() }
+        val work = c?.run { queuedInputBufferCount + renderedOutputBufferCount + skippedOutputBufferCount + droppedBufferCount } ?: 0
+        val step = stuck.check(waits, SystemClock.elapsedRealtime(), work.toLong())
+        if (step == StuckWatch.Step.None) return false
         log.w(
             "player",
             "серия встала при готовых данных (${if (idle) "остановлена" else "ждёт кадр"}, ${step.name}): место ${pos / 1000} с, запас ${(p.bufferedPosition - pos) / 1000} с, " +

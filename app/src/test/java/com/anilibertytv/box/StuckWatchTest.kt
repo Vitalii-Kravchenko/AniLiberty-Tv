@@ -9,8 +9,8 @@ import org.junit.Test
 
 /** Кольцо при готовых данных: сначала перемотка на место, потом новый плеер, и больше ничего. */
 class StuckWatchTest {
-    private fun StuckWatch.run(from: Long, to: Long, stuck: Boolean = true) =
-        (from..to step 250).map { check(stuck, it) }.filter { it != Step.None }
+    private fun StuckWatch.run(from: Long, to: Long, stuck: Boolean = true, work: (Long) -> Long = { 0 }) =
+        (from..to step 250).map { check(stuck, it, work(it)) }.filter { it != Step.None }
 
     @Test fun seekThenRestartThenNothing() {
         val w = StuckWatch()
@@ -26,6 +26,22 @@ class StuckWatchTest {
             assertEquals(emptyList<Step>(), w.run(i * 10_000L, i * 10_000L + 2_500))
             w.run(i * 10_000L + 2_750, i * 10_000L + 3_000, stuck = false)
         }
+    }
+
+    /** Декодер идёт от начала сегмента: медленно, но идёт — перемотка сбросила бы сделанное. */
+    @Test fun workingDecoderIsLeftAlone() {
+        val w = StuckWatch()
+        assertEquals(emptyList<Step>(), w.run(0, 15_000) { it / 1_000 })
+        // и встал: 3 с после последнего кадра
+        assertEquals(emptyList<Step>(), w.run(15_250, 17_750) { 15 })
+        assertEquals(listOf(Step.Seek), w.run(18_000, 20_000) { 15 })
+    }
+
+    /** Работает, а кадра всё нет — тоже не ждём вечно. */
+    @Test fun endlessWorkIsStopped() {
+        val w = StuckWatch()
+        assertEquals(listOf(Step.Seek), w.run(0, 39_750) { it })
+        assertEquals(listOf(Step.Restart), w.run(40_000, 100_000) { it })
     }
 
     /** Серия пошла — в следующий раз снова начинаем с перемотки. */
