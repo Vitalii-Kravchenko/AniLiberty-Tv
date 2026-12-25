@@ -1,0 +1,118 @@
+--------- beginning of main
+12-25 10:58:00.040 I/AppLog  ( 3499): W net: GET aniliberty.top/api/v1/app/status: ConnectException Failed to connect to aniliberty.top/127.0.0.1:443
+12-25 10:58:00.939 I/AppLog  ( 3499): W mirror: https://aniliberty.top не отвечает, теперь https://anilibria.top
+12-25 10:58:05.649 I/AppLog  ( 3499): I startup: профиль запуска ждёт компиляции системой: до неё возможны подёргивания
+12-25 10:58:29.925 I/AppLog  ( 3499): W net: GET aniliberty.top/api/v1/app/status: ConnectException Failed to connect to aniliberty.top/127.0.0.1:443
+12-25 10:58:54.484 I/AppLog  ( 4305): I startup: профиль запуска ждёт компиляции системой: до неё возможны подёргивания
+12-25 10:59:04.225 I/AppLog  ( 4430): W net: GET anilibria.top/api/v1/app/status: UnknownHostException Unable to resolve host "anilibria.top": No address associated with hostname
+12-25 10:59:04.230 I/AppLog  ( 4430): W net: GET aniliberty.top/api/v1/app/status: UnknownHostException Unable to resolve host "aniliberty.top": No address associated with hostname
+12-25 10:59:04.231 I/AppLog  ( 4430): W load: нет интернета: UnknownHostException
+12-25 10:59:04.235 I/AppLog  ( 4430): W net: GET anilibria.top/api/v1/media/promotions: UnknownHostException Unable to resolve host "anilibria.top": No address associated with hostname
+12-25 10:59:04.242 I/AppLog  ( 4430): W net: GET anilibria.top/api/v1/anime/schedule/now: UnknownHostException Unable to resolve host "anilibria.top": No address associated with hostname
+12-25 10:59:04.259 I/AppLog  ( 4430): W net: GET aniliberty.top/api/v1/media/promotions: UnknownHostException Unable to resolve host "aniliberty.top": No address associated with hostname
+12-25 10:59:04.270 I/AppLog  ( 4430): W net: GET anilibria.top/api/v1/anime/releases/latest: UnknownHostException Unable to resolve host "anilibria.top": No address associated with hostname
+12-25 10:59:04.272 I/AppLog  ( 4430): W net: GET anilibria.top/api/v1/anime/releases/recommended: UnknownHostException Unable to resolve host "anilibria.top": No address associated with hostname
+12-25 10:59:04.276 I/AppLog  ( 4430): W net: GET aniliberty.top/api/v1/anime/schedule/now: UnknownHostException Unable to resolve host "aniliberty.top": No address associated with hostname
+12-25 10:59:04.276 I/AppLog  ( 4430): W net: GET anilibria.top/api/v1/anime/genres/random: UnknownHostException Unable to resolve host "anilibria.top": No address associated with hostname
+12-25 10:59:04.277 I/AppLog  ( 4430): W net: GET anilibria.top/api/v1/media/videos: UnknownHostException Unable to resolve host "anilibria.top": No address associated with hostname
+12-25 10:59:04.288 I/AppLog  ( 4430): W net: GET anilibria.top/api/v1/anime/catalog/releases: UnknownHostException Unable to resolve host "anilibria.top": No address associated with hostname
+12-25 10:59:04.299 I/AppLog  ( 4430): W net: GET anilibria.top/api/v1/anime/franchises/random: UnknownHostException Unable to resolve host "anilibria.top": No address associated with hostname
+12-25 10:59:04.300 I/AppLog  ( 4430): W load: нет интернета: UnknownHostException
+12-25 10:59:04.324 I/AppLog  ( 4430): W load: нет интернета: UnknownHostException
+12-25 10:59:04.325 I/AppLog  ( 4430): W net: GET aniliberty.top/api/v1/anime/releases/latest: UnknownHostException Unable to resolve host "aniliberty.top": No address associated with hostname
+12-25 10:59:04.346 I/AppLog  ( 4430): W net: GET aniliberty.top/api/v1/media/videos: UnknownHostException Unable to resolve host "aniliberty.top": No address associated with hostname
+12-25 10:59:04.348 I/AppLog  ( 4430): W net: GET aniliberty.top/api/v1/anime/franchises/random: UnknownHostException Unable to resolve host "aniliberty.top": No address associated with hostname
+12-25 10:59:04.349 I/AppLog  ( 4430): W net: GET aniliberty.top/api/v1/anime/genres/random: UnknownHostException Unable to resolve host "aniliberty.top": No address associated with hostname
+12-25 10:59:04.349 I/AppLog  ( 4430): W net: GET aniliberty.top/api/v1/anime/releases/recommended: UnknownHostException Unable to resolve host "aniliberty.top": No address associated with hostname
+12-25 10:59:04.377 I/AppLog  ( 4430): W net: GET aniliberty.top/api/v1/anime/catalog/releases: UnknownHostException Unable to resolve host "aniliberty.top": No address associated with hostname
+12-25 10:59:04.379 I/AppLog  ( 4430): W load: нет интернета: UnknownHostException
+12-25 10:59:04.980 I/AppLog  ( 4430): W net: POST anilibria.top/api/v1/ads/statistics/events/register: UnknownHostException Unable to resolve host "anilibria.top": No address associated with hostname
+12-25 10:59:04.984 I/AppLog  ( 4430): W net: POST aniliberty.top/api/v1/ads/statistics/events/register: UnknownHostException Unable to resolve host "aniliberty.top": No address associated with hostname
+12-25 10:59:04.985 I/AppLog  ( 4430): W load: нет интернета: UnknownHostException
+12-25 10:59:08.729 I/AppLog  ( 4430): I startup: профиль запуска ждёт компиляции системой: до неё возможны подёргивания
+12-25 10:59:08.950 I/AppLog  ( 4430): W net: GET anilibria.top/api/v1/anime/releases/latest: ConnectException Failed to connect to anilibria.top/127.0.0.1:443
+12-25 10:59:08.968 I/AppLog  ( 4430): W net: GET aniliberty.top/api/v1/anime/releases/latest: ConnectException Failed to connect to aniliberty.top/127.0.0.1:443
+12-25 10:59:08.970 I/AppLog  ( 4430): E load: сервер AniLiberty недоступен: ErrnoException
+12-25 10:59:09.640 I/AppLog  ( 4430): W net: GET anilibria.top/api/v1/app/status: ConnectException Failed to connect to anilibria.top/127.0.0.1:443
+12-25 10:59:09.649 I/AppLog  ( 4430): W net: GET aniliberty.top/api/v1/app/status: ConnectException Failed to connect to aniliberty.top/127.0.0.1:443
+12-25 10:59:09.662 I/AppLog  ( 4430): E load: сервер AniLiberty недоступен: ErrnoException
+12-25 10:59:09.712 I/AppLog  ( 4430): W net: GET anilibria.top/api/v1/anime/releases/latest: ConnectException Failed to connect to anilibria.top/127.0.0.1:443
+12-25 10:59:09.728 I/AppLog  ( 4430): W net: GET anilibria.top/api/v1/media/videos: ConnectException Failed to connect to anilibria.top/127.0.0.1:443
+12-25 10:59:09.731 I/AppLog  ( 4430): W net: GET anilibria.top/api/v1/anime/catalog/releases: ConnectException Failed to connect to anilibria.top/127.0.0.1:443
+12-25 10:59:09.739 I/AppLog  ( 4430): W net: GET anilibria.top/api/v1/anime/schedule/now: ConnectException Failed to connect to anilibria.top/127.0.0.1:443
+12-25 10:59:09.752 I/AppLog  ( 4430): W net: GET anilibria.top/api/v1/anime/releases/recommended: ConnectException Failed to connect to anilibria.top/127.0.0.1:443
+12-25 10:59:09.759 I/AppLog  ( 4430): W net: GET anilibria.top/api/v1/media/promotions: ConnectException Failed to connect to anilibria.top/127.0.0.1:443
+12-25 10:59:09.772 I/AppLog  ( 4430): W net: GET aniliberty.top/api/v1/media/videos: ConnectException Failed to connect to aniliberty.top/127.0.0.1:443
+12-25 10:59:09.778 I/AppLog  ( 4430): W net: GET anilibria.top/api/v1/anime/genres/random: ConnectException Failed to connect to anilibria.top/127.0.0.1:443
+12-25 10:59:09.782 I/AppLog  ( 4430): W net: GET aniliberty.top/api/v1/anime/releases/recommended: ConnectException Failed to connect to aniliberty.top/127.0.0.1:443
+12-25 10:59:09.783 I/AppLog  ( 4430): W net: GET aniliberty.top/api/v1/anime/schedule/now: ConnectException Failed to connect to aniliberty.top/127.0.0.1:443
+12-25 10:59:09.785 I/AppLog  ( 4430): W net: GET anilibria.top/api/v1/anime/franchises/random: ConnectException Failed to connect to anilibria.top/127.0.0.1:443
+12-25 10:59:09.786 I/AppLog  ( 4430): E load: сервер AniLiberty недоступен: ErrnoException
+12-25 10:59:09.787 I/AppLog  ( 4430): W net: GET aniliberty.top/api/v1/media/promotions: ConnectException Failed to connect to aniliberty.top/127.0.0.1:443
+12-25 10:59:09.790 I/AppLog  ( 4430): E load: сервер AniLiberty недоступен: ErrnoException
+12-25 10:59:09.792 I/AppLog  ( 4430): W net: GET aniliberty.top/api/v1/anime/genres/random: ConnectException Failed to connect to aniliberty.top/127.0.0.1:443
+12-25 10:59:09.794 I/AppLog  ( 4430): E load: сервер AniLiberty недоступен: ErrnoException
+12-25 10:59:09.795 I/AppLog  ( 4430): W net: GET aniliberty.top/api/v1/anime/releases/latest: ConnectException Failed to connect to aniliberty.top/127.0.0.1:443
+12-25 10:59:09.797 I/AppLog  ( 4430): E load: сервер AniLiberty недоступен: ErrnoException
+12-25 10:59:09.798 I/AppLog  ( 4430): E load: сервер AniLiberty недоступен: ErrnoException
+12-25 10:59:09.799 I/AppLog  ( 4430): E load: сервер AniLiberty недоступен: ErrnoException
+12-25 10:59:35.001 I/AppLog  ( 4430): W net: GET anilibria.top/api/v1/app/status: ConnectException Failed to connect to anilibria.top/127.0.0.1:443
+12-25 10:59:35.040 I/AppLog  ( 4430): W net: GET aniliberty.top/api/v1/app/status: ConnectException Failed to connect to aniliberty.top/127.0.0.1:443
+12-25 10:59:35.174 I/AppLog  ( 4430): E load: сервер AniLiberty недоступен: ErrnoException
+12-25 10:59:35.191 I/AppLog  ( 4430): W net: GET anilibria.top/api/v1/anime/schedule/now: ConnectException Failed to connect to anilibria.top/127.0.0.1:443
+12-25 10:59:35.198 I/AppLog  ( 4430): W net: GET anilibria.top/api/v1/anime/releases/recommended: ConnectException Failed to connect to anilibria.top/127.0.0.1:443
+12-25 10:59:35.200 I/AppLog  ( 4430): W net: GET anilibria.top/api/v1/anime/releases/latest: ConnectException Failed to connect to anilibria.top/127.0.0.1:443
+12-25 10:59:35.201 I/AppLog  ( 4430): W net: GET anilibria.top/api/v1/media/videos: ConnectException Failed to connect to anilibria.top/127.0.0.1:443
+12-25 10:59:35.203 I/AppLog  ( 4430): W net: GET anilibria.top/api/v1/media/promotions: ConnectException Failed to connect to anilibria.top/127.0.0.1:443
+12-25 10:59:35.208 I/AppLog  ( 4430): W net: GET anilibria.top/api/v1/anime/catalog/releases: ConnectException Failed to connect to anilibria.top/127.0.0.1:443
+12-25 10:59:35.225 I/AppLog  ( 4430): W net: GET aniliberty.top/api/v1/anime/catalog/releases: ConnectException Failed to connect to aniliberty.top/127.0.0.1:443
+12-25 10:59:35.228 I/AppLog  ( 4430): W net: GET aniliberty.top/api/v1/media/videos: ConnectException Failed to connect to aniliberty.top/127.0.0.1:443
+12-25 10:59:35.229 I/AppLog  ( 4430): W net: GET aniliberty.top/api/v1/media/promotions: ConnectException Failed to connect to aniliberty.top/127.0.0.1:443
+12-25 10:59:35.229 I/AppLog  ( 4430): W net: GET anilibria.top/api/v1/anime/franchises/random: ConnectException Failed to connect to anilibria.top/127.0.0.1:443
+12-25 10:59:35.229 I/AppLog  ( 4430): W net: GET anilibria.top/api/v1/anime/genres/random: ConnectException Failed to connect to anilibria.top/127.0.0.1:443
+12-25 10:59:35.230 I/AppLog  ( 4430): E load: сервер AniLiberty недоступен: ErrnoException
+12-25 10:59:35.231 I/AppLog  ( 4430): W net: GET aniliberty.top/api/v1/anime/releases/latest: ConnectException Failed to connect to aniliberty.top/127.0.0.1:443
+12-25 10:59:35.232 I/AppLog  ( 4430): E load: сервер AniLiberty недоступен: ErrnoException
+12-25 10:59:35.233 I/AppLog  ( 4430): W net: GET aniliberty.top/api/v1/anime/releases/recommended: ConnectException Failed to connect to aniliberty.top/127.0.0.1:443
+12-25 10:59:35.233 I/AppLog  ( 4430): W net: GET aniliberty.top/api/v1/anime/schedule/now: ConnectException Failed to connect to aniliberty.top/127.0.0.1:443
+12-25 10:59:35.234 I/AppLog  ( 4430): E load: сервер AniLiberty недоступен: ErrnoException
+12-25 10:59:35.237 I/AppLog  ( 4430): E load: сервер AniLiberty недоступен: ErrnoException
+12-25 10:59:38.040 I/AppLog  ( 4430): W net: GET anilibria.top/api/v1/app/status: ConnectException Failed to connect to anilibria.top/127.0.0.1:443
+12-25 10:59:38.086 I/AppLog  ( 4430): W net: GET aniliberty.top/api/v1/app/status: ConnectException Failed to connect to aniliberty.top/127.0.0.1:443
+12-25 10:59:38.240 I/AppLog  ( 4430): E load: сервер AniLiberty недоступен: ErrnoException
+12-25 10:59:38.261 I/AppLog  ( 4430): W net: GET anilibria.top/api/v1/anime/releases/recommended: ConnectException Failed to connect to anilibria.top/127.0.0.1:443
+12-25 10:59:38.266 I/AppLog  ( 4430): W net: GET anilibria.top/api/v1/media/videos: ConnectException Failed to connect to anilibria.top/127.0.0.1:443
+12-25 10:59:38.268 I/AppLog  ( 4430): W net: GET anilibria.top/api/v1/anime/releases/tsuki-ga-michibiku-isekai-douchuu: ConnectException Failed to connect to anilibria.top/127.0.0.1:443
+12-25 10:59:38.269 I/AppLog  ( 4430): W net: GET anilibria.top/api/v1/media/promotions: ConnectException Failed to connect to anilibria.top/127.0.0.1:443
+12-25 10:59:38.273 I/AppLog  ( 4430): W net: GET anilibria.top/api/v1/anime/releases/latest: ConnectException Failed to connect to anilibria.top/127.0.0.1:443
+12-25 10:59:38.278 I/AppLog  ( 4430): W net: GET anilibria.top/api/v1/anime/schedule/now: ConnectException Failed to connect to anilibria.top/127.0.0.1:443
+12-25 10:59:38.281 I/AppLog  ( 4430): W net: GET anilibria.top/api/v1/anime/catalog/releases: ConnectException Failed to connect to anilibria.top/127.0.0.1:443
+12-25 10:59:38.282 I/AppLog  ( 4430): W net: GET anilibria.top/api/v1/anime/genres/random: ConnectException Failed to connect to anilibria.top/127.0.0.1:443
+12-25 10:59:38.283 I/AppLog  ( 4430): W net: GET anilibria.top/api/v1/anime/franchises/random: ConnectException Failed to connect to anilibria.top/127.0.0.1:443
+12-25 10:59:38.528 I/AppLog  ( 4430): W net: GET aniliberty.top/api/v1/anime/releases/tsuki-ga-michibiku-isekai-douchuu: ConnectException Failed to connect to aniliberty.top/127.0.0.1:443
+12-25 10:59:38.529 I/AppLog  ( 4430): W net: GET aniliberty.top/api/v1/media/promotions: ConnectException Failed to connect to aniliberty.top/127.0.0.1:443
+12-25 10:59:38.529 I/AppLog  ( 4430): W net: GET aniliberty.top/api/v1/anime/releases/recommended: ConnectException Failed to connect to aniliberty.top/127.0.0.1:443
+12-25 10:59:38.531 I/AppLog  ( 4430): W net: GET aniliberty.top/api/v1/media/videos: ConnectException Failed to connect to aniliberty.top/127.0.0.1:443
+12-25 10:59:38.534 I/AppLog  ( 4430): W net: GET aniliberty.top/api/v1/anime/schedule/now: ConnectException Failed to connect to aniliberty.top/127.0.0.1:443
+12-25 10:59:38.535 I/AppLog  ( 4430): W net: GET aniliberty.top/api/v1/anime/releases/latest: ConnectException Failed to connect to aniliberty.top/127.0.0.1:443
+12-25 10:59:38.540 I/AppLog  ( 4430): E load: сервер AniLiberty недоступен: ErrnoException
+12-25 10:59:38.541 I/AppLog  ( 4430): W net: GET aniliberty.top/api/v1/anime/genres/random: ConnectException Failed to connect to aniliberty.top/127.0.0.1:443
+12-25 10:59:38.541 I/AppLog  ( 4430): W net: GET aniliberty.top/api/v1/anime/catalog/releases: ConnectException Failed to connect to aniliberty.top/127.0.0.1:443
+12-25 10:59:38.542 I/AppLog  ( 4430): W net: GET aniliberty.top/api/v1/anime/franchises/random: ConnectException Failed to connect to aniliberty.top/127.0.0.1:443
+12-25 10:59:38.542 I/AppLog  ( 4430): E load: сервер AniLiberty недоступен: ErrnoException
+12-25 10:59:38.543 I/AppLog  ( 4430): E load: сервер AniLiberty недоступен: ErrnoException
+12-25 10:59:38.546 I/AppLog  ( 4430): E load: сервер AniLiberty недоступен: ErrnoException
+12-25 10:59:38.549 I/AppLog  ( 4430): E load: сервер AniLiberty недоступен: ErrnoException
+12-25 10:59:38.551 I/AppLog  ( 4430): E load: сервер AniLiberty недоступен: ErrnoException
+12-25 10:59:39.124 I/AppLog  ( 4430): W net: GET anilibria.top/api/v1/anime/releases/latest: ConnectException Failed to connect to anilibria.top/127.0.0.1:443
+12-25 10:59:39.129 I/AppLog  ( 4430): W net: GET aniliberty.top/api/v1/anime/releases/latest: ConnectException Failed to connect to aniliberty.top/127.0.0.1:443
+12-25 10:59:39.131 I/AppLog  ( 4430): E load: сервер AniLiberty недоступен: ErrnoException
+12-25 11:00:21.056 I/AppLog  ( 4844): I startup: профиль запуска ждёт компиляции системой: до неё возможны подёргивания
+12-25 11:00:32.330 I/AppLog  ( 4927): I startup: профиль запуска ждёт компиляции системой: до неё возможны подёргивания
+12-25 11:00:59.380 I/AppLog  ( 5054): I startup: профиль запуска ждёт компиляции системой: до неё возможны подёргивания
+12-25 11:04:05.742 I/AppLog  ( 5293): I startup: профиль запуска ждёт компиляции системой: до неё возможны подёргивания
+12-25 11:06:58.547 I/AppLog  ( 5293): W net: GET cache.libria.fun/videos/media/ts/10337/3/1080/f8b6f0343367a7907478bb4184c5a910_00039.ts: SocketException Software caused connection abort
+12-25 11:06:58.874 I/AppLog  ( 5293): W net: GET cache.libria.fun/videos/media/ts/10337/3/1080/f8b6f0343367a7907478bb4184c5a910_00039.ts: UnknownHostException Unable to resolve host "cache.libria.fun": No address associated with hostname
+12-25 11:07:00.033 I/AppLog  ( 5293): W net: GET cache.libria.fun/videos/media/ts/10337/3/1080/f8b6f0343367a7907478bb4184c5a910_00039.ts: UnknownHostException Unable to resolve host "cache.libria.fun": No address associated with hostname
+12-25 11:07:17.849 I/AppLog  ( 5751): I startup: профиль запуска ждёт компиляции системой: до неё возможны подёргивания
+12-25 11:07:29.305 I/AppLog  ( 5914): I startup: профиль запуска ждёт компиляции системой: до неё возможны подёргивания

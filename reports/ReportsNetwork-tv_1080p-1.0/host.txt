@@ -1,0 +1,15 @@
+просьба: block aniliberty.top
+127.0.0.1 aniliberty.top # reports
+просьба: unblock
+просьба: block aniliberty.top
+127.0.0.1 aniliberty.top # reports
+просьба: block anilibria.top
+127.0.0.1 anilibria.top # reports
+просьба: unblock
+просьба: unblock
+просьба: unblock
+просьба: unblock
+просьба: speed 5
+просили 5 Мбит/с, на деле 7.2
+просьба: speed 0
+полная скорость: 79.0 Мбит/с

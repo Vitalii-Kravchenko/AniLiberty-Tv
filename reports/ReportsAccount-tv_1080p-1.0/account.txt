@@ -1,0 +1,10 @@
+2026-12-25T10:45:05+00:00 готов: избранное, коллекции, история — 40 53 35
+2026-12-25T10:54:20+00:00 POST /accounts/users/me/favorites [{"release_id":8657}] → 200
+2026-12-25T10:54:25+00:00 POST /accounts/users/me/collections [{"release_id":8657,"type_of_collection":"PLANNED"}] → 200
+2026-12-25T10:54:29+00:00 POST /anime/releases/8657/rating {"score":10} → 200
+2026-12-25T10:54:44+00:00 POST /accounts/users/me/views/timecodes [{"release_episode_id":"95d43834-789e-11ec-ae92-0242ac120002","time":503,"is_watched":false}] → 200
+2026-12-25T10:57:24+00:00 DELETE /accounts/users/me/views/timecodes [{"release_episode_id":"95d43834-789e-11ec-ae92-0242ac120002"}] → 200
+2026-12-25T10:58:10+00:00 POST /accounts/users/me/settings/account/updateNickname {"new_nickname":"AnimeshnikKitsune"} → 200
+2026-12-25T10:58:13+00:00 POST /accounts/users/me/settings/site/toggleIsWithVideoAds  → 200
+2026-12-25T10:58:19+00:00 DELETE /accounts/users/me/settings/sessions/deleteUserSession/otherSession  → 200
+2026-12-25T10:59:22+00:00 POST /accounts/users/auth/logout  → 200

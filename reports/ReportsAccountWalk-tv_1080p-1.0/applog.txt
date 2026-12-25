@@ -1,0 +1,58 @@
+--------- beginning of main
+12-25 10:47:42.027 I/AppLog  ( 3599): I startup: профиль запуска ждёт компиляции системой: до неё возможны подёргивания
+12-25 10:47:43.890 I/AppLog  ( 3599): W net: POST 10.0.2.2/api/v1/ads/statistics/events/register → 404
+12-25 10:48:10.686 I/AppLog  ( 4531): W net: POST 10.0.2.2/api/v1/ads/statistics/events/register → 404
+12-25 10:48:13.847 I/AppLog  ( 4531): I startup: профиль запуска ждёт компиляции системой: до неё возможны подёргивания
+12-25 10:48:25.429 I/AppLog  ( 4531): W net: POST 10.0.2.2/api/v1/ads/statistics/events/register → 404
+12-25 10:49:44.819 I/AppLog  ( 4531): W net: POST 10.0.2.2/api/v1/ads/statistics/events/register → 404
+12-25 10:49:49.043 I/AppLog  ( 4531): W net: POST 10.0.2.2/api/v1/ads/statistics/events/register → 404
+12-25 10:51:18.476 I/AppLog  ( 5131): W net: POST 10.0.2.2/api/v1/ads/statistics/events/register → 404
+12-25 10:51:21.526 I/AppLog  ( 5131): I startup: профиль запуска ждёт компиляции системой: до неё возможны подёргивания
+12-25 10:51:35.414 I/AppLog  ( 5218): W net: POST 10.0.2.2/api/v1/ads/statistics/events/register → 404
+12-25 10:51:38.506 I/AppLog  ( 5218): I startup: профиль запуска ждёт компиляции системой: до неё возможны подёргивания
+12-25 10:51:42.860 I/AppLog  ( 5218): W net: POST 10.0.2.2/api/v1/ads/statistics/events/register → 404
+12-25 10:51:50.376 I/AppLog  ( 5218): W net: POST 10.0.2.2/api/v1/ads/statistics/events/register → 404
+12-25 10:51:53.610 I/AppLog  ( 5218): W net: POST 10.0.2.2/api/v1/ads/statistics/events/register → 404
+12-25 10:54:52.027 I/AppLog  ( 5724): W net: POST 10.0.2.2/api/v1/ads/statistics/events/register → 404
+12-25 10:54:55.295 I/AppLog  ( 5724): I startup: профиль запуска ждёт компиляции системой: до неё возможны подёргивания
+12-25 10:55:08.100 I/AppLog  ( 5796): W net: POST 10.0.2.2/api/v1/ads/statistics/events/register → 404
+12-25 10:55:11.405 I/AppLog  ( 5796): I startup: профиль запуска ждёт компиляции системой: до неё возможны подёргивания
+12-25 10:57:51.536 I/AppLog  ( 6715): W net: POST 10.0.2.2/api/v1/ads/statistics/events/register → 404
+12-25 10:57:54.717 I/AppLog  ( 6715): I startup: профиль запуска ждёт компиляции системой: до неё возможны подёргивания
+12-25 10:58:14.421 I/AppLog  ( 7063): W net: POST 10.0.2.2/api/v1/ads/statistics/events/register → 404
+12-25 10:58:17.689 I/AppLog  ( 7063): I startup: профиль запуска ждёт компиляции системой: до неё возможны подёргивания
+12-25 10:58:44.341 I/AppLog  ( 7063): W net: POST 10.0.2.2/api/v1/ads/statistics/events/register → 404
+12-25 11:00:10.837 I/AppLog  ( 7063): W net: POST 10.0.2.2/api/v1/ads/statistics/events/register → 404
+12-25 11:00:43.529 I/AppLog  ( 7590): W net: POST 10.0.2.2/api/v1/ads/statistics/events/register → 404
+12-25 11:00:46.718 I/AppLog  ( 7590): I startup: профиль запуска ждёт компиляции системой: до неё возможны подёргивания
+12-25 11:01:01.770 I/AppLog  ( 7670): W net: POST 10.0.2.2/api/v1/ads/statistics/events/register → 404
+12-25 11:01:05.029 I/AppLog  ( 7670): I startup: профиль запуска ждёт компиляции системой: до неё возможны подёргивания
+12-25 11:01:19.047 I/AppLog  ( 7670): W net: POST 10.0.2.2/api/v1/ads/statistics/events/register → 404
+12-25 11:03:04.587 I/AppLog  ( 8201): W net: POST 10.0.2.2/api/v1/ads/statistics/events/register → 404
+12-25 11:03:07.577 I/AppLog  ( 8201): I startup: профиль запуска ждёт компиляции системой: до неё возможны подёргивания
+12-25 11:03:22.157 I/AppLog  ( 8280): W net: POST 10.0.2.2/api/v1/ads/statistics/events/register → 404
+12-25 11:03:25.462 I/AppLog  ( 8280): I startup: профиль запуска ждёт компиляции системой: до неё возможны подёргивания
+12-25 11:03:37.854 I/AppLog  ( 8280): W net: POST 10.0.2.2/api/v1/ads/statistics/events/register → 404
+12-25 11:03:51.144 I/AppLog  ( 8280): W net: POST 10.0.2.2/api/v1/ads/statistics/events/register → 404
+12-25 11:05:54.218 I/AppLog  ( 8762): W net: POST 10.0.2.2/api/v1/ads/statistics/events/register → 404
+12-25 11:05:57.279 I/AppLog  ( 8762): I startup: профиль запуска ждёт компиляции системой: до неё возможны подёргивания
+12-25 11:06:11.809 I/AppLog  ( 8843): W net: POST 10.0.2.2/api/v1/ads/statistics/events/register → 404
+12-25 11:06:15.637 I/AppLog  ( 8843): I startup: профиль запуска ждёт компиляции системой: до неё возможны подёргивания
+12-25 11:08:32.215 I/AppLog  ( 9655): W net: POST 10.0.2.2/api/v1/ads/statistics/events/register → 404
+12-25 11:08:35.657 I/AppLog  ( 9655): I startup: профиль запуска ждёт компиляции системой: до неё возможны подёргивания
+12-25 11:08:49.964 I/AppLog  ( 9746): W net: POST 10.0.2.2/api/v1/ads/statistics/events/register → 404
+12-25 11:08:53.094 I/AppLog  ( 9746): I startup: профиль запуска ждёт компиляции системой: до неё возможны подёргивания
+12-25 11:10:41.024 I/AppLog  (10158): W net: POST 10.0.2.2/api/v1/ads/statistics/events/register → 404
+12-25 11:10:44.330 I/AppLog  (10158): I startup: профиль запуска ждёт компиляции системой: до неё возможны подёргивания
+12-25 11:10:58.375 I/AppLog  (10241): W net: POST 10.0.2.2/api/v1/ads/statistics/events/register → 404
+12-25 11:11:01.579 I/AppLog  (10241): I startup: профиль запуска ждёт компиляции системой: до неё возможны подёргивания
+12-25 11:11:12.642 I/AppLog  (10241): W net: POST 10.0.2.2/api/v1/ads/statistics/events/register → 404
+12-25 11:13:01.273 I/AppLog  (10727): W net: POST 10.0.2.2/api/v1/ads/statistics/events/register → 404
+12-25 11:13:04.581 I/AppLog  (10727): I startup: профиль запуска ждёт компиляции системой: до неё возможны подёргивания
+12-25 11:13:17.117 I/AppLog  (10810): W net: POST 10.0.2.2/api/v1/ads/statistics/events/register → 404
+12-25 11:13:20.295 I/AppLog  (10810): I startup: профиль запуска ждёт компиляции системой: до неё возможны подёргивания
+12-25 11:14:00.117 I/AppLog  (10810): W net: POST 10.0.2.2/api/v1/ads/statistics/events/register → 404
+12-25 11:15:22.437 I/AppLog  (11270): W net: POST 10.0.2.2/api/v1/ads/statistics/events/register → 404
+12-25 11:15:25.805 I/AppLog  (11270): I startup: профиль запуска ждёт компиляции системой: до неё возможны подёргивания
+12-25 11:15:38.568 I/AppLog  (11352): W net: POST 10.0.2.2/api/v1/ads/statistics/events/register → 404
+12-25 11:15:42.230 I/AppLog  (11352): I startup: профиль запуска ждёт компиляции системой: до неё возможны подёргивания

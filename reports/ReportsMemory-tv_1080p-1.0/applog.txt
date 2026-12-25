@@ -1,0 +1,6 @@
+--------- beginning of main
+12-25 10:46:51.640 I/AppLog  ( 3467): I startup: профиль запуска ждёт компиляции системой: до неё возможны подёргивания
+12-25 10:51:15.342 I/AppLog  ( 3467): I warmup: быстрый старт не успел: IOException
+12-25 10:53:09.079 I/AppLog  ( 3467): I warmup: быстрый старт не успел: IOException
+12-25 10:56:06.501 I/AppLog  ( 3467): I warmup: быстрый старт не успел: IOException
+12-25 11:03:51.448 I/AppLog  ( 3467): I warmup: быстрый старт не успел: IOException

@@ -1,0 +1,5 @@
+--------- beginning of main
+12-25 11:19:08.751 I/AppLog  ( 2332): I startup: код скомпилирован по профилю запуска
+12-25 11:19:32.935 I/AppLog  ( 3009): W net: POST 10.0.2.2/api/v1/ads/statistics/events/register → 404
+12-25 11:19:36.531 I/AppLog  ( 3009): I startup: код скомпилирован по профилю запуска
+12-25 11:20:02.574 I/AppLog  ( 3159): I startup: код скомпилирован по профилю запуска

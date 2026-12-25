@@ -1,0 +1,58 @@
+--------- beginning of main
+FPS | cross-road | Аниме 1280×720 · 23,976 к/с · на 60 Гц неровно
+FPS | shingeki-no-bahamut-genesis-short-story | Аниме 1280×720 · 23,976 к/с · на 60 Гц неровно
+FPS | isekai-shokudou | Аниме 1280×720 · 23,976 к/с · на 60 Гц неровно
+FPS | 18if | Аниме 1280×720 · 23,976 к/с · на 60 Гц неровно
+FPS | a-i-c-o-incarnation | Аниме 1280×720 · 23,976 к/с · на 60 Гц неровно
+FPS | nekopara-koneko-no-hi-no-yakusoku-koshachiy-ray-obeshchaniya-koshechek | Аниме 1280×720 · 29,97 к/с · ровно, ×2
+FPS | bounen-no-xamdou | Аниме 1920×1080 · 23,976 к/с · на 60 Гц неровно
+FPS | kengan-ashura-2 | Аниме 1920×1080 · 23,976 к/с · на 60 Гц неровно
+FPS | hero-mask | Аниме 1920×1080 · 23,976 к/с · на 60 Гц неровно
+FPS | blood-of-zeus | Аниме 1920×1080 · 24 к/с · на 60 Гц неровно
+FPS | bishoujo-senshi-sailor-moon | не измерилась: [Экран 1920×1080 · 60 Гц · анимации упрощённые, Аниме 1920×1080 · к/с измеряем]
+FPS | dota-dragon039s-blood | Аниме 1920×1080 · 24 к/с · на 60 Гц неровно
+FPS | tenkuu-shinpan | Аниме 1920×1080 · 23,976 к/с · на 60 Гц неровно
+FPS | trese | Аниме 1920×1080 · 23,976 к/с · на 60 Гц неровно
+FPS | mo-dao-zu-shi-3 | Аниме 1920×1080 · 25 к/с · на 60 Гц неровно
+FPS | gokushufudou-part-2 | Аниме 1920×1080 · 23,976 к/с · на 60 Гц неровно
+FPS | dota-dragon-039-s-blood-2 | Аниме 1920×1080 · 24 к/с · на 60 Гц неровно
+FPS | vampire-in-the-garden | Аниме 1920×1080 · 23,976 к/с · на 60 Гц неровно
+FPS | dota-dragons-blood-3 | Аниме 1920×1080 · 24 к/с · на 60 Гц неровно
+FPS | gokushufudou-season-2 | Аниме 1920×1080 · 23,976 к/с · на 60 Гц неровно
+FPS | koyomimonogatari | Аниме 1920×1080 · 23,976 к/с · на 60 Гц неровно
+FPS | good-night-world | Аниме 1920×1080 · 23,976 к/с · на 60 Гц неровно
+FPS | boku-no-kokoro-no-yabai-yatsu-twi-yaba | Аниме 1920×1080 · 23,976 к/с · на 60 Гц неровно
+FPS | nu-wushen-de-canzhuo-ii | Аниме 1920×1080 · 23,976 к/с · на 60 Гц неровно
+FPS | code-geass-roze-of-the-recapture | Аниме 1920×1080 · 23,976 к/с · на 60 Гц неровно
+FPS | golden-courtyard-new-year-wishes-in-winter | Аниме 1920×1080 · 24 к/с · на 60 Гц неровно
+FPS | lycoris-recoil-friends-are-thieves-of-time | Аниме 1920×1080 · 23,976 к/с · на 60 Гц неровно
+FPS | yu-ling-shi | Аниме 1920×1080 · 25 к/с · на 60 Гц неровно
+FPS | chou-kaguya-hime | Аниме 1920×1080 · 23,976 к/с · на 60 Гц неровно
+FPS | monsters-ippyaku-sanjou-hiryuu-jigoku | Аниме 1920×1080 · 23,976 к/с · на 60 Гц неровно
+FPS | fool-night | Аниме 1920×1080 · 23,976 к/с · на 60 Гц неровно
+FPS | demvamps | Аниме 1920×1080 · 23,976 к/с · на 60 Гц неровно
+FPS | cowboy-bebop | Аниме 1920×1080 · 23,976 к/с · на 60 Гц неровно
+FPS | one-piece | Аниме 1920×1080 · 23,976 к/с · на 60 Гц неровно
+FPS | chrno-crusade | Аниме 1920×1080 · 23,976 к/с · на 60 Гц неровно
+FPS | rozen-maiden | Аниме 1280×720 · 29,97 к/с · ровно, ×2
+FPS | codegeass-r1 | Аниме 1280×720 · 23,976 к/с · на 60 Гц неровно
+FPS | xxxholic | Аниме 1024×576 · 23,976 к/с · на 60 Гц неровно
+FPS | codegeass1 | Аниме 1920×1080 · 23,976 к/с · на 60 Гц неровно
+FPS | higurashi-no-naku-koro-ni-kai | Аниме 1024×576 · 23,976 к/с · на 60 Гц неровно
+FPS | ef-a-tale-of-memories | Аниме 1920×1080 · 23,976 к/с · на 60 Гц неровно
+FPS | codegeass-r2 | Аниме 1280×720 · 23,976 к/с · на 60 Гц неровно
+FPS | pol-wieku-poezji-pozniej | Аниме 1920×1080 · 25 к/с · на 60 Гц неровно
+FPS | resident-evil-death-island | Аниме 1920×1080 · 23,976 к/с · на 60 Гц неровно
+FPS | suki-demo-kirai-na-amanojaku | Аниме 1920×1080 · 23,976 к/с · на 60 Гц неровно
+FPS | gekijouban-steins-gate-fuka-ryouiki-no-deja-vu-vrata-shteyna-film | Аниме 1280×720 · 23,976 к/с · на 60 Гц неровно
+FPS | sword-art-online-movie-ordinal-scale | Аниме 1280×720 · 23,976 к/с · на 60 Гц неровно
+FPS | little-witch-academia | Аниме 1280×720 · 23,976 к/с · на 60 Гц неровно
+FPS | godzilla-sp | Аниме 1920×1080 · 23,976 к/с · на 60 Гц неровно
+FPS | tensei-kenja-no-isekai-life-dai-2-no-shokugyou-wo-ete-sekai-saikyou-ni-narimashita | Аниме 1920×1080 · 23,976 к/с · на 60 Гц неровно
+FPS | kuma-kuma-kuma-bear | Аниме 1920×1080 · 23,976 к/с · на 60 Гц неровно
+FPS | berserk-memory-edition | Аниме 1920×1080 · 23,976 к/с · на 60 Гц неровно
+FPS | kono-subarashii-sekai-ni-shukufuku-wo-3 | Аниме 1920×1080 · 23,976 к/с · на 60 Гц неровно
+FPS | aru-majo-ga-shinu-made | Аниме 1920×1080 · 23,976 к/с · на 60 Гц неровно
+FPS | liar-liar | Аниме 1920×1080 · 23,976 к/с · на 60 Гц неровно
+FPS | jibaku-shounen-hanako-kun | Аниме 1920×1080 · 23,976 к/с · на 60 Гц неровно
+OK  | fps | Частота кадров у 56 серий | {23,976 к/с=45, 29,97 к/с=2, 24 к/с=5, 25 к/с=3}

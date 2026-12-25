@@ -1,0 +1,116 @@
+просьба: account 1 time a3059470-3701-4fda-8775-10874faf7fdd
+ответ: none
+просьба: account 2 confirm
+ответ: ok
+просьба: account 3 time a3059470-3701-4fda-8775-10874faf7fdd
+ответ: none
+просьба: account 4 asked favorites
+ответ: 40 page=2
+просьба: account 5 asked collections
+ответ: 45 page=2
+просьба: account 6 asked history
+ответ: 35 page=2
+просьба: account 7 asked favorites
+ответ: 40 page=2
+просьба: account 8 asked favorites
+ответ: 33 page=2 types=TV
+просьба: account 9 asked favorites
+ответ: 40 page=2
+просьба: account 10 asked favorites
+ответ: 1 page=1 years=2015
+просьба: account 11 asked favorites
+ответ: 40 page=2
+просьба: account 12 asked favorites
+ответ: 2 page=1 age_ratings=R12_PLUS
+просьба: account 13 asked favorites
+ответ: 40 page=2
+просьба: account 14 asked favorites
+ответ: 1 page=1 genres=32
+просьба: account 15 asked favorites
+ответ: 40 page=2
+просьба: account 16 asked collections
+ответ: 45 page=2
+просьба: account 17 asked collections
+ответ: 34 page=2 types=TV
+просьба: account 18 asked collections
+ответ: 45 page=2
+просьба: account 19 asked collections
+ответ: 37 page=2 years=2026
+просьба: account 20 asked collections
+ответ: 45 page=2
+просьба: account 21 asked collections
+ответ: 40 page=2 age_ratings=R16_PLUS
+просьба: account 22 asked collections
+ответ: 45 page=2
+просьба: account 23 asked collections
+ответ: 1 page=1 genres=32
+просьба: account 24 asked collections
+ответ: 45 page=2
+просьба: account 25 asked history
+ответ: 23 page=1 status=unwatched
+просьба: account 26 asked history
+ответ: 12 page=1 status=watched
+просьба: account 27 asked history
+ответ: 7 page=1 period=week status=watched
+просьба: account 28 asked history
+ответ: 35 page=2
+просьба: account 29 marks kanojo-okarishimasu
+ответ: fav=false col=None score=None
+просьба: account 30 marks kanojo-okarishimasu
+ответ: fav=true col=None score=None
+просьба: account 31 marks kanojo-okarishimasu
+ответ: fav=true col=PLANNED score=None
+просьба: account 32 marks kanojo-okarishimasu
+ответ: fav=true col=PLANNED score=10
+просьба: account 33 time 95d43834-789e-11ec-ae92-0242ac120002
+ответ: none
+просьба: account 34 time 95d43834-789e-11ec-ae92-0242ac120002
+ответ: 503 false
+просьба: account 35 watch 95d43834-789e-11ec-ae92-0242ac120002 900
+ответ: ok
+просьба: account 36 watch 95d43834-789e-11ec-ae92-0242ac120002 1100
+ответ: ok
+просьба: account 37 time 95d43834-789e-11ec-ae92-0242ac120002
+ответ: 1100 false
+просьба: account 38 time 95d43834-789e-11ec-ae92-0242ac120002
+ответ: 1100 false
+просьба: account 39 time 95d43834-789e-11ec-ae92-0242ac120002
+ответ: 1100 false
+просьба: account 40 time 95d43834-789e-11ec-ae92-0242ac120002
+ответ: 1100 false
+просьба: account 41 time 95d43834-789e-11ec-ae92-0242ac120002
+ответ: 1100 false
+просьба: account 42 time 95d43834-789e-11ec-ae92-0242ac120002
+ответ: 1100 false
+просьба: account 43 time 95d43834-789e-11ec-ae92-0242ac120002
+ответ: 1100 false
+просьба: account 44 time 95d43834-789e-11ec-ae92-0242ac120002
+ответ: 1100 false
+просьба: account 45 time 95d43834-789e-11ec-ae92-0242ac120002
+ответ: 1100 false
+просьба: account 46 time 95d43834-789e-11ec-ae92-0242ac120002
+ответ: 1100 false
+просьба: account 47 time 95d43834-789e-11ec-ae92-0242ac120002
+ответ: 1100 false
+просьба: account 48 time 95d43834-789e-11ec-ae92-0242ac120002
+ответ: 1100 false
+просьба: account 49 time 95d43834-789e-11ec-ae92-0242ac120002
+ответ: 1100 false
+просьба: account 50 time 95d43834-789e-11ec-ae92-0242ac120002
+ответ: 1100 false
+просьба: account 51 time 95d43834-789e-11ec-ae92-0242ac120002
+ответ: 1100 false
+просьба: account 52 time 95d43834-789e-11ec-ae92-0242ac120002
+ответ: none
+просьба: account 53 ads
+ответ: true false true
+просьба: account 54 ads
+ответ: false false true
+просьба: account 55 close
+ответ: ok
+просьба: account 56 switch
+ответ: ok
+просьба: account 57 confirm
+ответ: ok
+просьба: account 58 sizes
+ответ: 0 0 0

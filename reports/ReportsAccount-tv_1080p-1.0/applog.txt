@@ -1,0 +1,99 @@
+--------- beginning of main
+12-25 10:45:31.895 I/AppLog  ( 4249): W net: POST 10.0.2.2/api/v1/ads/statistics/events/register → 404
+12-25 10:45:34.467 I/AppLog  ( 4249): I startup: профиль запуска ждёт компиляции системой: до неё возможны подёргивания
+12-25 10:45:47.778 I/AppLog  ( 4412): I startup: профиль запуска ждёт компиляции системой: до неё возможны подёргивания
+12-25 10:45:53.529 I/AppLog  ( 4570): W net: POST 10.0.2.2/api/v1/ads/statistics/events/register → 404
+12-25 10:45:57.673 I/AppLog  ( 4570): I startup: профиль запуска ждёт компиляции системой: до неё возможны подёргивания
+12-25 10:46:55.305 I/AppLog  ( 4752): W net: POST 10.0.2.2/api/v1/ads/statistics/events/register → 404
+12-25 10:46:58.670 I/AppLog  ( 4752): I startup: профиль запуска ждёт компиляции системой: до неё возможны подёргивания
+12-25 10:47:11.277 I/AppLog  ( 4882): W net: POST 10.0.2.2/api/v1/ads/statistics/events/register → 404
+12-25 10:47:15.076 I/AppLog  ( 4882): I startup: профиль запуска ждёт компиляции системой: до неё возможны подёргивания
+12-25 10:48:34.258 I/AppLog  ( 5062): W net: POST 10.0.2.2/api/v1/ads/statistics/events/register → 404
+12-25 10:48:37.926 I/AppLog  ( 5062): I startup: профиль запуска ждёт компиляции системой: до неё возможны подёргивания
+12-25 10:49:10.338 I/AppLog  ( 5182): W net: POST 10.0.2.2/api/v1/ads/statistics/events/register → 404
+12-25 10:49:14.515 I/AppLog  ( 5182): I startup: профиль запуска ждёт компиляции системой: до неё возможны подёргивания
+12-25 10:51:11.128 I/AppLog  ( 5458): W net: POST 10.0.2.2/api/v1/ads/statistics/events/register → 404
+12-25 10:51:14.874 I/AppLog  ( 5458): I startup: профиль запуска ждёт компиляции системой: до неё возможны подёргивания
+12-25 10:53:10.824 I/AppLog  ( 5717): W net: POST 10.0.2.2/api/v1/ads/statistics/events/register → 404
+12-25 10:53:14.514 I/AppLog  ( 5717): I startup: профиль запуска ждёт компиляции системой: до неё возможны подёргивания
+12-25 10:54:38.000 I/AppLog  ( 6016): I startup: профиль запуска ждёт компиляции системой: до неё возможны подёргивания
+12-25 10:55:17.256 I/AppLog  ( 6456): W net: POST 10.0.2.2/api/v1/ads/statistics/events/register → 404
+12-25 10:55:21.189 I/AppLog  ( 6456): I startup: профиль запуска ждёт компиляции системой: до неё возможны подёргивания
+12-25 10:55:42.553 I/AppLog  ( 6754): I startup: профиль запуска ждёт компиляции системой: до неё возможны подёргивания
+12-25 10:55:48.310 I/AppLog  ( 6905): W net: POST 10.0.2.2/api/v1/ads/statistics/events/register → 404
+12-25 10:55:51.632 I/AppLog  ( 6905): I startup: профиль запуска ждёт компиляции системой: до неё возможны подёргивания
+12-25 10:56:08.742 I/AppLog  ( 7036): W net: GET 10.0.2.2/api/v1/accounts/users/me/profile: ConnectException Failed to connect to /10.0.2.2:8099
+12-25 10:56:08.742 I/AppLog  ( 7036): W net: GET 10.0.2.2/api/v1/accounts/users/me/favorites/ids: ConnectException Failed to connect to /10.0.2.2:8099
+12-25 10:56:08.744 I/AppLog  ( 7036): W load: нет интернета: ConnectException
+12-25 10:56:08.745 I/AppLog  ( 7036): W load: нет интернета: ConnectException
+12-25 10:56:08.747 I/AppLog  ( 7036): W net: GET 10.0.2.2/api/v1/accounts/users/me/views/history: ConnectException Failed to connect to /10.0.2.2:8099
+12-25 10:56:08.749 I/AppLog  ( 7036): W load: нет интернета: ConnectException
+12-25 10:56:08.912 I/AppLog  ( 7036): W net: GET 10.0.2.2/api/v1/accounts/users/me/favorites/releases: ConnectException Failed to connect to /10.0.2.2:8099
+12-25 10:56:09.505 I/AppLog  ( 7036): W net: GET 10.0.2.2/api/v1/accounts/users/me/profile: ConnectException Failed to connect to /10.0.2.2:8099
+12-25 10:56:09.506 I/AppLog  ( 7036): W net: GET 10.0.2.2/api/v1/accounts/users/me/favorites/ids: ConnectException Failed to connect to /10.0.2.2:8099
+12-25 10:56:09.528 I/AppLog  ( 7036): W load: нет интернета: ConnectException
+12-25 10:56:09.544 I/AppLog  ( 7036): W net: GET 10.0.2.2/api/v1/app/status: ConnectException Failed to connect to /10.0.2.2:8099
+12-25 10:56:09.548 I/AppLog  ( 7036): W load: нет интернета: ConnectException
+12-25 10:56:09.549 I/AppLog  ( 7036): W load: нет интернета: ConnectException
+12-25 10:56:09.555 I/AppLog  ( 7036): W net: GET 10.0.2.2/api/v1/accounts/users/me/views/history: ConnectException Failed to connect to /10.0.2.2:8099
+12-25 10:56:09.564 I/AppLog  ( 7036): W load: нет интернета: ConnectException
+12-25 10:56:09.585 I/AppLog  ( 7036): W net: GET 10.0.2.2/api/v1/anime/releases/latest: ConnectException Failed to connect to /10.0.2.2:8099
+12-25 10:56:09.586 I/AppLog  ( 7036): W net: GET 10.0.2.2/api/v1/anime/schedule/now: ConnectException Failed to connect to /10.0.2.2:8099
+12-25 10:56:09.590 I/AppLog  ( 7036): W net: GET 10.0.2.2/api/v1/anime/franchises/random: ConnectException Failed to connect to /10.0.2.2:8099
+12-25 10:56:09.590 I/AppLog  ( 7036): W net: GET 10.0.2.2/api/v1/media/videos: ConnectException Failed to connect to /10.0.2.2:8099
+12-25 10:56:09.595 I/AppLog  ( 7036): W net: GET 10.0.2.2/api/v1/media/promotions: ConnectException Failed to connect to /10.0.2.2:8099
+12-25 10:56:09.597 I/AppLog  ( 7036): W load: нет интернета: ConnectException
+12-25 10:56:09.599 I/AppLog  ( 7036): W net: GET 10.0.2.2/api/v1/anime/genres/random: ConnectException Failed to connect to /10.0.2.2:8099
+12-25 10:56:09.601 I/AppLog  ( 7036): W net: GET 10.0.2.2/api/v1/anime/catalog/releases: ConnectException Failed to connect to /10.0.2.2:8099
+12-25 10:56:09.658 I/AppLog  ( 7036): W load: нет интернета: ConnectException
+12-25 10:56:10.472 I/AppLog  ( 7036): W net: POST 10.0.2.2/api/v1/ads/statistics/events/register: ConnectException Failed to connect to /10.0.2.2:8099
+12-25 10:56:10.515 I/AppLog  ( 7036): W load: нет интернета: ConnectException
+12-25 10:56:14.005 I/AppLog  ( 7036): I startup: профиль запуска ждёт компиляции системой: до неё возможны подёргивания
+12-25 10:56:14.016 I/AppLog  ( 7036): W net: GET 10.0.2.2/api/v1/anime/releases/latest: ConnectException Failed to connect to /10.0.2.2:8099
+12-25 10:56:14.018 I/AppLog  ( 7036): W load: нет интернета: ConnectException
+12-25 10:56:23.960 I/AppLog  ( 7036): W net: GET 10.0.2.2/api/v1/accounts/users/me/favorites/releases: ConnectException Failed to connect to /10.0.2.2:8099
+12-25 10:56:24.111 I/AppLog  ( 7036): W load: нет интернета: ConnectException
+12-25 10:56:24.378 I/AppLog  ( 7036): W net: GET 10.0.2.2/api/v1/accounts/users/me/favorites/releases: ConnectException Failed to connect to /10.0.2.2:8099
+12-25 10:56:24.389 I/AppLog  ( 7036): W net: GET 10.0.2.2/api/v1/accounts/users/me/favorites/ids: ConnectException Failed to connect to /10.0.2.2:8099
+12-25 10:56:24.414 I/AppLog  ( 7036): W load: нет интернета: ConnectException
+12-25 10:56:24.417 I/AppLog  ( 7036): W load: нет интернета: ConnectException
+12-25 10:56:24.451 I/AppLog  ( 7036): W net: GET 10.0.2.2/api/v1/accounts/users/me/views/history: ConnectException Failed to connect to /10.0.2.2:8099
+12-25 10:56:24.471 I/AppLog  ( 7036): W load: нет интернета: ConnectException
+12-25 10:56:44.033 I/AppLog  ( 7036): W net: GET 10.0.2.2/api/v1/anime/releases/latest: ConnectException Failed to connect to /10.0.2.2:8099
+12-25 10:56:44.035 I/AppLog  ( 7036): W load: нет интернета: ConnectException
+12-25 10:56:45.649 I/AppLog  ( 7036): W net: GET cdn.anilibria.top/storage/releases/posters/9213/MxLA5fsmbTp2fm8XKFf8TbwiNzYmLbbL.webp → 504
+12-25 10:56:45.649 I/AppLog  ( 7036): W net: GET cdn.anilibria.top/storage/releases/posters/9476/SNW4nx6x0GNyZjBetwGYy8vTzRihLf0j.webp → 504
+12-25 10:56:45.652 I/AppLog  ( 7036): W net: GET cdn.anilibria.top/storage/releases/posters/8048/qYnkLS60Pk7aFQd9tmWnGrEUZthxit9F.webp → 504
+12-25 10:56:45.653 I/AppLog  ( 7036): W net: GET cdn.anilibria.top/storage/releases/posters/8306/CTr9Yx61jVEEP93Mvxtof2FMaTFWGoGU.webp → 504
+12-25 10:56:45.656 I/AppLog  ( 7036): W net: GET cdn.anilibria.top/storage/releases/posters/8394/ayApa2SjdAk4EnBj3FOtDHUrhMXgiIDu.webp → 504
+12-25 10:56:54.019 I/AppLog  ( 7036): W net: DELETE 10.0.2.2/api/v1/accounts/users/me/views/timecodes: ConnectException Failed to connect to /10.0.2.2:8099
+12-25 10:56:54.024 I/AppLog  ( 7036): W load: нет интернета: ConnectException
+12-25 10:56:54.123 I/AppLog  ( 7036): W net: GET 10.0.2.2/api/v1/anime/releases/8657/episodes/timecodes: ConnectException Failed to connect to /10.0.2.2:8099
+12-25 10:56:54.129 I/AppLog  ( 7036): W load: нет интернета: ConnectException
+12-25 10:56:54.180 I/AppLog  ( 7036): I warmup: быстрый старт не успел: UnknownHostException
+12-25 10:57:29.503 I/AppLog  ( 7780): W net: POST 10.0.2.2/api/v1/ads/statistics/events/register → 404
+12-25 10:57:33.255 I/AppLog  ( 7780): I startup: профиль запуска ждёт компиляции системой: до неё возможны подёргивания
+12-25 10:57:51.533 I/AppLog  ( 7887): W net: POST 10.0.2.2/api/v1/ads/statistics/events/register → 404
+12-25 10:57:55.605 I/AppLog  ( 7887): I startup: профиль запуска ждёт компиляции системой: до неё возможны подёргивания
+12-25 10:58:22.748 I/AppLog  ( 8055): W net: GET 10.0.2.2/api/v1/accounts/users/me/profile → 403
+12-25 10:58:22.749 I/AppLog  ( 8055): W net: GET 10.0.2.2/api/v1/accounts/users/me/favorites/ids → 403
+12-25 10:58:22.755 I/AppLog  ( 8055): W net: GET 10.0.2.2/api/v1/accounts/users/me/views/history → 403
+12-25 10:58:22.757 I/AppLog  ( 8055): W net: GET 10.0.2.2/api/v1/accounts/users/me/profile → 403
+12-25 10:58:22.760 I/AppLog  ( 8055): W net: GET 10.0.2.2/api/v1/accounts/users/me/profile → 403
+12-25 10:58:22.762 I/AppLog  ( 8055): W net: GET 10.0.2.2/api/v1/accounts/users/me/profile → 403
+12-25 10:58:22.789 I/AppLog  ( 8055): W net: GET 10.0.2.2/api/v1/accounts/users/me/favorites/releases → 403
+12-25 10:58:24.893 I/AppLog  ( 8055): W net: POST 10.0.2.2/api/v1/ads/statistics/events/register → 404
+12-25 10:58:28.615 I/AppLog  ( 8133): W net: POST 10.0.2.2/api/v1/ads/statistics/events/register → 404
+12-25 10:58:32.285 I/AppLog  ( 8133): I startup: профиль запуска ждёт компиляции системой: до неё возможны подёргивания
+12-25 10:58:54.842 I/AppLog  ( 8267): W net: POST 10.0.2.2/api/v1/ads/statistics/events/register → 404
+12-25 10:58:58.723 I/AppLog  ( 8267): I startup: профиль запуска ждёт компиляции системой: до неё возможны подёргивания
+12-25 10:59:30.781 I/AppLog  ( 8362): W net: POST 10.0.2.2/api/v1/ads/statistics/events/register → 404
+12-25 10:59:34.417 I/AppLog  ( 8362): I startup: профиль запуска ждёт компиляции системой: до неё возможны подёргивания
+12-25 10:59:46.991 I/AppLog  ( 8458): W net: POST 10.0.2.2/api/v1/ads/statistics/events/register → 404
+12-25 10:59:50.108 I/AppLog  ( 8458): I startup: профиль запуска ждёт компиляции системой: до неё возможны подёргивания
+12-25 11:00:16.543 I/AppLog  ( 8564): W net: POST 10.0.2.2/api/v1/ads/statistics/events/register → 404
+12-25 11:00:20.670 I/AppLog  ( 8564): I startup: профиль запуска ждёт компиляции системой: до неё возможны подёргивания
+12-25 11:01:16.574 I/AppLog  ( 8688): W net: POST 10.0.2.2/api/v1/ads/statistics/events/register → 404
+12-25 11:01:20.293 I/AppLog  ( 8688): I startup: профиль запуска ждёт компиляции системой: до неё возможны подёргивания
+12-25 11:01:31.959 I/AppLog  ( 8789): W net: POST 10.0.2.2/api/v1/ads/statistics/events/register → 404
+12-25 11:01:35.636 I/AppLog  ( 8789): I startup: профиль запуска ждёт компиляции системой: до неё возможны подёргивания

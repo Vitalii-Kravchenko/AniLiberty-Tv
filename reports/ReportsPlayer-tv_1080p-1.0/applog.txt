@@ -1,0 +1,15 @@
+--------- beginning of main
+12-25 10:47:12.072 I/AppLog  ( 3438): I startup: профиль запуска ждёт компиляции системой: до неё возможны подёргивания
+12-25 10:47:27.923 I/AppLog  ( 3983): I startup: профиль запуска ждёт компиляции системой: до неё возможны подёргивания
+12-25 10:49:06.861 I/AppLog  ( 3983): W net: GET cache.libria.fun/videos/media/ts/10337/3/1080/f8b6f0343367a7907478bb4184c5a910_00036.ts: UnknownHostException Unable to resolve host "cache.libria.fun": No address associated with hostname
+12-25 10:49:06.950 I/AppLog  ( 3983): W net: GET cache.libria.fun/videos/media/ts/10337/3/1080/f8b6f0343367a7907478bb4184c5a910_00036.ts: UnknownHostException Unable to resolve host "cache.libria.fun": No address associated with hostname
+12-25 10:49:08.041 I/AppLog  ( 3983): W net: GET cache.libria.fun/videos/media/ts/10337/3/1080/f8b6f0343367a7907478bb4184c5a910_00036.ts: UnknownHostException Unable to resolve host "cache.libria.fun": No address associated with hostname
+12-25 10:49:10.152 I/AppLog  ( 3983): W net: GET cache.libria.fun/videos/media/ts/10337/3/1080/f8b6f0343367a7907478bb4184c5a910_00036.ts: UnknownHostException Unable to resolve host "cache.libria.fun": No address associated with hostname
+12-25 10:49:10.755 I/AppLog  ( 3983): W player: romelia-senki · эпизод 3 · 1080p: ERROR_CODE_IO_NETWORK_CONNECTION_FAILED (нет сети)
+12-25 10:49:34.619 I/AppLog  ( 5138): I startup: профиль запуска ждёт компиляции системой: до неё возможны подёргивания
+12-25 10:51:43.854 I/AppLog  ( 5362): I startup: профиль запуска ждёт компиляции системой: до неё возможны подёргивания
+12-25 10:52:14.323 I/AppLog  ( 5583): I startup: профиль запуска ждёт компиляции системой: до неё возможны подёргивания
+12-25 10:53:19.314 I/AppLog  ( 5776): I startup: профиль запуска ждёт компиляции системой: до неё возможны подёргивания
+12-25 10:53:34.578 I/AppLog  ( 5903): I startup: профиль запуска ждёт компиляции системой: до неё возможны подёргивания
+12-25 10:53:53.887 I/AppLog  ( 6033): I startup: профиль запуска ждёт компиляции системой: до неё возможны подёргивания
+12-25 10:54:43.873 I/AppLog  ( 6234): I startup: профиль запуска ждёт компиляции системой: до неё возможны подёргивания
