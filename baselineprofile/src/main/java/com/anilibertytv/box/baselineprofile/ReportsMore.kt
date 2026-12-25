@@ -1600,12 +1600,13 @@ class ReportsDownload : ReportsDiskBase() {
         }
         item("63.16", "Без интернета: другое качество не ломает серию, скачанное отмечено; сеть вернулась — включается") {
             val label = Regex("(^| )(1080|720|480)p( |$)")
+            // position() сама открывает управление — до панели, а не при ней
+            val a = position()
             toControl(label, right); tap(ok, 1_500); shot("63.16-panel")
             check(has(By.text("Качество")) && has(By.text("На приставке")) && has(By.text("Нужен интернет"))) { "панель: ${texts().takeLast(12)}" }
             for (i in 0..5) { if ("Нужен интернет" in focusWords()) break; tap(down, 450) }
             for (i in 0..5) { if ("Нужен интернет" in focusWords()) break; tap(up, 450) }
             val other = focusWords()
-            val a = position()
             tap(ok, 1_200); shot("63.16-toast")
             val toast = texts().firstOrNull { "Нет интернета" in it }
             val b = awaitProgress(a + 10, 40_000)
