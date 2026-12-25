@@ -166,11 +166,9 @@
 
 ## 🚀 Установка
 
-| | |
-|:-:|---|
-| **1** | Установите на приставку приложение **Downloader** из Google Play. |
-| **2** | Откройте в нём адрес `github.com/Vitalii-Kravchenko/AniLiberty-Tv/releases/latest` и скачайте файл `AniLiberty-….apk`. |
-| **3** | Разрешите Downloader установку приложений и нажмите «Установить». |
+1. Установите на приставку приложение **Downloader** из Google Play.
+2. Откройте в нём адрес `github.com/Vitalii-Kravchenko/AniLiberty-Tv/releases/latest` и скачайте файл `AniLiberty-….apk`.
+3. Разрешите Downloader установку приложений и нажмите «Установить».
 
 Дальше приложение обновляется само: о новой версии расскажет при запуске, останется подтвердить установку.
 

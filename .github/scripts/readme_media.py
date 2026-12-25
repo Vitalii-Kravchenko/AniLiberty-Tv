@@ -28,7 +28,7 @@ SHOTS = {
 }
 # анимация → запись, начало и конец в секундах (None — до конца)
 FILMS = {
-    "tour": ("film-home", 0, None), "download": ("film-download", 0, None), "seek": ("film-player", 0, None),
+    "tour": ("film-home", 1.3, None), "download": ("film-download", 0, None), "seek": ("film-player", 0, None),
     "search": ("film-search", 0, None), "catalog": ("film-catalog", 0, None),
 }
 SIZE = (1600, 900)
@@ -102,7 +102,7 @@ def logo(name):
     """Заставка, потом — уже настоящая главная: в тесте заставки за ней пусто."""
     load = lambda p: Image.open(p).convert("RGB").resize(SIZE, Image.LANCZOS)
     pics = [load(p) for p in sorted(glob.glob(os.path.join(splash, "splash-*.png")))]
-    home = load(os.path.join(src, "hero-3.jpg"))
+    home = load(os.path.join(src, "hero-4.jpg"))
     gone = next(i for i in range(len(pics) - 1, 0, -1) if moving(np.asarray(pics[i]), np.asarray(pics[i - 1])))
     begin = max(0, gone - 14)
     pics = pics[:begin] + [Image.blend(pics[i], home, (i - begin + 1) / (gone - begin + 1)) for i in range(begin, gone + 1)]
