@@ -7,6 +7,10 @@ name: Скриншоты для README
 
 on:
   workflow_dispatch:
+    inputs:
+      only:
+        description: Только эти снимки через запятую (имена — в ReadmeShots); пусто — все
+        default: ""
 
 concurrency:
   group: screenshots
@@ -44,6 +48,8 @@ jobs:
         run: ./gradlew :app:assembleBenchmarkRelease :baselineprofile:assembleBenchmarkRelease -Paniliberty.x86=true
 
       - name: Проход пультом
+        env:
+          ONLY: ${{ inputs.only }}
         uses: reactivecircus/android-emulator-runner@v2
         with:
           api-level: 34
@@ -54,10 +60,14 @@ jobs:
           disk-size: 24G
           disable-animations: false
           emulator-options: -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -camera-back none -no-snapshot
-          script: bash .github/scripts/reports-check.sh ReadmeShots 1.0 tv_1080p
+          script: |
+            adb shell "setprop debug.readme.only '$ONLY'"
+            bash .github/scripts/reports-check.sh ReadmeShots 1.0 tv_1080p
 
       - name: В ветку media
         if: always()
+        env:
+          ONLY: ${{ inputs.only }}
         run: |
           sudo apt-get update > /dev/null; sudo apt-get install -y imagemagick ffmpeg > /dev/null
           mv reports/ReadmeShots-tv_1080p-1.0 media
@@ -70,6 +80,11 @@ jobs:
             ffmpeg -v error -y -i "$f" -vf "setpts=PTS/5,fps=30" -an -c:v libx264 -preset slow -crf 12 -pix_fmt yuv420p "${f%.mp4}.fast.mp4" && mv "${f%.mp4}.fast.mp4" "$f"
           done
           find media -type f ! -name '*.jpg' ! -name '*.mp4' ! -name result.txt -delete
+          # переснимали часть — остальное берём из прошлого прохода
+          if [ -n "$ONLY" ]; then
+            mkdir old; git fetch -q --depth 1 origin media && git archive FETCH_HEAD media | tar -x -C old
+            cp -n old/media/* media/; rm -rf old
+          fi
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
           git checkout --orphan media

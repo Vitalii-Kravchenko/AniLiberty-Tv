@@ -16,6 +16,11 @@ import org.junit.runner.RunWith
 class ReadmeShots : ReportsDiskBase() {
     private val server = AccountServer({ host(it) }) { sh("getprop debug.reports.answer").trim() }
 
+    /** Только эти снимки (поле «only» у workflow); пусто — все. */
+    private val only by lazy { sh("getprop debug.readme.only").trim().split(",").filter { it.isNotEmpty() } }
+
+    private fun take(name: String, what: String, body: () -> String) { if (only.isEmpty() || name in only) item(name, what, body) }
+
     /** Серия с кадром, который хорошо смотрится на главной. */
     private class Ep(val alias: String, val id: String, val at: Int)
 
@@ -72,98 +77,100 @@ class ReadmeShots : ReportsDiskBase() {
 
     @Test fun shots() {
         val alias = "romelia-senki"
-        item("first-run", "Первый запуск: края экрана") {
+        take("first-run", "Первый запуск: края экрана") {
             start(); need(By.text("Все уголки видны"), "вопрос о краях", 60_000); SystemClock.sleep(6_000); "есть"
         }
         home()
-        item("login", "Вход по коду") {
+        take("login", "Вход по коду") {
             scope.open(Section.Login); need(By.text("Ждём подтверждения на сайте…"), "код"); SystemClock.sleep(1_500); shot("login")
             server.ask("confirm"); need(By.text("Вы вошли"), "«Вы вошли»"); SystemClock.sleep(5_000)
             home(); "вошли"
         }
 
-        item("animations", "Анимации — «Полные»: на медленном эмуляторе «Авто» их упрощает") {
+        take("animations", "Анимации — «Полные»: на медленном эмуляторе «Авто» их упрощает") {
             settings(6); toRow("Анимации"); tap(ok, 1_500); pick("Полные"); home(); "выбраны"
         }
 
-        item("options", "Место под серии — наибольшее, кадры при перемотке — включены") {
+        take("options", "Место под серии — наибольшее, кадры при перемотке — включены") {
             settings(8); SystemClock.sleep(1_500); toRow("Место под серии"); tap(ok, 1_500); repeat(10) { tap(down, 250) }
-            val size = focusWords(); tap(ok, 1_500)
+            val size = focusWords(); tap(ok, 1_500); home()
             settings(2); toRow("Кадры при перемотке"); tap(ok, 1_200); tap(down, 500)
             val frames = focusWords(); tap(ok, 1_500); home()
             "$size | $frames"
         }
 
         // загрузка — первой: пока снимаем остальное, серии скачиваются
-        item("download-menu", "Меню серии") { card(alias, "2"); hold(ok, 900); need(By.text("Скачать на приставку"), "меню"); SystemClock.sleep(1_000); focusWords() }
-        item("download-quality", "Другое качество") {
+        take("download-menu", "Меню серии") { card(alias, "2"); hold(ok, 900); need(By.text("Скачать на приставку"), "меню"); SystemClock.sleep(1_000); focusWords() }
+        take("download-quality", "Другое качество") {
             toRow("Другое качество", 8); tap(ok, 1_500); shot("download-quality")
             tap(back, 1_200); if (!has(By.text("Скачать на приставку"))) hold(ok, 900)
             repeat(6) { tap(up, 250) }; toRow("Скачать на приставку", 8); tap(ok, 2_000); focusWords()
         }
-        item("download-progress", "Серии скачиваются: проценты на карточках") {
+        take("download-progress", "Серии скачиваются: проценты на карточках") {
             for (n in listOf("3", "4")) { card(alias, n); choose("Скачать на приставку"); tap(ok, 1_500) }
+            // ещё два аниме — чтобы в «Загружено» было на что посмотреть
+            for ((a, n) in listOf("sora-wa-akai-kawa-no-hotori" to "3", "shuiro-no-kamen" to "5")) { card(a, n); choose("Скачать на приставку"); tap(ok, 1_500) }
             card(alias, "2"); SystemClock.sleep(25_000); focusWords()
         }
 
-        item("release", "Страница аниме") { release(alias); focusWords() }
-        item("release-2", "Страница аниме: другое") { release("sora-wa-akai-kawa-no-hotori"); focusWords() }
-        item("release-3", "Страница аниме: другое") { release("shuiro-no-kamen"); focusWords() }
-        item("release-more", "Ниже серий: команда, части, похожее") {
+        take("release", "Страница аниме") { release(alias); focusWords() }
+        take("release-2", "Страница аниме: другое") { release("sora-wa-akai-kawa-no-hotori"); focusWords() }
+        take("release-3", "Страница аниме: другое") { release("shuiro-no-kamen"); focusWords() }
+        take("release-more", "Ниже серий: команда, части, похожее") {
             release(alias)
             for (n in 1..5) { tap(down, 1_500); SystemClock.sleep(1_500); shot("release-more-$n") }
             focusWords()
         }
-        item("episodes", "Все эпизоды") { release("hunter-x-hunter"); tap(right, 700); tap(ok, 4_000); tap(down, 1_500); focusWords() }
+        take("episodes", "Все эпизоды") { release("hunter-x-hunter"); tap(right, 700); tap(ok, 4_000); tap(down, 1_500); focusWords() }
 
-        item("hero", "Главная: баннер") {
+        take("hero", "Главная: баннер") {
             home(); for (n in 1..6) { SystemClock.sleep(6_000); shot("hero-$n") }; texts().take(6).toString()
         }
-        item("catalog", "Каталог") {
+        take("catalog", "Каталог") {
             scope.open(Section.Catalog); SystemClock.sleep(6_000); shot("catalog-filters")
             repeat(3) { tap(right, 700) }; SystemClock.sleep(3_000); focusWords()
         }
-        item("schedule", "Расписание") {
+        take("schedule", "Расписание") {
             scope.open(Section.Schedule); SystemClock.sleep(6_000); shot("schedule-top")
             // понедельник: аниме в этот день больше всего
             repeat(4) { tap(left, 600) }; tap(ok, 3_000); shot("schedule-monday"); tap(down, 2_000); focusWords()
         }
-        item("search", "Поиск") {
+        take("search", "Поиск") {
             scope.open(Section.Search); SystemClock.sleep(3_000)
             for (c in listOf("м", "а", "г")) pick(c)
             SystemClock.sleep(6_000); focusWords()
         }
-        item("genres", "Жанры") { scope.open(Section.Genres); SystemClock.sleep(6_000); shot("genres-top"); tap(down, 2_000); focusWords() }
-        item("franchises", "Франшизы") { repeat(3) { tap(up, 500) }; pickStart("Франшизы"); SystemClock.sleep(5_000); tap(down, 2_500); focusWords() }
-        item("franchise", "Франшиза") { tap(ok, 6_000); focusWords() }
-        item("my", "«Моё»: избранное") { home(); my("Избранное"); shot("my-top"); tap(down, 2_500); focusWords() }
-        item("history", "«Моё»: история") { my("История"); focusWords() }
-        item("downloads-progress", "«Загружено», пока качается") { my("Загружено"); focusWords() }
+        take("genres", "Жанры") { scope.open(Section.Genres); SystemClock.sleep(6_000); shot("genres-top"); tap(down, 2_000); focusWords() }
+        take("franchises", "Франшизы") { repeat(3) { tap(up, 500) }; pickStart("Франшизы"); SystemClock.sleep(5_000); tap(down, 2_500); focusWords() }
+        take("franchise", "Франшиза") { tap(ok, 6_000); focusWords() }
+        take("my", "«Моё»: избранное") { home(); my("Избранное"); shot("my-top"); tap(down, 2_500); focusWords() }
+        take("history", "«Моё»: история") { my("История"); focusWords() }
+        take("downloads-progress", "«Загружено», пока качается") { my("Загружено"); focusWords() }
         for ((n, name) in listOf(2 to "player", 5 to "home", 6 to "interface", 8 to "storage")) {
-            item("settings-$name", "Настройки: $name") { settings(n); SystemClock.sleep(2_000); focusWords() }
+            take("settings-$name", "Настройки: $name") { settings(n); SystemClock.sleep(2_000); focusWords() }
         }
 
-        for ((i, e) in watched.withIndex()) item("player-$i", "Плеер на паузе: ${e.alias}") {
+        for ((i, e) in watched.withIndex()) take("player-$i", "Плеер на паузе: ${e.alias}") {
             play(e.alias, e.id, e.at, "серия"); awaitProgress(position(), 60_000)
             pause(); val at = position(); SystemClock.sleep(500); shot("player-$i")
             "$at с"
         }
-        item("player-episodes", "Плеер: эпизоды") { toControl("Эпизоды", left); tap(ok, 3_000); focusWords() }
-        item("player-seek", "Плеер: кадр при перемотке") {
-            val e = watched[3]; play(e.alias, e.id, 300, "серия"); awaitProgress(position(), 60_000)
+        take("player-episodes", "Плеер: эпизоды") { toControl("Эпизоды", left); tap(ok, 3_000); focusWords() }
+        take("player-seek", "Плеер: кадр при перемотке") {
+            val e = watched[0]; play(e.alias, e.id, 480, "серия"); awaitProgress(position(), 60_000); SystemClock.sleep(60_000)
             for (n in 1..4) {
                 SystemClock.sleep(9_000)
-                repeat(18 + n * 7) { tap(right, 90) }; SystemClock.sleep(9_000); shot("player-seek-$n"); tap(back, 1_500)
+                repeat(5 + n * 2) { tap(right, 300) }; SystemClock.sleep(1_500); shot("player-seek-$n"); tap(back, 1_500)
             }
             "сняли"
         }
         for ((i, e) in listOf(Triple("shuiro-no-kamen", "a31eb84e-4025-4d77-bfdf-b6252ea0f288", 172), Triple("ao-no-hako-2nd-season", "a3048aee-8684-4e56-a0a4-a3d7a7e39825", 105)).withIndex()) {
-            item("player-skip-$i", "Плеер: «Пропустить опенинг»") {
+            take("player-skip-$i", "Плеер: «Пропустить опенинг»") {
                 stop(); link("anilibertytv://release/${e.first}?episode=${e.second}&t=${e.third}")
                 need(By.textContains("Пропустить опенинг"), "кнопка", 60_000); SystemClock.sleep(1_500); shot("player-skip-$i"); "есть"
             }
         }
-        item("player-next", "Плеер: следующий эпизод") {
+        take("player-next", "Плеер: следующий эпизод") {
             val e = watched[2]; stop(); link("anilibertytv://release/${e.alias}?episode=${e.id}&t=1326")
             need(By.textContains("Эпизод 5"), "карточка", 60_000)
             for (n in 1..3) { shot("player-next-$n"); SystemClock.sleep(1_500) }
@@ -171,19 +178,19 @@ class ReadmeShots : ReportsDiskBase() {
         }
 
         // карточку «Продолжить» следующей серии сделал бы показ титров: место — снова посередине
-        item("continue", "Главная: «Продолжить просмотр»") {
+        take("continue", "Главная: «Продолжить просмотр»") {
             for (e in listOf(watched[2], watched[3], watched[4])) { play(e.alias, e.id, e.at, "серия"); awaitProgress(position(), 60_000); tap(back, 2_000) }
             home(); tap(down, 4_000)
             for (n in 1..4) { shot("continue-$n"); tap(right, 4_000) }
             focusWords()
         }
-        item("rows", "Главная: остальные ряды") {
+        take("rows", "Главная: остальные ряды") {
             home(); tap(down, 1_500)
             for (n in 1..8) { tap(down, 3_500); shot("rows-$n-a"); tap(right, 700); tap(right, 3_500); shot("rows-$n-b") }
             focusWords()
         }
-        item("downloads", "«Моё» → «Загружено»") { home(); my("Загружено"); shot("downloads-top"); tap(down, 2_000); focusWords() }
-        item("film-home", "Запись: главная и страница аниме") {
+        take("downloads", "«Моё» → «Загружено»") { home(); my("Загружено"); shot("downloads-top"); tap(down, 1_000); repeat(3) { tap(left, 700) }; SystemClock.sleep(1_500); focusWords() }
+        take("film-home", "Запись: главная и страница аниме") {
             home(); SystemClock.sleep(5_000)
             film("film-home") {
                 slow(down, pause = 5_000); slow(right, 2, 4_500); slow(down, pause = 4_000); slow(right, 3, 3_500)
@@ -191,7 +198,7 @@ class ReadmeShots : ReportsDiskBase() {
             }
             "снято"
         }
-        item("film-download", "Запись: скачать серию") {
+        take("film-download", "Запись: скачать серию") {
             card(alias, "7"); SystemClock.sleep(3_000)
             film("film-download") {
                 slow(right, pause = 4_000); hold(ok, 900); SystemClock.sleep(5_000)
@@ -200,7 +207,7 @@ class ReadmeShots : ReportsDiskBase() {
             }
             focusWords()
         }
-        item("film-player", "Запись: перемотка с кадрами и панель эпизодов") {
+        take("film-player", "Запись: перемотка с кадрами и панель эпизодов") {
             val e = watched[0]; play(e.alias, e.id, 480, "серия"); awaitProgress(position(), 60_000)
             // кадры по всей серии готовятся заранее, пока она идёт
             SystemClock.sleep(90_000); pause(); tap(back, 3_000)
@@ -212,7 +219,7 @@ class ReadmeShots : ReportsDiskBase() {
             }
             "снято"
         }
-        item("film-search", "Запись: поиск") {
+        take("film-search", "Запись: поиск") {
             home(); scope.open(Section.Search); SystemClock.sleep(4_000)
             film("film-search") {
                 // «маг»: фокус начинается на «й»
@@ -222,7 +229,7 @@ class ReadmeShots : ReportsDiskBase() {
             }
             focusWords()
         }
-        item("film-catalog", "Запись: каталог, меню, жанры") {
+        take("film-catalog", "Запись: каталог, меню, жанры") {
             home(); scope.open(Section.Catalog); SystemClock.sleep(5_000)
             film("film-catalog") {
                 slow(right, 2, 3_000); slow(down, 3, 3_500); slow(right, 2)
@@ -232,7 +239,7 @@ class ReadmeShots : ReportsDiskBase() {
             }
             focusWords()
         }
-        item("offline", "Главная без интернета") {
+        take("offline", "Главная без интернета") {
             stop(); offline(); start(); need(By.textContains("Нет соединения"), "плашка", 90_000); SystemClock.sleep(3_000); shot("offline-top")
             tap(down, 3_000); focusWords()
         }
