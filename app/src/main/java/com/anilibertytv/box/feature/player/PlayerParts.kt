@@ -1265,7 +1265,9 @@ private fun nextSeasonMeta(r: ReleaseDto): String? {
 
 @Composable
 fun PlayerToast(text: String, modifier: Modifier = Modifier) {
-    Box(modifier.padding(overlayPadding())) {
+    // под шапкой: вверху она ложилась на название аниме
+    val header = with(LocalDensity.current) { (AppType.H2.lineHeight.toPx() + AppType.Body.lineHeight.toPx()).toDp() } + 16.dp
+    Box(modifier.padding(overlayPadding()).padding(top = header)) {
         Text(
             text,
             style = AppType.BodyStrong,

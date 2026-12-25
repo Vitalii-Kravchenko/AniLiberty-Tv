@@ -1607,8 +1607,10 @@ class ReportsDownload : ReportsDiskBase() {
             for (i in 0..5) { if ("Нужен интернет" in focusWords()) break; tap(down, 450) }
             for (i in 0..5) { if ("Нужен интернет" in focusWords()) break; tap(up, 450) }
             val other = focusWords()
-            tap(ok, 1_200); shot("63.16-toast")
+            // подсказка видна 4 с, а снимок на эмуляторе бывает дольше — сначала читаем текст
+            tap(ok, 700)
             val toast = texts().firstOrNull { "Нет интернета" in it }
+            shot("63.16-toast")
             val b = awaitProgress(a + 10, 40_000)
             check(toast != null && !has(By.text("Повторить"))) { "подсказка: $toast; ${texts().take(12)}" }
             // то же приложение, без перезапуска: на приставке после этого видео не грузилось

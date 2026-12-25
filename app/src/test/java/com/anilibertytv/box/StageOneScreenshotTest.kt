@@ -152,6 +152,7 @@ class StageOneScreenshotTest {
                 AppScaffold(RailItem.Home, {}) { ReleaseContent(UiState.Content(Samples.releaseData.copy(offline = true)), Samples.timecodes, {}) }
             }
             shot("s1-player-controls$sfx", fs, before = focusByDescription("Пауза")) { Player(controls = true) }
+            shot("s1-player-toast$sfx", fs, before = focusByDescription("Пауза")) { Player(ui = Samples.player.copy(toast = "Нет интернета: в 720p серия не загрузится"), controls = true) }
             shot("s1-player-skip$sfx", fs) { Player() }
             // «Показывать время окончания» (§7.5): «−24:24 · до 23:41»
             // первая серия: «предыдущей» нет, «Пауза» всё равно посередине
