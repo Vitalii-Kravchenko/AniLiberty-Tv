@@ -147,9 +147,9 @@ private fun MacrobenchmarkScope.browseCatalog() {
     left()
     ok()
     browsePlayer()
-    back()
-    // панель управления закрывается первым «Назад», плеер — вторым
-    if (device.wait(Until.hasObject(releaseReady), 5_000) != true) back()
+    // первое «Назад» закрывает панель управления, а если она уже погасла — показывает её; плеер
+    // закрывает второе. Панель гаснет через 4 с: ждать между ними дольше — «Назад» снова её покажет
+    repeat(4) { if (!device.hasObject(releaseReady)) { back(); device.wait(Until.hasObject(releaseReady), 2_000) } }
     waitFor(releaseReady, "релиз после плеера")
     down(4)
     right(3)
