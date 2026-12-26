@@ -16,6 +16,7 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -91,13 +92,14 @@ fun GridPoster(
     val shape = RoundedCornerShape(AppDimens.RadiusCard)
     val interaction = rememberInteractions()
     val height = width * (AppDimens.PosterH / AppDimens.PosterW)
+    val focused = remember { mutableStateOf(false) }
     Column(modifier.width(width)) {
         Surface(
             onClick = onClick,
             interactionSource = interaction,
             modifier = Modifier
                 .size(width, height)
-                .onFocusChanged { if (it.isFocused) onFocused() }
+                .onFocusChanged { focused.value = it.isFocused; if (it.isFocused) onFocused() }
                 .tvFocus(FocusScale.Poster, shape, interaction = interaction)
                 .semantics { contentDescription = listOfNotNull(title, meta).joinToString(", ") },
             shape = ClickableSurfaceDefaults.shape(shape),
@@ -132,7 +134,7 @@ fun GridPoster(
             Spacer(Modifier.height(2.dp))
         }
         // узкая колонка: длинные слова переносим по слогам, а не рвём посреди
-        Text(title, style = AppType.BodyStrong.copy(hyphens = Hyphens.Auto, lineBreak = LineBreak.Paragraph), maxLines = 2, overflow = TextOverflow.Ellipsis)
+        RunningTitle(title, active = { focused.value }, style = AppType.BodyStrong.copy(hyphens = Hyphens.Auto, lineBreak = LineBreak.Paragraph), maxLines = 2)
     }
 }
 

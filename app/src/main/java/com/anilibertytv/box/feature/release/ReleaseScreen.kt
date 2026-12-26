@@ -97,6 +97,8 @@ import com.anilibertytv.box.core.designsystem.AppColors
 import com.anilibertytv.box.core.designsystem.AppDimens
 import com.anilibertytv.box.core.designsystem.AppIcons
 import com.anilibertytv.box.core.designsystem.AppType
+import com.anilibertytv.box.core.designsystem.focusTitle
+import com.anilibertytv.box.core.designsystem.rememberFocusTitle
 import com.anilibertytv.box.core.designsystem.EpisodeCard
 import com.anilibertytv.box.core.designsystem.FocusScale
 import com.anilibertytv.box.core.designsystem.HeroBackdrop
@@ -858,7 +860,8 @@ private fun PosterRow(
     trailing: (@Composable () -> Unit)? = null,
 ) {
     Column(modifier) {
-        RowHeader(title, subtitle)
+        val above = rememberFocusTitle()
+        RowHeader(title, subtitle, focused = above)
         Spacer(Modifier.height(4.dp))
         val entry = rememberRowEntry()
         RowInMap(entries, title, entry)
@@ -878,7 +881,7 @@ private fun PosterRow(
                         label = label(x),
                         // эта же страница: никуда не переходим
                         onClick = { if (x.id != current) onOpen(x.alias.ifEmpty { x.id.toString() }) },
-                        modifier = entry.item(i).then(focusMod("$title:${x.id}"))
+                        modifier = entry.item(i).then(focusMod("$title:${x.id}")).focusTitle(above, x.name.main)
                             .then(if (i == items.lastIndex && trailing == null) EndOfRow else Modifier),
                     )
                 }

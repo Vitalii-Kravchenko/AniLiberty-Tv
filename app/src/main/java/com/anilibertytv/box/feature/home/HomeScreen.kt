@@ -66,6 +66,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.MutableState
 import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.State
 import androidx.compose.runtime.getValue
@@ -111,6 +112,8 @@ import com.anilibertytv.box.core.designsystem.AppColors
 import com.anilibertytv.box.core.designsystem.AppDimens
 import com.anilibertytv.box.core.designsystem.AppIcons
 import com.anilibertytv.box.core.designsystem.AppType
+import com.anilibertytv.box.core.designsystem.FocusTitleState
+import com.anilibertytv.box.core.designsystem.RunningTitle
 import com.anilibertytv.box.core.designsystem.EpisodeCard
 import com.anilibertytv.box.core.designsystem.HeroBackdrop
 import com.anilibertytv.box.core.data.CoverEntry
@@ -362,10 +365,13 @@ private fun HomeLoaded(
     // «Подробнее» есть только у слайда с релизом: если фокус на ней, а следующий слайд —
     // объявление, сначала переносим фокус на главную кнопку, иначе он терялся и уходил в меню
     val detailsFocused = remember { booleanArrayOf(false) }
+    val titleRunning = remember { mutableStateOf(false) }
     LaunchedEffect(heroFocused, slides.size) {
         if (heroFocused && slides.size > 1) {
             while (true) {
                 delay(8000)
+                // длинное название ещё бежит — дать дочитать
+                while (titleRunning.value) delay(200)
                 val next = (slide + 1) % slides.size
                 if (detailsFocused[0] && slides[next].promo != null) {
                     runCatching { watch.requestFocus() }
@@ -691,7 +697,7 @@ private fun HomeLoaded(
                 }
             }
         }
-        if (info != null) HeroText(info, Modifier.onSizeChanged { infoHeight = it.height })
+        if (info != null) HeroText(info, titleRunning, Modifier.onSizeChanged { infoHeight = it.height })
         if (data.offline) OfflineBadge(onRetry, Modifier.align(Alignment.TopEnd))
     }
     promoDialog?.let { p -> PromoDialog(p, onClose = { promoDialog = null }) }
@@ -839,7 +845,13 @@ private fun FollowCard(state: LazyListState, place: () -> Int) {
 }
 
 @Composable
-fun RowHeader(title: String, subtitle: String?, icon: ImageVector? = null) {
+fun RowHeader(
+    title: String,
+    subtitle: String?,
+    icon: ImageVector? = null,
+    /** Под постерами ряда нет названий: название того, что в фокусе, встаёт на место подписи. */
+    focused: FocusTitleState? = null,
+) {
     Row(Modifier.padding(horizontal = AppDimens.SafeH), verticalAlignment = Alignment.Bottom) {
         if (icon != null) {
             Icon(icon, contentDescription = null, tint = AppColors.Brand, modifier = Modifier.size(28.dp).padding(bottom = 2.dp))
@@ -847,7 +859,11 @@ fun RowHeader(title: String, subtitle: String?, icon: ImageVector? = null) {
         }
         // заголовок важнее подписи: не влезают оба — сокращается подпись
         Text(title, style = AppType.RowTitle, maxLines = 1, overflow = TextOverflow.Ellipsis)
-        if (subtitle != null) {
+        val name = focused?.title
+        if (name != null) {
+            Spacer(Modifier.width(10.dp))
+            RunningTitle(name, active = { true }, style = AppType.BodyStrong, modifier = Modifier.weight(1f, fill = false).padding(bottom = 2.dp))
+        } else if (subtitle != null) {
             Spacer(Modifier.width(10.dp))
             Text(subtitle, style = AppType.Body, color = AppColors.Faint, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f, fill = false).padding(bottom = 2.dp))
         }
@@ -860,13 +876,13 @@ fun RowHeader(title: String, subtitle: String?, icon: ImageVector? = null) {
  * описание в одну строку (§3.7 п.8).
  */
 @Composable
-private fun HeroText(info: HeroInfo, modifier: Modifier = Modifier) {
+private fun HeroText(info: HeroInfo, running: MutableState<Boolean>, modifier: Modifier = Modifier) {
     val m = modifier
         .padding(start = AppDimens.SafeH, end = AppDimens.SafeH, top = AppDimens.SafeV + 20.dp)
         .widthIn(max = 640.dp)
     val promo = info.promo
     if (promo == null) {
-        HeroLines(info, m)
+        HeroLines(info, m, running)
     } else {
         // высота та же, что у текста релиза (невидимая заготовка), — ряды ниже не прыгают
         Box(m.fillMaxWidth()) {
@@ -879,12 +895,12 @@ private fun HeroText(info: HeroInfo, modifier: Modifier = Modifier) {
 private val PromoPlaceholder = HeroInfo("A", "A", AnnotatedString("A"), "A", "A", null)
 
 @Composable
-private fun HeroLines(info: HeroInfo, modifier: Modifier) {
+private fun HeroLines(info: HeroInfo, modifier: Modifier, running: MutableState<Boolean> = remember { mutableStateOf(false) }) {
     val large = LocalDensity.current.fontScale > 1.15f
     Column(modifier) {
         Text(info.overline, style = AppType.Overline, color = AppColors.BrandSoft, maxLines = 1, overflow = TextOverflow.Ellipsis)
         Spacer(Modifier.height(6.dp))
-        Text(info.title, style = AppType.Display, maxLines = 1, overflow = TextOverflow.Ellipsis)
+        RunningTitle(info.title, active = { true }, style = AppType.Display, runs = 1, running = running)
         Spacer(Modifier.height(8.dp))
         Text(info.meta, style = AppType.BodyL, color = AppColors.Muted, maxLines = 1, overflow = TextOverflow.Ellipsis)
         Text(info.genres, style = AppType.BodyL, color = AppColors.Muted, maxLines = 1, minLines = 1, overflow = TextOverflow.Ellipsis)

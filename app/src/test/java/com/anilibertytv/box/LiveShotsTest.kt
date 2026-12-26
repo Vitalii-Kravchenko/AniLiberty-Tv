@@ -8,6 +8,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.test.hasClickAction
+import androidx.compose.ui.test.hasContentDescription
 import androidx.compose.ui.test.hasScrollToNodeAction
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.performScrollToNode
@@ -56,6 +57,12 @@ import com.anilibertytv.shared.api.ApiJson
 import com.anilibertytv.shared.model.FranchiseDto
 import com.anilibertytv.shared.model.ReleaseDto
 import com.anilibertytv.shared.model.ScheduleItemDto
+import com.anilibertytv.box.feature.catalog.CatalogActions
+import com.anilibertytv.box.feature.catalog.CatalogContent
+import com.anilibertytv.box.core.data.CatalogRefs
+import com.anilibertytv.box.feature.genres.GenreContent
+import com.anilibertytv.shared.model.SortingDto
+import com.anilibertytv.shared.catalog.CatalogFilter
 import kotlinx.coroutines.awaitCancellation
 import org.junit.Assume.assumeTrue
 import org.junit.Before
@@ -201,6 +208,57 @@ class LiveShotsTest {
         val counts = mapOf(MyTab.Favorites to 18, MyTab.Watching to 12, MyTab.Planned to 23, MyTab.Watched to 64, MyTab.Postponed to 3, MyTab.Abandoned to 1)
         show(fs) { AppScaffold(RailItem.My, {}) { MyContent(true, page, counts, FavoriteSort.FreshDesc, null, MyActions(), false) } }
         shot("my-$sfx")
+    }
+
+    /** Длинное название бежит под постером в фокусе; второй снимок — короче, через секунду другую. */
+    private fun title(name: String, rail: RailItem, fs: Float = 1f, content: @Composable (List<ReleaseDto>) -> Unit) {
+        val all = (latest + week.map { it.release }).distinctBy { it.id }.sortedByDescending { it.name.main.length }
+        val items = listOf(all[4], all[0], all.last()) + all.subList(1, 4) + all.subList(5, all.size - 1)
+        show(fs) { AppScaffold(rail, {}) { content(items) } }
+        items.take(2).forEachIndexed { i, r ->
+            compose.onAllNodes(hasClickAction() and hasContentDescription(r.name.main, substring = true)).onFirst().requestFocus()
+            settle()
+            if (i == 1) compose.mainClock.advanceTimeBy(2_500)
+            shot("title-$name-$i")
+        }
+    }
+
+    private val sortings = CatalogRefs(
+        sorting = listOf("A" to "Обновлены недавно", "B" to "Обновлены давно", "C" to "Самый высокий рейтинг", "D" to "Самые новые").map { (v, l) -> SortingDto(v, l) },
+        genres = emptyList(), types = emptyList(), seasons = emptyList(), ageRatings = emptyList(),
+        publishStatuses = emptyList(), productionStatuses = emptyList(), years = (1995..2027).toList(),
+    )
+    private val catalogActions = object : CatalogActions {
+        override fun update(change: (CatalogFilter) -> CatalogFilter) = Unit
+        override fun reset() = Unit
+        override fun loadMore() = Unit
+        override fun retry() = Unit
+        override fun lucky() = Unit
+        override fun open(key: String) = Unit
+    }
+
+    @Test fun titleCatalog() = title("catalog", RailItem.Catalog) { CatalogContent(UiState.Content(sortings), CatalogFilter(sorting = "A"), PagedState(it, total = 1949, loading = false), false, catalogActions) }
+    @Test fun titleGenre() = title("genre", RailItem.Genres) { GenreContent("Драма", PagedState(it, total = 377, loading = false), {}, {}, {}) }
+    @Test fun titleSchedule() = title("schedule", RailItem.Schedule) { list -> ScheduleContent(UiState.Content((1..7).associateWith { list.map { r -> ScheduleItemDto(r) } }), today = todayNumber, onOpen = {}, onRetry = {}, mine = list.take(9).map { it.id }.toSet()) }
+    @Test fun titleMy() = title("my", RailItem.My) { list -> MyContent(true, MyPage(MyTab.Favorites, releases = PagedState(list.map { it.toMy(null, flagNew = false) }, total = list.size, loading = false, end = true)), emptyMap(), FavoriteSort.FreshDesc, null, MyActions(), false) }
+    @Test fun titleHome() {
+        val all = (latest + week.map { it.release }).distinctBy { it.id }.sortedByDescending { it.name.main.length }
+        show(1f) { AppScaffold(RailItem.Home, {}) { HomeContent(UiState.Content(HomeData(slides = latest.take(4).map { HeroSlide(it, R.string.home_over_new_episode, HomeViewModel.backdropOf(it)) }, latest = all, today = emptyList(), recommended = latest)), emptyList(), loginHint = false, onRetry = {}) } }
+        compose.onAllNodes(hasClickAction() and hasContentDescription(all[0].name.main, substring = true)).onFirst().requestFocus()
+        repeat(2) { settle(); shot("title-home-$it") }
+    }
+
+    @Test fun titleSimilar() {
+        val r = withCover
+        val list = (latest + week.map { it.release }).distinctBy { it.id }.filter { it.id != r.id }.sortedByDescending { it.name.main.length }.take(9)
+        show(1f) { AppScaffold(RailItem.Catalog, {}) { ReleaseContent(UiState.Content(ReleaseData(r, null, list.reversed())), emptyMap(), {}) } }
+        compose.onAllNodes(hasScrollToNodeAction()).onFirst().performScrollToNode(hasText("Похожие"))
+        settle()
+        compose.onAllNodes(hasClickAction() and hasContentDescription(list.last().name.main, substring = true)).onFirst().requestFocus()
+        settle()
+        shot("title-similar-0")
+        keys(listOf(Key.DirectionRight))
+        shot("title-similar-1")
     }
 
     // ---- 1080p ----
