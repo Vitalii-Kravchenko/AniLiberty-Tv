@@ -668,8 +668,13 @@ class ReportsSkip : ReportsVideo() {
     }
 
     private fun both(id: String, words: String): String {
-        need(By.textContains(words), "кнопка", 60_000); SystemClock.sleep(1_500)
-        val white = underLine("$id-white", words)
+        need(By.textContains(words), "кнопка", 60_000)
+        // полоска идёт вместе с видео: пока оно грузится, до столбцов у значка она не доходит
+        val until = SystemClock.elapsedRealtime() + 20_000
+        var white: String? = null
+        while (white == null) {
+            white = runCatching { underLine("$id-white", words) }.getOrElse { if (SystemClock.elapsedRealtime() > until) throw it else null }
+        }
         tap(down, 900)
         return "БЕЛАЯ $white || ЧЁРНАЯ ${underLine("$id-black", words)}"
     }
