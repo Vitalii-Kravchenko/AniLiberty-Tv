@@ -156,6 +156,7 @@
     <string name="release_copyright_blocked">Недоступно по требованию правообладателя</string>
     <string name="release_continue">Продолжить</string>
     <string name="release_continue_at">Э%1$s · %2$s</string>
+    <string name="release_rewatch_episode">Пересмотреть Э%1$s</string>
     <string name="release_watch_episode">Смотреть Э%1$s</string>
     <string name="release_episodes">Эпизоды</string>
     <string name="release_external_only">Этот релиз доступен только во внешнем плеере — откройте его на сайте по QR-коду ниже</string>

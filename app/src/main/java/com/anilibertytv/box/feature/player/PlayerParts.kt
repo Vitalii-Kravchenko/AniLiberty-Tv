@@ -1,5 +1,7 @@
 package com.anilibertytv.box.feature.player
 
+import kotlin.math.roundToInt
+import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.res.stringArrayResource
 import com.anilibertytv.shared.schedule.airDay
 import com.anilibertytv.box.core.util.isOnline
@@ -685,8 +687,12 @@ fun SkipButton(
         modifier
             .padding(overlayPadding())
             .padding(bottom = 36.dp)
-            .graphicsLayer { translationY = -with(density) { 112.dp.toPx() } * lift },
+            .graphicsLayer { translationY = -with(density) { 112.dp.roundToPx() } * lift },
     ) {
+        // нижний край — ровно по пикселям и в фокусе: иначе последняя строка полоски закрашена на четверть, и на
+        // тёмном кадре под красным видна чёрная черта
+        var height by remember { mutableIntStateOf(0) }
+        val focusedScale = if (height == 0) FocusScale.Button else 1f + 2f * (height * (FocusScale.Button - 1f) / 2).roundToInt().coerceAtLeast(1) / height
         val interactions = rememberInteractions()
         val focused by interactions.collectIsFocusedAsState()
         val pressed by interactions.collectIsPressedAsState()
@@ -697,6 +703,7 @@ fun SkipButton(
             interactionSource = interactions,
             onClick = onSkip,
             modifier = Modifier
+                .onSizeChanged { height = it.height }
                 .heightIn(min = 52.dp)
                 .focusRequester(focus.skip)
                 .focusProperties {
@@ -706,7 +713,7 @@ fun SkipButton(
                 .onKeyEvent(onHiddenKey),
             // отступы — у содержимого: полоска рисуется на нём и касается краёв самой кнопки
             contentPadding = PaddingValues(0.dp),
-            scale = ButtonDefaults.scale(focusedScale = FocusScale.Button),
+            scale = ButtonDefaults.scale(focusedScale = focusedScale),
             shape = ButtonDefaults.shape(RoundedCornerShape(12.dp)),
             colors = ButtonDefaults.colors(
                 containerColor = if (own) rest else Color.Transparent,

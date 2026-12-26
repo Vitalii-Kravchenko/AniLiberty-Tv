@@ -349,7 +349,9 @@ class PlayerViewModel @Inject constructor(
                 // серию с карточки уже досмотрели — включаем ту, что идёт за ней
                 val finished = (card || moved && route.startSec > 0) && place?.watched == true
                 val cont = if (route.episodeId == null || finished) ContinueWatching.forRelease(tcs.values.toList(), r.id, episodes) else null
-                val ep = episodes.firstOrNull { it.id == (cont?.episodeId ?: route.episodeId) }
+                // «Смотреть» со слайда и с главного экрана ТВ: досмотрено всё, что вышло, — последняя серия, а не первая
+                val again = if (route.episodeId == null && cont == null) ContinueWatching.upToDate(tcs.values.toList(), r) else null
+                val ep = episodes.firstOrNull { it.id == (cont?.episodeId ?: again?.id ?: route.episodeId) }
                     ?: episodes.firstOrNull { it.hasHls }
                     ?: episodes.firstOrNull()
                 if (ep == null) {
@@ -361,7 +363,7 @@ class PlayerViewModel @Inject constructor(
                     finished -> cont?.positionSec
                     card -> place?.positionSec?.takeIf { it > 0 } ?: route.startSec
                     route.startSec >= 0 -> if (moved && place != null) place.positionSec else route.startSec
-                    cont?.isNext == true -> 0
+                    cont?.isNext == true || again != null -> 0
                     else -> null
                 }
                 open(ep, start, ask = true)

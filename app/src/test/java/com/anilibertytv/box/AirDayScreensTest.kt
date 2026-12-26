@@ -1,5 +1,10 @@
 package com.anilibertytv.box
 
+import androidx.compose.ui.test.performKeyInput
+import androidx.compose.ui.test.pressKey
+import androidx.compose.ui.input.key.Key
+import org.junit.Assert.assertEquals
+import com.anilibertytv.shared.progress.LocalTimecode
 import androidx.activity.ComponentActivity
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.mutableStateOf
@@ -31,6 +36,7 @@ import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
 
 /** По каким дням выходят серии — видно не только в «Расписании». */
+@OptIn(androidx.compose.ui.test.ExperimentalTestApi::class)
 @RunWith(AndroidJUnit4::class)
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
 @Config(sdk = [35], qualifiers = "ru-w960dp-h540dp-land-television-xhdpi")
@@ -60,6 +66,21 @@ class AirDayScreensTest {
         r.value = finished
         compose.waitForIdle()
         absent()
+    }
+
+    /** Досмотрели последнюю вышедшую: кнопка предлагает её, а не первую. Вышла следующая — её. */
+    @Test fun watchedAllThatIsOut() {
+        val last = airing.episodes.last()
+        val r = mutableStateOf(airing)
+        val seen = mapOf(last.id to LocalTimecode(last.id, airing.id, airing.alias, airing.name.main, null, last.number, null, null, 1400, 1420, true, 10))
+        val played = mutableListOf<String?>()
+        show { AppScaffold(RailItem.Catalog, {}) { ReleaseContent(UiState.Content(Samples.releaseData.copy(release = r.value)), seen, {}, onPlay = { played += it.episodeId }) } }
+        compose.onNode(hasText("Пересмотреть Э${last.number}")).let { it.requestFocus(); it.performKeyInput { pressKey(Key.DirectionCenter) } }
+        compose.waitForIdle()
+        assertEquals(listOf<String?>(last.id), played)
+        r.value = airing.copy(episodes = airing.episodes + last.copy(id = "new", ordinal = last.ordinal + 1, sortOrder = last.sortOrder + 1))
+        compose.waitForIdle()
+        compose.onNode(hasText("Смотреть Э${last.ordinal.toInt() + 1}")).assertIsDisplayed()
     }
 
     @Test fun episodes() {

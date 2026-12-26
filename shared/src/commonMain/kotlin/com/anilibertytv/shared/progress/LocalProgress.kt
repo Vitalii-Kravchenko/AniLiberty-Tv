@@ -1,5 +1,6 @@
 package com.anilibertytv.shared.progress
 
+import com.anilibertytv.shared.model.ReleaseDto
 import com.anilibertytv.shared.model.EpisodeDto
 import com.anilibertytv.shared.player.PlaybackRules
 
@@ -86,6 +87,21 @@ object ContinueWatching {
      */
     fun forRelease(timecodes: List<LocalTimecode>, releaseId: Int, episodes: List<EpisodeDto> = emptyList()): ContinueItem? =
         timecodes.filter { it.releaseId == releaseId && it.seen }.maxByOrNull { it.updatedAtMs }?.let { fromLatest(onCredits(withNext(it, episodes), episodes)) }
+
+    /**
+     * Досмотрели последнюю вышедшую серию, а следующая ещё будет: последняя просмотренная. «Смотреть» на странице
+     * включало первую серию, будто аниме не начинали. Аниме вышло целиком — null: его смотрят заново с первой.
+     */
+    fun upToDate(timecodes: List<LocalTimecode>, release: ReleaseDto): EpisodeDto? {
+        if (!release.moreEpisodesComing) return null
+        val last = timecodes.filter { it.releaseId == release.id && it.seen }.maxByOrNull { it.updatedAtMs } ?: return null
+        if (forRelease(timecodes, release.id, release.episodes) != null) return null
+        return release.episodes.firstOrNull { it.id == last.episodeId }
+    }
+
+    /** Вышли не все серии. Сколько их будет, сайт не знает — судим по тому, выходит ли аниме. */
+    private val ReleaseDto.moreEpisodesComing: Boolean
+        get() = episodesTotal?.takeIf { it > 0 }?.let { episodes.size < it } ?: (isOngoing || isInProduction)
 
     /** Остановили на последних титрах (так до 0.8.25 оставалась серия, за которой следующая включилась сама) — досмотрена. */
     private fun onCredits(t: LocalTimecode, episodes: List<EpisodeDto>): LocalTimecode {

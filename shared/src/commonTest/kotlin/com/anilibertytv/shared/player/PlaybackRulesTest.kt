@@ -1,5 +1,6 @@
 package com.anilibertytv.shared.player
 
+import com.anilibertytv.shared.model.ReleaseDto
 import com.anilibertytv.shared.model.EpisodeDto
 import com.anilibertytv.shared.model.SkipRangeDto
 import com.anilibertytv.shared.player.PlaybackRules.Segment
@@ -159,6 +160,20 @@ class PlaybackRulesTest {
         // недосмотренная остаётся недосмотренной
         val half = listOf(tc("e2", 1, pos = 700, upd = 10, next = null))
         assertEquals("e2", ContinueWatching.forRelease(half, 1, now + ep("e3", 3.0, 3))?.episodeId)
+    }
+
+    /** Досмотрели 2-ю из трёх, 3-я не вышла: последняя просмотренная, а не первая. Вышла или аниме закончено — обычные правила. */
+    @Test
+    fun upToDateIsNotFromTheStart() {
+        val r = ReleaseDto(id = 1, episodesTotal = 3, episodes = listOf(ep("e1", 1.0, 1), ep("e2", 2.0, 2)))
+        val seen = listOf(tc("e1", 1, pos = 1420, upd = 5, next = "e2"), tc("e2", 1, pos = 1420, upd = 10, next = null))
+        assertEquals("e2", ContinueWatching.upToDate(seen, r)?.id)
+        assertNull(ContinueWatching.upToDate(seen, r.copy(episodesTotal = 2)))
+        assertNull(ContinueWatching.upToDate(seen, r.copy(episodes = r.episodes + ep("e3", 3.0, 3))))
+        assertNull(ContinueWatching.upToDate(emptyList(), r))
+        assertNull(ContinueWatching.upToDate(listOf(tc("e2", 1, pos = 700, upd = 10, next = null)), r))
+        assertEquals("e2", ContinueWatching.upToDate(seen, r.copy(episodesTotal = null, isOngoing = true))?.id)
+        assertNull(ContinueWatching.upToDate(seen, r.copy(episodesTotal = null)))
     }
 
     /** Остановили на титрах, ✓ у серии стоит — кнопка предлагает следующую, а не последние две минуты. */

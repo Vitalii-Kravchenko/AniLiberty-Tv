@@ -484,6 +484,8 @@ private fun Header(
             val cont = ContinueWatching.forRelease(timecodes.values.toList(), r.id, r.episodes)
             FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 val first = playable.firstOrNull()
+                // досмотрено всё, что вышло, а новые серии ещё будут: не с первой, а последнюю
+                val again = ContinueWatching.upToDate(timecodes.values.toList(), r)?.takeIf { it.hasHls }
                 when {
                     cont != null && !cont.isNext -> AppButton(
                         stringResource(R.string.release_continue),
@@ -495,6 +497,12 @@ private fun Header(
                     cont != null -> AppButton(
                         stringResource(R.string.release_watch_episode, cont.episodeNumber),
                         onClick = { onPlay(PlayerRoute(key, cont.episodeId, startSec = 0)) },
+                        icon = AppIcons.Play, primary = true,
+                        modifier = Modifier.focusRequester(mainRequester).then(focusMod("play")),
+                    )
+                    again != null -> AppButton(
+                        stringResource(R.string.release_rewatch_episode, again.number),
+                        onClick = { onPlay(PlayerRoute(key, again.id, startSec = 0)) },
                         icon = AppIcons.Play, primary = true,
                         modifier = Modifier.focusRequester(mainRequester).then(focusMod("play")),
                     )
