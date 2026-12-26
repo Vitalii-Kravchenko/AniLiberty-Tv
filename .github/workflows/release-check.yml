@@ -29,13 +29,15 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - { name: "720p", api: 34, profile: tv_720p, ram: "2048M" }
-          - { name: "1080p", api: 34, profile: tv_1080p, ram: "2048M" }
-          - { name: "4K", api: 34, profile: tv_4k, ram: "2048M" }
-          - { name: "Android TV 16", api: 36, profile: tv_1080p, ram: "2048M" }
-          - { name: "Android TV 9, 1 ГБ", api: 28, profile: tv_1080p, ram: "1024M" }
+          - { name: "0.9.5 a", ref: "main", api: 28, profile: tv_1080p, ram: "1024M" }
+          - { name: "0.9.5 b", ref: "main", api: 28, profile: tv_1080p, ram: "1024M" }
+          - { name: "0.9.4 a", ref: "d6fc37dd553ad93e76e646c6db1dafca86017747", api: 28, profile: tv_1080p, ram: "1024M" }
+          - { name: "0.9.4 b", ref: "d6fc37dd553ad93e76e646c6db1dafca86017747", api: 28, profile: tv_1080p, ram: "1024M" }
     steps:
       - uses: actions/checkout@v7
+        with:
+          ref: ${{ matrix.ref }}
+          fetch-depth: 0
 
       - uses: actions/setup-java@v6
         with:
@@ -78,8 +80,14 @@ jobs:
           ram-size: ${{ matrix.ram }}
           disable-animations: false
           emulator-options: -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -camera-back none -no-snapshot
-          script: ./gradlew :baselineprofile:connectedBenchmarkReleaseAndroidTest -Paniliberty.x86=true -Pandroid.testInstrumentationRunnerArguments.class=com.anilibertytv.box.baselineprofile.ReleaseCheck -Pandroid.testInstrumentationRunnerArguments.androidx.benchmark.suppressErrors=EMULATOR,LOW-BATTERY,DEBUGGABLE
+          script: |
+            adb logcat -G 16M || true
+            (adb logcat -v time > logcat.txt 2>&1 &)
+            ./gradlew :baselineprofile:connectedBenchmarkReleaseAndroidTest -Paniliberty.x86=true -Pandroid.testInstrumentationRunnerArguments.class=com.anilibertytv.box.baselineprofile.ReleaseCheck -Pandroid.testInstrumentationRunnerArguments.androidx.benchmark.suppressErrors=EMULATOR,LOW-BATTERY,DEBUGGABLE
 
+      - name: Кто запускает приложение
+        if: always()
+        run: grep -aE "Start proc|Force stopping|Killing |Scheduling restart|TestRunner|has died" logcat.txt | grep -aE "aniliberty|TestRunner" | tail -150
       - name: Числа в отчёт
         if: always()
         run: python3 .github/scripts/benchmark-summary.py "${{ matrix.name }}" | tee -a "$GITHUB_STEP_SUMMARY"
@@ -88,7 +96,7 @@ jobs:
         if: always()
         uses: actions/upload-artifact@v7
         with:
-          name: release-check-${{ matrix.profile }}-api${{ matrix.api }}
+          name: diag-${{ strategy.job-index }}
           path: |
             baselineprofile/build/outputs/connected_android_test_additional_output/
             baselineprofile/build/reports/androidTests/
