@@ -1,27 +1,32 @@
 package com.anilibertytv.box.core.designsystem
 
-import androidx.compose.foundation.MarqueeSpacing
-import androidx.compose.foundation.basicMarquee
 import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.MutableState
 import androidx.compose.runtime.Stable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.drawWithCache
 import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.focus.FocusEventModifierNode
 import androidx.compose.ui.focus.FocusState
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.BlendMode
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.CompositingStrategy
+import androidx.compose.ui.graphics.drawscope.translate
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.graphics.takeOrElse
 import androidx.compose.ui.layout.layout
 import androidx.compose.ui.node.ModifierNodeElement
 import androidx.compose.ui.platform.InspectorInfo
@@ -29,11 +34,14 @@ import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.semantics.testTag
+import androidx.compose.ui.text.TextLayoutResult
 import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.drawText
 import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.text.style.TextOverflow
-import androidx.compose.ui.unit.constrainWidth
+import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.dp
+import androidx.tv.material3.LocalContentColor
 import androidx.tv.material3.Text
 import kotlinx.coroutines.delay
 
@@ -43,11 +51,14 @@ private const val RUN_DELAY_MS = 900L
 /** Скорость — от размера шрифта, чтобы читать было одинаково удобно: 16 sp — 50 dp в секунду. */
 private const val SPEED = 3.1f
 
-/** Место по краям бегущей строки, где буквы плавно гаснут; сама строка начинается там же, где обычная. */
-private val Fade = 8.dp
+/** Насколько бегущая строка заходит за края карточки; начинается она там же, где обычная. */
+private val Edge = 8.dp
 
-/** Просвет между концом строки и её повтором. */
-private val Gap = 40.dp
+/** Ширина мягкого края, где буквы гаснут, — тоже от размера шрифта: 16 sp — 26 dp. */
+private const val FADE = 1.6f
+
+/** Просвет между концом строки и её повтором — в ширинах мягкого края. */
+private const val GAP = 1.6f
 private const val START_MS = 300
 private const val PAUSE_MS = 1_500
 
@@ -84,43 +95,73 @@ fun RunningTitle(
 
 @Composable
 private fun Run(title: String, cut: BooleanArray, running: MutableState<Boolean>, style: TextStyle, color: Color, runs: Int) {
-    val speed = (style.fontSize.value * SPEED).dp
     val density = LocalDensity.current
     val measurer = rememberTextMeasurer(cacheSize = 1)
+    val content = LocalContentColor.current
+    var line by remember { mutableStateOf<TextLayoutResult?>(null) }
+    val offset = remember { mutableFloatStateOf(0f) }
+    val fade = with(density) { style.fontSize.toPx() * FADE }
     LaunchedEffect(title) {
         running.value = false
         delay(RUN_DELAY_MS)
         if (!cut[0]) return@LaunchedEffect
-        val path = with(density) { measurer.measure(title, style, maxLines = 1, softWrap = false).size.width.toDp() } + Fade + Gap
+        val measured = measurer.measure(title, style, maxLines = 1, softWrap = false)
+        val path = measured.size.width + fade * GAP
+        val perMs = with(density) { (style.fontSize.value * SPEED).dp.toPx() } / 1000f
+        offset.floatValue = 0f
+        line = measured
         running.value = true
+        delay(START_MS.toLong())
+        repeat(runs) { i ->
+            if (i > 0) delay(PAUSE_MS.toLong())
+            val from = withFrameNanos { it }
+            do {
+                offset.floatValue = (withFrameNanos { it } - from) / 1_000_000f * perMs
+            } while (offset.floatValue < path)
+            // повтор встал ровно на место начала
+            offset.floatValue = 0f
+        }
         // прошло [runs] раз — снова обычный вид: в две строки видно больше, чем в остановившейся одной
-        delay(START_MS + (path / speed * 1000).toLong() * runs + PAUSE_MS * (runs - 1) + 500L)
+        delay(500)
         running.value = false
     }
     DisposableEffect(Unit) { onDispose { running.value = false } }
-    if (!running.value) return
-    Text(
-        title, style = style, color = color, maxLines = 1, softWrap = false,
-        modifier = Modifier
+    val text = line
+    if (!running.value || text == null) return
+    val ink = color.takeOrElse { style.color.takeOrElse { content } }
+    Spacer(
+        Modifier
             // то же название есть у карточки: дважды его читать не нужно
             .clearAndSetSemantics { testTag = RUNNING_TITLE_TAG; stateDescription = title }
-            .wider()
-            .graphicsLayer { compositingStrategy = CompositingStrategy.Offscreen }
-            .drawWithContent {
-                drawContent()
-                val f = Fade.toPx() / size.width
-                drawRect(Brush.horizontalGradient(0f to Color.Transparent, f to Color.Black, 1f - f to Color.Black, 1f to Color.Transparent), blendMode = BlendMode.DstIn)
+            .layout { m, c ->
+                // шире отведённого места на [Edge] с обеих сторон, но для соседей — прежнего размера
+                val e = Edge.roundToPx()
+                val p = m.measure(Constraints.fixed(c.maxWidth + 2 * e, text.size.height))
+                layout(c.maxWidth, p.height) { p.place(-e, 0) }
             }
-            .basicMarquee(iterations = runs, repeatDelayMillis = PAUSE_MS, initialDelayMillis = START_MS, spacing = MarqueeSpacing(Gap), velocity = speed)
-            .padding(start = Fade),
+            .graphicsLayer { compositingStrategy = CompositingStrategy.Offscreen }
+            .drawWithCache {
+                val soft = Size(fade, size.height)
+                val left = Brush.horizontalGradient(*SoftEdge, startX = 0f, endX = fade)
+                val right = Brush.horizontalGradient(*SoftEdge, startX = fade, endX = 0f)
+                val path = text.size.width + fade * GAP
+                onDrawBehind {
+                    val x = Edge.toPx() - offset.floatValue
+                    drawText(text, ink, Offset(x, 0f))
+                    if (x + path < size.width) drawText(text, ink, Offset(x + path, 0f))
+                    // слева край мягкий, только пока там есть уехавшие буквы: стоящее начало видно чётко
+                    val gone = minOf(offset.floatValue, path - offset.floatValue, fade).coerceAtLeast(0f)
+                    translate(left = gone - fade) { drawRect(left, size = soft, blendMode = BlendMode.DstIn) }
+                    translate(left = size.width - fade) { drawRect(right, size = soft, blendMode = BlendMode.DstIn) }
+                }
+            },
     )
 }
 
-/** Шире отведённого места на [Fade] с обеих сторон, но для соседей — прежнего размера. */
-private fun Modifier.wider() = layout { m, c ->
-    val f = Fade.roundToPx()
-    val p = m.measure(c.copy(minWidth = 0, maxWidth = c.maxWidth + 2 * f))
-    layout(c.constrainWidth(p.width - 2 * f), p.height) { p.place(-f, 0) }
+/** Плавный переход без заметной границы: в начале и в конце прозрачность меняется медленнее (smoothstep). */
+private val SoftEdge = Array(9) { i ->
+    val t = i / 8f
+    t to Color.Black.copy(alpha = t * t * (3 - 2 * t))
 }
 
 /**
