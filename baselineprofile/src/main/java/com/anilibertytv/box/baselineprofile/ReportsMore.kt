@@ -643,6 +643,51 @@ class ReportsNetwork : ReportsDiskBase() {
     }
 }
 
+/**
+ * «Пропустить опенинг / эндинг» над настоящим видео: что на экране под красной полоской. Пиксели — в журнале,
+ * снизу вверх от края кнопки; кнопка белая (в фокусе) и чёрная (фокус ушёл в меню).
+ */
+@RunWith(AndroidJUnit4::class)
+class ReportsSkip : ReportsVideo() {
+    /** Под полоской — только кадр: ни строки цвета кнопки, ни тёмной черты. */
+    private fun underLine(id: String, words: String): String {
+        val box = checkNotNull(device.findObject(By.textContains(words))) { "кнопки нет" }.visibleBounds
+        val px = checkNotNull(InstrumentationRegistry.getInstrumentation().uiAutomation.takeScreenshot()) { "нет снимка" }.copy(Bitmap.Config.ARGB_8888, false)
+        shot(id)
+        val d = box.height() / 26f
+        fun rgb(x: Int, y: Int) = px.getPixel(x, y).let { Triple(it shr 16 and 255, it shr 8 and 255, it and 255) }
+        fun line(c: Triple<Int, Int, Int>) = c.first > 225 && c.second in 30..80 && c.third in 30..80
+        // полоска заполняется слева: берём столбцы у значка
+        val out = (0..3).mapNotNull { n ->
+            val x = (box.left - (44 - n * 6) * d).toInt()
+            val last = (box.bottom..minOf(px.height - 6, box.bottom + (30 * d).toInt())).lastOrNull { line(rgb(x, it)) } ?: return@mapNotNull null
+            "x=$x: кнопка ${rgb(x, box.top)}, полоска до $last ${rgb(x, last)}, ниже " + (1..4).joinToString { "${rgb(x, last + it)}" }
+        }
+        check(out.isNotEmpty()) { "полоски нет" }
+        return out.joinToString(" | ")
+    }
+
+    private fun both(id: String, words: String): String {
+        need(By.textContains(words), "кнопка", 60_000); SystemClock.sleep(1_500)
+        val white = underLine("$id-white", words)
+        tap(down, 900)
+        return "БЕЛАЯ $white || ЧЁРНАЯ ${underLine("$id-black", words)}"
+    }
+
+    @Test fun underTheLine() {
+        val alias = checkNotNull(args.getString("alias")); val ep3 = checkNotNull(args.getString("ep3")); val op3 = checkNotNull(args.getString("op3")).toInt()
+        home()
+        for (n in 1..3) item("70.$n", "Опенинг: под полоской только кадр") {
+            stop(); link("anilibertytv://release/$alias?episode=$ep3&t=${op3 - 12 + (n - 1) * 25}")
+            both("70.$n", "Пропустить опенинг")
+        }
+        for (n in 1..2) item("71.$n", "Эндинг: под полоской только кадр") {
+            stop(); link("anilibertytv://release/arknights-rise-from-ember?episode=9fb47b60-fb9f-468c-81c7-7c162d370b46&t=${985 + (n - 1) * 30}")
+            both("71.$n", "Пропустить эндинг")
+        }
+    }
+}
+
 /** Новое в 0.8.18: серии без кадров, «Пропустить опенинг», «Мне повезёт», счётчик кадров, журнал. */
 @RunWith(AndroidJUnit4::class)
 class ReportsFresh : ReportsVideo() {
