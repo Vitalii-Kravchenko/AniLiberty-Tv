@@ -3,6 +3,7 @@ package com.anilibertytv.box.update
 import android.content.Intent
 import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
+import com.anilibertytv.box.core.update.hasNewVersion
 import com.anilibertytv.box.core.update.ApkDownloader
 import com.anilibertytv.box.core.update.UpdateInstaller
 import com.anilibertytv.box.core.update.UpdateManager
@@ -71,6 +72,7 @@ class UpdateManagerTest {
     private val installer = FakeInstaller()
     private val networkBack = kotlinx.coroutines.channels.Channel<Unit>()
     private lateinit var dir: File
+    @Volatile private var uptime = 1_000_000L
 
     @Before fun setUp() {
         dir = File(ctx.cacheDir, "updates-test").apply { deleteRecursively() }
@@ -106,6 +108,7 @@ class UpdateManagerTest {
             sdkInt = 31,
             installable = installable,
             networkBack = { networkBack.receive() },
+            uptime = { uptime },
         )
     }
 
@@ -281,6 +284,32 @@ class UpdateManagerTest {
         m.onReturn(10 * 60 * 60_000L)?.join()
         assertTrue(m.awaitSettled() is UpdateState.Ready)
         assertTrue("после долгого отсутствия окно должно появиться снова", m.shouldShowDialog())
+    }
+
+    /** Версия вышла, пока смотрят или листают каталог: окно не всплывает само, а ждёт следующего входа. */
+    @Test fun foundWhileInUseWaitsForNextEntry() = runBlocking {
+        // приложение открыто 3 часа, и фоновая проверка находит новую версию
+        val used = manager()
+        uptime += 3 * 60 * 60_000L
+        used.check(manual = false)
+        assertTrue(used.awaitSettled() is UpdateState.Ready)
+        assertTrue("красная точка на «Настройках» — сразу", used.state.value.hasNewVersion)
+        assertFalse("окно всплыло посреди сеанса", used.shouldShowDialog())
+        // короткая отлучка — ещё тот же сеанс, долгая — новый вход
+        used.onReturn(5 * 60_000L)?.join()
+        assertFalse(used.shouldShowDialog())
+        used.onReturn(60 * 60_000L)?.join()
+        used.awaitSettled()
+        assertTrue("при следующем входе окна нет", used.shouldShowDialog())
+    }
+
+    /** При входе версию нашли, но сразу открыта серия (карточка главного экрана ТВ): окно — и после неё. */
+    @Test fun foundAtEntryIsShownAfterEpisode() = runBlocking {
+        val m = manager()
+        m.onLaunch().join()
+        m.awaitSettled()
+        uptime += 25 * 60_000L
+        assertTrue(m.shouldShowDialog())
     }
 
     @Test fun launchAfterExitChecksAndShowsDialogAgain() = runBlocking {

@@ -3,6 +3,7 @@ package com.anilibertytv.box.baselineprofile
 import androidx.benchmark.macro.BaselineProfileMode
 import androidx.benchmark.macro.CompilationMode
 import androidx.benchmark.macro.FrameTimingMetric
+import androidx.benchmark.macro.MacrobenchmarkScope
 import androidx.benchmark.macro.StartupMode
 import androidx.benchmark.macro.StartupTimingMetric
 import androidx.benchmark.macro.junit4.MacrobenchmarkRule
@@ -24,29 +25,49 @@ import org.junit.runner.RunWith
 class ReleaseCheck {
     @get:Rule val rule = MacrobenchmarkRule()
 
+    /**
+     * Главный экран телевизора берёт у нас картинку карточки «Продолжить» (TvCardProvider) и для этого на
+     * миг запускает приложение. Попало между закрытием и замером — библиотека считала это ошибкой («must
+     * not be running prior to cold start»; Android TV 9, и на 0.9.4). Ждём, пока он картинку заберёт.
+     */
+    private fun MacrobenchmarkScope.calmHome() {
+        device.pressHome()
+        Thread.sleep(4_000)
+    }
+
+    /** То же случилось и после ожидания — ещё одна попытка; любая другая ошибка — провал сразу. */
+    private fun cold(measure: () -> Unit) = try {
+        measure()
+    } catch (e: IllegalStateException) {
+        if (e.message?.contains("must not be running prior to cold start") != true) throw e
+        measure()
+    }
+
     /** Холодный старт и ряды главной — ради чисел, трижды. */
-    @Test fun startAndHome() = rule.measureRepeated(
+    @Test fun startAndHome() = cold { rule.measureRepeated(
         packageName = PACKAGE,
         metrics = listOf(StartupTimingMetric(), FrameTimingMetric()),
         compilationMode = CompilationMode.Partial(BaselineProfileMode.Require),
         startupMode = StartupMode.COLD,
         iterations = 3,
+        setupBlock = { calmHome() },
     ) {
         startToHome()
         browseHome(rows = 6)
         assertTrue("приложение закрылось посреди сценария", device.hasObject(By.pkg(PACKAGE)))
-    }
+    } }
 
     /** Каждый экран, до которого доходит гость: открылся и загрузился ([browseScreens]). */
-    @Test fun everyScreen() = rule.measureRepeated(
+    @Test fun everyScreen() = cold { rule.measureRepeated(
         packageName = PACKAGE,
         metrics = listOf(FrameTimingMetric()),
         compilationMode = CompilationMode.Partial(BaselineProfileMode.Require),
         startupMode = StartupMode.COLD,
         iterations = 1,
+        setupBlock = { calmHome() },
     ) {
         startToHome()
         browseScreens()
         assertTrue("приложение закрылось посреди сценария", device.hasObject(By.pkg(PACKAGE)))
-    }
+    } }
 }

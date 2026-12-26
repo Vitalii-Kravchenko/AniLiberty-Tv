@@ -1,5 +1,6 @@
 package com.anilibertytv.box.core.update
 
+import android.os.SystemClock
 import com.anilibertytv.box.BuildConfig
 import com.anilibertytv.shared.update.CheckResult
 import com.anilibertytv.shared.update.UpdateChannel
@@ -40,6 +41,8 @@ class UpdateManager(
     /** Есть ли сеть сейчас и ожидание её возвращения. */
     private val online: () -> Boolean = { true },
     private val networkBack: suspend () -> Unit = { awaitCancellation() },
+    /** Часы, которые не прыгают, когда приставка после включения узнаёт время из сети. */
+    private val uptime: () -> Long = { SystemClock.elapsedRealtime() },
     /** Запись в журнал (§6.8): по ней видно, где остановилось автообновление. [error] — обновление сорвалось. */
     private val log: (error: Boolean, message: String) -> Unit = { _, _ -> },
 ) {
@@ -56,6 +59,22 @@ class UpdateManager(
 
     /** Окно «Доступно обновление» показываем один раз за запуск (макет 39). */
     @Volatile private var dialogShown = false
+
+    /** Когда вошли в приложение: запуск окна или возвращение после долгого отсутствия. */
+    @Volatile private var enteredAt = uptime()
+
+    /**
+     * Версию нашли посреди сеанса (фоновая проверка раз в 12 ч, сеть вернулась через час): окно не
+     * всплывает поверх каталога или сразу после серии, а ждёт следующего входа. До него — только красная
+     * точка на «Настройках».
+     */
+    @Volatile private var quiet = false
+
+    private fun entered() {
+        enteredAt = uptime()
+        quiet = false
+        dialogShown = false
+    }
 
     private val mutex = Mutex()
     private var downloadJob: Job? = null
@@ -120,7 +139,7 @@ class UpdateManager(
     fun onReturn(awayMs: Long): Job? {
         if (awayMs < RETURN_AFTER_MS) return null
         forgetInstall()
-        dialogShown = false
+        entered()
         return checkOnStart()
     }
 
@@ -132,7 +151,7 @@ class UpdateManager(
      */
     fun onLaunch(): Job {
         forgetInstall()
-        dialogShown = false
+        entered()
         return checkOnStart()
     }
 
@@ -176,6 +195,7 @@ class UpdateManager(
             is CheckResult.Available -> {
                 if (!manual) log(false, "доступна версия ${result.info.versionName}")
                 prefs.setKnownVersion(result.info.versionCode)
+                quiet = !manual && uptime() - enteredAt > ENTRY_MS
                 val ready = downloader.target(result.info.versionCode)
                 when {
                     ready.length() == result.info.size && verifier.verify(ready, result.info.size, result.info.sha256) -> {
@@ -320,6 +340,7 @@ class UpdateManager(
     suspend fun shouldShowDialog(): Boolean {
         val s = _state.value.offer ?: return false
         if (dialogShown || !installable) return false
+        if (quiet && !s.mandatory) return false
         if (!s.mandatory && now() < prefs.snoozeUntil() && s.info.versionCode <= prefs.snoozedVersion()) {
             if (!snoozeLogged) { snoozeLogged = true; log(false, "окно обновления ${s.info.versionName} отложено («Позже») до ${java.text.DateFormat.getDateTimeInstance().format(java.util.Date(prefs.snoozeUntil()))}") }
             return false
@@ -339,6 +360,9 @@ class UpdateManager(
     }
 
     companion object {
+        /** Столько после входа окно о новой версии ещё «при входе»: проверка на медленной сети, Wi-Fi просыпается. */
+        const val ENTRY_MS = 2 * 60_000L
+
         /**
          * Проверка при каждом запуске и возвращении: это один маленький файл version.json. Минута —
          * только чтобы запуск и возвращение подряд не проверяли дважды. Раньше было 6 ч (до 0.8.7),
