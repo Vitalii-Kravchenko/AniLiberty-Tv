@@ -1,5 +1,7 @@
 package com.anilibertytv.box.feature.episodes
 
+import com.anilibertytv.box.feature.home.airDayText
+import com.anilibertytv.shared.schedule.airDay
 import com.anilibertytv.box.feature.download.downloadHint
 import com.anilibertytv.box.feature.download.downloadOf
 import kotlinx.coroutines.withContext
@@ -342,7 +344,7 @@ fun EpisodesContent(
                             Spacer(Modifier.height(4.dp))
                             val total = totalFor(released.size, r.episodesTotal)
                             val count = if (total != null) stringResource(R.string.fmt_of, released.size.toString(), total.toString()) else Format.episodes(res, released.size)
-                            Text(listOfNotNull(r.name.main, count, downloadHint(r)).joinToString(" · "), style = AppType.BodyL, color = AppColors.Muted, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                            Text(listOfNotNull(r.name.main, count, airDayText(res, r.airDay), downloadHint(r)).joinToString(" · "), style = AppType.BodyL, color = AppColors.Muted, maxLines = 2, overflow = TextOverflow.Ellipsis)
                             Spacer(Modifier.height(14.dp))
                             FlowRow(
                                 horizontalArrangement = Arrangement.spacedBy(10.dp),

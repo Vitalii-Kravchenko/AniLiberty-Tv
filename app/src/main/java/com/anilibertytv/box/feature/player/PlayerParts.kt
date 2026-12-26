@@ -1,5 +1,7 @@
 package com.anilibertytv.box.feature.player
 
+import androidx.compose.ui.res.stringArrayResource
+import com.anilibertytv.shared.schedule.airDay
 import com.anilibertytv.box.core.util.isOnline
 import androidx.tv.material3.LocalContentColor
 import androidx.compose.ui.platform.LocalContext
@@ -1206,12 +1208,13 @@ fun FinishedScreen(
     val pad = overlayPadding()
     Box(Modifier.fillMaxSize().background(AppColors.Bg.copy(alpha = 0.94f))) {
         Column(Modifier.fillMaxSize().padding(pad), verticalArrangement = Arrangement.Center) {
-            Text(stringResource(if (r.isOngoing) R.string.player_all_aired_watched else R.string.player_season_watched), style = AppType.Overline, color = AppColors.BrandSoft, maxLines = 1)
+            Text(stringResource(if (r.isOngoing || r.airDay != null) R.string.player_all_aired_watched else R.string.player_season_watched), style = AppType.Overline, color = AppColors.BrandSoft, maxLines = 1)
             Spacer(Modifier.height(8.dp))
             Text(r.name.main, style = AppType.H1, maxLines = 2, overflow = TextOverflow.Ellipsis)
             Spacer(Modifier.height(8.dp))
             Text(
-                stringResource(if (r.isOngoing) R.string.player_ongoing_note else R.string.player_thanks),
+                r.airDay?.let { stringResource(R.string.player_ongoing_day, stringArrayResource(R.array.air_days)[it - 1]) }
+                    ?: stringResource(if (r.isOngoing) R.string.player_ongoing_note else R.string.player_thanks),
                 style = AppType.BodyL, color = AppColors.Muted, maxLines = 2, overflow = TextOverflow.Ellipsis,
             )
             val next = ui.nextSeason

@@ -160,6 +160,18 @@
     <string name="release_episodes">Эпизоды</string>
     <string name="release_external_only">Этот релиз доступен только во внешнем плеере — откройте его на сайте по QR-коду ниже</string>
     <string name="release_ongoing">Онгоинг</string>
+    <!-- день, по которому выходят новые серии -->
+    <string-array name="air_days">
+        <item>по понедельникам</item>
+        <item>по вторникам</item>
+        <item>по средам</item>
+        <item>по четвергам</item>
+        <item>по пятницам</item>
+        <item>по субботам</item>
+        <item>по воскресеньям</item>
+    </string-array>
+    <string name="air_day">серии %1$s</string>
+    <string name="air_day_status">%1$s · серии %2$s</string>
     <string name="release_dubbing">В озвучке</string>
     <string name="release_dubbing_done">Озвучка завершена</string>
     <string name="release_announce">Анонс</string>
@@ -213,6 +225,7 @@
     <string name="player_all_aired_watched">ВСЕ ВЫШЕДШИЕ ЭПИЗОДЫ ПРОСМОТРЕНЫ</string>
     <string name="player_season_watched">СЕЗОН ПРОСМОТРЕН</string>
     <string name="player_ongoing_note">Новые эпизоды выходят по мере готовности — они появятся в «Продолжить просмотр».</string>
+    <string name="player_ongoing_day">Новые эпизоды выходят %1$s — они появятся в «Продолжить просмотр».</string>
     <string name="player_thanks">Спасибо, что смотрите с AniLiberty.</string>
     <string name="player_restart">Смотреть с начала</string>
     <string name="player_next_season_over">Дальше во франшизе</string>

@@ -94,7 +94,7 @@ class StaleScreensTest {
                 "/anime/catalog/releases" -> respond("""{"data":[$r],"meta":{"pagination":{"total":1,"count":1,"per_page":20,"current_page":1,"total_pages":1}}}""", headers = json)
                 "/app/status" -> respond("{}", headers = json)
                 "/anime/releases/list" -> respond(
-                    if ("description" in req.url.parameters["include"].orEmpty()) """{"data":[{"id":7,"description":"Первая строка.\r\n\r\nВторая.","genres":[{"id":1,"name":"Экшен"},{"id":2,"name":"Драма"}]}]}"""
+                    if ("description" in req.url.parameters["include"].orEmpty()) """{"data":[{"id":7,"publish_day":{"value":3},"is_in_production":true,"episodes_total":12,"episodes":[{"id":"e1","ordinal":1}],"description":"Первая строка.\r\n\r\nВторая.","genres":[{"id":1,"name":"Экшен"},{"id":2,"name":"Драма"}]}]}"""
                     else """{"data":[{"id":5,"episodes":[$episodes]}]}""",
                     headers = json,
                 )
@@ -277,10 +277,13 @@ class StaleScreensTest {
         asked.clear()
         texts.learn(listOf(7, 8))
         assertEquals(1, count())
-        assertEquals(ReleaseText(listOf("Экшен", "Драма"), "Первая строка. Вторая.", now), texts.texts.value[7])
+        assertEquals(ReleaseText(listOf("Экшен", "Драма"), "Первая строка. Вторая.", now, day = 3), texts.texts.value[7])
         assertEquals("релиза в ответе нет — запомнили", ReleaseText(at = now), texts.texts.value[8])
         texts.learn(listOf(8, 7))
         assertEquals("уже знаем", 1, count())
+        now += 25 * 60 * 60_000L
+        texts.learn(listOf(8, 7))
+        assertEquals("серии ещё выходят — день уточняем раз в сутки", 2, count())
 
         online = false
         now += 8 * 24 * 60 * 60_000L

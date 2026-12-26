@@ -125,14 +125,14 @@ class AniLibertyApi(
         }
     }
 
-    /** Жанры и описание нескольких релизов — «Продолжить просмотр» на главной. */
+    /** Жанры, описание и день выхода серий нескольких релизов — «Продолжить просмотр» на главной. */
     suspend fun releaseTexts(ids: Collection<Int>): List<ReleaseDto> {
         if (ids.isEmpty()) return emptyList()
         return ids.distinct().chunked(50).flatMap { part ->
             get<PageDto<ReleaseDto>>("/anime/releases/list") {
                 parameter("ids", part.joinToString(","))
                 parameter("limit", part.size)
-                parameter("include", "id,description,genres.id,genres.name")
+                parameter("include", "id,description,genres.id,genres.name,type,publish_day,is_ongoing,is_in_production,episodes_total,episodes.id,episodes.ordinal")
             }.data
         }
     }

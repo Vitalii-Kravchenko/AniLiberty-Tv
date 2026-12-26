@@ -1,5 +1,6 @@
 package com.anilibertytv.box.feature.home
 
+import com.anilibertytv.shared.schedule.airDay
 import com.anilibertytv.box.core.prefetch.DownloadGroup
 import com.anilibertytv.box.feature.common.keepErrorWhileLoading
 import com.anilibertytv.box.feature.common.OfflineBadge
@@ -1136,6 +1137,16 @@ private fun HomeSkeleton() {
 
 private val starStyle = SpanStyle(color = AppColors.Star)
 
+/** «серии по понедельникам»; [day] — [airDay]. */
+fun airDayText(res: Resources, day: Int?): String? = day?.let { res.getString(R.string.air_day, res.getStringArray(R.array.air_days)[it - 1]) }
+
+/**
+ * День выхода серий — в строке над названием («НОВЫЙ ЭПИЗОД · СЕГОДНЯ · СЕРИИ ПО СРЕДАМ»): в метаданных он не
+ * влезал вместе с рейтингом или названием серии.
+ */
+private fun withDay(res: Resources, overline: String, day: Int?): String =
+    listOfNotNull(overline, airDayText(res, day)?.uppercase(AppLocale.RU)).joinToString(" · ")
+
 /** Метаданные: «2026 • ONA • 16+ • 5 из 12 эпизодов • ★ 9.4». */
 fun metaOf(res: Resources, r: ReleaseDto, extra: String? = null): AnnotatedString = buildAnnotatedString {
     val parts = listOfNotNull(
@@ -1181,7 +1192,7 @@ private fun HomeBackdrop(info: HeroInfo?, covers: State<Map<Int, CoverEntry>>) {
 }
 
 fun heroOf(res: Resources, r: ReleaseDto, overline: String, backdrop: String?, coverId: Int? = r.id) = HeroInfo(
-    overline = overline,
+    overline = withDay(res, overline, r.airDay),
     title = r.name.main,
     meta = metaOf(res, r),
     genres = r.genres.joinToString("  •  ") { it.name },
@@ -1200,7 +1211,7 @@ private fun ContinueItem.heroInfo(res: Resources, text: ReleaseText?): HeroInfo 
     val remain = (remainingSec + 59) / 60
     val meta = if (isNext) res.getString(R.string.home_meta_next, episodeNumber) else res.getString(R.string.home_meta_left, episodeNumber, remain)
     return HeroInfo(
-        overline = res.getString(R.string.home_over_continue),
+        overline = withDay(res, res.getString(R.string.home_over_continue), text?.day),
         title = releaseName,
         meta = AnnotatedString(listOfNotNull(meta, episodeName).joinToString(" · ")),
         genres = text?.genres.orEmpty().joinToString("  •  "),

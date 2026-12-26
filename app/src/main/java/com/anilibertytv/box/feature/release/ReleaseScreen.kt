@@ -1,5 +1,6 @@
 package com.anilibertytv.box.feature.release
 
+import com.anilibertytv.shared.schedule.airDay
 import com.anilibertytv.box.feature.download.downloadHint
 import com.anilibertytv.box.feature.download.downloadOf
 import com.anilibertytv.box.feature.update.notesKeys
@@ -535,7 +536,10 @@ private fun Header(
 
 private fun tagsOf(res: Resources, r: ReleaseDto): List<String> = listOfNotNull(
     // статус — как на сайте: «Онгоинг», пока аниме выходит, иначе — что с озвучкой
-    res.getString(if (r.isOngoing) R.string.release_ongoing else dubbingTag(r)),
+    // и день, по которому выходят серии: раньше его было видно только в «Расписании»
+    res.getString(if (r.isOngoing) R.string.release_ongoing else dubbingTag(r)).let { status ->
+        r.airDay?.let { res.getString(R.string.air_day_status, status, res.getStringArray(R.array.air_days)[it - 1]) } ?: status
+    },
     r.ageRating?.label,
     r.type?.description,
     r.year?.toString(),

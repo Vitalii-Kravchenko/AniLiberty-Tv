@@ -1,5 +1,6 @@
 package com.anilibertytv.box.core.data
 
+import com.anilibertytv.shared.schedule.airDay
 import com.anilibertytv.box.core.util.Freshness
 import com.anilibertytv.shared.api.AniLibertyApi
 import com.anilibertytv.shared.model.ReleaseDto
@@ -15,9 +16,9 @@ import kotlinx.serialization.builtins.serializer
 import javax.inject.Inject
 import javax.inject.Singleton
 
-/** Жанры и начало описания релиза; [at] — когда узнали. */
+/** Жанры и начало описания релиза; [day] — день выхода серий (1 — Пн), пока они выходят; [at] — когда узнали. */
 @Serializable
-data class ReleaseText(val genres: List<String> = emptyList(), val description: String? = null, val at: Long = 0)
+data class ReleaseText(val genres: List<String> = emptyList(), val description: String? = null, val at: Long = 0, val day: Int? = null)
 
 private val Spaces = Regex("\\s+")
 
@@ -26,7 +27,7 @@ fun ReleaseDto.oneLineDescription(): String? = description?.replace(Spaces, " ")
 
 /**
  * Жанры и описание для «Продолжить просмотр»: место просмотра хранится без них. Узнаём одним запросом на
- * весь ряд, раз в неделю, и держим на диске — без сети они тоже видны.
+ * весь ряд, раз в неделю (пока серии выходят — раз в сутки), и держим на диске — без сети они тоже видны.
  */
 @Singleton
 class ReleaseTexts @Inject constructor(private val api: AniLibertyApi, private val disk: DiskCache) {
@@ -43,11 +44,11 @@ class ReleaseTexts @Inject constructor(private val api: AniLibertyApi, private v
             loaded = true
         }
         val now = Freshness.clock()
-        val need = ids.filter { id -> _texts.value[id]?.let { now - it.at in 0 until CoverRules.TTL_MS } != true }
+        val need = ids.filter { id -> _texts.value[id]?.let { now - it.at in 0 until (if (it.day != null) DAY_MS else CoverRules.TTL_MS) } != true }
         if (need.isEmpty()) return@withLock
         try {
             val got = api.releaseTexts(need).associate { r ->
-                r.id to ReleaseText(r.genres.map { it.name }.filter { it.isNotBlank() }, r.oneLineDescription()?.take(LENGTH)?.ifBlank { null }, now)
+                r.id to ReleaseText(r.genres.map { it.name }.filter { it.isNotBlank() }, r.oneLineDescription()?.take(LENGTH)?.ifBlank { null }, now, r.airDay)
             }
             // релиза в ответе нет (сняли с сайта) — тоже запоминаем, а прежний текст оставляем
             val all = _texts.value + need.associateWith { got[it] ?: _texts.value[it]?.copy(at = now) ?: ReleaseText(at = now) }
@@ -60,7 +61,9 @@ class ReleaseTexts @Inject constructor(private val api: AniLibertyApi, private v
     }
 
     private companion object {
-        const val KEY = "texts:index"
+        const val KEY = "texts:index2"
+        /** Серии ещё выходят: сезон мог закончиться, день — смениться. */
+        const val DAY_MS = 24 * 3_600_000L
         /** На экране — две строки, около 150 знаков. */
         const val LENGTH = 300
         const val KEEP = 100

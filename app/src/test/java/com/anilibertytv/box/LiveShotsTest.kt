@@ -1,5 +1,6 @@
 package com.anilibertytv.box
 
+import com.anilibertytv.shared.schedule.airDay
 import android.graphics.BitmapFactory
 import androidx.activity.ComponentActivity
 import androidx.compose.runtime.Composable
@@ -294,7 +295,7 @@ class LiveShotsTest {
             ContinueItem(r.id, r.alias, r.name.main, r.poster?.best(), e.id, e.number, e.name, e.preview?.best(), 250 + i * 330, 1420, false, 9L - i)
         }
         val covers = mutableStateOf(pick.associate { r -> r.id to r.backgroundCovers.first().let { CoverEntry(it.preview, it.thumbnail, 1) } })
-        val texts = pick.associate { r -> r.id to ReleaseText(r.genres.map { it.name }, r.oneLineDescription()?.take(300), 1) }
+        val texts = pick.associate { r -> r.id to ReleaseText(r.genres.map { it.name }, r.oneLineDescription()?.take(300), 1, r.airDay) }
         val data = HomeData(slides = latest.take(4).map { HeroSlide(it, R.string.home_over_new_episode, HomeViewModel.backdropOf(it)) }, latest = latest, today = emptyList(), recommended = latest.reversed())
         show(fontScale) { AppScaffold(RailItem.Home, {}) { HomeContent(UiState.Content(data), items, loginHint = false, onRetry = {}, deviceOnly = deviceOnly, covers = covers, texts = texts) } }
         keys(listOf(Key.DirectionDown))
