@@ -11,6 +11,10 @@ import com.anilibertytv.box.feature.download.downloadHint
 import com.anilibertytv.box.feature.download.downloadOf
 import com.anilibertytv.box.core.designsystem.EpisodeStill
 import androidx.compose.ui.draw.drawWithContent
+import androidx.compose.foundation.interaction.collectIsPressedAsState
+import androidx.compose.foundation.interaction.collectIsFocusedAsState
+import androidx.compose.ui.graphics.drawscope.clipRect
+import androidx.compose.ui.graphics.ClipOp
 import kotlinx.coroutines.withContext
 import com.anilibertytv.box.core.designsystem.RealTimeMotion
 import com.anilibertytv.box.core.designsystem.rememberImageRequest
@@ -681,8 +685,14 @@ fun SkipButton(
             .padding(bottom = 36.dp)
             .graphicsLayer { translationY = -with(density) { 112.dp.toPx() } * lift },
     ) {
+        val interactions = rememberInteractions()
+        val focused by interactions.collectIsFocusedAsState()
+        val pressed by interactions.collectIsPressedAsState()
+        val rest = Color(0xE6202020)
+        // с отсчётом фон рисует passedLine вместе с полоской, сама кнопка прозрачная
+        val own = passed == null
         Button(
-            interactionSource = rememberInteractions(),
+            interactionSource = interactions,
             onClick = onSkip,
             modifier = Modifier
                 .heightIn(min = 52.dp)
@@ -697,18 +707,18 @@ fun SkipButton(
             scale = ButtonDefaults.scale(focusedScale = FocusScale.Button),
             shape = ButtonDefaults.shape(RoundedCornerShape(12.dp)),
             colors = ButtonDefaults.colors(
-                containerColor = Color(0xE6202020),
+                containerColor = if (own) rest else Color.Transparent,
                 contentColor = AppColors.Text,
-                focusedContainerColor = AppColors.Text,
+                focusedContainerColor = if (own) AppColors.Text else Color.Transparent,
                 focusedContentColor = AppColors.Bg,
-                pressedContainerColor = AppColors.Text,
+                pressedContainerColor = if (own) AppColors.Text else Color.Transparent,
                 pressedContentColor = AppColors.Bg,
             ),
         ) {
             // строка во всю высоту кнопки: иначе содержимое стояло выше середины
             Row(
                 Modifier.heightIn(min = 52.dp)
-                    .then(if (passed == null) Modifier else Modifier.passedLine(passed))
+                    .then(if (passed == null) Modifier else Modifier.passedLine(if (focused || pressed) AppColors.Text else rest, passed))
                     .padding(horizontal = 26.dp, vertical = 12.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
@@ -725,17 +735,18 @@ fun SkipButton(
  * Полоска по низу кнопки «Пропустить»: выезжает от левого края и доходит до правого — тогда кнопка
  * исчезает сама, и опенинг идёт дальше. Рисуется внутри кнопки: снаружи она не росла вместе с ней в
  * фокусе и не доставала до краёв. Доля читается при рисовании — без пересборки экрана.
+ * Фон кнопки [color] и полоска не лежат друг на друге: иначе по нижнему краю, где пиксели закрашены
+ * частично, из-под красного проступал белый (просьба с приставки).
  */
-private fun Modifier.passedLine(passed: () -> Float) = drawWithContent {
+private fun Modifier.passedLine(color: Color, passed: () -> Float) = drawWithContent {
+    val corner = CornerRadius(12.dp.toPx())
+    val top = size.height - 4.dp.toPx()
+    val end = size.width * passed().coerceIn(0f, 1f)
+    // запас за краем кнопки: граница областей не проходит по самому краю
+    val out = 4.dp.toPx()
+    clipRect(-out, top, end, size.height + out, ClipOp.Difference) { drawRoundRect(color, cornerRadius = corner) }
+    if (end > 0f) clipRect(-out, top, end, size.height + out) { drawRoundRect(AppColors.Brand, cornerRadius = corner) }
     drawContent()
-    val part = passed().coerceIn(0f, 1f)
-    if (part <= 0f) return@drawWithContent
-    val h = 4.dp.toPx()
-    val r = 12.dp.toPx()
-    // та же скруглённая форма, что у кнопки: полоска не выступает за углы
-    clipPath(Path().apply { addRoundRect(RoundRect(0f, 0f, size.width, size.height, CornerRadius(r))) }) {
-        drawRect(AppColors.Brand, topLeft = Offset(0f, size.height - h), size = Size(size.width * part, h))
-    }
 }
 
 // ---------- «Следующий эпизод» (макет 12, справа) ----------

@@ -113,6 +113,9 @@ class PlayerOverVideoTest {
             assertTrue("полоска не касается низа (фокус: $focused)", line.size > 60)
             // у самого низа край скруглён на 12 dp; полоска начинается там же, где кнопка
             assertTrue("полоска начинается не от края", line.first() - button(half, bottom - 1).first() <= 3)
+            // у самого края кнопки пиксели закрашены частично: из-под полоски не проступает её белый фон
+            val edge = line.drop(8).dropLast(8).flatMap { x -> (bottom - 3..minOf(bottom + 2, half.height - 1)).map { half[x, it].green } }.max()
+            assertTrue("под полоской видна сама кнопка (фокус: $focused): $edge", edge < 0.25f)
             val top = button(half, bottom - 7).filter { red(half[it, bottom - 7]) }
             assertTrue("половина отсчёта — половина кнопки: ${top.last()} из $left..$right", abs(top.last() - (left + right) / 2) <= 4)
             passed.value = 1f
