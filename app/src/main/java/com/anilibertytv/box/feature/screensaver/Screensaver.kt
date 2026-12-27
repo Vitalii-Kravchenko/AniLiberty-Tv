@@ -39,6 +39,7 @@ import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshots.Snapshot
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -61,6 +62,7 @@ import androidx.compose.ui.unit.sp
 import androidx.tv.material3.Text
 import coil3.compose.AsyncImage
 import coil3.compose.LocalPlatformContext
+import coil3.PlatformContext
 import coil3.imageLoader
 import coil3.request.ImageRequest
 import coil3.request.SuccessResult
@@ -80,6 +82,7 @@ import com.anilibertytv.shared.screensaver.SaverFrame
 import com.anilibertytv.shared.screensaver.SaverItem
 import com.anilibertytv.shared.screensaver.SaverPlan
 import com.anilibertytv.shared.screensaver.SaverSource
+import kotlinx.coroutines.awaitCancellation
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.withTimeoutOrNull
 import java.time.LocalDateTime
@@ -92,6 +95,15 @@ enum class SaverKey { Open, Exit }
 fun saverKey(isOk: Boolean, style: ScreensaverStyle): SaverKey =
     if (isOk && style != ScreensaverStyle.Wall) SaverKey.Open else SaverKey.Exit
 
+/** Сами заставки, без «По очереди» и «Выключена»: их перебирают и «По очереди», и просмотр из настроек. */
+val SaverStyles = listOf(ScreensaverStyle.Posters, ScreensaverStyle.Wall, ScreensaverStyle.Frames)
+
+/** Просмотр из настроек: заставка слева или справа от [this]. */
+fun ScreensaverStyle.beside(step: Int): ScreensaverStyle = SaverStyles[Math.floorMod(SaverStyles.indexOf(this) + step, SaverStyles.size)]
+
+/** «По очереди»: чья сейчас очередь. Общая на процесс — следующий показ начинается со следующего стиля. */
+private var turn = -1
+
 /** Номер показанного кадра: его читает тот, кто открывает аниме по OK. */
 @Stable
 class SaverState(start: Int = 0, ready: Boolean = false) {
@@ -100,6 +112,15 @@ class SaverState(start: Int = 0, ready: Boolean = false) {
     var ready by mutableStateOf(ready)
     /** Сдвиг часов и текста (OLED): меняется при каждой смене кадра. */
     var shift by mutableStateOf(0 to 0)
+    /** Стиль на экране: у «По очереди» он меняется, а новый появляется, когда его картинка загружена. */
+    var shown by mutableStateOf<ScreensaverStyle?>(null)
+
+    /** Новый показ — с начала. */
+    fun reset() {
+        index = 0
+        ready = false
+        shown = null
+    }
 }
 
 /** Кадры «Кадров без спойлеров»: по одному на аниме, с кадром из 1-й или просмотренной серии. */
@@ -108,8 +129,8 @@ fun frameSlides(items: List<SaverItem>): List<Pair<SaverItem, SaverFrame>> =
 
 /** Аниме, которое сейчас на экране (для OK); у «Стены» его нет, у часов без картинки — тоже. */
 fun SaverState.current(style: ScreensaverStyle, items: List<SaverItem>): SaverItem? = when {
-    !ready || style == ScreensaverStyle.Wall || style == ScreensaverStyle.Off -> null
-    style == ScreensaverStyle.Frames -> frameSlides(items).takeIf { it.isNotEmpty() }?.let { it[index % it.size].first }
+    !ready || (shown ?: style) == ScreensaverStyle.Wall || style == ScreensaverStyle.Off -> null
+    (shown ?: style) == ScreensaverStyle.Frames -> frameSlides(items).takeIf { it.isNotEmpty() }?.let { it[index % it.size].first }
         ?: items.getOrNull(index % items.size.coerceAtLeast(1))
     else -> items.getOrNull(index % items.size.coerceAtLeast(1))
 }
@@ -117,7 +138,7 @@ fun SaverState.current(style: ScreensaverStyle, items: List<SaverItem>): SaverIt
 /**
  * Заставка телевизора (макет 34): «Постеры», «Стена постеров» или «Кадры без спойлеров».
  * Пульт обрабатывает вызывающий ([saverKey]); здесь только картинка, смена и часы.
- * [ticking] = false — без таймеров (скриншот-тесты).
+ * [ticking] = false — без таймеров (скриншот-тесты). [hint] — своя подсказка внизу (просмотр из настроек).
  */
 @Composable
 fun Screensaver(
@@ -127,70 +148,106 @@ fun Screensaver(
     state: SaverState = remember { SaverState() },
     clock: () -> LocalDateTime = LocalDateTime::now,
     ticking: Boolean = true,
+    hint: String? = null,
 ) {
     val mode = LocalAnimationMode.current
     val slides = remember(items) { frameSlides(items) }
-    // «Кадры» без единого безопасного кадра — показываем постеры
-    val shown = when {
-        style == ScreensaverStyle.Frames && slides.isEmpty() -> ScreensaverStyle.Posters
-        style == ScreensaverStyle.Off -> ScreensaverStyle.Posters
-        else -> style
-    }
-    val count = if (shown == ScreensaverStyle.Frames) slides.size else items.size
     val context = LocalPlatformContext.current
-    if (ticking && count > 0 && shown != ScreensaverStyle.Wall) {
-        LaunchedEffect(items, shown, mode) {
+    if (ticking && items.isNotEmpty()) {
+        LaunchedEffect(items, style, mode) {
             val step = if (mode == AnimationMode.Off) SaverPlan.SWITCH_STILL_MS else SaverPlan.SWITCH_MS
-            // показываем только то, чья картинка уже загружена и декодирована: без сети кадр пропускаем,
-            // а не оставляем вместо него чёрный экран. В памяти не больше двух: текущая и следующая
-            suspend fun nextLoaded(from: Int): Int? = (from until from + count).firstOrNull { i ->
-                val url = if (shown == ScreensaverStyle.Frames) slides[i % count].second.url else items[i % count].poster
-                url != null && withTimeoutOrNull(LoadTimeoutMs) {
-                    context.imageLoader.execute(ImageRequest.Builder(context).data(url).build()) is SuccessResult
-                } == true
+            if (style != ScreensaverStyle.Rotate) {
+                state.show(wanted(style, slides), items, slides, step, null, context)
+                return@LaunchedEffect
             }
-            while (!state.ready) {
-                val first = nextLoaded(state.index)
-                if (first != null) {
-                    state.index = first
-                    state.ready = true
-                } else {
-                    // ни одной картинки: часы; сеть вернётся — картинки появятся сами
-                    delay(step)
-                    state.shift = SaverPlan.oledShift()
-                }
-            }
+            // «Кадров» нет ни одного — в очереди два стиля
+            val queue = SaverStyles.filter { wanted(it, slides) == it }
+            if (state.shown == null) turn++
             while (true) {
-                val shownAt = SystemClock.elapsedRealtime()
-                val next = nextLoaded(state.index + 1)
-                delay(step - (SystemClock.elapsedRealtime() - shownAt))
-                if (next != null) state.index = next
-                state.shift = SaverPlan.oledShift()
+                state.show(queue[Math.floorMod(turn, queue.size)], items, slides, step, SaverPlan.STYLE_MS, context)
+                turn++
             }
         }
     }
-    val waiting = ticking && !state.ready && shown != ScreensaverStyle.Wall
+    val shown = state.shown ?: wanted(style, slides)
+    val waiting = ticking && (state.shown == null || !state.ready && shown != ScreensaverStyle.Wall)
     val now = rememberClock(clock, ticking)
     Box(modifier.fillMaxSize().background(AppColors.Bg)) {
-        // часы → первая картинка плавно, как и смена картинок
-        Slides(items.isEmpty() || waiting, mode) { clockOnly ->
+        // часы → первая картинка и стиль → стиль плавно, как и смена картинок
+        Slides(shown.takeUnless { items.isEmpty() || waiting }, mode) { layer ->
+            // уходящий стиль остаётся на своей картинке: номер уже относится к новому
+            val own = remember { intArrayOf(state.index) }
+            if (layer == shown && !waiting) own[0] = state.index
+            val index = own[0]
             Box(Modifier.fillMaxSize()) {
                 when {
-                    clockOnly || items.isEmpty() -> ClockOnly(now, state)
-                    shown == ScreensaverStyle.Wall -> PosterWall(items, now, state, ticking)
-                    shown == ScreensaverStyle.Frames -> {
-                        val (item, frame) = slides[state.index % slides.size]
+                    layer == null || items.isEmpty() || layer == ScreensaverStyle.Frames && slides.isEmpty() -> ClockOnly(now, state, hint)
+                    layer == ScreensaverStyle.Wall -> PosterWall(items, now, state, ticking, hint)
+                    layer == ScreensaverStyle.Frames -> {
+                        val (item, frame) = slides[index % slides.size]
                         Slides(item to frame, mode) { (i, f) -> FrameSlide(i, f, mode, state) }
-                        Chrome(now, state, hint = R.string.saver_hint_open, dots = slides.size)
+                        Chrome(now, state, hint, dots = slides.size, index)
                     }
                     else -> {
-                        val item = items[state.index % items.size]
-                        Slides(item, mode) { PosterSlide(it, mode, state) }
-                        Chrome(now, state, hint = R.string.saver_hint_open, dots = items.size)
+                        Slides(items[index % items.size], mode) { PosterSlide(it, mode, state) }
+                        Chrome(now, state, hint, dots = items.size, index)
                     }
                 }
             }
         }
+    }
+}
+
+/** Что показать вместо [style]: «Кадры» без единого безопасного кадра и «Выключена» — «Постеры». */
+private fun wanted(style: ScreensaverStyle, slides: List<Pair<SaverItem, SaverFrame>>): ScreensaverStyle = when (style) {
+    ScreensaverStyle.Wall -> style
+    ScreensaverStyle.Frames -> if (slides.isEmpty()) ScreensaverStyle.Posters else style
+    else -> ScreensaverStyle.Posters
+}
+
+/**
+ * Показывать стиль [to]: [forMs] миллисекунд или пока не отменят. Прежний стиль остаётся на экране, пока не
+ * загружена первая картинка нового, иначе между ними мелькнули бы часы.
+ */
+private suspend fun SaverState.show(
+    to: ScreensaverStyle, items: List<SaverItem>, slides: List<Pair<SaverItem, SaverFrame>>,
+    step: Long, forMs: Long?, context: PlatformContext,
+) {
+    if (to == ScreensaverStyle.Wall) {
+        shown = to
+        if (forMs == null) awaitCancellation()
+        delay(forMs)
+        return
+    }
+    val count = if (to == ScreensaverStyle.Frames) slides.size else items.size
+    // показываем только то, чья картинка уже загружена и декодирована: без сети кадр пропускаем,
+    // а не оставляем вместо него чёрный экран. В памяти не больше двух: текущая и следующая
+    suspend fun nextLoaded(from: Int): Int? = (from until from + count).firstOrNull { i ->
+        val url = if (to == ScreensaverStyle.Frames) slides[i % count].second.url else items[i % count].poster
+        url != null && withTimeoutOrNull(LoadTimeoutMs) {
+            context.imageLoader.execute(ImageRequest.Builder(context).data(url).build()) is SuccessResult
+        } == true
+    }
+    var left = forMs?.let { it / step } ?: Long.MAX_VALUE
+    if (shown != to || !ready) {
+        var first = if (shown == null || shown == to) nextLoaded(index) else withTimeoutOrNull(StyleTimeoutMs) { nextLoaded(index + 1) }
+        while (first == null) {
+            // ни одной картинки: часы; сеть вернётся — картинки появятся сами
+            Snapshot.withMutableSnapshot { ready = false; shown = to }
+            delay(step)
+            shift = SaverPlan.oledShift()
+            if (--left <= 0) return
+            first = nextLoaded(index)
+        }
+        Snapshot.withMutableSnapshot { index = first; shown = to; ready = true }
+    }
+    while (true) {
+        val shownAt = SystemClock.elapsedRealtime()
+        val next = if (left > 1) nextLoaded(index + 1) else null
+        delay(step - (SystemClock.elapsedRealtime() - shownAt))
+        if (--left <= 0) return
+        if (next != null) index = next
+        shift = SaverPlan.oledShift()
     }
 }
 
@@ -232,6 +289,9 @@ private fun dpText(size: Dp): TextStyle = with(LocalDensity.current) {
 /** Дольше картинку не ждём: берём следующее аниме. */
 private const val LoadTimeoutMs = 10_000L
 
+/** Столько прежний стиль ждёт картинку нового; дольше — часы. */
+private const val StyleTimeoutMs = 2_000L
+
 /** Отступ от края: безопасная зона 48 dp + запас под сдвиг OLED (до 24 dp). */
 private val EdgeH = 72.dp
 private val EdgeV = 51.dp
@@ -251,9 +311,12 @@ private fun shiftOf(state: SaverState): Pair<State<Dp>, State<Dp>> {
 private fun Modifier.shifted(shift: Pair<State<Dp>, State<Dp>>): Modifier =
     offset { IntOffset(shift.first.value.roundToPx(), shift.second.value.roundToPx()) }
 
+/** Подсказка просмотра — светлая: по ней выбирают, а на «Стене» она лежит на постерах. */
+private fun hintColor(preview: String?) = if (preview != null) Color.White.copy(alpha = 0.92f) else AppColors.Faint
+
 /** Логотип слева, часы справа, подсказка и точки внизу. */
 @Composable
-private fun Chrome(now: LocalDateTime, state: SaverState, hint: Int, dots: Int) {
+private fun Chrome(now: LocalDateTime, state: SaverState, hint: String?, dots: Int, index: Int) {
     val shift = shiftOf(state)
     Box(Modifier.fillMaxSize().padding(horizontal = EdgeH, vertical = EdgeV).shifted(shift)) {
         Row(Modifier.align(Alignment.TopStart), verticalAlignment = Alignment.CenterVertically) {
@@ -265,8 +328,8 @@ private fun Chrome(now: LocalDateTime, state: SaverState, hint: Int, dots: Int) 
             Text(now.format(TimeFmt), style = dpText(40.dp), maxLines = 1)
             Text(now.format(DateFmt), style = AppType.Caption, color = Color.White.copy(alpha = 0.8f), maxLines = 1)
         }
-        Text(stringResource(hint), style = AppType.Caption, color = AppColors.Faint, maxLines = 1, modifier = Modifier.align(Alignment.BottomStart))
-        if (dots > 1) Dots(dots, state.index, Modifier.align(Alignment.BottomEnd))
+        Text(hint ?: stringResource(R.string.saver_hint_open), style = AppType.Caption, color = hintColor(hint), maxLines = 1, modifier = Modifier.align(Alignment.BottomStart))
+        if (dots > 1) Dots(dots, index, Modifier.align(Alignment.BottomEnd))
     }
 }
 
@@ -457,7 +520,7 @@ private fun FrameSlide(item: SaverItem, frame: SaverFrame, mode: AnimationMode, 
  * за 2 с, между переездами кадры не рисуются (§10.1). «Упрощённые» и «Выключены» — без движения.
  */
 @Composable
-private fun PosterWall(items: List<SaverItem>, now: LocalDateTime, state: SaverState, ticking: Boolean) {
+private fun PosterWall(items: List<SaverItem>, now: LocalDateTime, state: SaverState, ticking: Boolean, hint: String?) {
     val mode = LocalAnimationMode.current
     val context = LocalPlatformContext.current
     val density = LocalDensity.current
@@ -511,7 +574,7 @@ private fun PosterWall(items: List<SaverItem>, now: LocalDateTime, state: SaverS
         Box(Modifier.fillMaxSize().background(Brush.radialGradient(listOf(Color.Black.copy(alpha = 0.78f), Color.Black.copy(alpha = 0.15f)))))
         CenterClock(now, state)
         Text(
-            stringResource(R.string.saver_hint_exit), style = AppType.Caption, color = AppColors.Faint, maxLines = 1,
+            hint ?: stringResource(R.string.saver_hint_exit), style = AppType.Caption, color = hintColor(hint), maxLines = 1,
             modifier = Modifier.align(Alignment.BottomStart).padding(horizontal = EdgeH, vertical = EdgeV),
         )
     }
@@ -530,11 +593,11 @@ private fun CenterClock(now: LocalDateTime, state: SaverState) {
 
 /** Ни сети, ни кэша: только логотип и часы, они тоже двигаются. */
 @Composable
-private fun ClockOnly(now: LocalDateTime, state: SaverState) {
+private fun ClockOnly(now: LocalDateTime, state: SaverState, hint: String?) {
     Box(Modifier.fillMaxSize()) {
         CenterClock(now, state)
         Text(
-            stringResource(R.string.saver_hint_exit), style = AppType.Caption, color = AppColors.Faint, maxLines = 1,
+            hint ?: stringResource(R.string.saver_hint_exit), style = AppType.Caption, color = hintColor(hint), maxLines = 1,
             modifier = Modifier.align(Alignment.BottomStart).padding(horizontal = EdgeH, vertical = EdgeV),
         )
     }

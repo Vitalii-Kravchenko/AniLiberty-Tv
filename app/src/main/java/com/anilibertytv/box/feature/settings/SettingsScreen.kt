@@ -123,6 +123,7 @@ enum class SettingsSection(@StringRes val title: Int, val icon: ImageVector) {
 @Composable
 fun SettingsScreen(
     onOverscan: () -> Unit = {},
+    onSaverPreview: () -> Unit = {},
     onTeam: () -> Unit = {},
     onLogin: () -> Unit = {},
     onDownloads: () -> Unit = {},
@@ -163,6 +164,7 @@ fun SettingsScreen(
         onChannel = { m.setChannel(it) },
         overscan = overscan,
         onOverscan = onOverscan,
+        onSaverPreview = onSaverPreview,
         onTeam = onTeam,
         animations = animations,
         onAnimations = root::setAnimations,
@@ -209,6 +211,7 @@ fun SettingsContent(
     initial: SettingsSection = SettingsSection.entries.first(),
     overscan: Overscan = Overscan.None,
     onOverscan: () -> Unit = {},
+    onSaverPreview: () -> Unit = {},
     onTeam: () -> Unit = {},
     animations: AnimationSettings = AnimationSettings(),
     onAnimations: (AnimationMode?) -> Unit = {},
@@ -289,7 +292,7 @@ fun SettingsContent(
             } else if (section == SettingsSection.Ads) {
                 AdsPane(account, accountActions, onLogin)
             } else if (section == SettingsSection.Interface) {
-                InterfacePane(overscan, onOverscan, animations, onAnimations, watchNext, onWatchNext, tvChannel, onTvChannel, prefs, prefsActions)
+                InterfacePane(overscan, onOverscan, onSaverPreview, animations, onAnimations, watchNext, onWatchNext, tvChannel, onTvChannel, prefs, prefsActions)
             } else if (section == SettingsSection.Player) {
                 PlayerPane(prefs, prefsActions)
             } else if (section == SettingsSection.Skips) {
@@ -416,6 +419,7 @@ private fun SectionItem(s: SettingsSection, selected: Boolean, dot: Boolean, mod
 private fun InterfacePane(
     overscan: Overscan,
     onOverscan: () -> Unit,
+    onSaverPreview: () -> Unit,
     animations: AnimationSettings,
     onAnimations: (AnimationMode?) -> Unit,
     watchNext: Boolean?,
@@ -452,6 +456,7 @@ private fun InterfacePane(
         InputRows(prefs, onKeyboard = { sheet = "keyboard" }, onVoice = { sheet = "voice" })
         PauseSaverRow(prefs, prefsActions)
         ScreensaverRow(prefs) { sheet = "saver" }
+        SettingsRow(stringResource(R.string.pref_saver_preview), stringResource(R.string.pref_saver_preview_text), RowTrailing.None, onSaverPreview)
         // только где есть системный ряд Watch Next (§1.6 п.3)
         if (watchNext != null) {
             SettingsRow(

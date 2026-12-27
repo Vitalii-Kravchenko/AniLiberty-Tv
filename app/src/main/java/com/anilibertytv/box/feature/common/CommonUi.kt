@@ -11,6 +11,7 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import com.anilibertytv.box.core.designsystem.edgeKeys
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
@@ -248,6 +249,8 @@ fun SideSheet(
     footer: (@Composable () -> Unit)? = null,
     content: @Composable androidx.compose.foundation.layout.ColumnScope.() -> Unit,
 ) {
+    // под последней строкой бывает пояснение: с крупным текстом оно за краем, а встать на него нельзя
+    val scroll = androidx.compose.foundation.rememberScrollState()
     AppDialog(onDismissRequest = onClose) {
         Box(Modifier.fillMaxSize().background(AppColors.Bg.copy(alpha = 0.6f)), contentAlignment = Alignment.CenterEnd) {
             Column(
@@ -266,7 +269,8 @@ fun SideSheet(
                 Column(
                     Modifier
                         .weight(1f, fill = false)
-                        .verticalScroll(androidx.compose.foundation.rememberScrollState())
+                        .edgeKeys(scroll)
+                        .verticalScroll(scroll)
                         .followFocus()
                         // запас для увеличения элемента в фокусе
                         .padding(vertical = 6.dp, horizontal = 4.dp),

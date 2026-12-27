@@ -5,6 +5,7 @@ import coil3.imageLoader
 import com.anilibertytv.box.core.account.SessionRepository
 import com.anilibertytv.box.core.data.DiskCache
 import com.anilibertytv.box.core.database.ProgressRepository
+import com.anilibertytv.box.core.datastore.ScreensaverStyle
 import com.anilibertytv.box.core.util.isOnline
 import com.anilibertytv.box.feature.home.HomeSnapshot
 import com.anilibertytv.box.feature.home.HomeViewModel
@@ -28,6 +29,9 @@ import kotlinx.serialization.builtins.ListSerializer
 import java.time.LocalDate
 import javax.inject.Inject
 import javax.inject.Singleton
+
+/** Нужны ли стилю кадры серий: за ними идёт отдельный запрос. */
+val ScreensaverStyle.needsFrames: Boolean get() = this == ScreensaverStyle.Frames || this == ScreensaverStyle.Rotate
 
 /**
  * Что показывает заставка телевизора (макет 34). Данные — не чаще раза в час (§10.1: заставка

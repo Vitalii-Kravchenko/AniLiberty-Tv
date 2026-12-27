@@ -41,6 +41,11 @@ class RootViewModel @Inject constructor(
         viewModelScope.launch { prefs.setWatchNext(on) }
     }
 
+    /** OK в просмотре заставок — выбрать показанную. */
+    fun setScreensaver(v: com.anilibertytv.box.core.datastore.ScreensaverStyle) {
+        viewModelScope.launch { prefs.setScreensaver(v) }
+    }
+
     /** Канал «AniLiberty: новые серии» (§6.6): null — на устройстве нет TvProvider, строки нет. */
     val tvChannel: StateFlow<Boolean?> = if (!channel.supported) kotlinx.coroutines.flow.MutableStateFlow(null)
     else prefs.tvChannel.stateIn(viewModelScope, SharingStarted.Eagerly, true)

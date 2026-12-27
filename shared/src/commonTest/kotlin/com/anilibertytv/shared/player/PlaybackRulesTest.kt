@@ -66,6 +66,19 @@ class PlaybackRulesTest {
         assertEquals(Start.FromBeginning, PlaybackRules.start(1300, 1420, ending = credits))
     }
 
+    /** Эндинг не отмечен: досмотрена там, где титры обычно начинаются. Отмечен или неизвестен — как раньше. */
+    @Test
+    fun watchedWithoutMarks() {
+        val none = SkipRangeDto()
+        for ((dur, from) in listOf(300 to 270, 1000 to 900, 1420 to 1321, 2700 to 2511, 5400 to 5130)) {
+            assertEquals(false, PlaybackRules.isWatched(from - 1, dur, none), "$dur")
+            assertTrue(PlaybackRules.isWatched(from, dur, none), "$dur")
+        }
+        assertEquals(false, PlaybackRules.isWatched(1325, 1420), "отметок не знаем")
+        assertEquals(false, PlaybackRules.isWatched(1325, 1420, SkipRangeDto(993, 1082)), "после титров сцена")
+        assertEquals(false, PlaybackRules.isWatched(1325, 1420, SkipRangeDto(1330, 1420)), "титры ещё не пошли")
+    }
+
     /** Опечатки в отметках, как они есть на сайте. */
     @Test
     fun marksAreCleaned() {

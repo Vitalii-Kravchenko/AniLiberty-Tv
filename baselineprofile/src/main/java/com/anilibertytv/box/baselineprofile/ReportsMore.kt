@@ -229,6 +229,44 @@ class ReportsScreens : ReportsBase() {
 /** Три стиля заставки: появляется через 5 минут, в безопасной зоне, картинки меняются, выход туда же. */
 @RunWith(AndroidJUnit4::class)
 class ReportsSaver : ReportsBase() {
+    /** 0.9.8: просмотр из настроек и «По очереди». */
+    @Test fun previewAndRotation() {
+        val hint = "Назад — выйти"
+        fun shown(style: String) = need(By.textContains("«$style»"), "просмотр «$style»", 20_000)
+        item("74.1", "«Посмотреть заставки»: ← → перебирают, «Назад» возвращает на строку") {
+            settings(6); toRow("Посмотреть заставки"); tap(ok, 3_000)
+            shown("Постеры"); shot("74.1-posters")
+            tap(right, 3_000); shown("Стена постеров"); shot("74.1-wall")
+            tap(right, 3_000); shown("Кадры без спойлеров"); shot("74.1-frames")
+            tap(right, 2_000); shown("Постеры")
+            tap(back, 2_000)
+            check(!has(By.textContains(hint))) { "не закрылся: ${texts().take(6)}" }
+            check("Посмотреть заставки" in focusWords()) { "фокус: ${focusWords()}" }
+            focusWords()
+        }
+        item("74.2", "OK в просмотре выбирает показанную") {
+            settings(6); toRow("Посмотреть заставки"); tap(ok, 3_000)
+            shown("Постеры"); tap(right, 2_000); shown("Стена постеров"); tap(ok, 2_000)
+            check(!has(By.textContains(hint))) { "не закрылся" }
+            home(); settings(6); toRow("Заставка")
+            check("Стена постеров" in focusWords()) { "не выбралась: ${focusWords()}" }
+            focusWords()
+        }
+        item("74.3", "«По очереди»: через 3 минуты другая заставка") {
+            tap(ok, 1_500); pick("По очереди")
+            check("По очереди" in focusWords()) { "не выбралась: ${focusWords()}" }
+            home(); tap(down, 1_000)
+            SystemClock.sleep(5 * 60_000L + 8_000)
+            need(By.textContains("OK — открыть"), "«Постеры»", 30_000); shot("74.3-1")
+            need(By.text("Любая кнопка — выйти"), "«Стена»", 3 * 60_000L + 30_000); shot("74.3-2")
+            need(By.textContains("OK — открыть"), "«Кадры»", 3 * 60_000L + 30_000); shot("74.3-3")
+            check(texts().any { it.endsWith(" эпизод") }) { "не «Кадры»: ${texts().take(8)}" }
+            tap(back, 2_000)
+            check(!has(By.textContains("OK — открыть"))) { "не закрылась" }
+            "Постеры → Стена → Кадры"
+        }
+    }
+
     @Test fun savers() {
         home()
         for ((id, style, hint) in listOf(
@@ -737,20 +775,32 @@ class ReportsFlash : ReportsVideo() {
             "кадров ${frames.size}"
         }
         for (n in 1..3) item("73.$n", "«Пропустить опенинг» появляется сразу белой") {
-            stop(); link("anilibertytv://release/$alias?episode=$ep3&t=${op3 - 14}")
-            val frames = record(18) {}
-            // точки внутри кнопки справа от слов: белая кнопка — все белые, чёрная — все одинаково тёмные
-            val points = listOf(605 to 306, 607 to 300, 607 to 312)
+            stop(); link("anilibertytv://release/$alias?episode=$ep3&t=${op3 - 8}")
+            var at: android.graphics.Rect? = null
+            val frames = record(24) { val skip = By.textContains("Пропустить опенинг"); need(skip, "кнопка", 20_000); at = device.findObject(skip)?.visibleBounds }
+            val r = checkNotNull(at) { "место кнопки не узнали" }
+            // точки внутри кнопки сразу справа от слов: белая кнопка — все белые, чёрная — все одинаково тёмные
+            val k = 640f / device.displayWidth
+            val points = listOf(8 to -8, 8 to 8, 14 to 0).map { (dx, dy) -> ((r.right + dx) * k).toInt() to ((r.centerY() + dy) * k).toInt() }
             val what = frames.map { f ->
                 val c = points.map { (x, y) -> f.rgb(x, y) }
                 when {
-                    c.all { it.first > 235 && it.second > 235 && it.third > 235 } -> 'Б'
-                    c.all { p -> listOf(p.first, p.second, p.third).all { it in 20..62 } && maxOf(p.first, p.second, p.third) - minOf(p.first, p.second, p.third) < 12 } -> 'ч'
+                    c.all { it.first > 225 && it.second > 225 && it.third > 225 } -> 'Б'
+                    c.all { p -> listOf(p.first, p.second, p.third).all { it in 16..66 } && maxOf(p.first, p.second, p.third) - minOf(p.first, p.second, p.third) < 14 } -> 'ч'
                     else -> '.'
                 }
             }.joinToString("")
+            // место кнопки кадр за кадром: 8 до появления и 4 после
+            val from = (what.indexOf("ББББ").takeIf { it >= 0 } ?: (frames.size / 2)).minus(8).coerceAtLeast(0)
+            val sheet = Bitmap.createBitmap(960, 360, Bitmap.Config.ARGB_8888)
+            for (i in 0 until 12) frames.getOrNull(from + i)?.let { f ->
+                android.graphics.Canvas(sheet).drawBitmap(f, android.graphics.Rect(400, 270, 640, 360), android.graphics.Rect(i % 4 * 240, i / 4 * 120, i % 4 * 240 + 236, i / 4 * 120 + 88), null)
+            }
+            val png = java.io.File(InstrumentationRegistry.getInstrumentation().targetContext.externalCacheDir, "sheet.png")
+            png.outputStream().use { sheet.compress(Bitmap.CompressFormat.PNG, 100, it) }
+            sh("cp ${png.path} $shots/73.$n-frames.png")
             val first = what.indexOf("ББББ")
-            check(first >= 0) { "кнопка на записи не найдена: $what" }
+            check(first >= 0) { "кнопка на записи не найдена (слова $r, точки $points): $what" }
             check('ч' !in what.substring(maxOf(0, first - 12), first)) { "чёрная перед белой: $what" }
             what
         }

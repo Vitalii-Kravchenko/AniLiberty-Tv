@@ -42,6 +42,9 @@ object SaverPlan {
     const val SWITCH_MS = 15_000L
     const val SWITCH_STILL_MS = 30_000L
 
+    /** «По очереди»: сколько держится один стиль. */
+    const val STYLE_MS = 3 * 60_000L
+
     /** Через сколько бездействия включается заставка внутри приложения. */
     const val IDLE_MS = 5 * 60_000L
 

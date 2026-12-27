@@ -346,6 +346,21 @@ class AppSettingsTest {
         assertEquals(ScreensaverStyle.Wall, f.state.ui.screensaver)
     }
 
+    /** Крупный текст: список стилей длиннее экрана, но до команды adb под ним пульт доходит. */
+    @Test fun screensaverStyleFont130() {
+        settings(SettingsSection.Interface, fontScale = 1.3f)
+        compose.onNode(hasText("Заставка") and hasClickAction()).requestFocus()
+        compose.waitForIdle()
+        key(Key.DirectionCenter)
+        repeat(4) { key(Key.DirectionDown) }
+        shot("settings-screensaver-font130-last")
+        repeat(4) { key(Key.DirectionDown) }
+        shot("settings-screensaver-font130-note")
+        val note = compose.onNode(hasText("adb shell settings put secure screensaver_components", substring = true))
+        val full = note.fetchSemanticsNode().size.height
+        assertEquals(full.toFloat(), note.fetchSemanticsNode().boundsInRoot.height, 2f)
+    }
+
     @Config(qualifiers = "ru-w960dp-h540dp-land-television-tvdpi")
     @Test fun interface720p() {
         settings(SettingsSection.Interface)

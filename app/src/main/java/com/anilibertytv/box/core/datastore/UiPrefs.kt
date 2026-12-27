@@ -96,6 +96,7 @@ enum class ScreensaverStyle(@StringRes val label: Int, @StringRes val text: Int)
     Posters(R.string.saver_posters, R.string.saver_posters_text),
     Wall(R.string.saver_wall, R.string.saver_wall_text),
     Frames(R.string.saver_frames, R.string.saver_frames_text),
+    Rotate(R.string.saver_rotate, R.string.saver_rotate_text),
     Off(R.string.saver_off, R.string.saver_off_text),
 }
 

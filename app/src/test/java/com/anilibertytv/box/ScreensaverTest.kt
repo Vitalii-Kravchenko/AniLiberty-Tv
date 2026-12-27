@@ -34,7 +34,9 @@ import com.anilibertytv.box.core.datastore.ScreensaverStyle
 import com.anilibertytv.box.core.designsystem.AniLibertyTheme
 import com.anilibertytv.box.feature.screensaver.SaverKey
 import com.anilibertytv.box.feature.screensaver.SaverState
+import com.anilibertytv.box.feature.screensaver.SaverStyles
 import com.anilibertytv.box.feature.screensaver.Screensaver
+import com.anilibertytv.box.feature.screensaver.beside
 import com.anilibertytv.box.feature.screensaver.current
 import com.anilibertytv.box.feature.screensaver.saverKey
 import com.anilibertytv.shared.screensaver.SaverFrame
@@ -212,6 +214,78 @@ class ScreensaverTest {
         compose.onNodeWithText("23:41").assertExists()
         compose.onNodeWithText("Голубая шкатулка 2").assertDoesNotExist()
         compose.onRoot().captureChecked("build/outputs/roborazzi/saver-no-pictures.png")
+    }
+
+    /** Прокрутить время, пока не наступит [until]; возвращает, сколько прошло. */
+    private fun run(maxMs: Long, until: () -> Boolean): Long {
+        var ms = 0L
+        while (!until() && ms < maxMs) { compose.mainClock.advanceTimeBy(250); ms += 250; Thread.sleep(1) }
+        return ms
+    }
+
+    /** «По очереди»: три стиля по кругу через 3 минуты, следующий показ начинается со следующего. */
+    @Test fun rotation() {
+        val state = SaverState()
+        compose.mainClock.autoAdvance = false
+        var on by mutableStateOf(true)
+        compose.setContent { AniLibertyTheme { if (on) Screensaver(ScreensaverStyle.Rotate, items, state = state, clock = clock) } }
+        run(20_000) { state.shown != null }
+        val seen = mutableListOf(state.shown)
+        repeat(3) {
+            val was = state.shown
+            val ms = run(400_000) { state.shown != was }
+            assertTrue("$was держался ${ms / 1000} с", ms in 170_000..200_000)
+            // стиль появляется только с загруженной картинкой: часов между ними нет
+            assertTrue("${state.shown} без картинки", state.ready || state.shown == ScreensaverStyle.Wall)
+            seen += state.shown
+        }
+        assertEquals(seen.first(), seen.last())
+        assertEquals(ScreensaverStyle.entries.take(3).toSet(), seen.toSet())
+        for (i in 0..2) assertEquals(seen[i]!!.beside(1), seen[i + 1])
+        // OK: у «Стены» выход, у остальных — показанное аниме
+        val open = state.current(ScreensaverStyle.Rotate, items)
+        assertEquals(state.shown == ScreensaverStyle.Wall, open == null)
+        on = false; Snapshot.sendApplyNotifications(); compose.mainClock.advanceTimeBy(100)
+        val last = state.shown!!
+        state.reset(); on = true; Snapshot.sendApplyNotifications()
+        run(20_000) { state.shown != null }
+        assertEquals(last.beside(1), state.shown)
+    }
+
+    /** «По очереди» без единого безопасного кадра: только «Постеры» и «Стена», без повторов. */
+    @Test fun rotationWithoutFrames() {
+        val state = SaverState()
+        val list = items.map { it.copy(frames = emptyList()) }
+        compose.mainClock.autoAdvance = false
+        compose.setContent { AniLibertyTheme { Screensaver(ScreensaverStyle.Rotate, list, state = state, clock = clock) } }
+        run(20_000) { state.shown != null }
+        val seen = mutableListOf(state.shown)
+        repeat(2) { val was = state.shown; run(400_000) { state.shown != was }; seen += state.shown }
+        assertEquals(setOf(ScreensaverStyle.Posters, ScreensaverStyle.Wall), seen.toSet())
+        assertEquals(seen[0], seen[2])
+    }
+
+    /** Просмотр из настроек: своя подсказка на каждом стиле, стиль меняется сразу и без часов между ними. */
+    @Test fun preview() {
+        val state = SaverState()
+        var style by mutableStateOf(ScreensaverStyle.Posters)
+        compose.mainClock.autoAdvance = false
+        compose.setContent {
+            val d = LocalDensity.current
+            CompositionLocalProvider(LocalDensity provides Density(d.density, 1.3f)) {
+                AniLibertyTheme { Screensaver(style, items, state = state, clock = clock, hint = "«${style.name}» · ← → — другая · OK — выбрать · Назад — выйти") }
+            }
+        }
+        for (s in SaverStyles + ScreensaverStyle.Posters) {
+            style = s; Snapshot.sendApplyNotifications()
+            assertTrue("$s", run(5_000) { state.shown == s } < 1_000)
+            assertTrue("$s без картинки", state.ready || s == ScreensaverStyle.Wall)
+            compose.mainClock.advanceTimeBy(1_600)
+            compose.onNodeWithText("«${s.name}»", substring = true).assertExists()
+            compose.onNodeWithText("OK — открыть", substring = true).assertDoesNotExist()
+            compose.onRoot().captureChecked("build/outputs/roborazzi/saver-preview-${s.name.lowercase()}.png")
+        }
+        assertEquals(ScreensaverStyle.Frames, ScreensaverStyle.Posters.beside(-1))
     }
 
     @Test fun keys() {

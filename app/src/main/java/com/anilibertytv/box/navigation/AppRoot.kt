@@ -20,6 +20,9 @@ import com.anilibertytv.box.feature.report.LocalReportProblem
 import com.anilibertytv.box.feature.report.ReportDialog
 import com.anilibertytv.box.feature.report.ReportViewModel
 import com.anilibertytv.box.feature.screensaver.SaverState
+import com.anilibertytv.box.feature.screensaver.SaverStyles
+import com.anilibertytv.box.feature.screensaver.beside
+import com.anilibertytv.box.feature.screensaver.needsFrames
 import com.anilibertytv.box.feature.screensaver.Screensaver
 import com.anilibertytv.box.feature.screensaver.ScreensaverViewModel
 import com.anilibertytv.box.feature.screensaver.current
@@ -72,6 +75,7 @@ import androidx.compose.ui.platform.LocalWindowInfo
 import androidx.compose.runtime.withFrameNanos
 import androidx.navigation.NavController
 import androidx.navigation.toRoute
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.unit.DpSize
@@ -242,10 +246,19 @@ fun AppRoot(
     var saverOn by remember { mutableStateOf(false) }
     var swallowUp by remember { mutableStateOf(false) }
     val saverState = remember { SaverState() }
+    // просмотр из настроек: какая заставка показана; null — включилась сама
+    var saverPreview by remember { mutableStateOf<ScreensaverStyle?>(null) }
     val saverItems by saverVm.items.collectAsStateWithLifecycle()
     val keys = remember { MutableSharedFlow<Unit>(extraBufferCapacity = 1) }
     val lifecycle = LocalLifecycleOwner.current.lifecycle
     val idleWatch = saverStyle != ScreensaverStyle.Off && !fullScreen && !splashing && !calibrating
+    val currentStyle by rememberUpdatedState(saverStyle)
+    val openSaverPreview = {
+        saverPreview = saverStyle.takeIf { it in SaverStyles } ?: SaverStyles.first()
+        saverVm.load(frames = true)
+        saverState.reset()
+        saverOn = true
+    }
     LaunchedEffect(idleWatch) {
         if (!idleWatch) {
             saverOn = false
@@ -254,10 +267,11 @@ fun AppRoot(
         // таймер начинается заново с каждой кнопкой (без опроса); в фоне заставку не включаем
         keys.onStart { emit(Unit) }.collectLatest {
             delay(SaverPlan.IDLE_MS)
-            if (lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED)) {
-                saverVm.load(saverStyle)
-                saverState.index = 0
-                saverState.ready = false
+            // уже открыта (просмотр из настроек) — остаётся, как есть
+            if (!saverOn && lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED)) {
+                saverPreview = null
+                saverVm.load(currentStyle.needsFrames)
+                saverState.reset()
                 saverOn = true
             }
         }
@@ -276,12 +290,23 @@ fun AppRoot(
                 // заставка: OK открывает показанное аниме, любая другая кнопка — выход туда, где были;
                 // нажатие целиком (и отпускание) экрану под ней не достаётся
                 saverOn -> {
-                    if (e.type == KeyEventType.KeyDown) {
-                        val ok = e.key == Key.DirectionCenter || e.key == Key.Enter || e.key == Key.NumPadEnter
+                    val preview = saverPreview
+                    val ok = e.key == Key.DirectionCenter || e.key == Key.Enter || e.key == Key.NumPadEnter
+                    if (e.type != KeyEventType.KeyDown) Unit
+                    else if (preview != null && (e.key == Key.DirectionLeft || e.key == Key.DirectionRight)) {
+                        if (e.nativeKeyEvent.repeatCount == 0) saverPreview = preview.beside(if (e.key == Key.DirectionLeft) -1 else 1)
+                    } else if (preview != null) {
+                        // удержанное OK, которым просмотр открыли, ничего не выбирает
+                        if (e.nativeKeyEvent.repeatCount == 0) {
+                            if (ok) root.setScreensaver(preview)
+                            saverOn = false
+                            swallowUp = true
+                        }
+                    } else {
                         val item = saverState.current(saverStyle, saverItems)
                         saverOn = false
                         swallowUp = true
-                        if (saverKey(ok, saverStyle) == SaverKey.Open && item != null) nav.navigate(ReleaseRoute(item.alias))
+                        if (saverKey(ok, saverState.shown ?: saverStyle) == SaverKey.Open && item != null) nav.navigate(ReleaseRoute(item.alias))
                     }
                     true
                 }
@@ -450,10 +475,10 @@ fun AppRoot(
                         onOpenFranchise = { nav.navigate(FranchiseRoute(it)) },
                     )
                 }
-                screen<SettingsRoute>(nav) { SettingsScreen(onOverscan = { calibrating = true }, onTeam = { nav.navigate(TeamRoute) }, onLogin = { nav.navigate(LoginRoute) }, onDownloads = { nav.navigate(DownloadsRoute) }) }
+                screen<SettingsRoute>(nav) { SettingsScreen(onOverscan = { calibrating = true }, onSaverPreview = openSaverPreview, onTeam = { nav.navigate(TeamRoute) }, onLogin = { nav.navigate(LoginRoute) }, onDownloads = { nav.navigate(DownloadsRoute) }) }
                 screen<StorageSettingsRoute>(nav) {
                     SettingsScreen(
-                        onOverscan = { calibrating = true }, onTeam = { nav.navigate(TeamRoute) }, onLogin = { nav.navigate(LoginRoute) },
+                        onOverscan = { calibrating = true }, onSaverPreview = openSaverPreview, onTeam = { nav.navigate(TeamRoute) }, onLogin = { nav.navigate(LoginRoute) },
                         onDownloads = { nav.navigate(DownloadsRoute) { launchSingleTop = true } }, section = SettingsSection.Storage,
                     )
                 }
@@ -534,7 +559,10 @@ fun AppRoot(
             modifier = Modifier.align(Alignment.BottomEnd),
         )
         AnimatedVisibility(saverOn, enter = fadeIn(tween(600)), exit = fadeOut(tween(250))) {
-            Screensaver(saverStyle, saverItems, state = saverState)
+            Screensaver(
+                saverPreview ?: saverStyle, saverItems, state = saverState,
+                hint = saverPreview?.let { stringResource(R.string.saver_hint_preview, stringResource(it.label)) },
+            )
         }
         if (splashing) {
             SplashOverlay(ready = homeReady, target = railLogo, onFinished = { splashing = false }, onIntroDone = { splashIntro = false })

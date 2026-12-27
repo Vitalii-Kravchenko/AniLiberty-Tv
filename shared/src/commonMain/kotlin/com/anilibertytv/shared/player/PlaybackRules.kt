@@ -11,6 +11,17 @@ object PlaybackRules {
     /** С этой доли длительности эпизод считается просмотренным. */
     const val WATCHED_FRACTION = 0.95
 
+    /**
+     * То же, если эндинг на сайте не отмечен (это 78 % серий): столько проходит до него в среднем. Посчитано по
+     * 5 тысячам отмеченных серий: у обычной (18–30 мин) титры начинаются на 93 %, с 95 % почти в половине серий они
+     * уже шли полминуты и дольше, а серия ещё числилась непросмотренной. У коротких титры раньше, у фильмов — позже.
+     */
+    private fun unmarkedFraction(durationSec: Int): Double = when {
+        durationSec < 18 * 60 -> 0.90
+        durationSec < 60 * 60 -> 0.93
+        else -> WATCHED_FRACTION
+    }
+
     /** Карточка «Следующий эпизод» без отсчёта появляется за столько секунд до конца, если эндинга нет. */
     const val NEXT_CARD_BEFORE_END_SEC = 20
 
@@ -30,9 +41,10 @@ object PlaybackRules {
     /**
      * Досмотрено: 95% или пошли последние титры. С одними 95% серия оставалась непросмотренной, если
      * следующая включилась сама: карточка появляется на титрах, а это обычно 91–94%.
+     * [ending] null — отметок не знаем (в записи прогресса их нет), пустой — на сайте не отмечен: [unmarkedFraction].
      */
     fun isWatched(positionSec: Int, durationSec: Int, ending: SkipRangeDto? = null): Boolean =
-        durationSec > 0 && (positionSec >= durationSec * WATCHED_FRACTION || lastCredits(durationSec, ending)?.let { positionSec >= it } == true)
+        durationSec > 0 && (positionSec >= durationSec * (if (ending != null && ending.start == null) unmarkedFraction(durationSec) else WATCHED_FRACTION) || lastCredits(durationSec, ending)?.let { positionSec >= it } == true)
 
     /** Начало эндинга, после которого смотреть уже нечего; null — его нет или дальше ещё сцена. */
     private fun lastCredits(durationSec: Int, ending: SkipRangeDto?): Int? =

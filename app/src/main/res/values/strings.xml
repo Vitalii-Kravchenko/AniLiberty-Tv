@@ -837,6 +837,11 @@
     <string name="saver_wall_text">Ряды постеров медленно плывут, по центру часы</string>
     <string name="saver_frames">Кадры без спойлеров</string>
     <string name="saver_frames_text">Кадры только из 1-й серии и тех, что уже посмотрели</string>
+    <string name="saver_rotate">По очереди</string>
+    <string name="saver_rotate_text">Все три по кругу: каждые 3&#160;минуты — другая</string>
+    <string name="pref_saver_preview">Посмотреть заставки</string>
+    <string name="pref_saver_preview_text">Как выглядит каждая — ждать 5 минут не нужно</string>
+    <string name="saver_hint_preview">«%1$s» · ←/→ — другая · OK — выбрать · Назад — выйти</string>
     <string name="saver_off">Выключена</string>
     <string name="saver_off_text">Внутри приложения заставки не будет, дальше — системная</string>
     <string name="saver_hint_open">OK — открыть · любая кнопка — выйти</string>

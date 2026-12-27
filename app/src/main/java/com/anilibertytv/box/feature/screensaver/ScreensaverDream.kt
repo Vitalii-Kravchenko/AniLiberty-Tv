@@ -66,7 +66,7 @@ class ScreensaverDream : DreamService(), LifecycleOwner, SavedStateRegistryOwner
         scope.launch {
             val s = prefs.ui.first().screensaver.takeIf { it != ScreensaverStyle.Off } ?: ScreensaverStyle.Posters
             style.value = s
-            items.value = runCatching { repo.items(frames = s == ScreensaverStyle.Frames) }.getOrDefault(emptyList())
+            items.value = runCatching { repo.items(frames = s.needsFrames) }.getOrDefault(emptyList())
         }
         val view = ComposeView(this).apply {
             setViewTreeLifecycleOwner(this@ScreensaverDream)
@@ -104,7 +104,7 @@ class ScreensaverDream : DreamService(), LifecycleOwner, SavedStateRegistryOwner
         if (event.action == KeyEvent.ACTION_DOWN) {
             val ok = event.keyCode == KeyEvent.KEYCODE_DPAD_CENTER || event.keyCode == KeyEvent.KEYCODE_ENTER || event.keyCode == KeyEvent.KEYCODE_NUMPAD_ENTER
             val item = state.current(style.value, items.value)
-            if (saverKey(ok, style.value) == SaverKey.Open && item != null) {
+            if (saverKey(ok, state.shown ?: style.value) == SaverKey.Open && item != null) {
                 runCatching {
                     startActivity(
                         Intent(Intent.ACTION_VIEW, "anilibertytv://release/${Uri.encode(item.alias)}".toUri(), this, MainActivity::class.java)
