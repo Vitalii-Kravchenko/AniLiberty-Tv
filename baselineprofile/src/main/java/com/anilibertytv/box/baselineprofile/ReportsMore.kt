@@ -44,7 +44,7 @@ class ReportsScreens : ReportsBase() {
             fun watch(where: String, open: () -> Unit) {
                 open()
                 repeat(20) { if (railIsOpen()) seen += where; SystemClock.sleep(60) }
-                need(By.text("В коллекцию"), where); SystemClock.sleep(1_000)
+                need(By.desc("В коллекцию"), where); SystemClock.sleep(1_000)
             }
             scope.open(Section.Catalog); tap(right, 1_500)
             repeat(3) { n -> watch("каталог, карточка ${n + 1}") { tap(ok, 0) }; tap(back, 2_500); tap(right, 700) }
@@ -68,8 +68,8 @@ class ReportsScreens : ReportsBase() {
                 "жанры" to { scope.open(Section.Genres); repeat(3) { tap(down) }; repeat(2) { tap(right) } },
                 "настройки" to { settings(6); repeat(4) { tap(down) } },
                 "поиск" to { scope.open(Section.Search); repeat(8) { tap(right) } },
-                "аниме, низ страницы" to { link("anilibertytv://release/${args.getString("season")}"); need(By.text("В коллекцию"), "релиз"); SystemClock.sleep(2_000); repeat(9) { tap(down) }; tap(right) },
-                "серии" to { link("anilibertytv://release/${args.getString("alias")}"); need(By.text("В коллекцию"), "релиз"); SystemClock.sleep(1_500); tap(right); tap(ok, 1_500); repeat(3) { tap(down) }; tap(right) },
+                "аниме, низ страницы" to { link("anilibertytv://release/${args.getString("season")}"); need(By.desc("В коллекцию"), "релиз"); SystemClock.sleep(2_000); repeat(9) { tap(down) }; tap(right) },
+                "серии" to { link("anilibertytv://release/${args.getString("alias")}"); need(By.desc("В коллекцию"), "релиз"); SystemClock.sleep(1_500); tap(right); tap(ok, 1_500); repeat(3) { tap(down) }; tap(right) },
             )
             for ((name, go) in places) {
                 home(); go()
@@ -187,7 +187,7 @@ class ReportsScreens : ReportsBase() {
                     val now = sh("getprop persist.sys.timezone").trim()
                     check(now == id) { "часовой пояс не меняется: $now" }
                     home(); link("anilibertytv://release/${args.getString("fresh")}")
-                    need(By.text("В коллекцию"), "релиз"); SystemClock.sleep(1_500)
+                    need(By.desc("В коллекцию"), "релиз"); SystemClock.sleep(1_500)
                     tap(right); tap(ok, 1_500)
                     need(By.text(Pattern.compile("Сначала (первые|новые)")), "список серий")
                     // на кнопке — порядок, который сейчас: свежая серия должна быть первой
@@ -312,7 +312,7 @@ abstract class ReportsDiskBase : ReportsVideo() {
     /** Страница аниме, фокус на карточке серии [n]. */
     protected fun card(alias: String, n: String) {
         link("anilibertytv://release/$alias")
-        need(By.text("В коллекцию"), "страница аниме", 40_000); SystemClock.sleep(2_000)
+        need(By.desc("В коллекцию"), "страница аниме", 40_000); SystemClock.sleep(2_000)
         for (i in 0..12) { if ("Эпизод " in focusWords()) break; tap(down, 500) }
         for (i in 0..14) {
             val now = Regex("Эпизод (\\d+)").find(focusWords())?.groupValues?.get(1)?.toInt() ?: error("не на серии: ${focusWords()}")
@@ -490,7 +490,7 @@ class ReportsDisk : ReportsDiskBase() {
             val got = await(60_000, "загрузка после снятия лимита") { it.startsWith("загрузка") && have(it, alias, "3") > 2 }
             fun gone() = traces().lastOrNull { it.startsWith("ушли из плеера") }
             check(gone() == null) { "уже ушли из плеера: ${gone()}" }
-            for (n in 1..3) { if (has(By.text("В коллекцию")) || has(Section.Home.ready)) break; tap(back, 1_500) }
+            for (n in 1..3) { if (has(By.desc("В коллекцию")) || has(Section.Home.ready)) break; tap(back, 1_500) }
             val until = SystemClock.elapsedRealtime() + 15_000
             while (gone() == null && SystemClock.elapsedRealtime() < until) SystemClock.sleep(500)
             val left = checkNotNull(gone()) { "уборки не было: ${last()}" }
@@ -618,7 +618,7 @@ class ReportsNetwork : ReportsDiskBase() {
                 host("unblock")
                 // сеть не трогаем и ничего не нажимаем: система ещё помнит прежний адрес, а попытки всё реже
                 val t = SystemClock.elapsedRealtime()
-                need(By.text("В коллекцию"), "страница аниме сама", 400_000)
+                need(By.desc("В коллекцию"), "страница аниме сама", 400_000)
                 shot("57.1-back")
                 "страница открылась сама через ${(SystemClock.elapsedRealtime() - t) / 1000} с, фокус: ${focusOnScreen("после ошибки").take(40)}"
             } finally { host("unblock") }
@@ -775,9 +775,13 @@ class ReportsFlash : ReportsVideo() {
             "кадров ${frames.size}"
         }
         for (n in 1..3) item("73.$n", "«Пропустить опенинг» появляется сразу белой") {
-            stop(); link("anilibertytv://release/$alias?episode=$ep3&t=${op3 - 8}")
+            // запись замедляет эмулятор: сперва дожидаемся, пока серия пойдёт, и только потом записываем
+            stop(); link("anilibertytv://release/$alias?episode=$ep3&t=${op3 - 20}")
+            val until = SystemClock.elapsedRealtime() + 60_000
+            while ("PLAYING" !in player()) { check(SystemClock.elapsedRealtime() < until) { "серия не пошла: ${player()}" }; SystemClock.sleep(300) }
+            SystemClock.sleep(9_000)
             var at: android.graphics.Rect? = null
-            val frames = record(24) { val skip = By.textContains("Пропустить опенинг"); need(skip, "кнопка", 20_000); at = device.findObject(skip)?.visibleBounds }
+            val frames = record(40) { val skip = By.textContains("Пропустить опенинг"); need(skip, "кнопка", 36_000); at = device.findObject(skip)?.visibleBounds }
             val r = checkNotNull(at) { "место кнопки не узнали" }
             // точки внутри кнопки сразу справа от слов: белая кнопка — все белые, чёрная — все одинаково тёмные
             val k = 640f / device.displayWidth
@@ -908,8 +912,8 @@ class ReportsFresh : ReportsVideo() {
             tap(back, 1_500); repeat(30) { tap(right, 150) }
             val at = awaitProgress(from + 250, 60_000)
             // «Назад»: управление гаснет → страница этого аниме → главная приложения
-            for (n in 1..3) { if (has(By.text("В коллекцию"))) break; tap(back, 2_500) }
-            need(By.text("В коллекцию"), "страница аниме после плеера с карточки")
+            for (n in 1..3) { if (has(By.desc("В коллекцию"))) break; tap(back, 2_500) }
+            need(By.desc("В коллекцию"), "страница аниме после плеера с карточки")
             check(!railIsOpen() && ("Продолжить" in focusWords() || "Смотреть" in focusWords())) { "фокус на странице аниме: ${focusWords()}" }
             shot("51.2-release")
             tap(back, 2_500); need(Section.Home.ready, "главная после страницы аниме", 40_000); shot("51.2-home")
@@ -944,9 +948,9 @@ class ReportsFresh : ReportsVideo() {
             repeat(10) { tap(down, 900) }
             tap(right, 1_000); SystemClock.sleep(2_000)
             val card = focusOnScreen("каталог"); val was = focusWords()
-            tap(ok, 4_000); need(By.text("В коллекцию"), "страница аниме")
+            tap(ok, 4_000); need(By.desc("В коллекцию"), "страница аниме")
             closedBySystem()
-            need(By.text("В коллекцию"), "страница аниме после закрытия", 40_000)
+            need(By.desc("В коллекцию"), "страница аниме после закрытия", 40_000)
             tap(back, 0); need(Section.Catalog.ready, "каталог", 40_000)
             val until = SystemClock.elapsedRealtime() + 20_000
             while (focusWords() != was && SystemClock.elapsedRealtime() < until) SystemClock.sleep(500)
@@ -968,7 +972,7 @@ class ReportsFresh : ReportsVideo() {
         }
         item("52.1", "«Все эпизоды»: посмотрели серию из нижнего ряда и вернулись — фокус на ней же") {
             stop(); link("anilibertytv://release/tsuki-ga-michibiku-isekai-douchuu")
-            need(By.text("В коллекцию"), "страница аниме"); SystemClock.sleep(2_000)
+            need(By.desc("В коллекцию"), "страница аниме"); SystemClock.sleep(2_000)
             need(By.desc("Эпизоды"), "кнопка со списком серий", 10_000)
             check(goTo(device.findObject(By.desc("Эпизоды")).visibleBounds)) { "не дошли до «Эпизоды», фокус: ${focusWords()}" }
             tap(ok, 2_500)
@@ -996,8 +1000,8 @@ class ReportsFresh : ReportsVideo() {
                 tap(ok, ms); tap(ok, 4_000)
                 // второе OK могло прийтись уже на «Смотреть» открытой страницы — тогда сначала выходим из плеера
                 // (первый «Назад» там бывает прячет панель или вопрос «Продолжить с …»)
-                for (n in 1..5) { if (has(By.text("В коллекцию"))) break; tap(back, 2_500) }
-                need(By.text("В коллекцию"), "страница аниме, $ms мс")
+                for (n in 1..5) { if (has(By.desc("В коллекцию"))) break; tap(back, 2_500) }
+                need(By.desc("В коллекцию"), "страница аниме, $ms мс")
                 tap(back, 3_500)
                 check(has(Section.Catalog.ready)) { "$ms мс: после одного «Назад» не каталог: ${texts().take(8)}" }
                 check(focusWords() == card) { "$ms мс: фокус ${focusWords()}, был $card" }
@@ -1011,7 +1015,7 @@ class ReportsFresh : ReportsVideo() {
             val seen = mutableListOf<String>()
             repeat(8) { n ->
                 tap(ok, 0)
-                need(By.text("В коллекцию"), "аниме ${n + 1}", 20_000)
+                need(By.desc("В коллекцию"), "аниме ${n + 1}", 20_000)
                 seen += texts().filter { it.length > 3 }.take(9).joinToString(" / ") // теги, название и под ним: одних тегов мало, год и сезон совпадают
                 tap(back, 0); need(Section.Catalog.ready, "каталог ${n + 1}")
                 val until = SystemClock.elapsedRealtime() + 5_000
@@ -1292,7 +1296,7 @@ class ReportsThumbs : ReportsVideo() {
         item("61.4", "После перемоток серия идёт") { "${awaitProgress(position(), 30_000)} с" }
         item("61.5", "Сколько это стоило: кадров, времени, трафика, памяти") {
             // итог пишется, когда плеер закрывают
-            for (n in 1..3) { if (has(By.text("В коллекцию"))) break; tap(back, 2_500) }
+            for (n in 1..3) { if (has(By.desc("В коллекцию"))) break; tap(back, 2_500) }
             SystemClock.sleep(2_000)
             checkNotNull(sh("logcat -d -v raw -s AppLog:I").lines().lastOrNull { "миниатюры:" in it }) { "итога в журнале нет" }
         }
@@ -1432,7 +1436,7 @@ class ReportsUpgrade : ReportsDiskBase() {
             SystemClock.sleep(11 * 60_000L)
             val p = position()
             check(p > 700) { "за 11 минут серия дошла только до $p с" }
-            repeat(3) { if (!has(By.text("В коллекцию"))) tap(back, 2_000) }
+            repeat(3) { if (!has(By.desc("В коллекцию"))) tap(back, 2_000) }
             val got = server.until("time $ep3", "прогресс в аккаунте") { it != "none" }
             home()
             val disk = onDisk("48.2a-storage")
@@ -1517,7 +1521,7 @@ class ReportsUpgrade : ReportsDiskBase() {
 /** 0.9.0: «Продолжить просмотр» на главной — короткое OK включает серию, долгое открывает страницу аниме. */
 @RunWith(AndroidJUnit4::class)
 class ReportsHold : ReportsVideo() {
-    private val page = By.text("В коллекцию")
+    private val page = By.desc("В коллекцию")
 
     /** Держать кнопку и посмотреть, что на экране, пока она ещё нажата. */
     private fun holdAndLook(code: Int, ms: Long): Boolean {
@@ -1826,7 +1830,7 @@ class ReportsDownload : ReportsDiskBase() {
         item("63.10", "Без интернета: страница аниме открывается с описанием, сериями и картинками") {
             if (!cut) offline()
             stop(); link("anilibertytv://release/$alias")
-            need(By.text("В коллекцию"), "страница", 40_000); SystemClock.sleep(3_000)
+            need(By.desc("В коллекцию"), "страница", 40_000); SystemClock.sleep(3_000)
             shot("63.10-page")
             val t = texts()
             check(t.any { it.length > 80 }) { "нет описания: $t" }

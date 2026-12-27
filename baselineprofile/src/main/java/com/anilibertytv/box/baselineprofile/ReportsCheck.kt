@@ -301,7 +301,7 @@ class ReportsOffline : ReportsBase() {
         SystemClock.sleep(2_000)
         val release = "anilibertytv://release/${args.getString("alias")}"
         link(release)
-        need(By.text("В коллекцию"), "релиз")
+        need(By.desc("В коллекцию"), "релиз")
         SystemClock.sleep(4_000)
 
         item("40.1b", "Назад на заставке выходит из приложения") {
@@ -325,7 +325,7 @@ class ReportsOffline : ReportsBase() {
         SystemClock.sleep(8_000)
         item("47.8a", "Без сети открывается уже открывавшийся релиз") {
             stop(); link(release)
-            need(By.text("В коллекцию"), "релиз", 30_000)
+            need(By.desc("В коллекцию"), "релиз", 30_000)
             SystemClock.sleep(3_000)
             shot("47.8a-release")
             check(has(By.textContains("Нет соединения"))) { "нет плашки: ${texts().take(12)}" }
@@ -343,12 +343,12 @@ class ReportsOffline : ReportsBase() {
                 need(playerError, "ошибка после «Повторить»", 60_000)
             }
             tap(back, 2_000)
-            need(By.text("В коллекцию"), "релиз после плеера", 10_000)
+            need(By.desc("В коллекцию"), "релиз после плеера", 10_000)
             "3 раза «Повторить», фокус на месте, «Назад» выходит"
         }
         item("47.11", "Без сети «Эпизоды» открываются из сохранённой страницы") {
             stop(); link(release)
-            need(By.text("В коллекцию"), "релиз", 30_000)
+            need(By.desc("В коллекцию"), "релиз", 30_000)
             SystemClock.sleep(2_000)
             need(By.desc("Эпизоды"), "кнопка со списком серий", 10_000)
             check(goTo(device.findObject(By.desc("Эпизоды")).visibleBounds)) { "не дошли до «Эпизоды», фокус: ${focusWords()}" }
@@ -359,7 +359,7 @@ class ReportsOffline : ReportsBase() {
             val where = focusOnScreen("список серий")
             check("эпизод" in where.lowercase()) { "фокус не на серии: $where" }
             tap(back, 2_000)
-            need(By.text("В коллекцию"), "релиз после списка", 10_000)
+            need(By.desc("В коллекцию"), "релиз после списка", 10_000)
             "список и плашка есть, $where"
         }
         item("47.8b", "Без сети открывается расписание") {
@@ -631,7 +631,7 @@ class ReportsPlayer : ReportsVideo() {
             check(news.size >= 10) { "карточек: ${news.size}" }
             device.pressHome(); SystemClock.sleep(2_000)
             link(linkOf(news.first()))
-            need(By.text("В коллекцию"), "страница аниме из канала")
+            need(By.desc("В коллекцию"), "страница аниме из канала")
             check("Смотреть" in focusWords() || "Продолжить" in focusWords() || "В избранное" in focusWords()) { "фокус: ${focusWords()}" }
             check(!railIsOpen()) { "раскрыто меню" }
             "карточек ${news.size}; фокус: ${focusWords()}; ${news.first().take(160)}"
@@ -645,9 +645,9 @@ class ReportsPlayer : ReportsVideo() {
             tap(ok, 6_000)
             val p = awaitProgress(0, 60_000)
             val now = texts().filter { it.length > 4 }.take(3)
-            for (n in 1..3) { tap(back, 2_500); if (has(By.text("В коллекцию")) || has(Section.Home.ready)) break }
-            check(has(By.text("В коллекцию")) || has(Section.Home.ready)) { "«Назад» никуда не привёл: ${texts().take(8)}" }
-            "следующая часть играет, $p с: $now; «Назад» → ${if (has(By.text("В коллекцию"))) "страница аниме" else "главная"}, фокус ${focusOnScreen("после «Назад»")}"
+            for (n in 1..3) { tap(back, 2_500); if (has(By.desc("В коллекцию")) || has(Section.Home.ready)) break }
+            check(has(By.desc("В коллекцию")) || has(Section.Home.ready)) { "«Назад» никуда не привёл: ${texts().take(8)}" }
+            "следующая часть играет, $p с: $now; «Назад» → ${if (has(By.desc("В коллекцию"))) "страница аниме" else "главная"}, фокус ${focusOnScreen("после «Назад»")}"
         }
         item("43.4b", "Посмотрели аниме из середины «Продолжить просмотр» — фокус на нём же, теперь первом") {
             home(); tap(down, 1_500)
@@ -657,7 +657,7 @@ class ReportsPlayer : ReportsVideo() {
             val chosen = title(focusRect())
             check(chosen != first && focusRect() != firstAt) { "в ряду одна карточка: $first" }
             tap(ok, 6_000)
-            if (has(By.text("В коллекцию"))) tap(ok, 6_000)
+            if (has(By.desc("В коллекцию"))) tap(ok, 6_000)
             awaitProgress(0, 40_000); SystemClock.sleep(20_000)
             for (n in 1..5) { tap(back, 2_500); if (has(Section.Home.ready)) break }
             need(Section.Home.ready, "главная"); SystemClock.sleep(2_500)
@@ -694,7 +694,7 @@ class ReportsNav : ReportsBase() {
             scope.open(Section.Catalog)
             tap(right, 1_000); repeat(3) { tap(down) }; repeat(2) { tap(right) }
             val before = focusWords(); val at = focusRect()
-            tap(ok, 1_000); need(By.text("В коллекцию"), "релиз")
+            tap(ok, 1_000); need(By.desc("В коллекцию"), "релиз")
             tap(back, 2_000); need(Section.Catalog.ready, "каталог")
             check(focusWords() == before && focusRect() == at) { "было $before $at, стало ${focusWords()} ${focusRect()}" }
             before
@@ -769,7 +769,7 @@ class ReportsNav : ReportsBase() {
         }
         item("43.1", "«Сезоны и части» и низ страницы: всё видно, фокус не пропадает") {
             link("anilibertytv://release/${args.getString("season")}")
-            need(By.text("В коллекцию"), "релиз"); SystemClock.sleep(3_000)
+            need(By.desc("В коллекцию"), "релиз"); SystemClock.sleep(3_000)
             val path = mutableListOf(focusOnScreen("верх"))
             var similar = false; var here = false
             for (n in 1..14) {
@@ -793,12 +793,12 @@ class ReportsNav : ReportsBase() {
             tap(right, 1_000)
             val to = focusWords()
             check(to != from) { "→ не ушёл с $from" }
-            tap(ok, 1_500); need(By.text("В коллекцию"), "другая часть"); SystemClock.sleep(2_000)
+            tap(ok, 1_500); need(By.desc("В коллекцию"), "другая часть"); SystemClock.sleep(2_000)
             "$title: $from → $to; открылось: ${texts().filter { "Девушка" in it }.take(2)}"
         }
         item("49.3", "Эпизоды без кадра: постер и номер") {
             link("anilibertytv://release/${args.getString("season")}")
-            need(By.text("В коллекцию"), "релиз"); SystemClock.sleep(2_000)
+            need(By.desc("В коллекцию"), "релиз"); SystemClock.sleep(2_000)
             tap(right); tap(ok, 1_000)
             need(By.text(Pattern.compile("Сначала (первые|новые)")), "список эпизодов")
             tap(down, 2_500)
@@ -813,10 +813,10 @@ class ReportsNav : ReportsBase() {
             val query = texts().take(3); val before = texts().size
             repeat(10) { if (focusRect().left < device.displayWidth / 2) tap(right, 500) }
             val card = focusWords()
-            tap(ok, 1_000); need(By.text("В коллекцию"), "релиз из поиска")
+            tap(ok, 1_000); need(By.desc("В коллекцию"), "релиз из поиска")
             scope.open(Section.Home)
             scope.open(Section.Search); SystemClock.sleep(1_500)
-            check(!has(By.text("В коллекцию"))) { "открылось аниме, а не поиск" }
+            check(!has(By.desc("В коллекцию"))) { "открылось аниме, а не поиск" }
             check(has(By.text("Результаты"))) { "нет результатов: ${texts().take(12)}" }
             "запрос $query, карточка $card, текстов $before → ${texts().size}"
         }
@@ -855,7 +855,7 @@ class ReportsNav : ReportsBase() {
             tap(ok, 100)
             var rail = false
             repeat(12) { if (railIsOpen()) rail = true; SystemClock.sleep(150) }
-            need(By.text("В коллекцию"), "аниме из заставки")
+            need(By.desc("В коллекцию"), "аниме из заставки")
             check(!rail) { "раскрывалось меню" }
             val now = texts()
             check(title.any { it in now }) { "открылось не то: было $title, стало ${now.take(6)}" }
@@ -890,7 +890,7 @@ class ReportsMemory : ReportsBase() {
             while (minutes() < 30) {
                 scope.open(Section.Catalog); tap(right, 1_000)
                 hold(down, 8_000); hold(up, 4_000)
-                tap(ok, 1_000); need(By.text("В коллекцию"), "релиз"); repeat(5) { tap(down) }
+                tap(ok, 1_000); need(By.desc("В коллекцию"), "релиз"); repeat(5) { tap(down) }
                 tap(back, 1_500); need(Section.Catalog.ready, "каталог")
                 scope.open(Section.Genres); tap(right, 2_000); tap(down); hold(down, 4_000)
                 scope.open(Section.Home); scope.browseHome(5)
@@ -918,7 +918,7 @@ class ReportsLook : ReportsBase() {
             home(); shot("01-home")
             tap(down, 2_500); tap(right, 2_500); shot("02-row")
             tap(down, 2_500); shot("03-row2")
-            tap(ok, 1_000); need(By.text("В коллекцию"), "релиз"); SystemClock.sleep(4_000); shot("04-release")
+            tap(ok, 1_000); need(By.desc("В коллекцию"), "релиз"); SystemClock.sleep(4_000); shot("04-release")
             repeat(3) { tap(down, 1_200) }; SystemClock.sleep(1_500); shot("05-release-episodes")
             tap(back, 2_000)
             scope.open(Section.Catalog); SystemClock.sleep(4_000); shot("06-catalog")

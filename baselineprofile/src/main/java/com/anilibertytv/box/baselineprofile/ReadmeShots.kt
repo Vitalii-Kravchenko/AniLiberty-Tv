@@ -37,7 +37,7 @@ class ReadmeShots : ReportsDiskBase() {
 
     private fun release(alias: String) {
         link("anilibertytv://release/$alias")
-        need(By.text("В коллекцию"), "страница аниме", 40_000); SystemClock.sleep(5_000)
+        need(By.desc("В коллекцию"), "страница аниме", 40_000); SystemClock.sleep(5_000)
     }
 
     /** Поставить серию на загрузку; место под серии занято — всё равно. */

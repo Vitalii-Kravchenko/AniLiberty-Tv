@@ -196,7 +196,7 @@ class ReportsAccount : ReportsVideo() {
             "не досмотрены: $half; просмотрены: $done; за неделю: $week; всё: $all"
         }
         item("54.1", "♥, коллекция и оценка на странице аниме доходят до сервера") {
-            link("anilibertytv://release/$season"); need(By.text("В коллекцию"), "страница аниме"); SystemClock.sleep(3_000)
+            link("anilibertytv://release/$season"); need(By.desc("В коллекцию"), "страница аниме"); SystemClock.sleep(3_000)
             val before = server.ask("marks $season")
             check(goTo(checkNotNull(top("В коллекцию")).visibleBounds)); tap(left, 700)
             check(Regex("[\\d\\s]+").matches(focusWords())) { "фокус не на ♥: ${focusWords()}" }
