@@ -66,6 +66,8 @@ object ButtonCenter {
     private fun texts(n: SemanticsNode): List<SemanticsNode> = n.children.flatMap { c ->
         when {
             c.config.getOrNull(SemanticsActions.OnClick) != null -> emptyList()
+            // слово, которому не хватило места (ButtonLine), не нарисовано
+            !c.layoutInfo.isPlaced -> emptyList()
             c.config.getOrNull(SemanticsProperties.Text) != null -> listOf(c)
             else -> texts(c)
         }

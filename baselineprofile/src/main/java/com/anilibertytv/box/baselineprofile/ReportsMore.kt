@@ -693,6 +693,70 @@ class ReportsSkip : ReportsVideo() {
     }
 }
 
+/** Запись экрана, разобранная по кадрам: главная при запуске с карточки ТВ и чёрная вспышка кнопки «Пропустить». */
+@RunWith(AndroidJUnit4::class)
+class ReportsFlash : ReportsVideo() {
+    /** Кадры записи, пока идёт [during]. */
+    private fun record(sec: Int, during: () -> Unit): List<Bitmap> {
+        val file = "/sdcard/Download/flash.mp4"
+        val rec = Thread { sh("screenrecord --size 1280x720 --time-limit $sec $file") }.apply { start() }
+        SystemClock.sleep(1_500)
+        during()
+        rec.join((sec + 10) * 1_000L)
+        SystemClock.sleep(1_000)
+        val r = android.media.MediaMetadataRetriever()
+        InstrumentationRegistry.getInstrumentation().uiAutomation.executeShellCommand("cat $file").use { fd ->
+            val copy = java.io.File(InstrumentationRegistry.getInstrumentation().targetContext.cacheDir, "flash.mp4")
+            android.os.ParcelFileDescriptor.AutoCloseInputStream(fd).use { i -> copy.outputStream().use { i.copyTo(it) } }
+            r.setDataSource(copy.path)
+        }
+        val n = r.extractMetadata(android.media.MediaMetadataRetriever.METADATA_KEY_VIDEO_FRAME_COUNT)!!.toInt()
+        // уменьшенные: сотня полных кадров не поместится в память
+        return (0 until n).mapNotNull { i -> r.getFrameAtIndex(i)?.let { b -> Bitmap.createScaledBitmap(b, 640, 360, false).also { if (it !== b) b.recycle() } } }.also { r.release() }
+    }
+
+    private fun Bitmap.rgb(x: Int, y: Int) = getPixel(x, y).let { Triple(it shr 16 and 255, it shr 8 and 255, it and 255) }
+
+    /** Красный значок вверху бокового меню. */
+    private fun railSeen(b: Bitmap): Boolean = (13..34 step 3).count { x -> b.rgb(x, 21).let { it.first > 170 && it.second < 90 && it.third < 90 } } >= 5
+
+    @Test fun flashes() {
+        val alias = checkNotNull(args.getString("alias")); val ep3 = checkNotNull(args.getString("ep3")); val op3 = checkNotNull(args.getString("op3")).toInt()
+        home()
+        item("72.0", "Значок меню на записи находится") {
+            val frames = record(6) { stop(); scope.startActivityAndWait() }
+            check(frames.any(::railSeen)) { "на главной значок не найден: ${frames.last().rgb(22, 21)}" }
+            "кадров ${frames.size}, с меню ${frames.count(::railSeen)}"
+        }
+        for (n in 1..3) item("72.$n", "Приложение закрыто, серия с карточки ТВ: главная не мелькает") {
+            stop(); SystemClock.sleep(800)
+            val frames = record(12) { link("anilibertytv://release/$alias?episode=$ep3&t=${300 + n * 60}&src=tvhome") }
+            shot("72.$n")
+            val bad = frames.indices.filter { railSeen(frames[it]) }
+            check(bad.isEmpty()) { "меню в кадрах $bad из ${frames.size}" }
+            "кадров ${frames.size}"
+        }
+        for (n in 1..3) item("73.$n", "«Пропустить опенинг» появляется сразу белой") {
+            stop(); link("anilibertytv://release/$alias?episode=$ep3&t=${op3 - 14}")
+            val frames = record(18) {}
+            // точки внутри кнопки справа от слов: белая кнопка — все белые, чёрная — все одинаково тёмные
+            val points = listOf(605 to 306, 607 to 300, 607 to 312)
+            val what = frames.map { f ->
+                val c = points.map { (x, y) -> f.rgb(x, y) }
+                when {
+                    c.all { it.first > 235 && it.second > 235 && it.third > 235 } -> 'Б'
+                    c.all { p -> listOf(p.first, p.second, p.third).all { it in 20..62 } && maxOf(p.first, p.second, p.third) - minOf(p.first, p.second, p.third) < 12 } -> 'ч'
+                    else -> '.'
+                }
+            }.joinToString("")
+            val first = what.indexOf("ББББ")
+            check(first >= 0) { "кнопка на записи не найдена: $what" }
+            check('ч' !in what.substring(maxOf(0, first - 12), first)) { "чёрная перед белой: $what" }
+            what
+        }
+    }
+}
+
 /** Новое в 0.8.18: серии без кадров, «Пропустить опенинг», «Мне повезёт», счётчик кадров, журнал. */
 @RunWith(AndroidJUnit4::class)
 class ReportsFresh : ReportsVideo() {

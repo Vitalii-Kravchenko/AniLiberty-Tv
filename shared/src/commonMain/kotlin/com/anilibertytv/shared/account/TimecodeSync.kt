@@ -72,12 +72,18 @@ object TimecodeMerge {
     fun merged(old: LocalTimecode?, new: LocalTimecode): LocalTimecode {
         if (old == null) return new
         val done = old.watched || PlaybackRules.isWatched(old.positionSec, old.durationSec)
-        if (differs(old, done, RemoteTimecode(new.episodeId, new.positionSec, new.watched))) return new
-        return new.copy(positionSec = old.positionSec, watched = old.watched, updatedAtMs = old.updatedAtMs)
+        if (differs(old, done, RemoteTimecode(new.episodeId, new.positionSec, new.watched))) {
+            // пересматривали, вышла следующая — серия снова досмотрена, а в аккаунте лежит место пересмотра
+            val rewatched = old.watched && !new.watched && samePlace(old.positionSec, new.positionSec)
+            if (!rewatched) return new.copy(again = !new.watched && new.positionSec > 0 && (done || old.again))
+        }
+        return new.copy(positionSec = old.positionSec, watched = old.watched, updatedAtMs = old.updatedAtMs, again = old.again)
     }
 
     private fun differs(local: LocalTimecode, localDone: Boolean, remote: RemoteTimecode): Boolean =
-        localDone != remote.watched || kotlin.math.abs(local.positionSec - remote.positionSec) > POSITION_SLACK_SEC
+        localDone != remote.watched || !samePlace(local.positionSec, remote.positionSec)
+
+    private fun samePlace(a: Int, b: Int) = kotlin.math.abs(a - b) <= POSITION_SLACK_SEC
 
     /** Разница меньше этой — та же точка (сервер сам пропускает частые повторы). */
     private const val POSITION_SLACK_SEC = 5

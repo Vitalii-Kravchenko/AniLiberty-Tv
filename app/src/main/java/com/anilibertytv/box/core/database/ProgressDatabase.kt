@@ -1,6 +1,7 @@
 package com.anilibertytv.box.core.database
 
 import android.content.Context
+import androidx.room.ColumnInfo
 import androidx.room.Dao
 import androidx.room.Database
 import androidx.room.Entity
@@ -52,16 +53,17 @@ data class TimecodeEntity(
     val updatedAt: Long,
     val nextEpisodeId: String?,
     val nextEpisodeNumber: String?,
+    @ColumnInfo(defaultValue = "0") val again: Boolean = false,
 ) {
     fun toModel() = LocalTimecode(
         episodeId, releaseId, releaseAlias, releaseName, poster, episodeNumber, episodeName, preview,
-        positionSec, durationSec, watched, updatedAt, nextEpisodeId, nextEpisodeNumber,
+        positionSec, durationSec, watched, updatedAt, nextEpisodeId, nextEpisodeNumber, again,
     )
 
     companion object {
         fun from(t: LocalTimecode, owner: Int) = TimecodeEntity(
             owner, t.episodeId, t.releaseId, t.releaseAlias, t.releaseName, t.poster, t.episodeNumber, t.episodeName,
-            t.preview, t.positionSec, t.durationSec, t.watched, t.updatedAtMs, t.nextEpisodeId, t.nextEpisodeNumber,
+            t.preview, t.positionSec, t.durationSec, t.watched, t.updatedAtMs, t.nextEpisodeId, t.nextEpisodeNumber, t.again,
         )
     }
 }
@@ -97,8 +99,8 @@ interface TimecodeDao {
     @Query("SELECT * FROM timecodes WHERE owner = :owner AND episodeId = :episodeId")
     suspend fun get(owner: Int, episodeId: String): TimecodeEntity?
 
-    /** Только следующая серия: место, которое в это время пишет плеер, не трогаем. */
-    @Query("UPDATE timecodes SET nextEpisodeId = :nextId, nextEpisodeNumber = :nextNumber WHERE owner = :owner AND episodeId = :episodeId")
+    /** Только следующая серия (пересмотр прежней — снова «досмотрена»): место, которое в это время пишет плеер, не трогаем. */
+    @Query("UPDATE timecodes SET nextEpisodeId = :nextId, nextEpisodeNumber = :nextNumber, watched = (watched OR again), again = 0 WHERE owner = :owner AND episodeId = :episodeId")
     suspend fun setNext(owner: Int, episodeId: String, nextId: String, nextNumber: String)
 
     @Query("DELETE FROM timecodes WHERE owner = :owner AND episodeId = :episodeId")
@@ -205,7 +207,7 @@ interface PendingDao {
     suspend fun deleteSent(owner: Int, ids: List<String>, sentAt: Long)
 }
 
-@Database(entities = [TimecodeEntity::class, PendingTimecodeEntity::class], version = 3, exportSchema = false)
+@Database(entities = [TimecodeEntity::class, PendingTimecodeEntity::class], version = 4, exportSchema = false)
 abstract class ProgressDatabase : RoomDatabase() {
     abstract fun timecodes(): TimecodeDao
     abstract fun pending(): PendingDao
@@ -252,9 +254,16 @@ abstract class ProgressDatabase : RoomDatabase() {
             }
         }
 
+        /** 0.9.8: серию смотрят заново ([LocalTimecode.again]). */
+        val MIGRATION_3_4 = object : Migration(3, 4) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL("ALTER TABLE `timecodes` ADD COLUMN `again` INTEGER NOT NULL DEFAULT 0")
+            }
+        }
+
         fun create(context: Context): ProgressDatabase =
             Room.databaseBuilder(context, ProgressDatabase::class.java, "progress.db")
-                .addMigrations(MIGRATION_1_2, MIGRATION_2_3)
+                .addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4)
                 .build()
     }
 }

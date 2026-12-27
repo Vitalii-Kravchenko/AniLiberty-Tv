@@ -112,6 +112,7 @@ fun CollectionButton(current: CollectionType?, onClick: () -> Unit, modifier: Mo
         onClick = onClick,
         icon = current?.icon ?: AppIcons.Bookmark,
         trailingIcon = AppIcons.ChevronDown,
+        shrink = true,
         modifier = modifier,
     )
 }

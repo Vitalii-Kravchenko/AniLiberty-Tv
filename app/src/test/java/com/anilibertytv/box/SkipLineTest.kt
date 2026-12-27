@@ -107,6 +107,46 @@ class SkipLineTest {
         assertEquals(bad.joinToString("\n"), 0, bad.size)
     }
 
+    /** Кнопка появилась сама: первым же видимым кадром — белая, без чёрной вспышки до прихода фокуса. */
+    private fun appears(segment: PlaybackRules.Segment) {
+        val on = mutableStateOf(false)
+        val gray = Color(0xFF808080)
+        compose.setContent {
+            AniLibertyTheme {
+                Box(Modifier.fillMaxSize().background(gray)) {
+                    Box(Modifier.size(1.dp).focusRequester(focus.play).focusable())
+                    if (on.value) SkipButton(segment, SkipMode.Manual, lifted = lifted.value, focus = focus, onSkip = {}, onHiddenKey = { false }, modifier = Modifier.align(Alignment.BottomEnd), passed = { 0f })
+                }
+            }
+        }
+        compose.waitForIdle()
+        compose.runOnUiThread { focus.play.requestFocus() }
+        compose.waitForIdle()
+        compose.mainClock.autoAdvance = false
+        on.value = true
+        val seen = (0 until 20).map { n ->
+            compose.mainClock.advanceTimeByFrame()
+            // как в плеере: фокус просят через кадр после появления
+            if (n == 3) compose.runOnUiThread { focus.skip.requestFocus() }
+            // справа от слов
+            compose.onRoot().captureToImage().toPixelMap()[1800, 930].let { (it.red * 255).toInt() }
+        }
+        println("$segment: $seen")
+        assertEquals("ни одного чёрного кадра: $seen", emptyList<Int>(), seen.filter { it < 120 })
+        assertEquals("стала белой: $seen", true, seen.last() > 240)
+    }
+
+    @Test fun openingAppearsWhite() = appears(PlaybackRules.Segment.Opening)
+    @Test fun endingAppearsWhite() = appears(PlaybackRules.Segment.Ending)
+
+    /** Фокус так и не пришёл (его держит другое окно) — кнопка всё равно видна. */
+    @Test fun visibleWithoutFocus() {
+        frame.value = Color.White
+        show(PlaybackRules.Segment.Opening, 1f)
+        compose.waitForIdle()
+        assertEquals(true, compose.onRoot().captureToImage().toPixelMap()[1800, 930].red < 0.3f)
+    }
+
     @Test fun opening() = check(PlaybackRules.Segment.Opening)
     @Test fun ending() = check(PlaybackRules.Segment.Ending)
     @Test fun endingLargeText() = check(PlaybackRules.Segment.Ending, 1.3f)

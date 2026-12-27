@@ -17,12 +17,29 @@ import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.input.key.key
 import androidx.compose.ui.input.key.onPreviewKeyEvent
 import androidx.navigation.NavBackStackEntry
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.Stable
+import androidx.compose.runtime.staticCompositionLocalOf
+import androidx.compose.runtime.withFrameNanos
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.first
 import androidx.navigation.NavController
 import androidx.navigation.NavGraphBuilder
 import androidx.navigation.compose.composable
 import androidx.navigation.compose.currentBackStackEntryAsState
 import com.anilibertytv.box.core.designsystem.LocalScreenReturn
 import com.anilibertytv.box.core.designsystem.ScreenReturn
+
+/** Экран, который уже нарисован (а не только открыт в стеке навигации). Его ждёт заставка перехода по ссылке. */
+@Stable
+internal class ShownScreen {
+    val id = MutableStateFlow<String?>(null)
+
+    /** Верхний экран [nav] появился. */
+    suspend fun awaitTop(nav: NavController) { id.first { it != null && it == nav.currentBackStackEntry?.id } }
+}
+
+internal val LocalShownScreen = staticCompositionLocalOf<ShownScreen?> { null }
 
 /** Экран графа навигации: то же, что `composable<T>`, но, уходя, фокус больше не берёт ([LeavingScreen]). */
 internal inline fun <reified T : Any> NavGraphBuilder.screen(nav: NavController, noinline content: @Composable AnimatedContentScope.(NavBackStackEntry) -> Unit) =
@@ -42,6 +59,11 @@ internal inline fun <reified T : Any> NavGraphBuilder.screen(nav: NavController,
 @Composable
 internal fun LeavingScreen(nav: NavController, entry: NavBackStackEntry, content: @Composable () -> Unit) {
     val top by nav.currentBackStackEntryAsState()
+    val shown = LocalShownScreen.current
+    LaunchedEffect(entry.id) {
+        withFrameNanos { }
+        shown?.id?.value = entry.id
+    }
     val leaving = top != null && top?.id != entry.id
     val noFocus = if (leaving) Modifier.focusProperties { onEnter = { cancelFocusChange() } }.focusGroup() else Modifier
     // Второе OK, пока экран гаснет: фокус ещё на прежней карточке, и то же аниме открывалось ещё раз —

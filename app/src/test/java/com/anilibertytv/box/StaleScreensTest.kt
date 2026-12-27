@@ -181,6 +181,34 @@ class StaleScreensTest {
         assertEquals("«Рекомендуемые» тоже случайный", listOf(1), vm.data?.recommended?.map { it.id })
     }
 
+    /** Последнюю вышедшую пересматривали и бросили: до новой серии — место пересмотра, вышла новая — она. */
+    @Test fun newEpisodeAfterHalfRewatch() {
+        val t = LocalTimecode("e12", 5, "a5", "Аниме 5", null, "12", null, null, 1400, 1400, true, System.currentTimeMillis())
+        runBlocking { progress.save(t); progress.save(t.copy(positionSec = 300, watched = false, updatedAtMs = t.updatedAtMs + 1)); progress.save(t.copy(positionSec = 305, watched = false, updatedAtMs = t.updatedAtMs + 2)) }
+        val vm = home()
+        until("место пересмотра") { vm.continueWatching.value.map { it.episodeId to it.positionSec } == listOf("e12" to 305) }
+        until("запрос серий") { "/anime/releases/list" in asked }; idle()
+        assertEquals(listOf("e12"), vm.continueWatching.value.map { it.episodeId })
+
+        episodes += """,{"id":"e13","ordinal":13,"sort_order":13}"""
+        now = at(2026, 12, 30, 19, 0)
+        vm.onShown()
+        until("новая серия") { vm.continueWatching.value.map { it.episodeId } == listOf("e13") }
+        // а теперь 12-ю включили снова, когда 13-я уже есть: продолжаем её
+        runBlocking { progress.save(t.copy(positionSec = 400, watched = false, updatedAtMs = t.updatedAtMs + 3, nextEpisodeId = "e13", nextEpisodeNumber = "13")) }
+        until("снова пересмотр") { vm.continueWatching.value.map { it.episodeId to it.positionSec } == listOf("e12" to 400) }
+    }
+
+    /** Последнюю вышедшую смотрят впервые и не досмотрели: новая её не обгоняет. */
+    @Test fun unfinishedStaysWhenNewEpisodeIsOut() {
+        val t = LocalTimecode("e12", 5, "a5", "Аниме 5", null, "12", null, null, 300, 1400, false, System.currentTimeMillis())
+        runBlocking { progress.save(t) }
+        episodes += """,{"id":"e13","ordinal":13,"sort_order":13}"""
+        val vm = home()
+        until("главная") { vm.data != null }; idle()
+        assertEquals(listOf("e12" to 300), vm.continueWatching.value.map { it.episodeId to it.positionSec })
+    }
+
     /** Досмотрели последнюю вышедшую серию — аниме из ряда ушло; через неделю вышла новая — вернулось с ней. */
     @Test fun newEpisodeReturnsToContinue() {
         val t = LocalTimecode("e12", 5, "a5", "Аниме 5", null, "12", null, null, 1400, 1400, true, System.currentTimeMillis())

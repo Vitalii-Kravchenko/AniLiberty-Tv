@@ -28,8 +28,8 @@ class LinkCoverTest {
     @Test fun coverLeavesAfterLinkHandled() {
         var shown = CompletableDeferred<Unit>()
         var link by mutableStateOf<LinkTarget?>(null)
-        lateinit var state: androidx.compose.runtime.State<Boolean>
-        fun cover() = state.value
+        lateinit var state: androidx.compose.runtime.State<LinkTarget?>
+        fun cover() = state.value != null
         compose.mainClock.autoAdvance = false
         compose.setContent {
             state = rememberLinkCover(link) { shown.await() }
@@ -51,10 +51,10 @@ class LinkCoverTest {
         }
     }
 
-    @Test fun coverGivesUpAfterThreeSeconds() {
+    @Test fun coverGivesUp() {
         var link by mutableStateOf<LinkTarget?>(null)
-        lateinit var state: androidx.compose.runtime.State<Boolean>
-        fun cover() = state.value
+        lateinit var state: androidx.compose.runtime.State<LinkTarget?>
+        fun cover() = state.value != null
         compose.mainClock.autoAdvance = false
         compose.setContent {
             state = rememberLinkCover(link) { kotlinx.coroutines.awaitCancellation() }
@@ -62,11 +62,11 @@ class LinkCoverTest {
         link = LinkTarget.Player(alias = "a", episodeId = "e", fromTvHome = true)
         compose.runOnIdle { }; compose.mainClock.advanceTimeBy(48)
         link = null
-        compose.mainClock.advanceTimeBy(1_000)
+        compose.mainClock.advanceTimeBy(6_000)
         compose.waitForIdle()
         assertTrue(cover())
         compose.mainClock.advanceTimeBy(2_500)
         compose.waitForIdle()
-        assertFalse("не дольше 3 с", cover())
+        assertFalse("не дольше 8 с", cover())
     }
 }

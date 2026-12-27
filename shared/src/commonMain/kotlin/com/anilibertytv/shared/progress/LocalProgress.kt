@@ -24,6 +24,8 @@ data class LocalTimecode(
     /** Следующий эпизод на момент сохранения (если уже вышел). */
     val nextEpisodeId: String? = null,
     val nextEpisodeNumber: String? = null,
+    /** Серию уже досматривали, а сейчас смотрят заново: место — от пересмотра, [watched] — нет. */
+    val again: Boolean = false,
 )
 
 /** Карточка ряда «Продолжить просмотр». */
@@ -112,14 +114,16 @@ object ContinueWatching {
     /**
      * Следующая серия — по списку, какой он сейчас. В записи она такая, какой была при просмотре: досмотрели
      * последнюю вышедшую, через неделю вышла новая — кнопка предлагала смотреть с первой, а в «Продолжить
-     * просмотр» аниме не возвращалось.
+     * просмотр» аниме не возвращалось. Последнюю вышедшую пересматривали и бросили посередине — вышла новая,
+     * и предлагаем её: ту-то уже видели.
      */
     fun withNext(t: LocalTimecode, episodes: List<EpisodeDto>): LocalTimecode {
         val next = PlaybackRules.next(episodes, t.episodeId) ?: return t
-        return if (next.id == t.nextEpisodeId) t else t.copy(nextEpisodeId = next.id, nextEpisodeNumber = next.number)
+        return if (next.id == t.nextEpisodeId) t
+        else t.copy(nextEpisodeId = next.id, nextEpisodeNumber = next.number, watched = t.watched || t.again && t.nextEpisodeId == null)
     }
 
     /** Досмотрено, а следующей серии тогда не было: стоит спросить, не вышла ли она. */
     fun waitsNext(t: LocalTimecode): Boolean =
-        t.nextEpisodeId == null && (t.watched || PlaybackRules.isWatched(t.positionSec, t.durationSec))
+        t.nextEpisodeId == null && (t.watched || t.again || PlaybackRules.isWatched(t.positionSec, t.durationSec))
 }

@@ -155,7 +155,11 @@ class ProgressRepository(
 
     suspend fun save(t: LocalTimecode, owner: Int? = null) {
         var saved = t
-        val of = own(owner) { saved = t.copy(updatedAtMs = stamp(t.updatedAtMs)); dao.upsert(TimecodeEntity.from(saved, it)) } ?: return
+        val of = own(owner) {
+            val old = if (t.watched || t.positionSec <= 0) null else dao.get(it, t.episodeId)
+            saved = t.copy(updatedAtMs = stamp(t.updatedAtMs), again = old != null && (old.watched || old.again))
+            dao.upsert(TimecodeEntity.from(saved, it))
+        } ?: return
         _changes.emit(ProgressChange.Saved(of, listOf(saved)))
     }
 

@@ -65,6 +65,7 @@ class ProgressMigrationTest {
         who.value = 7
         assertEquals(listOf("e1"), progress.all().map { it.episodeId })
         assertEquals("e2", progress.get("e1")?.nextEpisodeId)
+        assertEquals(false, progress.get("e1")?.again)
         assertEquals(listOf("e1"), db.pending().ids(7))
         who.value = Viewer.GUEST
         progress.current.first { it == Viewer.GUEST }

@@ -43,6 +43,14 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.layout.IntrinsicMeasurable
+import androidx.compose.ui.layout.IntrinsicMeasureScope
+import androidx.compose.ui.layout.Layout
+import androidx.compose.ui.layout.Measurable
+import androidx.compose.ui.layout.MeasurePolicy
+import androidx.compose.ui.layout.MeasureResult
+import androidx.compose.ui.layout.MeasureScope
+import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import androidx.tv.material3.Button
@@ -71,6 +79,7 @@ fun AppButton(
     trailingIcon: ImageVector? = null,
     contentDescription: String? = null,
     extra: String? = null,
+    shrink: Boolean = false,
 ) {
     val desc = if (contentDescription != null) Modifier.semantics { this.contentDescription = contentDescription } else Modifier
     if (text.isEmpty() && icon != null) {
@@ -108,6 +117,10 @@ fun AppButton(
             pressedContentColor = AppColors.Bg,
         ),
     ) {
+        if (shrink && icon != null && trailingIcon != null) {
+            ShrinkingLabel(text, icon, iconTint, trailingIcon)
+            return@Button
+        }
         // своя строка во всю минимальную высоту (40 − 2×8 dp): Button кладёт содержимое к верху,
         // если оно ниже кнопки, и текст с значком стояли выше середины
         Row(Modifier.heightIn(min = 24.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -126,6 +139,81 @@ fun AppButton(
                 Icon(trailingIcon, contentDescription = null, modifier = Modifier.size(16.dp))
             }
         }
+    }
+}
+
+/** «🔖 В коллекцию ▾»: места мало — сначала уходит стрелка, потом слово (стрелка возвращается). */
+@Composable
+private fun ShrinkingLabel(text: String, icon: ImageVector, iconTint: Color?, trailingIcon: ImageVector) {
+    Layout(
+        content = {
+            Icon(icon, contentDescription = null, tint = iconTint ?: LocalContentColor.current, modifier = Modifier.size(20.dp))
+            Text(text, style = AppType.Label, maxLines = 1, softWrap = false)
+            Icon(trailingIcon, contentDescription = null, modifier = Modifier.size(16.dp))
+        },
+        // слово может не поместиться — вслух кнопка называется всё равно
+        modifier = Modifier.heightIn(min = 24.dp).semantics { contentDescription = text },
+        measurePolicy = ShrinkingLabelPolicy,
+    )
+}
+
+private object ShrinkingLabelPolicy : MeasurePolicy {
+    override fun MeasureScope.measure(measurables: List<Measurable>, constraints: Constraints): MeasureResult {
+        val (icon, word, arrow) = measurables.map { it.measure(Constraints()) }
+        val gap = 10.dp.roundToPx()
+        val small = 4.dp.roundToPx()
+        val shown = when {
+            icon.width + gap + word.width + small + arrow.width <= constraints.maxWidth -> listOf(icon to 0, word to gap, arrow to small)
+            icon.width + gap + word.width <= constraints.maxWidth -> listOf(icon to 0, word to gap)
+            else -> listOf(icon to 0, arrow to small)
+        }
+        val height = maxOf(constraints.minHeight, shown.maxOf { it.first.height })
+        return layout(maxOf(constraints.minWidth, shown.sumOf { (p, before) -> before + p.width }), height) {
+            var x = 0
+            for ((p, before) in shown) {
+                x += before
+                p.placeRelative(x, (height - p.height) / 2)
+                x += p.width
+            }
+        }
+    }
+
+    /** Меньше — некуда: значок и стрелка. */
+    override fun IntrinsicMeasureScope.minIntrinsicWidth(measurables: List<IntrinsicMeasurable>, height: Int): Int =
+        measurables.first().minIntrinsicWidth(height) + 4.dp.roundToPx() + measurables.last().minIntrinsicWidth(height)
+}
+
+/**
+ * Кнопки в одну строку (макет 05). Не помещаются — сжимается последняя ([AppButton] с `shrink`), и только если
+ * и этого мало, переносятся.
+ */
+@Composable
+fun ButtonLine(modifier: Modifier = Modifier, content: @Composable () -> Unit) {
+    Layout(content, modifier) { measurables, constraints ->
+        val gap = 8.dp.roundToPx()
+        val lineGap = 10.dp.roundToPx()
+        val max = constraints.maxWidth
+        var x = 0
+        var y = 0
+        var lineHeight = 0
+        var width = 0
+        val placed = measurables.mapIndexed { i, m ->
+            val last = i == measurables.lastIndex
+            val before = if (x == 0) 0 else gap
+            val wanted = if (last) m.minIntrinsicWidth(Constraints.Infinity) else m.maxIntrinsicWidth(Constraints.Infinity)
+            if (x > 0 && x + before + wanted > max) {
+                y += lineHeight + lineGap
+                x = 0
+                lineHeight = 0
+            }
+            val at = if (x == 0) 0 else x + gap
+            val p = m.measure(Constraints(maxWidth = max - at))
+            x = at + p.width
+            width = maxOf(width, x)
+            lineHeight = maxOf(lineHeight, p.height)
+            Triple(p, at, y)
+        }
+        layout(width.coerceIn(constraints.minWidth, max), y + lineHeight) { placed.forEach { (p, px, py) -> p.placeRelative(px, py) } }
     }
 }
 

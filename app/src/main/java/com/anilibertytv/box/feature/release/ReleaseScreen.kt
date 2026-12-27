@@ -94,6 +94,7 @@ import com.anilibertytv.box.feature.team.ReleaseTeam
 import com.anilibertytv.shared.catalog.totalFor
 import com.anilibertytv.shared.model.MemberDto
 import com.anilibertytv.box.core.designsystem.AppButton
+import com.anilibertytv.box.core.designsystem.ButtonLine
 import com.anilibertytv.box.core.designsystem.AppColors
 import com.anilibertytv.box.core.designsystem.AppDimens
 import com.anilibertytv.box.core.designsystem.AppIcons
@@ -482,7 +483,7 @@ private fun Header(
 
             // кнопки: «Продолжить» / «Смотреть», «Эпизоды», избранное
             val cont = ContinueWatching.forRelease(timecodes.values.toList(), r.id, r.episodes)
-            FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            ButtonLine {
                 val first = playable.firstOrNull()
                 // досмотрено всё, что вышло, а новые серии ещё будут: не с первой, а последнюю
                 val again = ContinueWatching.upToDate(timecodes.values.toList(), r)?.takeIf { it.hasHls }

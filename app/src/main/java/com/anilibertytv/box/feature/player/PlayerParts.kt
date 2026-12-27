@@ -67,6 +67,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.State
+import androidx.compose.runtime.withFrameNanos
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -657,6 +658,9 @@ private fun DrawScope.drawSegmentMarks(ep: EpisodeDto?, durationMs: Long, y: Flo
     ep.ending?.takeIf { it.isValid }?.let { mark(it.start); mark(it.stop) }
 }
 
+/** Сколько кадров кнопка «Пропустить» ждёт фокуса, оставаясь невидимой. */
+private const val FOCUS_WAIT_FRAMES = 12
+
 @Composable
 fun SkipButton(
     segment: Segment,
@@ -682,19 +686,31 @@ fun SkipButton(
     }
     val lift by animateFloatAsState(if (lifted || raised) 1f else 0f, tween(200), label = "lift")
     val density = LocalDensity.current
+    val interactions = rememberInteractions()
+    val focused by interactions.collectIsFocusedAsState()
+    // кнопка появилась сама — фокус приходит к ней через кадр-другой, и всё это время она была чёрной, а потом
+    // становилась белой: мигала. Ждём фокуса и показываем сразу белой; не пришёл — показываем как есть
+    var arrived by remember(segment) { mutableStateOf(lifted) }
+    LaunchedEffect(segment) {
+        repeat(FOCUS_WAIT_FRAMES) { if (!focused && !arrived) withFrameNanos { } }
+        arrived = true
+    }
+    // не внутри graphicsLayer: слой узнал бы о фокусе на кадр раньше, чем кнопка сменит цвет
+    val visible = arrived || focused || lifted
     val name = stringResource(if (segment == Segment.Opening) R.string.player_opening else R.string.player_ending)
     Box(
         modifier
             .padding(overlayPadding())
             .padding(bottom = 36.dp)
-            .graphicsLayer { translationY = -with(density) { 112.dp.roundToPx() } * lift },
+            .graphicsLayer {
+                translationY = -with(density) { 112.dp.roundToPx() } * lift
+                alpha = if (visible) 1f else 0f
+            },
     ) {
         // нижний край — ровно по пикселям и в фокусе: иначе последняя строка полоски закрашена на четверть, и на
         // тёмном кадре под красным видна чёрная черта
         var height by remember { mutableIntStateOf(0) }
         val focusedScale = if (height == 0) FocusScale.Button else 1f + 2f * (height * (FocusScale.Button - 1f) / 2).roundToInt().coerceAtLeast(1) / height
-        val interactions = rememberInteractions()
-        val focused by interactions.collectIsFocusedAsState()
         val pressed by interactions.collectIsPressedAsState()
         val rest = Color(0xE6202020)
         // с отсчётом фон рисует passedLine вместе с полоской, сама кнопка прозрачная

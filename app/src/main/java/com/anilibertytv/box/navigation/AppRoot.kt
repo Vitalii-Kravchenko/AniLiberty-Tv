@@ -162,11 +162,11 @@ fun AppRoot(
             restoreState = true
         }
     }
-    // ссылка сразу в плеер (карточка на главном экране телевизора): пока переход не закончился,
-    // экран чёрный. Иначе на мгновение были видны главная и боковое меню, а потом плеер
-    val linkCover by rememberLinkCover(link) {
-        nav.visibleEntries.first { list -> list.size == 1 && list.last().destination.hasRoute(PlayerRoute::class) }
-    }
+    // ссылка с главного экрана телевизора: пока её экран не нарисован, всё закрыто. Иначе на мгновение были видны
+    // главная и боковое меню. По стеку навигации этого не узнать: при запуске с нуля плеер числился открытым раньше,
+    // чем появлялся, — заставка сходила, и главная мелькала на кадр (0.9.8)
+    val shown = remember { ShownScreen() }
+    val linkCover by rememberLinkCover(link) { shown.awaitTop(nav) }
     // переход по ссылке с главного экрана ТВ: прежний экран (обычно главная с меню) уходит сразу,
     // без угасания — раньше он был виден на мгновение перед страницей аниме (#39)
     var linkNav by remember { mutableStateOf(false) }
@@ -351,7 +351,7 @@ fun AppRoot(
             // и первая кнопка отдавала его меню — оно раскрывалось на секунду перед релизом
             overlayShown = askOverscan || calibrating || saverOn,
         ) {
-            NavHost(
+            CompositionLocalProvider(LocalShownScreen provides shown) { NavHost(
                 navController = nav,
                 startDestination = HomeRoute,
                 modifier = Modifier.fillMaxSize(),
@@ -460,7 +460,7 @@ fun AppRoot(
                 screen<DownloadsRoute>(nav) {
                     DownloadsScreen(onPlay = { nav.navigate(it) }, onOpenRelease = { nav.navigate(ReleaseRoute(it)) }, onBack = { nav.popBackStack() })
                 }
-            }
+            } }
         }
       }
         UpdatedToast(justUpdated, m::consumeJustUpdated, Modifier.align(Alignment.BottomEnd))
@@ -544,7 +544,7 @@ fun AppRoot(
         // (главная, меню), а переход по ссылке начинается только после этого кадра. Раньше заставку
         // ставили в LaunchedEffect — на кадр позже, и главная с меню мелькали (#39). Плеер — чёрная,
         // страница аниме — цвета фона: она дальше проявляется так же, как при обычном переходе
-        if (linkCover || link != null) Box(Modifier.fillMaxSize().background(if (linkCover || link is LinkTarget.Player) Color.Black else AppColors.Bg))
+        (link ?: linkCover)?.let { Box(Modifier.fillMaxSize().background(if (it is LinkTarget.Player) Color.Black else AppColors.Bg)) }
     }
 
     DownloadDialogs(downloadsVm, onDownloads = { nav.navigate(DownloadsRoute) { launchSingleTop = true } }, onSettings = { nav.navigate(StorageSettingsRoute) { launchSingleTop = true } })
@@ -857,27 +857,31 @@ private val ScreenPopEnter: EnterTransition = fadeIn(tween(Motion.Medium, easing
 private val ScreenPopExit: ExitTransition = fadeOut(tween(Motion.Short - 50, easing = Motion.Standard))
 
 /**
- * Чёрная заставка для ссылки сразу в плеер (карточка на главном экране телевизора): пока переход
- * не закончился ([playerShown] вернулся), но не дольше 3 с.
+ * Заставка перехода по ссылке (карточка на главном экране телевизора): по какой ссылке экран закрыт, null — открыт.
+ * Держится, пока экран ссылки не нарисован ([screenShown] вернулся), но не дольше [COVER_MAX_MS].
  *
  * Ожидание — по своему счётчику, а не по `link`: ссылку сразу отмечают обработанной (null), и
  * ожидание, привязанное к ней, отменялось раньше, чем снимало заставку. Звук серии шёл, а экран
  * оставался чёрным навсегда (#24, обычно со второго запуска с главного экрана ТВ).
  */
 @Composable
-internal fun rememberLinkCover(link: LinkTarget?, playerShown: suspend () -> Unit): State<Boolean> {
-    val cover = remember { mutableStateOf(link is LinkTarget.Player) }
+internal fun rememberLinkCover(link: LinkTarget?, screenShown: suspend () -> Unit): State<LinkTarget?> {
+    val cover = remember { mutableStateOf(link) }
+    var last by remember { mutableStateOf(link) }
     var seq by remember { mutableIntStateOf(0) }
-    LaunchedEffect(link) { if (link is LinkTarget.Player) { cover.value = true; seq++ } }
+    LaunchedEffect(link) { if (link != null) { cover.value = link; last = link; seq++ } }
     LaunchedEffect(seq) {
         if (seq == 0) return@LaunchedEffect
         // новая ссылка, пока ждали прежнюю: прежнее ожидание сняло заставку в finally — ставим снова
-        cover.value = true
+        cover.value = last
         try {
-            withTimeoutOrNull(3_000) { playerShown() }
+            withTimeoutOrNull(COVER_MAX_MS) { screenShown() }
         } finally {
-            cover.value = false
+            cover.value = null
         }
     }
     return cover
 }
+
+/** Предохранитель. С запасом: занятая приставка запускает приложение с нуля и плеер дольше трёх секунд. */
+private const val COVER_MAX_MS = 8_000L

@@ -478,6 +478,10 @@ class TimecodeMergeTest {
         val done = old.copy(positionSec = 1400, watched = true, updatedAtMs = 9000)
         assertEquals(done, TimecodeMerge.merged(old, done))
         assertEquals(moved, TimecodeMerge.merged(null, moved))
+        // досмотренную включили заново на сайте; пересмотр закончился с выходом новой — старое место его не возвращает
+        assertEquals(true, TimecodeMerge.merged(done, moved).again)
+        val over = moved.copy(watched = true, updatedAtMs = 100)
+        assertEquals(over, TimecodeMerge.merged(over, moved))
         // узнали следующую серию — её дописываем
         assertEquals("n", TimecodeMerge.merged(old, old.copy(updatedAtMs = 9000, nextEpisodeId = "n")).nextEpisodeId)
     }
