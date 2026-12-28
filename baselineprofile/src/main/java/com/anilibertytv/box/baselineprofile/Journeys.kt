@@ -94,7 +94,8 @@ internal fun MacrobenchmarkScope.startToHome(launch: () -> Unit = { startActivit
     val until = System.currentTimeMillis() + 40_000
     while (!device.hasObject(railOpen) && System.currentTimeMillis() < until) {
         // вопрос о краях экрана — когда заставка ушла: фокус на «Все уголки видны»
-        if (device.hasObject(By.text("Все уголки видны"))) ok() else left()
+        // часы перевели вперёд — приложение проверило обновление и показывает окно
+        if (device.hasObject(By.text("Все уголки видны"))) ok() else if (device.hasObject(By.text("Позже"))) back() else left()
     }
     check(device.hasObject(railOpen)) { "главная не отвечает на кнопки: заставка не закончилась за 40 с" }
     right()

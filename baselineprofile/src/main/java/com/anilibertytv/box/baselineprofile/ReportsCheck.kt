@@ -12,6 +12,7 @@ import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
 import androidx.test.uiautomator.By
 import androidx.test.uiautomator.BySelector
+import androidx.test.uiautomator.StaleObjectException
 import androidx.test.uiautomator.UiObject2
 import androidx.test.uiautomator.Until
 import org.junit.After
@@ -68,7 +69,7 @@ abstract class ReportsBase {
         r.onSuccess { log("OK  | $id | $what | $it") }
         r.onFailure {
             failed += id
-            log("НЕТ | $id | $what | ${it.message?.replace('\n', ' ')?.take(600)}")
+            log("НЕТ | $id | $what | ${(it.message ?: "$it в ${it.stackTrace.firstOrNull { s -> "baselineprofile" in s.className }}").replace('\n', ' ').take(600)}")
         }
     }
 
@@ -111,9 +112,9 @@ abstract class ReportsBase {
     protected fun fresh() { if (Build.VERSION.SDK_INT >= 34) inst.uiAutomation.clearCache() }
 
     /** Элемент с фокусом: самый вложенный (сам ComposeView тоже «в фокусе»). */
-    protected fun focused(): UiObject2? {
+    protected fun focused(): UiObject2? = steady {
         fresh()
-        return device.findObjects(By.pkg(PACKAGE).focused(true)).lastOrNull()?.takeIf { it.className != "androidx.compose.ui.platform.ComposeView" }
+        device.findObjects(By.pkg(PACKAGE).focused(true)).lastOrNull()?.takeIf { it.className != "androidx.compose.ui.platform.ComposeView" }
     }
 
     protected fun UiObject2.words(): String {
@@ -125,8 +126,17 @@ abstract class ReportsBase {
         return (own + inner + icons).distinct().joinToString(" / ").take(140)
     }
 
+    /**
+     * Экран перерисовался между поиском элемента и чтением — UiAutomator бросает StaleObjectException без текста.
+     * Это не провал пункта: ищем заново.
+     */
+    protected fun <T> steady(read: () -> T): T {
+        repeat(4) { try { return read() } catch (_: StaleObjectException) { SystemClock.sleep(200) } }
+        return read()
+    }
+
     protected fun focusWords(): String = focused()?.words() ?: "фокуса нет"
-    protected fun focusRect(): Rect = checkNotNull(focused()) { "фокуса нет" }.visibleBounds
+    protected fun focusRect(): Rect = steady { checkNotNull(focused()) { "фокуса нет" }.visibleBounds }
     protected fun texts(): List<String> { fresh(); return runCatching { device.findObjects(By.pkg(PACKAGE).text(Pattern.compile(".+", Pattern.DOTALL))).mapNotNull { it.text } }.getOrDefault(emptyList()) }
     protected fun has(s: BySelector) = run { fresh(); device.hasObject(s) }
     protected fun need(s: BySelector, what: String, ms: Long = 30_000) = scope.waitFor(s, what, ms)
@@ -205,8 +215,8 @@ abstract class ReportsBase {
     protected fun pickStart(text: String) = pick(By.textStartsWith(text), text)
 
     private fun pick(what: BySelector, text: String) {
-        val o = checkNotNull(device.findObject(what)) { "нет «$text»: ${texts().take(60)}" }
-        check(goTo(o.visibleBounds)) { "не дошли до «$text», фокус: ${focusWords()}" }
+        val at = steady { checkNotNull(device.findObject(what)) { "нет «$text»: ${texts().take(60)}" }.visibleBounds }
+        check(goTo(at)) { "не дошли до «$text», фокус: ${focusWords()}" }
         tap(ok, 1_500)
     }
 
