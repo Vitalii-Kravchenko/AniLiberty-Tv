@@ -31,11 +31,14 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.ExperimentalComposeUiApi
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
+import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.layout.boundsInRoot
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawWithCache
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.focusRestorer
@@ -59,6 +62,7 @@ import com.anilibertytv.box.core.designsystem.AppType
 import com.anilibertytv.box.core.designsystem.Motion
 import com.anilibertytv.box.core.designsystem.NewDot
 import com.anilibertytv.box.core.designsystem.rememberInteractions
+import kotlin.math.roundToInt
 
 /** Пункты бокового меню — как на сайте и в макетах. */
 enum class RailItem(@StringRes val label: Int, val icon: ImageVector, val route: Any) {
@@ -113,9 +117,9 @@ fun NavRail(
             Modifier
                 .fillMaxHeight()
                 .width(RailFadeEnd)
-                // один прямоугольник: прозрачность — сразу в кисти, без отдельного слоя в пол-экрана
+                // прозрачность — сразу в кисти, без отдельного слоя в пол-экрана
                 .graphicsLayer { alpha = reveal(); compositingStrategy = CompositingStrategy.ModulateAlpha }
-                .background(RailFade),
+                .railFade(),
         )
 
         BoxWithConstraints(Modifier.fillMaxHeight()) {
@@ -173,22 +177,37 @@ fun NavRail(
 
 /** Под пунктами меню фон сплошной, дальше растворяется до [RailFadeEnd]. */
 private val RailSolid = 200.dp
-private val RailFadeEnd = 560.dp
+internal val RailFadeEnd = 560.dp
 
 /**
- * Фон раскрытого меню: один на всё приложение, а не новый на каждой сборке. Цвет — как у страницы: светлее её меню
- * читалось полосой с краем. Растворяется плавно с обоих концов: у прямого градиента глаз видит линию там, где
- * цвет начинает меняться.
+ * Фон раскрытого меню. Цвет — как у страницы: светлее её меню читалось полосой с краем. Растворяется плавно с обоих
+ * концов: у прямого градиента глаз видит линию там, где цвет начинает меняться.
+ *
+ * Растворение — два градиента встык, а не один длинный: когда отрезков больше восьми, Android рисует градиент другой
+ * программой видеокарты, с выбором цвета по номеру из таблицы. Видеодрайвер эмулятора на ней падал целиком, и на
+ * дешёвых приставках драйверы не лучше. Прямоугольники не перекрываются: меню проявляется прозрачностью каждого из них.
  */
-private val RailFade = Brush.horizontalGradient(
-    0f to AppColors.Bg,
-    *Array(FADE_STEPS + 1) { i ->
-        val t = i.toFloat() / FADE_STEPS
-        val from = RailSolid / RailFadeEnd
-        (from + (1f - from) * t) to AppColors.Bg.copy(alpha = 1f - t * t * t * (t * (6f * t - 15f) + 10f))
-    },
-)
-private const val FADE_STEPS = 16
+internal fun Modifier.railFade(): Modifier = drawWithCache {
+    val solid = RailSolid.toPx().roundToInt().toFloat()
+    val middle = ((solid + size.width) / 2).roundToInt().toFloat()
+    fun part(first: Int, from: Float, to: Float) = Brush.horizontalGradient(
+        *Array(FADE_HALF + 1) { i ->
+            val t = (first + i) / (2f * FADE_HALF)
+            i.toFloat() / FADE_HALF to AppColors.Bg.copy(alpha = 1f - t * t * t * (t * (6f * t - 15f) + 10f))
+        },
+        startX = from, endX = to,
+    )
+    val near = part(0, solid, middle)
+    val far = part(FADE_HALF, middle, size.width)
+    onDrawBehind {
+        drawRect(AppColors.Bg, size = Size(solid, size.height))
+        drawRect(near, Offset(solid, 0f), Size(middle - solid, size.height))
+        drawRect(far, Offset(middle, 0f), Size(size.width - middle, size.height))
+    }
+}
+
+/** Отрезков в половине растворения: не больше восьми, см. [railFade]. */
+private const val FADE_HALF = 8
 
 /** Высота нижнего пункта «Войти» / аватар. */
 private val AccountH = 48.dp
