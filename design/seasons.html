@@ -17,9 +17,9 @@ const row=(y,n=6,w=264,step=304,h=400)=>[...Array(n)].map((_,i)=>[240+step*i,y,w
 const grid=(x,y,w,h,step,n)=>[...Array(n)].map((_,i)=>[x+step*i,y,w,h,18]);
 const SC={
  // «Настройки → Интерфейс»: включатель сезонного оформления и выбор времени года (PLAN §16)
- son:{img:'settings-interface.png',paint:th=>seasonRows(th,1),cards:[],text:[[190,40,1730,1000]],drift:40,hat:[68,978,40],rail:1,garland:1,lift:16},
- soff:{img:'settings-interface.png',paint:th=>seasonRows(th,0),cards:[],text:[[190,40,1730,1000]],drift:40,hat:[68,978,40],rail:1,garland:1,lift:16},
- spick:{img:'settings-interface.png',paint:seasonSheet,cards:[],text:[[190,40,1730,1000]],drift:40,hat:[68,978,40],rail:1,garland:1,lift:16,dim:.22,panel:[768,0,1152,1080,0]},
+ son:{calm:1,img:'settings-interface.png',paint:th=>seasonRows(th,1),cards:[],text:[[190,40,1730,1000]],drift:40,hat:[68,978,40],rail:1,garland:1,lift:16},
+ soff:{calm:1,img:'settings-interface.png',paint:th=>seasonRows(th,0),cards:[],text:[[190,40,1730,1000]],drift:40,hat:[68,978,40],rail:1,garland:1,lift:16},
+ spick:{calm:1,img:'settings-interface.png',paint:seasonSheet,cards:[],text:[[190,40,1730,1000]],drift:40,hat:[68,978,40],rail:1,garland:1,lift:16,dim:.22,panel:[768,0,1152,1080,0]},
  // lift — страница прокручена: украшение сверху приподнято, чтобы не закрывать содержимое
  // окна и шторки: украшения остаются под затемнением (dim), на самом окне (panel) их нет
  gen1:{img:'genre.png',cards:[[193,222,215,308,18],[438,231,201,290,18],[675,231,201,290,18],[912,231,201,290,18],[1149,231,201,290,18],[1386,231,201,290,18],[1623,231,201,290,18],[200,706,201,290,18],[438,706,201,290,18],[675,706,201,290,18],[912,706,201,290,18],[1149,706,201,290,18],[1386,706,201,290,18],[1623,706,201,290,18]],text:[[190,60,900,150],[190,525,1680,150]],drift:40,hat:[68,978,40],rail:1,garland:1},
@@ -34,10 +34,10 @@ const SC={
  sfnd:{img:'search-empty.png',cards:[[1027,156,180,259,18],[1244,156,180,259,18],[1460,156,180,259,18],[1676,156,180,259,18],[1027,600,180,259,18],[1244,600,180,259,18],[1460,600,180,259,18],[1676,600,180,259,18]],text:[[200,40,800,820],[1026,30,860,100],[1026,420,860,150],[1026,870,860,150]],drift:40,hat:[68,978,40],rail:1,garland:1},
  sim:{img:'title-similar-0.png',cards:[[240,198,360,203,18],[640,198,360,203,18],[1040,198,360,203,18],[1440,198,360,203,18],[1840,198,360,203,18],[232,616,280,404,20],[544,628,264,380,20],[848,628,264,380,20]],text:[[230,0,1690,180],[230,405,1690,60],[230,510,900,100],[1144,542,680,522]],drift:40,hat:[68,978,40],rail:1,garland:1,lift:40},
  teamr:{img:'release-team.png',cards:[[240,553,360,203,18],[640,553,360,203,18],[1040,553,360,203,18],[1440,553,360,203,18],[1840,553,360,203,18]],text:[[640,0,1280,440],[230,455,800,70],[230,765,1690,50],[230,890,1690,190]],drift:40,hat:[68,978,40],rail:1,garland:1,lift:40},
- mem:{img:'settings-storage.png',cards:[],text:[[190,40,1730,1000]],drift:40,hat:[68,978,40],rail:1,garland:1,lift:16},
- abt:{img:'upd-about-uptodate.png',cards:[],text:[[190,40,1730,1000]],drift:40,hat:[68,978,40],rail:1,garland:1,lift:16},
- sads:{img:'settings-ads.png',cards:[],text:[[190,40,1730,1000]],drift:40,hat:[68,978,40],rail:1,garland:1,lift:16},
- pass:{img:'login-password.png',cards:[],text:[[140,90,1700,860]],drift:40,garland:1},
+ mem:{calm:1,img:'settings-storage.png',cards:[],text:[[190,40,1730,1000]],drift:40,hat:[68,978,40],rail:1,garland:1,lift:16},
+ abt:{calm:1,img:'upd-about-uptodate.png',cards:[],text:[[190,40,1730,1000]],drift:40,hat:[68,978,40],rail:1,garland:1,lift:16},
+ sads:{calm:1,img:'settings-ads.png',cards:[],text:[[190,40,1730,1000]],drift:40,hat:[68,978,40],rail:1,garland:1,lift:16},
+ pass:{block:[[941,332,883,464,28]],img:'login-password.png',cards:[],text:[[140,90,1700,860]],drift:40,garland:1},
  perm:{img:'upd-permission.png',cards:[],text:[[80,100,1300,860]],drift:40,garland:1},
  fin:{img:'s1-1080p-player-finished.png',cards:[[96,578,264,380,18],[400,578,264,380,18],[704,578,264,380,18],[1008,578,264,380,18],[1312,578,264,380,18],[1616,578,208,380,18]],text:[[90,100,1700,430]],drift:40,garland:1},
  fin2:{img:'s1-1080p-player-finished-next.png',cards:[[96,697,264,313,18],[400,697,264,313,18],[704,697,264,313,18],[1008,697,264,313,18],[1312,697,264,313,18],[1616,697,208,313,18]],text:[[90,60,1700,600]],drift:40,garland:1,lift:40},
@@ -57,13 +57,13 @@ const SC={
  fr:{img:'title-franchise-0.png',cards:[[225,72,576,324,20],...grid(201,462,201,290,237.3,5)],text:[[830,60,960,350],[190,765,1200,140]],drift:40,hat:[68,978,40],rail:1,garland:1},
  eps:{img:'episodes.png',cards:[360,669,975].flatMap(y=>grid(222,y,372,207,410,4)),text:[[210,60,1100,250],[210,575,1650,60],[210,885,1650,60]],drift:40,hat:[68,978,40],rail:1,garland:1},
  dl:{img:'download-list.png',cards:[...grid(222,132,375,207,410,4),...grid(222,537,375,207,410,2)],text:[[210,40,900,70],[210,345,1650,60],[210,440,900,70],[210,750,700,60]],drift:40,hat:[68,978,40],rail:1,garland:1,lift:30},
- prof:{img:'profile.png',cards:[],text:[[190,60,1730,960]],drift:40,hat:[68,978,40],rail:1,garland:1},
+ prof:{calm:1,img:'profile.png',cards:[],text:[[190,60,1730,960]],drift:40,hat:[68,978,40],rail:1,garland:1},
  team:{img:'team.png',cards:[...grid(225,306,240,270,272,6),...grid(225,609,240,270,272,6),[225,912,240,270,18]],text:[[190,60,1730,220]],drift:40,hat:[68,978,40],rail:1,garland:1},
- login:{img:'login-code.png',cards:[],text:[[140,120,1700,860]],drift:40,garland:1},
+ login:{block:[[1038,136,722,806,28]],img:'login-code.png',cards:[],text:[[140,120,1700,860]],drift:40,garland:1},
  cat:{img:'title-catalog-0.png',cards:[[739,210,205,294,20],...grid(974,218,194,279,230,4),...grid(744,681,194,279,230,5)],block:[[144,0,560,1080,0]],text:[[730,80,860,90],[730,510,1150,140],[730,970,1150,110]],drift:40,hat:[68,978,40],rail:1,garland:1},
  sch:{img:'schedule-1080p.png',cards:grid(200,356,201,289,237.5,3),text:[[190,70,1730,250],[190,655,700,130]],drift:40,hat:[68,978,40],rail:1,garland:1},
  my:{img:'my-1080p.png',cards:[...grid(200,305,201,289,237.2,7),...grid(200,815,201,289,237.2,5)],text:[[190,70,1730,210],[190,600,1650,180]],drift:40,hat:[68,978,40],rail:1,garland:1},
- set:{img:'settings-interface.png',cards:[],text:[[190,60,1730,960]],drift:40,hat:[68,978,40],rail:1,garland:1,lift:16},
+ set:{calm:1,img:'settings-interface.png',cards:[],text:[[190,60,1730,960]],drift:40,hat:[68,978,40],rail:1,garland:1,lift:16},
  open:{img:'home-1080p.png',over:'rail-open.png',text:[[0,0,680,1080],[230,80,1290,380],[230,660,800,60]],cards:row(756),block:[[236,485,296,82,16],[551,486,310,80,16]],drift:40,hat:[68,978,40],rail:1,garland:1},
  home:{text:[[230,80,1290,380],[230,660,800,60],[230,590,240,20]],img:'home-1080p.png',cards:row(756),drift:40,hat:[68,978,40],rail:1,garland:1,block:[[236,485,296,82,16],[551,486,310,80,16]]},
  cont:{text:[[230,80,1290,460],[230,790,1570,40],[230,920,800,50],[0,180,110,680]],img:'home-continue-user.png',cards:[[234,569,373,208,22],[640,572,360,202,20],[1040,572,360,202,20],[1440,572,360,202,20],...row(1003)],drift:40,hat:[68,978,40],rail:1,garland:1},
@@ -79,11 +79,10 @@ function crystal(x,y,r,rot,a){g.save();g.translate(x,y);g.rotate(rot);g.strokeSt
  for(let i=0;i<6;i++){g.rotate(Math.PI/3);g.moveTo(0,0);g.lineTo(0,-r);g.moveTo(0,-r*.55);g.lineTo(r*.27,-r*.82);g.moveTo(0,-r*.55);g.lineTo(-r*.27,-r*.82)}g.stroke();g.restore()}
 function snow(mode,t,sc){g.save();
  g.globalCompositeOperation='lighten';
- if(sc.cards.length){const p=new Path2D();p.rect(0,0,1920,1080);for(const[x,y,w,h,r]of [...sc.cards,...(sc.block||[])])p.roundRect(x,y,w,h,r);g.clip(p,'evenodd')}
  for(const f of flakes(mode)){const full=mode=='full';let y=(f.y+f.v*t)%1180-50,x=f.x+(full?Math.sin(t*f.w+f.p)*f.s:0);
   let a=f.a;if(sc.rail){ // над текстом слева — тише
    if(x<144)a*=.55}
-  let z=0;for(const[X,Y,W,H]of sc.text||[]){const m=f.k?20:0,dx=Math.max(X-m-x,0,x-X-W-m),dy=Math.max(Y-m-y,0,y-Y-H-m);z=Math.max(z,1-Math.min(1,Math.hypot(dx,dy)/50))}a*=1-z*(f.k?1:.92);
+  a*=quiet(sc,x,y,f.k?16:4);
   if(f.k)crystal(x,y,f.r,f.p+t*f.q,a);else{const G=g.createRadialGradient(x,y,0,x,y,f.r*1.35);G.addColorStop(0,`rgba(255,255,255,${a})`);G.addColorStop(.6,`rgba(240,247,255,${a*.9})`);G.addColorStop(1,'rgba(230,240,255,0)');g.fillStyle=G;g.beginPath();g.arc(x,y,f.r*1.35,0,7);g.fill()}}
  g.restore()}
 function cap(x,y,w,seed){const r=rnd(seed*97+13),n=Math.round(w/34),top=[],bot=[];
@@ -114,8 +113,17 @@ window.draw=(name,set,mode,t)=>{const sc=SC[name];g.clearRect(0,0,1920,1080);g.d
 // ---------- общее ----------
 const TAU=Math.PI*2, pick=(r,a)=>a[Math.floor(r()*a.length)];
 /** Летящее — позади карточек и кнопок, над текстом тише. */
-function behind(sc,fn){g.save();if(sc.cards.length||sc.rail){const p=new Path2D();p.rect(0,0,1920,1080);if(sc.rail)p.roundRect(36,54,72,72,16);for(const[x,y,w,h,r]of[...sc.cards,...(sc.block||[])])p.roundRect(x,y,w,h,r);g.clip(p,'evenodd')}fn();g.restore()}
-function quiet(sc,x,y,m){let z=0;for(const[X,Y,W,H]of sc.text||[]){const dx=Math.max(X-m-x,0,x-X-W-m),dy=Math.max(Y-m-y,0,y-Y-H-m);z=Math.max(z,1-Math.min(1,Math.hypot(dx,dy)/50))}return(1-z*.92)*(sc.rail&&x<144?.5:1)}
+function behind(sc,fn){g.save();if(!window.front&&(sc.cards.length||sc.rail||sc.block)){const p=new Path2D();p.rect(0,0,1920,1080);if(sc.rail)p.roundRect(36,54,72,72,16);for(const[x,y,w,h,r]of[...sc.cards,...(sc.block||[])])p.roundRect(x,y,w,h,r);g.clip(p,'evenodd')}fn();g.restore()}
+// Где летящему быть тише. Сверху — полупрозрачно и быстро становится чётким; у строк текста — почти гаснет.
+// Текст ищем на самом снимке внутри зон sc.text: клетка 16×16 с резким перепадом яркости — буквы.
+function textField(sc){const W=120,H=68,d=g.getImageData(0,0,1920,1080).data,on=[];
+ for(const[X,Y,w,h]of sc.text||[])for(let cy=Math.max(0,Y>>4);cy<Math.min(H,(Y+h)/16);cy++)for(let cx=Math.max(0,X>>4);cx<Math.min(W,(X+w)/16);cx++){let lo=255,hi=0;for(let y=cy*16;y<Math.min(1080,cy*16+16);y+=2)for(let x=cx*16;x<cx*16+16;x+=2){const v=d[(y*1920+x)*4+1];if(v<lo)lo=v;if(v>hi)hi=v}if(hi-lo>95)on.push([cx*16+8,cy*16+8])}
+ const f=new Float32Array(W*H).fill(999);for(const[X,Y]of on)for(let cy=Math.max(0,(Y>>4)-5);cy<=Math.min(H-1,(Y>>4)+5);cy++)for(let cx=Math.max(0,(X>>4)-5);cx<=Math.min(W-1,(X>>4)+5);cx++){const q=Math.hypot(cx*16+8-X,cy*16+8-Y),k=cy*W+cx;if(q<f[k])f[k]=q}
+ return f}
+function quiet(sc,x,y,m){const s=v=>v*v*(3-2*v),c=v=>Math.max(0,Math.min(1,v)),top=sc.garland?40:-20;
+ let a=.3+.7*s(c((y-top)/130));if(sc.calm&&x>144)a*=.3;if(!sc.q)return a;
+ const u=c((x-8)/1904)*119,v=c((y-8)/1072)*67,i=Math.min(118,u|0),j=Math.min(66,v|0),F=(i,j)=>Math.min(90,sc.q[j*120+i]),d=(F(i,j)*(1-u+i)+F(i+1,j)*(u-i))*(1-v+j)+(F(i,j+1)*(1-u+i)+F(i+1,j+1)*(u-i))*(v-j);
+ return a*(.1+.9*s(c((d-10-m*.5)/50)))}
 function fly(seed,n,size,speed){const r=rnd(seed);return[...Array(n)].map(()=>({x:r()*2060-70,y:r()*1200,s:size[0]+r()*(size[1]-size[0]),v:speed*(.7+r()*.6),p:r()*TAU,w:.5+r()*.6,a:.7+r()*.3,c:r()}))}
 /** Ветка вдоль верхнего края: у меню выше — логотип под ней не задет. */
 function branch(seed,dark,light,leafy){const r=rnd(seed),Y=x=>3+5*Math.sin(x*.0061+1)+3*Math.sin(x*.017);
@@ -278,8 +286,8 @@ function seasonSheet(th){seasonRows(th,1);g.fillStyle='rgba(0,0,0,.78)';g.fillRe
  [['По календарю','Меняется само · сейчас '+NAMES[th].toLowerCase()],['Зима','Снег и камелии, с 15 декабря по 14 января — новогодние дни'],['Весна','Цветёт сакура'],['Лето','Фонарики и светлячки'],['Осень','Листья клёна и гинкго']].forEach((o,i)=>setRow(848,172+104*i,968,...o,!i));
  g.strokeStyle='#0f0f0f';g.lineWidth=4;g.lineCap='round';g.lineJoin='round';g.beginPath();g.moveTo(1751,220);g.lineTo(1760,229);g.lineTo(1778,210);g.stroke()}
 function decorate(sc,S,mode,t){if(sc.hello){g.save();g.textAlign='center';g.font='600 46px Mont';g.fillStyle=S.hello[1];g.fillText(S.hello[0],960,800);g.restore()}
- S.air(sc,mode,t);sc.cards.forEach((k,i)=>S.card(k[0],k[1],k[2],i+3));if(sc.over)g.drawImage(imgs[sc.over],0,0);if(sc.drift)S.low(sc.drift,sc.soft,mode,t);if(sc.hat)S.hat(...sc.hat);if(sc.garland){g.save();g.translate(0,-(sc.lift||0));S.top(t,mode);g.restore()}}
-window.season=(name,theme,mode,t)=>{const sc=SC[name],S=SEASON[theme];g.clearRect(0,0,1920,1080);g.drawImage(imgs[sc.img],0,0,1920,1080);if(sc.paint)sc.paint(theme=='none'?'winter':theme);if(!S)return;if(!sc.dim)return decorate(sc,S,mode,t);
+ if(!window.front)S.air(sc,mode,t);sc.cards.forEach((k,i)=>S.card(k[0],k[1],k[2],i+3));if(window.front)S.air(sc,mode,t);if(sc.over)g.drawImage(imgs[sc.over],0,0);if(sc.drift)S.low(sc.drift,sc.soft,mode,t);if(sc.hat)S.hat(...sc.hat);if(sc.garland){g.save();g.translate(0,-(sc.lift||0));S.top(t,mode);g.restore()}}
+window.season=(name,theme,mode,t)=>{const sc=SC[name],S=SEASON[theme];g.clearRect(0,0,1920,1080);g.drawImage(imgs[sc.img],0,0,1920,1080);if(sc.paint)sc.paint(theme=='none'?'winter':theme);if(!S)return;if(!sc.q&&sc.text&&sc.text.length)sc.q=textField(sc);if(!sc.dim)return decorate(sc,S,mode,t);
  const main=g,o=new OffscreenCanvas(1920,1080);g=o.getContext('2d');decorate(sc,S,mode,t);g=main;const p=new Path2D();p.rect(0,0,1920,1080);p.roundRect(...sc.panel);g.save();g.clip(p,'evenodd');g.globalAlpha=sc.dim;g.drawImage(o,0,0);g.restore()}
 window.ready=Promise.all([...new Set(Object.values(SC).flatMap(s=>s.over?[s.img,s.over]:[s.img]))].map(load)).then(()=>Promise.all([document.fonts.load('600 46px Mont','С'),document.fonts.load('600 30px Inter','С'),document.fonts.load('400 26px Inter','С'),document.fonts.load('700 48px Mont','С')]));
 </script>
