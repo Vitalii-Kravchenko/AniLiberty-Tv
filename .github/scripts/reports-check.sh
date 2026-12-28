@@ -87,6 +87,8 @@ A=-Pandroid.testInstrumentationRunnerArguments
   $A.season=kanojo-okarishimasu $A.last=95d43834-789e-11ec-ae92-0242ac120002 $A.durLast=1437 $A.seed=$seed $A.sailor=${sailor:-none}
 code=$?
 kill $helper ${account:-} 2> /dev/null; pkill -f 'REPORTS_HOST:I'
+# эмулятор иногда падает сам (видеокарта у него программная), а adb ждал бы его до конца отведённого времени
+timeout 60 adb wait-for-device || { echo "::error::эмулятор пропал посреди проверки — это не приложение, перезапустите"; exit 1; }
 host "speed 0" > /dev/null 2>&1
 mkdir -p "$out"
 adb pull /sdcard/Download/reports/. "$out"/ > /dev/null || true
