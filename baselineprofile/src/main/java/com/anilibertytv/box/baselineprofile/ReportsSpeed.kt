@@ -6,14 +6,28 @@ import androidx.test.uiautomator.By
 import org.junit.Test
 import org.junit.runner.RunWith
 
+/** Переключает оформление и «Анимации» в настройках приложения. */
+abstract class SeasonLooks : ReportsBase() {
+    protected class Look(val name: String, val season: String?, val motion: String)
+
+    private var seasonal = true
+
+    protected fun apply(l: Look) {
+        home(); settings(6)
+        toRow("Анимации"); tap(ok, 1_500); pick(l.motion); SystemClock.sleep(1_000)
+        if (seasonal != (l.season != null)) { toRow("Сезонное оформление"); tap(ok, 1_500); seasonal = !seasonal }
+        if (l.season != null) { toRow("Время года"); tap(ok, 1_500); pick(l.season); SystemClock.sleep(1_500) }
+        check(has(By.text("Время года")) == (l.season != null)) { "оформление не переключилось: ${l.name}" }
+    }
+}
+
 /**
  * Сколько стоит сезонное оформление (§16): один и тот же эмулятор и путь пультом — без него и с ним, в «Полных» и
  * «Упрощённых». Сравниваются работа главного потока и потока рисования, память и время запуска: они зависят от
  * приложения, а не от того, что видеокарту эмулятора заменяет процессор. Два круга подряд: видно и разброс.
  */
 @RunWith(AndroidJUnit4::class)
-class ReportsSpeed : ReportsBase() {
-    private class Look(val name: String, val season: String?, val motion: String)
+class ReportsSpeed : SeasonLooks() {
     private class Sum(val ui: List<Double>, val draw: List<Double>, val cpuMain: Double, val cpuRender: Double, val cpuAll: Double, val fps: Double)
 
     private val looks = listOf(
@@ -22,16 +36,6 @@ class ReportsSpeed : ReportsBase() {
         Look("без оформления, упрощённые", null, "Упрощённые"),
         Look("новогоднее, упрощённые", "Зима", "Упрощённые"),
     )
-
-    private var seasonal = true
-
-    private fun apply(l: Look) {
-        home(); settings(6)
-        toRow("Анимации"); tap(ok, 1_500); pick(l.motion); SystemClock.sleep(1_000)
-        if (seasonal != (l.season != null)) { toRow("Сезонное оформление"); tap(ok, 1_500); seasonal = !seasonal }
-        if (l.season != null) { toRow("Время года"); tap(ok, 1_500); pick(l.season); SystemClock.sleep(1_500) }
-        check(has(By.text("Время года")) == (l.season != null)) { "оформление не переключилось: ${l.name}" }
-    }
 
     /** Такты процессора потоков приложения: главный, рисование, все вместе. */
     private fun ticks(): Triple<Long, Long, Long> {
@@ -94,6 +98,32 @@ class ReportsSpeed : ReportsBase() {
             val grid = measure { grab -> repeat(2) { hold(down, 3_000); grab(); hold(up, 2_500); grab() } }
             val mem = memory()
             "\n    покой: ${idle.text()}\n    ряды: ${walk.text()}\n    сетка: ${grid.text()}\n    $mem, запуск ${launch()} мс"
+        }
+    }
+}
+
+/**
+ * С сезонным оформлением эмулятор сам пропадал посреди проверок, без него — ни разу. Один и тот же путь с заданным
+ * оформлением (`look`): видно, что именно роняет его видеодрайвер. Место падения — в журнале задания (отладчик).
+ */
+@RunWith(AndroidJUnit4::class)
+class ReportsGpu : SeasonLooks() {
+    @Test fun alive() {
+        val look = when (val name = args.getString("look")) {
+            "none" -> Look("без оформления", null, "Полные")
+            "still" -> Look("неподвижное", "Зима", "Выключены")
+            "reduced" -> Look("упрощённые", "Зима", "Упрощённые")
+            "full" -> Look("полные", "Зима", "Полные")
+            else -> error("какое оформление: $name")
+        }
+        home(); apply(look)
+        val from = SystemClock.elapsedRealtime(); var round = 0
+        while (SystemClock.elapsedRealtime() - from < 14 * 60_000) {
+            stop(); home(); SystemClock.sleep(2_500)
+            repeat(3) { tap(down, 500); repeat(4) { tap(right, 250) } }
+            tap(ok, 3_000); tap(back, 1_500)
+            for (s in listOf(Section.Catalog, Section.Schedule, Section.Genres)) { scope.open(s); SystemClock.sleep(1_500); tap(right, 500); hold(down, 2_000); hold(up, 1_500) }
+            log("${look.name}: круг ${++round}, ${(SystemClock.elapsedRealtime() - from) / 1000} с — эмулятор жив")
         }
     }
 }

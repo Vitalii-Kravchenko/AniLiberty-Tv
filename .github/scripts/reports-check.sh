@@ -81,6 +81,12 @@ if [ "$class" = ReportsSpeed ]; then
   echo 'cat /proc/$1/task/*/stat' > threads.sh && adb push threads.sh /data/local/tmp/threads.sh && adb shell chmod 644 /data/local/tmp/threads.sh
 fi
 A=-Pandroid.testInstrumentationRunnerArguments
+if [ "$class" = ReportsGpu ]; then
+  sudo apt-get install -y gdb > /dev/null 2>&1
+  sudo gdb -q -batch -p "$(pgrep -f qemu-system | head -1)" -ex 'set pagination off' -ex 'handle SIGUSR1 SIGUSR2 SIGPIPE SIGALRM SIG34 SIG35 nostop noprint pass' \
+    -ex continue -ex 'echo === падение ===\n' -ex bt -ex 'info registers rip' -ex 'x/3i $pc' -ex 'info sharedlibrary' > gdb.txt 2>&1 &
+  sleep 25
+fi
 # каждый пункт — в журнал сразу: если эмулятор пропадёт, видно, что успело пройти и на чём он упал
 adb logcat -v raw -s REPORTS:I &
 # сценарий встал — останавливаем его раньше, чем кончится время задания: снимки и журнал ещё успеют сохраниться
@@ -88,11 +94,15 @@ timeout 4200 ./gradlew :baselineprofile:connectedBenchmarkReleaseAndroidTest -Pa
   $A.class=com.anilibertytv.box.baselineprofile.$class $A.reports=1 $A.fontScale=$scale \
   $A.androidx.benchmark.suppressErrors=EMULATOR,LOW-BATTERY,DEBUGGABLE \
   $A.fresh=$fresh $A.announce=$announce $A.alias=romelia-senki $A.ep3=a3059470-3701-4fda-8775-10874faf7fdd $A.dur3=1421 $A.op3=118 \
-  $A.season=kanojo-okarishimasu $A.last=95d43834-789e-11ec-ae92-0242ac120002 $A.durLast=1437 $A.seed=$seed $A.sailor=${sailor:-none}
+  $A.season=kanojo-okarishimasu $A.last=95d43834-789e-11ec-ae92-0242ac120002 $A.durLast=1437 $A.seed=$seed $A.sailor=${sailor:-none} $A.look=${LOOK:-none}
 code=$?
 kill $helper ${account:-} 2> /dev/null; pkill -f 'REPORTS_HOST:I'
 # эмулятор иногда падает сам (видеокарта у него программная), а adb ждал бы его до конца отведённого времени
-timeout 60 adb wait-for-device || { echo "::error::эмулятор пропал посреди проверки — это не приложение, перезапустите"; exit 1; }
+lost() {
+  free -m; sudo dmesg | tail -15 | cut -c1-250
+  [ -f gdb.txt ] && { sed -n '/=== падение/,$p' gdb.txt; grep -E "received signal|exited" gdb.txt; } | cut -c1-300 | head -90
+}
+timeout 60 adb wait-for-device || { lost;  echo "::error::эмулятор пропал посреди проверки — это не приложение, перезапустите"; exit 1; }
 host "speed 0" > /dev/null 2>&1
 mkdir -p "$out"
 adb pull /sdcard/Download/reports/. "$out"/ > /dev/null || true

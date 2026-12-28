@@ -64,6 +64,11 @@ jobs:
           - { name: "Случайный пульт, аккаунт", class: ReportsAccountWalk, profile: tv_1080p, scale: "1.0" }
           # замер, а не проверка: сколько стоит сезонное оформление; только по просьбе (only=ReportsSpeed)
           - { name: "Скорость с оформлением и без", class: ReportsSpeed, profile: tv_1080p, scale: "1.0" }
+          # почему пропадает эмулятор: один путь с разным оформлением; только по просьбе (only=ReportsGpu)
+          - { name: "Эмулятор: без оформления", class: ReportsGpu, profile: tv_720p, scale: "1.0", look: none }
+          - { name: "Эмулятор: неподвижное", class: ReportsGpu, profile: tv_720p, scale: "1.0", look: still }
+          - { name: "Эмулятор: упрощённые", class: ReportsGpu, profile: tv_720p, scale: "1.0", look: reduced }
+          - { name: "Эмулятор: полные", class: ReportsGpu, profile: tv_720p, scale: "1.0", look: full }
           - { name: "Память", class: ReportsMemory, profile: tv_1080p, scale: "1.0" }
           - { name: "Случайный пульт 1080p", class: ReportsWalk, profile: tv_1080p, scale: "1.0" }
           - { name: "Случайный пульт 720p", class: ReportsWalk, profile: tv_720p, scale: "1.0" }
@@ -74,7 +79,7 @@ jobs:
           - { name: "Вид 4K", class: ReportsLook, profile: tv_4k, scale: "1.0" }
           - { name: "Вид 1080p, текст 130%", class: ReportsLook, profile: tv_1080p, scale: "1.3" }
     env:
-      RUN: ${{ (inputs.only == '' && matrix.class != 'ReportsFps' && matrix.class != 'ReportsSpeed' && matrix.class != 'ReleaseCheck') || contains(format(',{0},', inputs.only), format(',{0},', matrix.class)) }}
+      RUN: ${{ (inputs.only == '' && matrix.class != 'ReportsFps' && matrix.class != 'ReportsSpeed' && matrix.class != 'ReleaseCheck' && matrix.class != 'ReportsGpu') || contains(format(',{0},', inputs.only), format(',{0},', matrix.class)) }}
     steps:
       - uses: actions/checkout@v7
         if: env.RUN == 'true'
@@ -127,6 +132,7 @@ jobs:
         env:
           SEED: ${{ inputs.seed }}
           PART: ${{ matrix.part }}
+          LOOK: ${{ matrix.look }}
         with:
           api-level: ${{ matrix.api || 34 }}
           target: android-tv
@@ -141,7 +147,7 @@ jobs:
       - uses: actions/upload-artifact@v7
         if: always() && env.RUN == 'true'
         with:
-          name: ${{ matrix.class }}-${{ matrix.profile }}-${{ matrix.scale }}${{ matrix.part }}
+          name: ${{ matrix.class }}-${{ matrix.profile }}-${{ matrix.scale }}${{ matrix.part }}${{ matrix.look }}
           path: reports/
           if-no-files-found: ignore
 
