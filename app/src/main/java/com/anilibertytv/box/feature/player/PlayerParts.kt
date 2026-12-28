@@ -365,6 +365,7 @@ fun ControlsOverlay(
     onInput: () -> Unit,
     modifier: Modifier = Modifier,
     preview: State<ImageBitmap?> = NoPreview,
+    seekFrom: State<Long?> = NoSeek,
 ) {
     val scrim = remember { Scrim() }
     Box(modifier.scrim(scrim)) {
@@ -382,7 +383,7 @@ fun ControlsOverlay(
             SeekThumb(preview, tick)
             TimeRow(tick, ui.settings.showEndTime, ui.speed, Modifier.onPlaced(scrim::footer))
             Spacer(Modifier.height(10.dp))
-            SeekBar(tick, ui.episode, focus, active, actions, onInput, skipVisible = skipVisible, stepSec = ui.settings.seekStepSec)
+            SeekBar(tick, ui.episode, focus, active, actions, onInput, skipVisible = skipVisible, stepSec = ui.settings.seekStepSec, from = seekFrom)
             Spacer(Modifier.height(18.dp))
             val up = Modifier.focusProperties { this.up = focus.seek }
             val quality = if (ui.qualities.isEmpty()) null else ui.playing?.label ?: stringResource(R.string.player_auto)
@@ -469,6 +470,7 @@ private fun SeekBar(
     onInput: () -> Unit,
     skipVisible: Boolean,
     stepSec: Int = 10,
+    from: State<Long?> = NoSeek,
 ) {
     var focused by remember { mutableStateOf(false) }
     val grow by animateFloatAsState(if (focused) 1f else 0f, tween(150), label = "seek")
@@ -514,7 +516,7 @@ private fun SeekBar(
                 val h = (4.dp + 2.dp * grow).toPx()
                 val y = size.height / 2
                 fun x(ms: Long) = (ms / dur).coerceIn(0f, 1f) * size.width
-                drawTrack(y, h, ::x, played = t.positionMs, target = t.targetMs, buffered = t.bufferedMs, cached = t.cachedMs)
+                drawTrack(y, h, ::x, shown = t.shownMs, from = t.seekStart(from.value), buffered = t.bufferedMs, cached = t.cachedMs)
                 drawSegmentMarks(ep, t.durationMs, y, h, ::x)
                 if (grow > 0f || t.targetMs != null) {
                     val rad = 8.dp.toPx() * maxOf(grow, if (t.targetMs != null) 1f else 0f)
@@ -530,26 +532,21 @@ private fun SeekBar(
  * наложения: раньше каждый рисовался своей скруглённой полосой от нуля, полупрозрачные слои
  * просвечивали друг через друга, а на стыке красной и белой были видны скругления.
  */
-private fun DrawScope.drawTrack(y: Float, h: Float, x: (Long) -> Float, played: Long, target: Long?, buffered: Long, cached: Long) {
+private fun DrawScope.drawTrack(y: Float, h: Float, x: (Long) -> Float, shown: Long, from: Long?, buffered: Long, cached: Long) {
     val top = y - h / 2
     val clip = Path().apply { addRoundRect(RoundRect(0f, top, size.width, top + h, CornerRadius(h / 2))) }
     clipPath(clip) {
-        var from = 0f
+        var end = 0f
         fun seg(to: Float, color: Color) {
-            if (to > from) {
-                drawRect(color, Offset(from, top), Size(to - from, h))
-                from = to
+            if (to > end) {
+                drawRect(color, Offset(end, top), Size(to - end, h))
+                end = to
             }
         }
-        val p = x(played)
-        if (target != null && target < played) {
-            // назад: красное до метки, светлое — от метки до текущего места
-            seg(x(target), AppColors.Brand)
-            seg(p, Color.White.copy(alpha = 0.6f))
-        } else {
-            seg(p, AppColors.Brand)
-            if (target != null) seg(x(target), Color.White)
-        }
+        // красное — до ближнего из двух мест, белое — весь путь перемотки, вперёд и назад одинаково:
+        // дальний от кружка край белого и есть место, с которого начали
+        seg(x(minOf(from ?: shown, shown)), AppColors.Brand)
+        if (from != null) seg(x(maxOf(from, shown)), Color.White)
         seg(x(buffered), Color.White.copy(alpha = 0.45f))
         seg(x(cached), Color.White.copy(alpha = 0.35f))
         seg(size.width, Color.White.copy(alpha = 0.25f))
@@ -558,7 +555,7 @@ private fun DrawScope.drawTrack(y: Float, h: Float, x: (Long) -> Float, played: 
 
 /** Перемотка со скрытым интерфейсом: только время и полоса внизу. */
 @Composable
-fun SeekOnlyOverlay(ui: PlayerUi, tick: State<Tick>, modifier: Modifier = Modifier, preview: State<ImageBitmap?> = NoPreview) {
+fun SeekOnlyOverlay(ui: PlayerUi, tick: State<Tick>, modifier: Modifier = Modifier, preview: State<ImageBitmap?> = NoPreview, from: State<Long?> = NoSeek) {
     val scrim = remember { Scrim() }
     Box(modifier.scrim(scrim)) {
         Column(Modifier.align(Alignment.BottomCenter).fillMaxWidth().padding(overlayPadding()).padding(bottom = 58.dp)) {
@@ -572,7 +569,7 @@ fun SeekOnlyOverlay(ui: PlayerUi, tick: State<Tick>, modifier: Modifier = Modifi
                     val h = 6.dp.toPx()
                     val y = size.height / 2
                     fun x(ms: Long) = (ms / dur).coerceIn(0f, 1f) * size.width
-                    drawTrack(y, h, ::x, played = t.shownMs, target = null, buffered = t.bufferedMs, cached = t.cachedMs)
+                    drawTrack(y, h, ::x, shown = t.shownMs, from = t.seekStart(from.value), buffered = t.bufferedMs, cached = t.cachedMs)
                     drawSegmentMarks(ui.episode, t.durationMs, y, h, ::x)
                     drawCircle(Color.White, 8.dp.toPx(), Offset(x(t.shownMs), y))
                 },
@@ -580,6 +577,14 @@ fun SeekOnlyOverlay(ui: PlayerUi, tick: State<Tick>, modifier: Modifier = Modifi
         }
     }
 }
+
+/** Перемотки нет: на полосе нечего отмечать. */
+object NoSeek : State<Long?> {
+    override val value: Long? get() = null
+}
+
+/** Откуда начали перемотку; пока место не запомнено (первый кадр) — текущее. Не мотают — null. */
+private fun Tick.seekStart(from: Long?): Long? = from ?: positionMs.takeIf { targetMs != null }
 
 /** Кадра при перемотке нет (выключено или ещё не готов). */
 object NoPreview : State<ImageBitmap?> {

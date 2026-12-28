@@ -316,6 +316,12 @@ fun PlayerContent(
             hideControls()
         }
     }
+    // откуда начали мотать: белый путь на полосе (§5.1). Со скрытым меню шаги применяются через 0,6 с,
+    // а место помним, пока полоса на экране, — чтобы успеть вернуться
+    val seekFrom = remember(ui.episode?.id) { mutableStateOf<Long?>(null) }
+    LaunchedEffect(seekFrom, hasTarget, seekMini) {
+        if (hasTarget) { if (seekFrom.value == null) seekFrom.value = tick.value.positionMs } else if (!seekMini) seekFrom.value = null
+    }
     LaunchedEffect(seekMini, lastInput, hasTarget) {
         if (seekMini && !hasTarget) {
             delay(1_500)
@@ -567,9 +573,10 @@ fun PlayerContent(
                 onInput = { lastInput = System.nanoTime() },
                 modifier = Modifier.fillMaxSize().graphicsLayer { alpha = controlsAlpha.value },
                 preview = preview,
+                seekFrom = seekFrom,
             )
         } else if (seekMini && !blocking) {
-            SeekOnlyOverlay(ui, tick, Modifier.fillMaxSize(), preview)
+            SeekOnlyOverlay(ui, tick, Modifier.fillMaxSize(), preview, seekFrom)
         }
 
         // отсчёт кончился: кнопка живёт вместе с меню — появляется и гаснет с ним
