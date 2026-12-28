@@ -1,0 +1,3 @@
+--------- beginning of main
+OK  | first-run | Первый запуск: края экрана | есть
+OK  | season-question | Первый запуск: сезонное оформление | есть
