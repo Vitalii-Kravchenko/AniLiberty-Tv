@@ -22,7 +22,7 @@ only = set(sys.argv[4:])
 # файл в docs/media → снимок
 SHOTS = {
     "home": "continue-2", "release": "release", "episode-menu": "download-menu", "downloads": "downloads-top",
-    "offline": "offline", "player": "player-0", "player-skip": "player-skip-1", "player-next": "player-next-2",
+    "offline": "offline", "player": "player-0", "player-skip": "player-skip-1", "player-next": "player-next-1",
     "player-episodes": "player-episodes", "schedule": "schedule", "my": "my", "franchises": "franchises",
     "settings": "settings-player", "storage": "settings-storage",
 }
@@ -80,10 +80,13 @@ def squeeze(all_frames, noise=10):
 def save(name, images, times, quality=88, whole=False):
     """[whole] — каждый кадр целиком: у разностных на плавном свечении остаётся след прошлых."""
     path = os.path.join(out, name + ".webp")
-    images[0].save(path, save_all=True, append_images=images[1:], duration=times, loop=0, quality=quality, alpha_quality=100, method=4, kmin=0 if whole else 9, kmax=1 if whole else 30)
-    # больше 10 МБ GitHub отдаёт не картинкой, и на странице её не видно
+    # больше 10 МБ GitHub отдаёт не картинкой, и на странице её не видно: тогда качество чуть ниже
+    for q in range(quality, 71, -4):
+        images[0].save(path, save_all=True, append_images=images[1:], duration=times, loop=0, quality=q, alpha_quality=100, method=4, kmin=0 if whole else 9, kmax=1 if whole else 30)
+        if os.path.getsize(path) < 9_700_000:
+            break
     assert os.path.getsize(path) < 9_700_000, f"{name}.webp тяжелее 9,7 МБ"
-    print(f"{name}.webp: кадров {len(images)}, {sum(times) / 1000:.1f} с, {os.path.getsize(path) // 1024} КБ", flush=True)
+    print(f"{name}.webp: качество {q}, кадров {len(images)}, {sum(times) / 1000:.1f} с, {os.path.getsize(path) // 1024} КБ", flush=True)
 
 
 def shot(name):

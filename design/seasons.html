@@ -3,6 +3,7 @@
      Снимки (имена — в SC) в git не хранятся: положите их рядом с файлом.
      Вызов: await ready; season(экран, тема, режим, секунды), например season('home','spring','full',3).
      Темы: spring, summer, autumn, winter и newyear — та же зима с новогодними украшениями.
+     Тема none — сезонное оформление выключено.
      Режимы: full, lite, off (настройка «Анимации»).
      Первая новогодняя тема (гирлянда и колпак) — draw('home','d','full',3): a — снег, сугроб, шапочка; b — ещё снег на
      карточках; c — ещё гирлянда от меню; d — гирлянда во всю ширину; none вместо режима — без темы. -->
@@ -15,6 +16,10 @@ const imgs={};const load=n=>new Promise(r=>{const i=new Image();i.onload=()=>{im
 const row=(y,n=6,w=264,step=304,h=400)=>[...Array(n)].map((_,i)=>[240+step*i,y,w,h,20]);
 const grid=(x,y,w,h,step,n)=>[...Array(n)].map((_,i)=>[x+step*i,y,w,h,18]);
 const SC={
+ // «Настройки → Интерфейс»: включатель сезонного оформления и выбор времени года (PLAN §16)
+ son:{img:'settings-interface.png',paint:th=>seasonRows(th,1),cards:[],text:[[190,40,1730,1000]],drift:40,hat:[68,978,40],rail:1,garland:1,lift:16},
+ soff:{img:'settings-interface.png',paint:th=>seasonRows(th,0),cards:[],text:[[190,40,1730,1000]],drift:40,hat:[68,978,40],rail:1,garland:1,lift:16},
+ spick:{img:'settings-interface.png',paint:seasonSheet,cards:[],text:[[190,40,1730,1000]],drift:40,hat:[68,978,40],rail:1,garland:1,lift:16,dim:.22,panel:[768,0,1152,1080,0]},
  // lift — страница прокручена: украшение сверху приподнято, чтобы не закрывать содержимое
  // окна и шторки: украшения остаются под затемнением (dim), на самом окне (panel) их нет
  gen1:{img:'genre.png',cards:[[193,222,215,308,18],[438,231,201,290,18],[675,231,201,290,18],[912,231,201,290,18],[1149,231,201,290,18],[1386,231,201,290,18],[1623,231,201,290,18],[200,706,201,290,18],[438,706,201,290,18],[675,706,201,290,18],[912,706,201,290,18],[1149,706,201,290,18],[1386,706,201,290,18],[1623,706,201,290,18]],text:[[190,60,900,150],[190,525,1680,150]],drift:40,hat:[68,978,40],rail:1,garland:1},
@@ -259,9 +264,22 @@ const SEASON={
  autumn:{hello:['Уютной осени!','#FFC489'],air:leaves,card:fallen,low:(h,s,m,t)=>heap(h,s,m,t),hat:tanuki,top:maple},
  winter:{hello:['Снежной зимы!','#D6E9FF'],air:(sc,m,t)=>behind(sc,()=>snow(m,t,sc)),card:snowcard,low:(h,s,m,t)=>yuki(h,s,m,t),hat:kasa,top:pines},
  newyear:{hello:['С Новым годом!','#F6D9A0'],air:(sc,m,t)=>behind(sc,()=>snow(m,t,sc)),card:snowcard,low:(h,s,m,t)=>yuki(h,s,m,t,1),hat:mikan,top:shimenawa}};
+const NAMES={winter:'Зима',newyear:'Зима',spring:'Весна',summer:'Лето',autumn:'Осень'};
+const txt=(s,x,y,f,c,al='left')=>{g.font=f;g.fillStyle=c;g.textAlign=al;g.fillText(s,x,y);g.textAlign='left'};
+const box=(x,y,w,h,r,c)=>{g.fillStyle=c;g.beginPath();g.roundRect(x,y,w,h,r);g.fill()};
+const T1='600 32px Inter',T2='400 26px Inter',T3='400 28px Inter';
+// строка настроек высотой 96 в стиле приложения: y — верх строки, foc — в фокусе
+function setRow(x,y,w,a,b,foc){if(foc)box(x,y,w,96,18,'#fff');txt(a,x+32,y+45,T1,foc?'#0f0f0f':'#fff');txt(b,x+32,y+78,T2,foc?'#666':'#a3a3a3')}
+function toggle(x,y,on){box(x,y,88,48,24,on?'#ff3737':'#3a3a3a');g.fillStyle=on?'#fff':'#bbb';g.beginPath();g.arc(on?x+64:x+24,y+24,18,0,7);g.fill()}
+function seasonRows(th,on){const n=on?2:1;g.drawImage(imgs['settings-interface.png'],890,255,950,825-96*n,890,255+96*n,950,825-96*n);g.fillStyle='#0d0d0d';g.fillRect(890,255,950,96*n);
+ setRow(900,255,924,'Сезонное оформление','Снег, лепестки, светлячки и листья на экранах',1);toggle(1704,279,on);
+ if(on){setRow(900,351,924,'Время года','Какое оформление показывать',0);txt('По календарю · '+NAMES[th],1757,409,T3,'#d6d6d6','right');g.strokeStyle='#fff';g.lineWidth=3;g.lineCap='round';g.lineJoin='round';g.beginPath();g.moveTo(1772,391);g.lineTo(1780,399);g.lineTo(1772,407);g.stroke()}}
+function seasonSheet(th){seasonRows(th,1);g.fillStyle='rgba(0,0,0,.78)';g.fillRect(0,0,768,1080);g.fillStyle='#181818';g.fillRect(768,0,1152,1080);txt('Время года',840,113,'700 48px Mont','#fff');
+ [['По календарю','Меняется само · сейчас '+NAMES[th].toLowerCase()],['Зима','Снег и камелии, с 15 декабря по 14 января — новогодние дни'],['Весна','Цветёт сакура'],['Лето','Фонарики и светлячки'],['Осень','Листья клёна и гинкго']].forEach((o,i)=>setRow(848,172+104*i,968,...o,!i));
+ g.strokeStyle='#0f0f0f';g.lineWidth=4;g.lineCap='round';g.lineJoin='round';g.beginPath();g.moveTo(1751,220);g.lineTo(1760,229);g.lineTo(1778,210);g.stroke()}
 function decorate(sc,S,mode,t){if(sc.hello){g.save();g.textAlign='center';g.font='600 46px Mont';g.fillStyle=S.hello[1];g.fillText(S.hello[0],960,800);g.restore()}
  S.air(sc,mode,t);sc.cards.forEach((k,i)=>S.card(k[0],k[1],k[2],i+3));if(sc.over)g.drawImage(imgs[sc.over],0,0);if(sc.drift)S.low(sc.drift,sc.soft,mode,t);if(sc.hat)S.hat(...sc.hat);if(sc.garland){g.save();g.translate(0,-(sc.lift||0));S.top(t,mode);g.restore()}}
-window.season=(name,theme,mode,t)=>{const sc=SC[name],S=SEASON[theme];g.clearRect(0,0,1920,1080);g.drawImage(imgs[sc.img],0,0,1920,1080);if(!sc.dim)return decorate(sc,S,mode,t);
+window.season=(name,theme,mode,t)=>{const sc=SC[name],S=SEASON[theme];g.clearRect(0,0,1920,1080);g.drawImage(imgs[sc.img],0,0,1920,1080);if(sc.paint)sc.paint(theme=='none'?'winter':theme);if(!S)return;if(!sc.dim)return decorate(sc,S,mode,t);
  const main=g,o=new OffscreenCanvas(1920,1080);g=o.getContext('2d');decorate(sc,S,mode,t);g=main;const p=new Path2D();p.rect(0,0,1920,1080);p.roundRect(...sc.panel);g.save();g.clip(p,'evenodd');g.globalAlpha=sc.dim;g.drawImage(o,0,0);g.restore()}
-window.ready=Promise.all([...new Set(Object.values(SC).flatMap(s=>s.over?[s.img,s.over]:[s.img]))].map(load)).then(()=>Promise.all([document.fonts.load('600 46px Mont','С'),document.fonts.load('600 30px Inter','С')]));
+window.ready=Promise.all([...new Set(Object.values(SC).flatMap(s=>s.over?[s.img,s.over]:[s.img]))].map(load)).then(()=>Promise.all([document.fonts.load('600 46px Mont','С'),document.fonts.load('600 30px Inter','С'),document.fonts.load('400 26px Inter','С'),document.fonts.load('700 48px Mont','С')]));
 </script>
