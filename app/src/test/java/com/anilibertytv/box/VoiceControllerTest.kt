@@ -79,8 +79,104 @@ class VoiceControllerTest {
         recognizer.triggerOnError(SpeechRecognizer.ERROR_NO_MATCH)
         assertTrue("${voice.ui}", (voice.ui as? VoiceUi.Listening)?.again == true)
         recognizer.triggerOnResults(phrase("наруто"))
+        pass(VoicePolicy.SILENCE_MS + 100)
         assertEquals(listOf("наруто"), heard)
         assertEquals(VoiceUi.Idle, voice.ui)
+    }
+
+    private val shown get() = (voice.ui as? VoiceUi.Listening)?.partial
+
+    /** Google закончил фразу сразу, как человек замолчал: окно ещё 2 с на экране, потом закрывается. */
+    @Test fun windowStaysTwoSecondsAfterPhrase() {
+        startListening()
+        recognizer.triggerOnPartialResults(phrase("магическая"))
+        recognizer.triggerOnResults(phrase("магическая"))
+        pass(VoicePolicy.SILENCE_MS - 100)
+        assertEquals("магическая", shown)
+        assertEquals(emptyList<String>(), heard)
+        pass(200)
+        assertEquals(VoiceUi.Idle, voice.ui)
+        assertEquals(listOf("магическая"), heard)
+    }
+
+    /** Тишину считаем от последнего слова: Google ответил поздно — ждём меньше, но не меньше секунды. */
+    @Test fun lateAnswerWaitsLess() {
+        startListening()
+        recognizer.triggerOnPartialResults(phrase("блич"))
+        pass(1_800)
+        recognizer.triggerOnResults(phrase("блич"))
+        pass(VoicePolicy.MORE_MIN_MS - 100)
+        assertEquals("блич", shown)
+        pass(200)
+        assertEquals(listOf("блич"), heard)
+    }
+
+    @Test fun phraseContinuesAfterPause() {
+        startListening()
+        recognizer.triggerOnResults(phrase("магическая"))
+        pass(1_500)
+        recognizer.triggerOnPartialResults(phrase("битва"))
+        assertEquals("магическая битва", shown)
+        pass(5_000)
+        assertEquals("пока говорят, окно открыто", "магическая битва", shown)
+        recognizer.triggerOnResults(phrase("битва"))
+        pass(VoicePolicy.SILENCE_MS + 100)
+        assertEquals(listOf("магическая битва"), heard)
+    }
+
+    /** Продолжения нет или распознаватель занят: фраза не теряется, окно не закрывается раньше. */
+    @Test fun errorWhileWaitingKeepsPhrase() {
+        for (error in listOf(SpeechRecognizer.ERROR_NO_MATCH, SpeechRecognizer.ERROR_RECOGNIZER_BUSY, SpeechRecognizer.ERROR_NETWORK)) {
+            heard.clear()
+            startListening()
+            recognizer.triggerOnResults(phrase("наруто"))
+            recognizer.triggerOnError(error)
+            pass(VoicePolicy.SILENCE_MS - 100)
+            assertEquals("ошибка $error", "наруто", shown)
+            pass(200)
+            assertEquals("ошибка $error", listOf("наруто"), heard)
+            assertEquals(VoiceUi.Idle, voice.ui)
+        }
+    }
+
+    /** Связь пропала посреди продолжения: ищем то, что уже на экране. */
+    @Test fun errorInContinuationUsesShownText() {
+        startListening()
+        recognizer.triggerOnResults(phrase("магическая"))
+        recognizer.triggerOnPartialResults(phrase("битва"))
+        recognizer.triggerOnError(SpeechRecognizer.ERROR_NETWORK)
+        assertEquals(listOf("магическая битва"), heard)
+        assertEquals(VoiceUi.Idle, voice.ui)
+    }
+
+    @Test fun okDoesNotWait() {
+        startListening()
+        recognizer.triggerOnResults(phrase("наруто"))
+        voice.finish()
+        assertEquals(listOf("наруто"), heard)
+        startListening()
+        voice.finish()
+        recognizer.triggerOnResults(phrase("блич"))
+        assertEquals(listOf("наруто", "блич"), heard)
+        pass(5_000)
+        assertEquals("ответ один", 2, heard.size)
+    }
+
+    @Test fun backWhileWaitingCancels() {
+        startListening()
+        recognizer.triggerOnResults(phrase("наруто"))
+        voice.cancel()
+        pass(5_000)
+        assertEquals(emptyList<String>(), heard)
+        assertEquals(VoiceUi.Idle, voice.ui)
+    }
+
+    /** Говорит сам телевизор: окно не остаётся навсегда. */
+    @Test fun endlessSpeechEnds() {
+        startListening()
+        repeat(VoicePolicy.MORE_ROUNDS + 1) { recognizer.triggerOnResults(phrase("слово")) }
+        assertEquals(VoiceUi.Idle, voice.ui)
+        assertEquals(1, heard.size)
     }
 
     @Test fun silenceShowsPanel() {

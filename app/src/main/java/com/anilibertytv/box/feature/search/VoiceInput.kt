@@ -7,6 +7,7 @@ import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
 import android.os.Bundle
+import android.os.SystemClock
 import android.speech.RecognitionListener
 import android.speech.RecognizerIntent
 import android.speech.SpeechRecognizer
@@ -103,6 +104,13 @@ class VoiceController internal constructor(
     private var noSound: Job? = null
     private var later: Job? = null
     private var heard = false
+    /** Уже распознанное: Google закончил фразу, а мы ещё ждём продолжения ([listenMore]). */
+    private var said = ""
+    private var more: Job? = null
+    private var rounds = 0
+    /** Нажали OK: ждать продолжения не нужно. */
+    private var finishing = false
+    private var lastVoiceAt = 0L
 
     /**
      * 🎤 или кнопка поиска пульта. [force] — «Повторить» на панели: пробуем, даже если микрофон
@@ -137,13 +145,16 @@ class VoiceController internal constructor(
 
     /** OK во время речи — фраза закончена. */
     override fun finish() {
-        if (ui is VoiceUi.Listening) runCatching { recognizer?.stopListening() }
+        if (ui !is VoiceUi.Listening) return
+        finishing = true
+        if (more?.isActive == true) done(said) else runCatching { recognizer?.stopListening() }
     }
 
     /** Back — отменить. */
     override fun cancel() {
         noSound?.cancel()
         later?.cancel()
+        more?.cancel()
         ui = VoiceUi.Idle
         runCatching { recognizer?.cancel() }
     }
@@ -177,6 +188,7 @@ class VoiceController internal constructor(
     internal fun release() {
         noSound?.cancel()
         later?.cancel()
+        more?.cancel()
         runCatching { recognizer?.destroy() }
         recognizer = null
     }
@@ -191,15 +203,13 @@ class VoiceController internal constructor(
             return
         }
         heard = false
+        said = ""
+        rounds = 0
+        finishing = false
+        lastVoiceAt = SystemClock.elapsedRealtime()
+        more?.cancel()
         ui = VoiceUi.Listening(again = again)
-        val intent = Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH)
-            .putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL, RecognizerIntent.LANGUAGE_MODEL_FREE_FORM)
-            .putExtra(RecognizerIntent.EXTRA_LANGUAGE, LANGUAGE)
-            .putExtra(RecognizerIntent.EXTRA_PARTIAL_RESULTS, true)
-            .putExtra(RecognizerIntent.EXTRA_MAX_RESULTS, 1)
-            .putExtra(RecognizerIntent.EXTRA_SPEECH_INPUT_COMPLETE_SILENCE_LENGTH_MILLIS, VoicePolicy.SILENCE_MS)
-            .putExtra(RecognizerIntent.EXTRA_CALLING_PACKAGE, context.packageName)
-        runCatching { r.startListening(intent) }.onFailure {
+        runCatching { r.startListening(listenIntent()) }.onFailure {
             handle(VoiceError.Other)
             return
         }
@@ -213,6 +223,46 @@ class VoiceController internal constructor(
             }
         }
     }
+
+    private fun listenIntent() = Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH)
+            .putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL, RecognizerIntent.LANGUAGE_MODEL_FREE_FORM)
+            .putExtra(RecognizerIntent.EXTRA_LANGUAGE, LANGUAGE)
+            .putExtra(RecognizerIntent.EXTRA_PARTIAL_RESULTS, true)
+            .putExtra(RecognizerIntent.EXTRA_MAX_RESULTS, 1)
+            .putExtra(RecognizerIntent.EXTRA_SPEECH_INPUT_COMPLETE_SILENCE_LENGTH_MILLIS, VoicePolicy.SILENCE_MS)
+            .putExtra(RecognizerIntent.EXTRA_SPEECH_INPUT_POSSIBLY_COMPLETE_SILENCE_LENGTH_MILLIS, VoicePolicy.SILENCE_MS)
+            .putExtra(RecognizerIntent.EXTRA_CALLING_PACKAGE, context.packageName)
+
+    /**
+     * Google заканчивает фразу сам и нашу просьбу о тишине не всегда слушает: окно закрывалось, едва
+     * человек замолчал. Поэтому тишину досчитываем сами, до [VoicePolicy.SILENCE_MS] от последнего
+     * звука, и всё это время слушаем: сказали ещё — слова добавятся к запросу.
+     */
+    private fun listenMore() {
+        rounds++
+        val quiet = SystemClock.elapsedRealtime() - lastVoiceAt
+        waitMore((VoicePolicy.SILENCE_MS - quiet).coerceIn(VoicePolicy.MORE_MIN_MS, VoicePolicy.SILENCE_MS))
+        runCatching { recognizer?.startListening(listenIntent()) }
+    }
+
+    private fun waitMore(ms: Long) {
+        more?.cancel()
+        more = scope.launch {
+            delay(ms)
+            done(said)
+        }
+    }
+
+    private fun done(text: String) {
+        noSound?.cancel()
+        later?.cancel()
+        ui = VoiceUi.Idle
+        runCatching { recognizer?.cancel() }
+        onFinal(text)
+        more?.cancel()
+    }
+
+    private fun joined(text: String) = if (said.isEmpty()) text else "$said $text"
 
     private fun handle(e: VoiceError) {
         noSound?.cancel()
@@ -233,12 +283,17 @@ class VoiceController internal constructor(
         override fun onReadyForSpeech(params: Bundle?) = Unit
         override fun onBeginningOfSpeech() {
             heard = true
+            // заговорили снова — даём время на первое слово; был просто шум — закроется как обычно
+            if (more?.isActive == true) waitMore(VoicePolicy.SILENCE_MS)
         }
 
         override fun onRmsChanged(rmsdB: Float) {
             // −2…10 дБ → 0…1; заметный звук значит, что микрофон есть
             val level = ((rmsdB + 2f) / 12f).coerceIn(0f, 1f)
-            if (rmsdB > 4f) heard = true
+            if (rmsdB > 4f) {
+                heard = true
+                if (more?.isActive != true) lastVoiceAt = SystemClock.elapsedRealtime()
+            }
             (ui as? VoiceUi.Listening)?.let { ui = it.copy(level = level) }
         }
 
@@ -247,7 +302,18 @@ class VoiceController internal constructor(
         // после «Назад» распознаватель ещё может ответить: раньше ошибка («не расслышали») включала
         // прослушивание снова, а запоздалая фраза меняла запрос
         override fun onError(error: Int) {
-            if (ui is VoiceUi.Listening) handle(VoicePolicy.classify(error))
+            val now = ui as? VoiceUi.Listening ?: return
+            when {
+                said.isEmpty() -> handle(VoicePolicy.classify(error))
+                // продолжения нет — фраза уже есть, досчитываем тишину; занят — пробуем ещё раз
+                more?.isActive == true -> if (VoicePolicy.classify(error) == VoiceError.Busy && later?.isActive != true) {
+                    later = scope.launch {
+                        delay(VoicePolicy.BUSY_RETRY_MS)
+                        if (more?.isActive == true) runCatching { recognizer?.startListening(listenIntent()) }
+                    }
+                }
+                else -> done(now.partial.ifEmpty { said })
+            }
         }
 
         override fun onResults(results: Bundle?) {
@@ -255,12 +321,18 @@ class VoiceController internal constructor(
             noSound?.cancel()
             val text = results?.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION)?.firstOrNull()?.trim()
             if (text.isNullOrEmpty()) {
-                handle(VoiceError.NoMatch)
-            } else {
-                policy.onSuccess()
-                ui = VoiceUi.Idle
-                onFinal(text)
+                if (said.isEmpty()) handle(VoiceError.NoMatch) else if (more?.isActive != true) done(said)
+                return
             }
+            policy.onSuccess()
+            said = joined(text)
+            if (finishing || rounds >= VoicePolicy.MORE_ROUNDS) {
+                done(said)
+                return
+            }
+            (ui as? VoiceUi.Listening)?.let { ui = it.copy(partial = said, again = false, level = 0f) }
+            onPartial(said)
+            listenMore()
         }
 
         override fun onPartialResults(partialResults: Bundle?) {
@@ -268,8 +340,11 @@ class VoiceController internal constructor(
             val text = partialResults?.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION)?.firstOrNull()?.trim()
             if (!text.isNullOrEmpty()) {
                 heard = true
-                (ui as? VoiceUi.Listening)?.let { ui = it.copy(partial = text, again = false) }
-                onPartial(text)
+                more?.cancel()
+                lastVoiceAt = SystemClock.elapsedRealtime()
+                val all = joined(text)
+                (ui as? VoiceUi.Listening)?.let { ui = it.copy(partial = all, again = false) }
+                onPartial(all)
             }
         }
 

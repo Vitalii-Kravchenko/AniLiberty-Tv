@@ -87,6 +87,10 @@ class VoicePolicy {
         const val BUSY_RETRY_MS = 500L
         /** Тишина после речи — конец фразы. */
         const val SILENCE_MS = 2_000L
+        /** Google ответил поздно: столько ещё слушаем продолжение, даже если 2 с тишины уже прошли. */
+        const val MORE_MIN_MS = 1_000L
+        /** Сколько раз фразу можно продолжить: телевизор, который говорит сам, не держит окно вечно. */
+        const val MORE_ROUNDS = 3
 
         /** Коды `SpeechRecognizer.ERROR_*` → наша классификация. */
         fun classify(code: Int): VoiceError = when (code) {
