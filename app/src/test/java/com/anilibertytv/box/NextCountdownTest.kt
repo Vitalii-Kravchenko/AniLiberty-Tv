@@ -98,8 +98,17 @@ class NextCountdownTest {
         assertTrue(untilPlayed() in 5_500..6_400)
     }
 
-    /** Серия кончится раньше отсчёта: полоса доходит вместе с ней. */
-    @Test fun shortCredits() {
+    /** Полоса идёт ровно: за каждую секунду — одна и та же доля. */
+    @Test fun steady() {
+        videoLeft = 10_050
+        show(10)
+        val at = (0..9).map { line().also { compose.mainClock.advanceTimeBy(1_000) } }
+        val steps = at.zipWithNext { a, b -> b - a }
+        assertTrue("$steps", steps.all { it in 0.098f..0.108f })
+    }
+
+    /** Перемотали к самому концу: полоса доходит вместе с серией. */
+    @Test fun soughtToTheEnd() {
         videoLeft = 6_000
         show(10)
         assertTrue("цифра — сколько осталось на деле", says(6))

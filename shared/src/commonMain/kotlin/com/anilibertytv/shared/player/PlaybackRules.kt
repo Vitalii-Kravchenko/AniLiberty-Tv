@@ -86,10 +86,10 @@ object PlaybackRules {
     /**
      * С какой секунды показывать карточку «Следующий эпизод»: на последних титрах, а если их нет или
      * после них ещё сцена — за [beforeEndSec] до конца. С отсчётом это сам отсчёт: он кончается вместе
-     * с серией, а не за 10 с до её конца.
+     * с серией, а не за 10 с до её конца. Титры короче отсчёта — карточка раньше них: отсчёт всегда полный.
      */
     fun nextCardFrom(durationSec: Int, ending: SkipRangeDto?, beforeEndSec: Int = NEXT_CARD_BEFORE_END_SEC): Int =
-        lastCredits(durationSec, ending) ?: (durationSec - beforeEndSec).coerceAtLeast(0)
+        minOf(lastCredits(durationSec, ending) ?: durationSec, (durationSec - beforeEndSec).coerceAtLeast(0))
 
     /** Эпизоды по порядку сайта (sort_order, затем номер), отметки опенинга и эндинга — без опечаток. */
     fun ordered(episodes: List<EpisodeDto>): List<EpisodeDto> =

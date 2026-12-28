@@ -41,6 +41,8 @@ class PlaybackRulesTest {
         assertEquals(1400, PlaybackRules.nextCardFrom(1420, SkipRangeDto(null, null)))
         // с отсчётом: он кончается вместе с серией
         assertEquals(1410, PlaybackRules.nextCardFrom(1420, null, 10))
+        // титры за 5 с до конца: отсчёт всё равно полный
+        assertEquals(1405, PlaybackRules.nextCardFrom(1420, SkipRangeDto(1415, 1420), 15))
         // после титров анонс следующей серии — карточка на титрах
         assertEquals(1290, PlaybackRules.nextCardFrom(1420, SkipRangeDto(1290, 1380), 10))
     }

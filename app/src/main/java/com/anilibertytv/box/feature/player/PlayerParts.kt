@@ -829,7 +829,7 @@ fun NextEpisodeCard(
             if (!running) return@LaunchedEffect
             val rest = 1f - passed.value
             if (rest > 0f) {
-                // серия кончится раньше отсчёта (короткие титры, перемотали) — полоса успевает дойти вместе с ней
+                // перемотали к самому концу, и серия кончится раньше отсчёта — полоса успевает дойти вместе с ней
                 val ms = minOf(lengthMs * rest, videoLeftMs().coerceAtLeast(0).toFloat())
                 lengthMs = ms / rest
                 // отсчёт идёт в реальном времени при любом режиме «Анимации» (§3.5 п.10)

@@ -777,7 +777,9 @@ class PlayerViewModel @Inject constructor(
                 val segment = ep?.let { PlaybackRules.segmentAt(pos / 1000.0, it.opening, it.ending) }
                     ?.takeIf { it !in skippedSegments }
                 val before = if (ui.settings.autoNext) ceil(ui.settings.nextCountdownSec * ui.speed).toInt() else PlaybackRules.NEXT_CARD_BEFORE_END_SEC
-                val nextFrom = PlaybackRules.nextCardFrom((dur / 1000).toInt(), ep?.ending, before) * 1000L
+                val nextFrom = PlaybackRules.nextCardFrom((dur / 1000).toInt(), ep?.ending, before) * 1000L -
+                    // место проверяем раз в 250 мс: с запасом отсчёт — ровно 5, 10 или 15 с, полосе не приходится спешить
+                    (if (ui.settings.autoNext) (300 * ui.speed).toLong() else 0L)
                 val showNext = ui.next != null && !nextDismissed && dur > 0 && pos >= nextFrom && ui.resumeAsk == null
                 prefetcher.progress(pos, dur, (p.bufferedPosition - pos).coerceAtLeast(0), p.isPlaying, p.playWhenReady, p.isLoading)
                 val pf = prefetcher.progress.value

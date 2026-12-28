@@ -71,6 +71,7 @@ class PlayerKeysTest {
 
     private fun press(key: Key) {
         compose.onRoot().performKeyInput { pressKey(key) }
+        compose.waitForIdle() // нажатие доходит до экрана и тогда, когда часы стоят
         compose.mainClock.advanceTimeBy(300)
     }
 
@@ -213,6 +214,7 @@ class PlayerKeysTest {
     /** Жалоба с приставки: перемотка в эндинг и OK запускали следующую серию (карточка забирала фокус). */
     @Test fun okAfterMiniSeekIntoEndingDoesNotPlayNext() {
         start()
+        compose.mainClock.autoAdvance = false // иначе тест сам дождётся конца отсчёта карточки
         press(Key.DirectionRight)
         tick.value = tick.value.copy(positionMs = 1_420_000, nextCard = true)
         compose.mainClock.advanceTimeBy(300)
@@ -251,9 +253,11 @@ class PlayerKeysTest {
         compose.mainClock.advanceTimeBy(100)
         compose.onRoot().performKeyInput { keyDown(Key.DirectionCenter) }
         assertEquals(listOf("commit"), actions.calls)
+        compose.mainClock.autoAdvance = false // иначе тест сам дождётся конца отсчёта карточки
         tick.value = tick.value.copy(targetMs = null, positionMs = 1_420_000, nextCard = true)
         compose.mainClock.advanceTimeBy(300)
         compose.onRoot().performKeyInput { keyUp(Key.DirectionCenter) }
+        compose.waitForIdle()
         compose.mainClock.advanceTimeBy(300)
         assertTrue(actions.calls.toString(), "next" !in actions.calls)
         compose.onNode(isFocused() and hasText("Смотреть сейчас")).assertExists()
@@ -402,6 +406,7 @@ class PlayerKeysTest {
     }
 
     @Test fun nextCardBackCancels() {
+        compose.mainClock.autoAdvance = false // иначе тест сам дождётся конца отсчёта карточки
         tick.value = tick.value.copy(positionMs = 1_420_000, nextCard = true)
         start(Samples.player.copy(episode = Samples.episodes[3]))
         compose.onNode(isFocused() and hasText("Смотреть сейчас")).assertExists()
