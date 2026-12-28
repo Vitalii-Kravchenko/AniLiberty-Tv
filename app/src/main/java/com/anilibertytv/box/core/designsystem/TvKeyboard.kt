@@ -86,7 +86,7 @@ fun TvKeyboard(
     firstKey: FocusRequester? = null,
 ) {
     val rows = Keyboards.rows(layout, trailing, previous)
-    BoxWithConstraints(modifier) {
+    BoxWithConstraints(modifier.quietZone()) {
         val gap = KeyboardDimens.Gap
         val unit = (maxWidth - gap * 11) / 12
         // высота клавиши — от ширины, но не меньше строки крупного текста (§3.7 п.8)

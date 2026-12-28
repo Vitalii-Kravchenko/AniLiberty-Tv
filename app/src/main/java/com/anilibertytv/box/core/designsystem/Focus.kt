@@ -18,6 +18,7 @@ import androidx.compose.ui.graphics.Outline
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.drawOutline
 import androidx.compose.ui.graphics.drawscope.ContentDrawScope
+import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.drawscope.translate
 import androidx.compose.ui.layout.Measurable
@@ -68,17 +69,20 @@ fun Modifier.tvFocus(
     shape: Shape,
     ring: Boolean = true,
     interaction: MutableInteractionSource? = null,
-): Modifier = this then TvFocusElement(scale, shape, ring, interaction)
+    /** Карточка: сезонное украшение на её кромке, поверх рамки и вместе с увеличением ([CardDecor]). */
+    decor: Int? = null,
+): Modifier = this then TvFocusElement(scale, shape, ring, interaction, decor)
 
 private data class TvFocusElement(
     val scale: Float,
     val shape: Shape,
     val ring: Boolean,
     val interaction: MutableInteractionSource?,
+    val decor: Int?,
 ) : ModifierNodeElement<TvFocusNode>() {
-    override fun create() = TvFocusNode(scale, shape, ring, interaction)
+    override fun create() = TvFocusNode(scale, shape, ring, interaction, decor)
 
-    override fun update(node: TvFocusNode) = node.update(scale, shape, ring, interaction)
+    override fun update(node: TvFocusNode) = node.update(scale, shape, ring, interaction, decor)
 
     override fun InspectorInfo.inspectableProperties() {
         name = "tvFocus"
@@ -92,6 +96,7 @@ private class TvFocusNode(
     var shape: Shape,
     var ring: Boolean,
     var interaction: MutableInteractionSource?,
+    var decor: Int?,
 ) : Modifier.Node(), FocusEventModifierNode, LayoutModifierNode, DrawModifierNode, CompositionLocalConsumerModifierNode {
 
     private var progress = Animatable(0f)
@@ -116,8 +121,9 @@ private class TvFocusNode(
 
     private fun currentScale(): Float = (1f + (scale - 1f) * progress.value) * press.value
 
-    fun update(scale: Float, shape: Shape, ring: Boolean, interaction: MutableInteractionSource?) {
+    fun update(scale: Float, shape: Shape, ring: Boolean, interaction: MutableInteractionSource?, decor: Int?) {
         this.scale = scale
+        this.decor = decor
         this.shape = shape
         this.ring = ring
         if (this.interaction != interaction) {
@@ -186,6 +192,11 @@ private class TvFocusNode(
 
     override fun ContentDrawScope.draw() {
         drawContent()
+        drawRing()
+        decor?.let { seed -> currentValueOf(LocalCardDecor)?.decor?.run { draw(seed) } }
+    }
+
+    private fun DrawScope.drawRing() {
         if (!ring) return
         val a = progress.value
         if (a <= 0f) return

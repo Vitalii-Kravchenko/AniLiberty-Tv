@@ -194,7 +194,7 @@ fun PosterCard(
         modifier = modifier
             .size(AppDimens.PosterW, AppDimens.PosterH)
             .onFocusChanged { if (it.isFocused) onFocused() }
-            .tvFocus(FocusScale.Poster, shape, interaction = interaction)
+            .tvFocus(FocusScale.Poster, shape, interaction = interaction, decor = title.hashCode())
             .semantics { contentDescription = title },
         shape = ClickableSurfaceDefaults.shape(shape),
         scale = ClickableSurfaceDefaults.scale(focusedScale = 1f, pressedScale = 1f),
@@ -318,7 +318,7 @@ fun EpisodeCard(
             modifier = Modifier
                 .size(width, height)
                 .onFocusChanged { if (it.isFocused) onFocused() }
-                .tvFocus(FocusScale.Wide, shape, interaction = interaction)
+                .tvFocus(FocusScale.Wide, shape, interaction = interaction, decor = listOf(title, subtitle, number).hashCode())
                 .semantics { contentDescription = listOfNotNull(title, subtitle).joinToString(", ") },
             shape = ClickableSurfaceDefaults.shape(shape),
             scale = ClickableSurfaceDefaults.scale(focusedScale = 1f, pressedScale = 1f),
@@ -392,7 +392,7 @@ fun AllTile(title: String, subtitle: String?, icon: androidx.compose.ui.graphics
         interactionSource = interaction,
         modifier = modifier
             .size(AppDimens.PosterW, AppDimens.PosterH)
-            .tvFocus(FocusScale.Poster, shape, interaction = interaction),
+            .tvFocus(FocusScale.Poster, shape, interaction = interaction, decor = title.hashCode()),
         shape = ClickableSurfaceDefaults.shape(shape),
         scale = ClickableSurfaceDefaults.scale(focusedScale = 1f, pressedScale = 1f),
         colors = ClickableSurfaceDefaults.colors(
@@ -445,7 +445,7 @@ fun VideoCard(
             interactionSource = interaction,
             modifier = Modifier
                 .size(VideoCardW, VideoCardH)
-                .tvFocus(FocusScale.Poster, shape, interaction = interaction)
+                .tvFocus(FocusScale.Poster, shape, interaction = interaction, decor = title.hashCode())
                 .semantics { contentDescription = "$title, $views" },
             shape = ClickableSurfaceDefaults.shape(shape),
             scale = ClickableSurfaceDefaults.scale(focusedScale = 1f, pressedScale = 1f),

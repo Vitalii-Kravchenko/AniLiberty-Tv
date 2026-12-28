@@ -132,6 +132,15 @@ enum class HomeRow(@StringRes val label: Int) {
     }
 }
 
+/** «Время года» (§16): по дате приставки или всегда одно. */
+enum class SeasonChoice(@StringRes val label: Int, @StringRes val text: Int) {
+    Calendar(R.string.season_calendar, R.string.season_calendar_text),
+    Winter(R.string.season_winter, R.string.season_winter_text),
+    Spring(R.string.season_spring, R.string.season_spring_text),
+    Summer(R.string.season_summer, R.string.season_summer_text),
+    Autumn(R.string.season_autumn, R.string.season_autumn_text),
+}
+
 /** «Главная страница» и «Интерфейс» (§7.5), кроме уже отдельных «Анимаций» и полей экрана. */
 data class UiSettings(
     val homeRows: List<Pair<HomeRow, Boolean>> = HomeRow.decode(null),
@@ -141,6 +150,9 @@ data class UiSettings(
     val voice: VoicePref = VoicePref.Auto,
     val textSize: TextSize = TextSize.Standard,
     val screensaver: ScreensaverStyle = ScreensaverStyle.Posters,
+    /** «Сезонное оформление» и «Время года» (§16). */
+    val seasonal: Boolean = true,
+    val season: SeasonChoice = SeasonChoice.Calendar,
 )
 
 /** Настройки интерфейса и плеера и состояние первого запуска (§3.8). */
@@ -180,6 +192,8 @@ class UiPrefs(private val context: Context) {
         val voice = stringPreferencesKey("ui_voice")
         val textSize = stringPreferencesKey("ui_text_size")
         val saver = stringPreferencesKey("ui_screensaver")
+        val seasonal = booleanPreferencesKey("ui_seasonal")
+        val season = stringPreferencesKey("ui_season")
     }
 
     val overscan: Flow<Overscan> = context.appPrefs.data
@@ -297,6 +311,8 @@ class UiPrefs(private val context: Context) {
             voice = p[K.voice]?.let { runCatching { VoicePref.valueOf(it) }.getOrNull() } ?: VoicePref.Auto,
             textSize = p[K.textSize]?.let { runCatching { TextSize.valueOf(it) }.getOrNull() } ?: TextSize.Standard,
             screensaver = p[K.saver]?.let { runCatching { ScreensaverStyle.valueOf(it) }.getOrNull() } ?: ScreensaverStyle.Posters,
+            seasonal = p[K.seasonal] ?: true,
+            season = p[K.season]?.let { runCatching { SeasonChoice.valueOf(it) }.getOrNull() } ?: SeasonChoice.Calendar,
         )
     }.distinctUntilChanged()
 
@@ -306,6 +322,8 @@ class UiPrefs(private val context: Context) {
     suspend fun setVoice(v: VoicePref) = edit { it[K.voice] = v.name }
     suspend fun setTextSize(v: TextSize) = edit { it[K.textSize] = v.name }
     suspend fun setScreensaver(v: ScreensaverStyle) = edit { it[K.saver] = v.name }
+    suspend fun setSeasonal(on: Boolean) = edit { it[K.seasonal] = on }
+    suspend fun setSeason(v: SeasonChoice) = edit { it[K.season] = v.name }
 
     suspend fun playerNow(): PlayerSettings = player.first()
 

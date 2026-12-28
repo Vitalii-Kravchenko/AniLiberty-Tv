@@ -25,11 +25,14 @@ SHOTS = {
     "offline": "offline", "player": "player-0", "player-skip": "player-skip-1", "player-next": "player-next-1",
     "player-episodes": "player-episodes", "schedule": "schedule", "my": "my", "franchises": "franchises",
     "settings": "settings-player", "storage": "settings-storage",
+    "season-winter": "season-winter-home", "season-spring": "season-spring-home", "season-summer": "season-summer-home",
+    "season-autumn": "season-autumn-home", "season-settings": "season-sheet",
 }
 # анимация → запись, начало и конец в секундах (None — до конца)
 FILMS = {
     "tour": ("film-home", 1.15, None), "download": ("film-download", 0, None), "seek": ("film-player", 1.3, None),
     "search": ("film-search", 0, None), "catalog": ("film-catalog", 0, None),
+    "season-newyear": ("film-season-newyear", 0.8, 5.8),
 }
 SIZE = (1600, 900)
 FRAME_MS = 33

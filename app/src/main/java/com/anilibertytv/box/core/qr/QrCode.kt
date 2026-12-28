@@ -1,5 +1,6 @@
 package com.anilibertytv.box.core.qr
 
+import com.anilibertytv.box.core.designsystem.quietZone
 import com.anilibertytv.box.R
 import androidx.compose.ui.res.stringResource
 import androidx.compose.foundation.layout.Spacer
@@ -34,6 +35,7 @@ fun QrCode(text: String, size: Dp, modifier: Modifier = Modifier) {
     Box(
         modifier
             .size(size)
+            .quietZone()
             .clip(RoundedCornerShape(8.dp))
             .background(Color.White)
             .padding(size * 0.06f)

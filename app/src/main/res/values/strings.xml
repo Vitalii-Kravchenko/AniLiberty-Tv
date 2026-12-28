@@ -831,6 +831,26 @@
     <string name="pref_cache_button">Картинки и данные · %1$s</string>
     <string name="pref_cache_clearing">Очищаем…</string>
     <!-- Этап 5: заставка телевизора (макет 34) -->
+    <string name="pref_seasonal">Сезонное оформление</string>
+    <string name="pref_seasonal_text">Снег, лепестки, светлячки и листья на экранах</string>
+    <string name="pref_season">Время года</string>
+    <string name="pref_season_text">Какое оформление показывать</string>
+    <string name="season_calendar">По календарю</string>
+    <string name="season_calendar_text">Меняется само по дате приставки</string>
+    <string name="season_calendar_now">Меняется само · сейчас %1$s</string>
+    <string name="season_winter">Зима</string>
+    <string name="season_winter_text">Снег и камелии, с 15 декабря по 14 января — новогодние дни</string>
+    <string name="season_winter_hello">Снежной зимы!</string>
+    <string name="season_newyear_hello">С Новым годом!</string>
+    <string name="season_spring">Весна</string>
+    <string name="season_spring_text">Цветёт сакура</string>
+    <string name="season_spring_hello">Тёплой весны!</string>
+    <string name="season_summer">Лето</string>
+    <string name="season_summer_text">Фонарики и светлячки</string>
+    <string name="season_summer_hello">Яркого лета!</string>
+    <string name="season_autumn">Осень</string>
+    <string name="season_autumn_text">Листья клёна и гинкго</string>
+    <string name="season_autumn_hello">Уютной осени!</string>
     <string name="pref_saver">Заставка</string>
     <string name="pref_saver_text">Когда телевизор простаивает 5 минут — аниме без спойлеров</string>
     <string name="pref_saver_note">Её можно выбрать и как заставку телевизора: «Настройки» Android → «Заставка» → AniLiberty. Если на Google TV в списке только «Фоновый режим», включите её командой с компьютера:\nadb shell settings put secure screensaver_components %1$s</string>

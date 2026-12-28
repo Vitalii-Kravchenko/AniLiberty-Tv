@@ -446,6 +446,7 @@ private fun InterfacePane(
             RowTrailing.Value(value),
             { pick = true },
         )
+        SeasonRows(prefs, prefsActions) { sheet = "season" }
         TextSizeRow(prefs) { sheet = "text" }
         SettingsRow(
             stringResource(R.string.overscan_title),

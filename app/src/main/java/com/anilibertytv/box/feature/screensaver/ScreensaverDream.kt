@@ -1,5 +1,8 @@
 package com.anilibertytv.box.feature.screensaver
 
+import com.anilibertytv.box.core.datastore.SeasonChoice
+import com.anilibertytv.box.feature.seasonal.rememberSeasonHost
+import com.anilibertytv.box.feature.seasonal.LocalSeason
 import android.content.Intent
 import android.net.Uri
 import android.service.dreams.DreamService
@@ -75,7 +78,10 @@ class ScreensaverDream : DreamService(), LifecycleOwner, SavedStateRegistryOwner
                 val s by style.collectAsStateWithLifecycle()
                 val list by items.collectAsStateWithLifecycle()
                 val mode by motion.mode.collectAsStateWithLifecycle()
-                CompositionLocalProvider(LocalAnimationMode provides mode) {
+                // настройки ещё не прочитаны — без украшений: иначе выключенное оформление мелькнуло бы
+                val ui by prefs.ui.collectAsStateWithLifecycle(null)
+                val season = rememberSeasonHost(on = ui?.seasonal == true, choice = ui?.season ?: SeasonChoice.Calendar)
+                CompositionLocalProvider(LocalAnimationMode provides mode, LocalSeason provides season) {
                     AniLibertyTheme { Screensaver(s, list, state = state) }
                 }
             }

@@ -5,6 +5,7 @@ import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.uiautomator.By
 import org.junit.Test
 import org.junit.runner.RunWith
+import kotlin.math.abs
 
 /**
  * Снимки для страницы репозитория (README): настоящее приложение, настоящие данные сайта, только пульт.
@@ -84,6 +85,23 @@ class ReadmeShots : ReportsDiskBase() {
     /** Нажатия для записи: пауза между ними — с учётом ускорения. */
     private fun slow(code: Int, times: Int = 1, pause: Long = 2_600) = repeat(times) { tap(code, pause) }
 
+    /** «Время года» в «Настройки → Интерфейс»; [name] = null — без оформления: снимки функций не зависят от даты. */
+    private fun season(name: String?) {
+        home(); settings(6)
+        if (name == null || !has(By.text("Время года"))) { toRow("Сезонное оформление"); tap(ok, 2_500) }
+        if (name != null) { toRow("Время года"); tap(ok, 1_500); pick(name); SystemClock.sleep(1_500) }
+    }
+
+    /** Имя снимка → выбор в настройках. Зима с 15 декабря по 14 января — новогодняя, для обычной переводим часы. */
+    private val seasons = listOf("newyear" to "Зима", "spring" to "Весна", "summer" to "Лето", "autumn" to "Осень", "winter" to "Зима")
+
+    private fun setDay(day: String) {
+        val at = java.time.LocalDate.parse(day).atTime(12, 0).toEpochSecond(java.time.ZoneOffset.UTC)
+        sh("settings put global auto_time 0"); sh("cmd alarm set-time ${at * 1000}")
+        if (abs(sh("date +%s").trim().toLong() - at) > 60) sh("su 0 date @$at")
+        check(abs(sh("date +%s").trim().toLong() - at) < 120) { "часы не перевелись: ${sh("date")}" }
+    }
+
     @Test fun shots() {
         val alias = "romelia-senki"
         take("first-run", "Первый запуск: края экрана") {
@@ -99,6 +117,8 @@ class ReadmeShots : ReportsDiskBase() {
         take("animations", "Анимации — «Полные»: на медленном эмуляторе «Авто» их упрощает") {
             settings(6); toRow("Анимации"); tap(ok, 1_500); pick("Полные"); home(); "выбраны"
         }
+
+        take("season-none", "Сезонное оформление выключено") { season(null); home(); "выключено" }
 
         take("options", "Место под серии — наибольшее") {
             home()
@@ -251,6 +271,25 @@ class ReadmeShots : ReportsDiskBase() {
             }
             focusWords()
         }
+        for ((id, name) in seasons) {
+            take("season-$id", "Время года: $id") {
+                // зимние праздники и обычная зима — по дате приставки
+                if (id == "newyear") setDay("${java.time.Year.now().value}-12-28")
+                if (id == "winter") setDay("${java.time.LocalDate.now().plusDays(20).year}-01-20")
+                season(name); shot("season-$id-settings")
+                home(); SystemClock.sleep(9_000); shot("season-$id-hero"); tap(down, 5_000); shot("season-$id-home")
+                scope.open(Section.Schedule); SystemClock.sleep(6_000); shot("season-$id-schedule")
+                scope.open(Section.Genres); SystemClock.sleep(6_000); tap(down, 3_000); shot("season-$id-genres")
+                release(alias); shot("season-$id-release")
+                focusWords()
+            }
+            take("film-season-$id", "Запись: время года $id") {
+                home(); SystemClock.sleep(8_000); tap(down, 5_000)
+                film("film-season-$id") { slow(right, pause = 9_000); slow(right, pause = 9_000) }
+                "снято"
+            }
+        }
+        take("season-sheet", "Выбор времени года") { home(); settings(6); toRow("Время года"); shot("season-rows"); tap(ok, 2_000); focusWords() }
         take("offline", "Главная без интернета") {
             stop(); offline(); start(); need(By.textContains("Нет соединения"), "плашка", 90_000); SystemClock.sleep(3_000); shot("offline-top")
             tap(down, 3_000); focusWords()

@@ -260,7 +260,7 @@ fun TeamTile(u: TeamUserDto, onClick: () -> Unit, modifier: Modifier = Modifier)
         modifier = modifier
             .fillMaxWidth()
             .heightIn(min = 128.dp)
-            .tvFocus(FocusScale.Poster, shape, interaction = interaction)
+            .tvFocus(FocusScale.Poster, shape, interaction = interaction, decor = u.nickname.hashCode())
             .semantics { contentDescription = listOfNotNull(u.nickname, roleLine).plus(badges).joinToString(", ") },
         shape = ClickableSurfaceDefaults.shape(shape),
         scale = ClickableSurfaceDefaults.scale(focusedScale = 1f, pressedScale = 1f),

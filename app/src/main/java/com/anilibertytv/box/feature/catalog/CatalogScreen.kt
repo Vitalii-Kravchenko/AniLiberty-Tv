@@ -1,5 +1,6 @@
 package com.anilibertytv.box.feature.catalog
 
+import com.anilibertytv.box.core.designsystem.quietZone
 import com.anilibertytv.box.feature.common.returnFocus
 import androidx.lifecycle.compose.LifecycleResumeEffect
 import androidx.compose.runtime.DisposableEffect
@@ -198,6 +199,8 @@ fun CatalogContent(
                 .width(if (large) 340.dp else 280.dp)
                 .fillMaxHeight()
                 .background(AppColors.Surface)
+                // сплошь мелкие кнопки и подписи: летящее над ними только мешало бы
+                .quietZone()
                 .focusProperties {
                     // requestFocus внутри onExit перенаправляет фокус; не вышло — обычный переход
                     onExit = {

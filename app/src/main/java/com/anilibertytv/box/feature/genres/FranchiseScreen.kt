@@ -1,5 +1,6 @@
 package com.anilibertytv.box.feature.genres
 
+import com.anilibertytv.box.core.designsystem.cardDecor
 import com.anilibertytv.box.feature.common.returnFocus
 import com.anilibertytv.box.feature.common.keepErrorWhileLoading
 import com.anilibertytv.box.feature.common.rememberTvGridState
@@ -183,7 +184,7 @@ private fun FranchiseHeader(f: FranchiseDto) {
         f.totalDuration?.takeIf { it.isNotBlank() },
     ).joinToString(" · ")
     Row(Modifier.padding(start = 12.dp, bottom = 12.dp), verticalAlignment = Alignment.CenterVertically) {
-        Box(Modifier.size(288.dp, 162.dp).clip(RoundedCornerShape(AppDimens.RadiusCard)).background(AppColors.Card)) {
+        Box(Modifier.size(288.dp, 162.dp).cardDecor(f.id.hashCode()).clip(RoundedCornerShape(AppDimens.RadiusCard)).background(AppColors.Card)) {
             DeferredImage(ImageUrlResolver.resolve(f.image?.best()), Modifier.fillMaxSize(), f.imageAlignment())
         }
         Spacer(Modifier.width(24.dp))

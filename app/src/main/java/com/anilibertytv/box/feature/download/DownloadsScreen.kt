@@ -287,7 +287,7 @@ private fun PageTile(width: Dp, onClick: () -> Unit, modifier: Modifier) {
     Surface(
         onClick = onClick,
         interactionSource = interaction,
-        modifier = modifier.size(width, width * (EpisodeCardH / EpisodeCardW)).tvFocus(FocusScale.Wide, shape, interaction = interaction),
+        modifier = modifier.size(width, width * (EpisodeCardH / EpisodeCardW)).tvFocus(FocusScale.Wide, shape, interaction = interaction, decor = 1),
         shape = ClickableSurfaceDefaults.shape(shape),
         scale = ClickableSurfaceDefaults.scale(focusedScale = 1f, pressedScale = 1f),
         colors = ClickableSurfaceDefaults.colors(

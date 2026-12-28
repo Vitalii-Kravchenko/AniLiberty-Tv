@@ -1,5 +1,10 @@
 package com.anilibertytv.box.feature.player
 
+import com.anilibertytv.box.feature.seasonal.SeasonStage
+import com.anilibertytv.box.feature.seasonal.SeasonLook
+import com.anilibertytv.box.feature.seasonal.LocalSeason
+import com.anilibertytv.box.core.designsystem.LocalCardDecor
+import androidx.compose.runtime.CompositionLocalProvider
 import kotlinx.coroutines.withContext
 import com.anilibertytv.box.core.designsystem.RealTimeMotion
 import com.anilibertytv.box.core.datastore.SkipMode
@@ -671,7 +676,10 @@ fun PlayerContent(
             // загрузка дольше 0,4 с, а экран ошибки проявляется плавно
             ui.loading -> DelayedRing(Modifier.align(Alignment.Center))
             ui.problem != null -> FadeIn { ProblemScreen(ui, ui.problem, f, actions, onBack) }
-            ui.finished -> FinishedScreen(ui, f, actions, onBack, onOpenRelease, onPlayRelease)
+            // досмотрено, видео больше нет: сезонное оформление, как на обычных экранах (§16)
+            ui.finished -> CompositionLocalProvider(LocalCardDecor provides LocalSeason.current?.cards) {
+                SeasonStage(SeasonLook(), Modifier.fillMaxSize()) { FinishedScreen(ui, f, actions, onBack, onOpenRelease, onPlayRelease) }
+            }
         }
 
         ui.toast?.let { text ->

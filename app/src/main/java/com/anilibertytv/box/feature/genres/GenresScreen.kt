@@ -295,7 +295,7 @@ fun GenreTile(g: GenreDto, width: Dp, onClick: () -> Unit, modifier: Modifier = 
         interactionSource = interaction,
         modifier = modifier
             .size(width, width * 4f / 3f)
-            .tvFocus(FocusScale.Poster, shape, interaction = interaction)
+            .tvFocus(FocusScale.Poster, shape, interaction = interaction, decor = g.id)
             .semantics { contentDescription = listOfNotNull(g.name, count).joinToString(", ") },
         shape = ClickableSurfaceDefaults.shape(shape),
         scale = ClickableSurfaceDefaults.scale(focusedScale = 1f, pressedScale = 1f),
@@ -356,7 +356,7 @@ fun FranchiseCard(f: FranchiseDto, width: Dp, onClick: () -> Unit, modifier: Mod
             interactionSource = interaction,
             modifier = Modifier
                 .size(width, width * 9f / 16f)
-                .tvFocus(FocusScale.Poster, shape, interaction = interaction)
+                .tvFocus(FocusScale.Poster, shape, interaction = interaction, decor = f.id.hashCode())
                 .semantics { contentDescription = listOf(f.name, meta).filter { it.isNotEmpty() }.joinToString(", ") },
             shape = ClickableSurfaceDefaults.shape(shape),
             scale = ClickableSurfaceDefaults.scale(focusedScale = 1f, pressedScale = 1f),

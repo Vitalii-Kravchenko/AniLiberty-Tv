@@ -1,0 +1,193 @@
+package com.anilibertytv.box.feature.seasonal
+
+import android.graphics.Bitmap
+import android.graphics.Canvas
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.focusable
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxScope
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.offset
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.text.BasicText
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.asAndroidBitmap
+import androidx.compose.ui.test.captureToImage
+import androidx.compose.ui.test.isFocused
+import androidx.compose.ui.test.junit4.createComposeRule
+import androidx.compose.ui.test.onRoot
+import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import androidx.test.ext.junit.runners.AndroidJUnit4
+import com.anilibertytv.box.core.designsystem.AnimationMode
+import com.anilibertytv.box.core.designsystem.LocalAnimationMode
+import com.anilibertytv.box.core.designsystem.LocalCardDecor
+import com.anilibertytv.box.core.designsystem.cardDecor
+import com.anilibertytv.box.core.designsystem.quietZone
+import org.junit.Assert.assertArrayEquals
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
+import org.junit.Rule
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.annotation.Config
+import org.robolectric.annotation.GraphicsMode
+
+/** Оформление поверх экрана (§16): где его нет, где оно тише и не мешает ли пульту. */
+@RunWith(AndroidJUnit4::class)
+@GraphicsMode(GraphicsMode.Mode.NATIVE)
+@Config(sdk = [35], qualifiers = "ru-w960dp-h540dp-land-television-xhdpi")
+class SeasonStageTest {
+    @get:Rule val compose = createComposeRule()
+
+    private val host = SeasonHost(frozenAt = 7.3)
+    private var season by mutableStateOf<Season?>(null)
+    private var look by mutableStateOf<SeasonLook?>(SeasonLook())
+    private var mode by mutableStateOf(AnimationMode.Full)
+    private var rail by mutableStateOf(0f)
+
+    private fun show(content: @Composable BoxScope.() -> Unit) = compose.setContent {
+        host.season = season
+        CompositionLocalProvider(LocalSeason provides host, LocalCardDecor provides host.cards, LocalAnimationMode provides mode) {
+            SeasonStage(look, Modifier.fillMaxSize().background(Color(0xFF0F0F0F)), railOpen = { rail }, content = content)
+        }
+    }
+
+    private fun picture(): Bitmap {
+        compose.waitForIdle()
+        compose.mainClock.advanceTimeBy(1_000)
+        return compose.onRoot().captureToImage().asAndroidBitmap().copy(Bitmap.Config.ARGB_8888, false)
+    }
+
+    private fun Bitmap.part(x: Int, y: Int, w: Int, h: Int) = IntArray(w * h).also { getPixels(it, 0, w, x, y, w, h) }
+
+    /** Сколько точек отличается от фона. */
+    private fun Bitmap.touched(x: Int, y: Int, w: Int, h: Int) = part(x, y, w, h).count { it != BACK }
+
+    @Test fun nothingWhenOffOrInPlayer() {
+        show { }
+        assertEquals(0, picture().touched(0, 0, 1920, 1080))
+        season = Season.Winter; look = null
+        assertEquals(0, picture().touched(0, 0, 1920, 1080))
+        look = SeasonLook()
+        assertTrue(picture().touched(0, 0, 1920, 1080) > 10_000)
+    }
+
+    /** QR-код и клавиатура: точь-в-точь как без оформления, в любое время года. */
+    @Test fun nothingOverQuietZone() {
+        show { Box(Modifier.offset(200.dp, 150.dp).size(300.dp, 200.dp).quietZone().background(Color.White)) }
+        val clean = picture().part(400, 300, 600, 400)
+        for (s in Season.entries) for (m in listOf(AnimationMode.Full, AnimationMode.Reduced)) {
+            season = s; mode = m
+            val b = picture()
+            assertArrayEquals("$s $m", clean, b.part(400, 300, 600, 400))
+            assertTrue("$s $m: рядом летит", b.touched(1010, 100, 800, 800) > 50)
+        }
+    }
+
+    /** «Выключены»: посередине экрана ничего нет, украшения по краям на месте. */
+    @Test fun offKeepsOnlyStill() {
+        mode = AnimationMode.Off
+        show { }
+        for (s in Season.entries) {
+            season = s
+            val b = picture()
+            assertEquals("$s", 0, b.touched(0, 150, 1920, 750))
+            assertTrue("$s: сверху", b.touched(0, 0, 1920, 100) > 5_000)
+            assertTrue("$s: снизу", b.touched(0, 1040, 1920, 40) > 40_000)
+        }
+    }
+
+    /** Раскрытое меню: над ним не летит. */
+    @Test fun nothingOverOpenRail() {
+        show { }
+        rail = 1f
+        for (s in Season.entries) { season = s; assertEquals("$s", 0, picture().touched(0, 150, 400, 700)) }
+    }
+
+    @Test fun quieterAtText() {
+        val map = QuietMap(1920f, 1080f)
+        compose.setContent {
+            Box(Modifier.fillMaxSize()) {
+                BasicText("Светлый текст на тёмном", Modifier.offset(100.dp, 100.dp), style = TextStyle(Color.White, 20.sp))
+                Box(Modifier.offset(100.dp, 300.dp).background(Color.White).clickable { }) { BasicText("Смотреть", style = TextStyle(Color(0xFF111111), 20.sp)) }
+            }
+        }
+        val root = compose.onRoot().fetchSemanticsNode()
+        map.begin(root, emptyList())
+        while (!map.work(Offset.Zero, 1f, 0f, 200_000)) Unit
+        map.step(1f)
+        assertEquals("пусто", 1f, map.at(1500f, 800f), .001f)
+        assertEquals("у текста", QuietMap.TEXT, map.at(300f, 222f), .06f)
+        assertEquals("на светлой кнопке", QuietMap.ON_LIGHT, map.at(260f, 620f), .06f)
+        assertEquals("верх страницы", 200f, map.firstLine, 1f)
+        // меню слева верх страницы не определяет
+        map.begin(root, emptyList()); map.work(Offset.Zero, 1f, 900f, Long.MAX_VALUE / 4)
+        assertEquals(Float.MAX_VALUE, map.firstLine, 0f)
+    }
+
+    /** Заголовок у самого верха: украшение приподнимается и его не касается. */
+    @Test fun topMovesAwayFromTitle() {
+        mode = AnimationMode.Off
+        season = Season.Spring
+        show { BasicText("Настройки", Modifier.offset(300.dp, 18.dp), style = TextStyle(Color(0xFFFF0000), 24.sp)) }
+        // от верха букв (36 точек) вниз — только текст на фоне, ничего розового рядом с ним
+        val high = picture()
+        compose.mainClock.advanceTimeBy(2_000)
+        val b = picture()
+        fun pink(p: Bitmap) = p.part(600, 40, 260, 30).count { android.graphics.Color.green(it) > 90 && android.graphics.Color.blue(it) > 90 }
+        assertTrue("касается букв: ${pink(high)} → ${pink(b)}", pink(b) <= 40)
+    }
+
+    /** Оформление не видно пульту и не забирает фокус. */
+    @Test fun focusStays() {
+        season = Season.Autumn
+        show { Box(Modifier.offset(300.dp, 300.dp).size(100.dp).cardDecor(1).focusable()) }
+        compose.waitForIdle()
+        assertEquals("лишние узлы", 1, compose.onAllNodes(androidx.compose.ui.test.SemanticsMatcher("все с фокусом") { androidx.compose.ui.semantics.SemanticsProperties.Focused in it.config }).fetchSemanticsNodes().size)
+        assertEquals(0, compose.onAllNodes(isFocused()).fetchSemanticsNodes().size)
+    }
+
+    /** Оценка, «Новое», отметка: ниже кромки украшение почти не заходит на карточку, кроме углов. */
+    @Test fun edgesLeaveBadges() {
+        val busy = mutableListOf<String>()
+        for (s in Season.entries) for (w in listOf(180f, 240f, 360f)) for (i in 0 until EDGES) {
+            val b = cardEdge(s, 1f, w, i)
+            val y = (EDGE_UP + 22).toInt()
+            val bad = b.part(EDGE_SIDE.toInt() + 20, y, w.toInt() - 40, b.height - y).count { (it ushr 24) > 110 }
+            assertTrue("$s-$i шириной $w: ниже кромки $bad точек", bad < 40)
+            // справа вверху оценка, слева — «Новая» и отметка о просмотре: 12 единиц от краёв
+            for ((side, x) in listOf("справа" to w - 98, "слева" to 14f)) {
+                val n = b.part((EDGE_SIDE + x).toInt(), (EDGE_UP + 13).toInt(), 84, 30).count { (it ushr 24) > 110 }
+                if (n > 60) busy += "$s-$i/${w.toInt()} $side: $n"
+            }
+        }
+        assertEquals("закрывают значки", emptyList<String>(), busy)
+    }
+
+    /** Ни одно украшение не закрывает экран: рисунок полосы не выше, чем в макете. */
+    @Test fun bandIsLow() {
+        for (s in Season.entries) for (t in 0 until SeasonLook.TAKES) {
+            val im = SeasonImages(s, 1920f, 1080f, 1f, LOW, true, t)
+            val all = Bitmap.createBitmap(1920, im.lowHeight.toInt() + 1, Bitmap.Config.ARGB_8888).also { val c = Canvas(it); for (l in im.low) c.drawBitmap(l.bitmap, 0f, 0f, null) }
+            // сплошное — не выше 46 единиц; фигурки — до 75
+            val solid = all.part(0, 0, 1920, all.height - 46).count { (it ushr 24) > 110 } / 1920f
+            assertTrue("$s-$t: $solid", solid < 6f)
+            assertEquals("$s-$t: выше 76", 0, all.part(0, 0, 1920, all.height - 76).count { (it ushr 24) > 40 })
+            val top = im.top!!
+            val depth = SeasonImages.topDepth(s).toInt() + 6
+            assertTrue("$s-$t: сверху ниже $depth", top.part(0, depth, 1920, top.height - depth).count { (it ushr 24) > 110 } < 60)
+        }
+    }
+
+    private companion object { const val BACK = 0xFF0F0F0F.toInt() }
+}

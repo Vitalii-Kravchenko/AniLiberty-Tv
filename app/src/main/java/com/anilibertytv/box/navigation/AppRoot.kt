@@ -1,5 +1,11 @@
 package com.anilibertytv.box.navigation
 
+import com.anilibertytv.box.feature.seasonal.rememberSeasonHost
+import com.anilibertytv.box.feature.seasonal.SeasonStage
+import com.anilibertytv.box.feature.seasonal.SeasonLook
+import com.anilibertytv.box.feature.seasonal.LocalSeason
+import com.anilibertytv.box.core.designsystem.LocalCardDecor
+import androidx.compose.animation.core.animateFloatAsState
 import com.anilibertytv.box.feature.settings.SettingsSection
 import com.anilibertytv.box.feature.download.DownloadsScreen
 import com.anilibertytv.box.feature.download.DownloadDialogs
@@ -210,6 +216,7 @@ fun AppRoot(
     val fullScreen = entry?.destination?.hasRoute(PlayerRoute::class) == true
     // вход — во весь экран без меню (макеты 22, 23), но с «Полями экрана»
     val loginScreen = entry?.destination?.hasRoute(LoginRoute::class) == true
+    val calmScreen = entry?.destination?.let { d -> listOf(SettingsRoute::class, StorageSettingsRoute::class, ProfileRoute::class).any { d.hasRoute(it) } } == true
     val session by root.session.collectAsStateWithLifecycle()
     val user = session as? Session.User
     val favorites = root.favorites.collectAsStateWithLifecycle()
@@ -231,20 +238,27 @@ fun AppRoot(
     val m = updates.manager
     val activity = LocalActivity.current
 
+    // сезонное оформление (§16): что сейчас показывать — одно на всё приложение
+    val ui by root.ui.collectAsStateWithLifecycle()
+    val season = rememberSeasonHost(ui.seasonal, ui.season)
+
     if (needsPermission) {
         // экран разрешения целиком вместо интерфейса: фокус не уйдёт в меню
         val version = (update as? UpdateState.Ready)?.info?.versionName
-        UpdatePermissionScreen(
-            versionName = version,
-            onOpenSettings = { runCatching { activity?.startActivity(m.permissionIntent()) } },
-            onNotNow = m::dismissPermission,
-        )
+        CompositionLocalProvider(LocalSeason provides season) {
+            SeasonStage(SeasonLook(), Modifier.fillMaxSize()) {
+                UpdatePermissionScreen(
+                    versionName = version,
+                    onOpenSettings = { runCatching { activity?.startActivity(m.permissionIntent()) } },
+                    onNotNow = m::dismissPermission,
+                )
+            }
+        }
         BackHandler(onBack = m::dismissPermission)
         return
     }
 
     // заставка телевизора (макет 34): 5 мин без кнопок на любом экране, кроме плеера
-    val ui by root.ui.collectAsStateWithLifecycle()
     val saverStyle = ui.screensaver
     var saverOn by remember { mutableStateOf(false) }
     var swallowUp by remember { mutableStateOf(false) }
@@ -327,7 +341,7 @@ fun AppRoot(
             }
         },
     ) {
-      CompositionLocalProvider(LocalPageStart provides pageStart, LocalLibraryMarks provides marks, LocalReportProblem provides openReport, LocalDownloads provides downloadsVm) {
+      CompositionLocalProvider(LocalPageStart provides pageStart, LocalLibraryMarks provides marks, LocalReportProblem provides openReport, LocalDownloads provides downloadsVm, LocalSeason provides season, LocalCardDecor provides season.cards) {
         AppScaffold(
             selected = selected,
             onSelect = { item ->
@@ -378,6 +392,9 @@ fun AppRoot(
             // Заставка тоже: пока она висит, фокус с экрана под ней мог пропасть (экран обновился),
             // и первая кнопка отдавала его меню — оно раскрывалось на секунду перед релизом
             overlayShown = askOverscan || calibrating || saverOn,
+            // в плеере украшений нет, в настройках и профиле летящее едва заметно (§16)
+            season = if (fullScreen) null else SeasonLook(calm = calmScreen, take = lastTop.ordinal),
+            seasonCovered = splashing || saverOn,
         ) {
             CompositionLocalProvider(LocalShownScreen provides shown) { NavHost(
                 navController = nav,
@@ -444,7 +461,7 @@ fun AppRoot(
                 screen<FranchiseRoute>(nav) { FranchiseScreen(onOpenRelease = { nav.navigate(ReleaseRoute(it)) }) }
                 screen<PlayerRoute>(nav) { entry ->
                     val fromTvHome = remember(entry) { entry.toRoute<PlayerRoute>().fromTvHome }
-                    FullBleed {
+                    FullBleed { CompositionLocalProvider(LocalCardDecor provides null) {
                     PlayerScreen(
                         onBack = { if (!nav.popBackStack()) activity?.finish() },
                         onOpenRelease = { nav.leavePlayerTo(it) },
@@ -454,7 +471,7 @@ fun AppRoot(
                             else nav.navigate(PlayerRoute(alias)) { popUpTo<PlayerRoute> { inclusive = true } }
                         },
                     )
-                    }
+                    } }
                 }
                 screen<SearchRoute>(nav) {
                     SearchScreen(
@@ -564,13 +581,17 @@ fun AppRoot(
             modifier = Modifier.align(Alignment.BottomEnd),
         )
         AnimatedVisibility(saverOn, enter = fadeIn(tween(600)), exit = fadeOut(tween(250))) {
-            Screensaver(
-                saverPreview ?: saverStyle, saverItems, state = saverState,
-                hint = saverPreview?.let { stringResource(R.string.saver_hint_preview, stringResource(it.label)) },
-            )
+            CompositionLocalProvider(LocalSeason provides season) {
+                Screensaver(
+                    saverPreview ?: saverStyle, saverItems, state = saverState,
+                    hint = saverPreview?.let { stringResource(R.string.saver_hint_preview, stringResource(it.label)) },
+                )
+            }
         }
         if (splashing) {
-            SplashOverlay(ready = homeReady, target = railLogo, onFinished = { splashing = false }, onIntroDone = { splashIntro = false })
+            CompositionLocalProvider(LocalSeason provides season) {
+                SplashOverlay(ready = homeReady, target = railLogo, onFinished = { splashing = false }, onIntroDone = { splashIntro = false })
+            }
             BackHandler { activity?.finish() }
         }
         // заставка по ссылке — с первого же кадра: приложение возвращается из фона с прежним экраном
@@ -682,6 +703,9 @@ fun AppScaffold(
     railFadesOut: Boolean = true,
     /** Под экранами чёрный, а не фон приложения: открыт плеер (#25). */
     blackBackdrop: Boolean = false,
+    /** Сезонное оформление этого экрана (§16); null — его нет. */
+    season: SeasonLook? = null,
+    seasonCovered: Boolean = false,
     content: @Composable () -> Unit,
 ) {
     val hold = rememberDpadHoldState()
@@ -811,8 +835,12 @@ fun AppScaffold(
         val pad = if (!edgeToEdge) os else DpSize(0.dp, 0.dp)
         val bleed = ScreenBleed(start = pad.width + if (railSpace) AppDimens.RailCollapsed else 0.dp, end = pad.width, vertical = pad.height, overscan = os)
         CompositionLocalProvider(LocalDpadHold provides hold, LocalOverscanPadding provides (if (!edgeToEdge) DpSize(0.dp, 0.dp) else os), LocalScreenBleed provides bleed) {
-            Box(
-                Modifier
+            val railOpen = animateFloatAsState(if (showRail && (railFocused || forceExpanded)) 1f else 0f, tween(Motion.Short, easing = Motion.Standard), label = "railOpen")
+            SeasonStage(
+                look = season?.copy(hat = showRail),
+                covered = seasonCovered,
+                railOpen = remember(railOpen) { { railOpen.value } },
+                modifier = Modifier
                     .fillMaxSize()
                     .padding(horizontal = pad.width, vertical = pad.height)
                     .dpadHold(hold)

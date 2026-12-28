@@ -1,5 +1,8 @@
 package com.anilibertytv.box.feature.splash
 
+import com.anilibertytv.box.feature.seasonal.SeasonStage
+import com.anilibertytv.box.feature.seasonal.SeasonLook
+import com.anilibertytv.box.feature.seasonal.LocalSeason
 import com.anilibertytv.box.R
 import androidx.compose.ui.res.stringResource
 import androidx.compose.animation.core.CubicBezierEasing
@@ -241,7 +244,20 @@ fun SplashOverlay(ready: Boolean, target: Rect?, onFinished: () -> Unit, onIntro
     val barClip = remember { Path() }
     val flight = style == AnimationMode.Full
 
-    Canvas(Modifier.fillMaxSize()) {
+    val season = LocalSeason.current?.season
+    val helloText = season?.let { stringResource(it.hello) }
+    val hello = remember(density, helloText) {
+        helloText?.let { measurer.measure(it, TextStyle(fontFamily = Montserrat, fontWeight = FontWeight.SemiBold, fontSize = with(density) { 23.dp.toSp() }, color = Color(season.helloColor))) }
+    }
+    // сезонная сценка (§16) уходит, когда под заставкой проявляется главная
+    val seasonAlpha = remember(flight) {
+        {
+            val len = if (flight) SplashMotion.EXIT.toFloat() else SplashMotion.FADE.toFloat()
+            if (flight) 1f - seg(x, len * 0.3f, len * 0.7f, SplashMotion.dec) else fadeIn * (1f - (x / len).coerceIn(0f, 1f))
+        }
+    }
+
+    SeasonStage(SeasonLook.Splash, Modifier.fillMaxSize(), alpha = seasonAlpha) { Canvas(Modifier.fillMaxSize()) {
         val X = if (flight) SplashMotion.EXIT.toFloat() else SplashMotion.FADE.toFloat().coerceAtLeast(1f)
         // «Упрощённые» и «Выключены»: логотип с надписью без движения, только прозрачность
         val show = fadeIn * (if (flight) 1f else 1f - (x / X).coerceIn(0f, 1f))
@@ -310,6 +326,11 @@ fun SplashOverlay(ready: Boolean, target: Rect?, onFinished: () -> Unit, onIntro
         val statusA = seg(wait, SplashMotion.STATUS_AFTER.toFloat(), 250f, SplashMotion.std) * (1f - textOut)
         if (statusA > 0f) drawText(status, topLeft = Offset(cx - status.size.width / 2, cy + 118 * dp), alpha = statusA)
 
+        // «Снежной зимы!» — вместе со слоганом; медленная сеть — уступает место её строке
+        if (hello != null && tagA * (1f - barA) > 0f) {
+            drawText(hello, topLeft = Offset(cx - hello.size.width / 2, cy + 130 * dp - hello.firstBaseline), alpha = tagA * (1f - barA))
+        }
+
         // логотип: в конце — на месте значка бокового меню, тем же размером и скруглением
         val badge = target ?: Rect(Offset(18 * dp, 27 * dp), Size(36 * dp, 36 * dp))
         val badgeGlyph = badge.width * 0.72f
@@ -359,7 +380,7 @@ fun SplashOverlay(ready: Boolean, target: Rect?, onFinished: () -> Unit, onIntro
                 scale(u, u, Offset.Zero)
             }) { drawLogo(paths, wedge, boundsA, boundsL, SplashMotion.INTRO_END.toFloat(), Color.White, a) }
         }
-    }
+    } }
 }
 
 private fun DrawScope.drawLogo(

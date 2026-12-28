@@ -1,5 +1,6 @@
 package com.anilibertytv.box.feature.release
 
+import com.anilibertytv.box.core.designsystem.cardDecor
 import com.anilibertytv.shared.schedule.airDay
 import com.anilibertytv.box.feature.download.downloadHint
 import com.anilibertytv.box.feature.download.downloadOf
@@ -454,7 +455,7 @@ private fun Header(
 ) {
     val key = r.alias.ifEmpty { r.id.toString() }
     Row(modifier.padding(start = AppDimens.SafeH, end = AppDimens.SafeH, top = AppDimens.SafeV + 20.dp)) {
-        Box(Modifier.size(180.dp, 256.dp).clip(RoundedCornerShape(AppDimens.RadiusCard)).background(AppColors.Card)) {
+        Box(Modifier.size(180.dp, 256.dp).cardDecor(r.id).clip(RoundedCornerShape(AppDimens.RadiusCard)).background(AppColors.Card)) {
             AsyncImage(model = rememberImageRequest(ImageUrlResolver.resolve(r.poster?.best())), contentDescription = null, modifier = Modifier.fillMaxSize(), contentScale = androidx.compose.ui.layout.ContentScale.Crop)
         }
         Spacer(Modifier.width(30.dp))

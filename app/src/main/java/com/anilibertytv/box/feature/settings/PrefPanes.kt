@@ -1,5 +1,7 @@
 package com.anilibertytv.box.feature.settings
 
+import com.anilibertytv.box.feature.seasonal.LocalSeason
+import com.anilibertytv.box.core.datastore.SeasonChoice
 import androidx.compose.ui.platform.LocalContext
 import com.anilibertytv.box.core.datastore.SeekPreviewPref
 import android.content.Context
@@ -103,6 +105,8 @@ interface PrefsActions {
     fun setVoice(v: VoicePref) {}
     fun setPauseSaver(on: Boolean) {}
     fun setScreensaver(v: ScreensaverStyle) {}
+    fun setSeasonal(on: Boolean) {}
+    fun setSeason(v: SeasonChoice) {}
 }
 
 object NoPrefsActions : PrefsActions
@@ -143,6 +147,8 @@ class AppPrefsViewModel @Inject constructor(
     override fun setVoice(v: VoicePref) = save { setVoice(v) }
     override fun setPauseSaver(on: Boolean) = save { setPauseScreensaver(on) }
     override fun setScreensaver(v: ScreensaverStyle) = save { setScreensaver(v) }
+    override fun setSeasonal(on: Boolean) = save { setSeasonal(on) }
+    override fun setSeason(v: SeasonChoice) = save { setSeason(v) }
 
     private companion object {
         /** Подпись системной клавиатуры по умолчанию: «Gboard», «Leanback Keyboard»… */
@@ -403,6 +409,20 @@ internal fun PauseSaverRow(state: PrefsState, actions: PrefsActions) {
     SettingsRow(stringResource(R.string.pref_pause_saver), stringResource(R.string.pref_pause_saver_text), RowTrailing.Toggle(on), { actions.setPauseSaver(!on) })
 }
 
+/** «Сезонное оформление» и «Время года» (§16): вторая строка — только при включённом. */
+@Composable
+internal fun SeasonRows(state: PrefsState, actions: PrefsActions, onPick: () -> Unit) {
+    val on = state.ui.seasonal
+    SettingsRow(stringResource(R.string.pref_seasonal), stringResource(R.string.pref_seasonal_text), RowTrailing.Toggle(on), { actions.setSeasonal(!on) })
+    if (!on) return
+    val now = LocalSeason.current?.calendar
+    val value = stringResource(state.ui.season.label)
+    SettingsRow(
+        stringResource(R.string.pref_season), stringResource(R.string.pref_season_text),
+        RowTrailing.Value(if (state.ui.season == SeasonChoice.Calendar && now != null) "$value · ${stringResource(now.label)}" else value), onPick,
+    )
+}
+
 /** «Заставка» (макет 34): стиль заставки телевизора. */
 @Composable
 internal fun ScreensaverRow(state: PrefsState, onPick: () -> Unit) =
@@ -427,6 +447,15 @@ internal fun InterfaceSheets(which: String?, state: PrefsState, actions: PrefsAc
             stringResource(R.string.pref_voice), VoicePref.entries, state.ui.voice,
             label = { stringResource(it.label) }, text = { stringResource(it.text) },
             onPick = { actions.setVoice(it); onClose() }, onClose = onClose,
+        )
+        "season" -> OptionsSheet(
+            stringResource(R.string.pref_season), SeasonChoice.entries, state.ui.season,
+            label = { stringResource(it.label) },
+            text = {
+                val now = LocalSeason.current?.calendar
+                if (it == SeasonChoice.Calendar && now != null) stringResource(R.string.season_calendar_now, stringResource(now.label).lowercase()) else stringResource(it.text)
+            },
+            onPick = { actions.setSeason(it); onClose() }, onClose = onClose,
         )
         "saver" -> OptionsSheet(
             stringResource(R.string.pref_saver), ScreensaverStyle.entries, state.ui.screensaver,

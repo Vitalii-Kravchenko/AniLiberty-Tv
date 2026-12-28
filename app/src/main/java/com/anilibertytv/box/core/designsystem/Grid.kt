@@ -101,7 +101,7 @@ fun GridPoster(
             modifier = Modifier
                 .size(width, height)
                 .onFocusChanged { focused.value = it.isFocused; if (it.isFocused) onFocused() }
-                .tvFocus(FocusScale.Poster, shape, interaction = interaction)
+                .tvFocus(FocusScale.Poster, shape, interaction = interaction, decor = title.hashCode())
                 .semantics { contentDescription = listOfNotNull(title, meta).joinToString(", ") },
             shape = ClickableSurfaceDefaults.shape(shape),
             scale = ClickableSurfaceDefaults.scale(focusedScale = 1f, pressedScale = 1f),

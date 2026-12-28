@@ -1,5 +1,7 @@
 package com.anilibertytv.box.feature.screensaver
 
+import com.anilibertytv.box.feature.seasonal.SeasonStage
+import com.anilibertytv.box.feature.seasonal.SeasonLook
 import android.os.SystemClock
 import androidx.compose.animation.Crossfade
 import androidx.compose.animation.core.Animatable
@@ -172,7 +174,7 @@ fun Screensaver(
     val shown = state.shown ?: wanted(style, slides)
     val waiting = ticking && (state.shown == null || !state.ready && shown != ScreensaverStyle.Wall)
     val now = rememberClock(clock, ticking)
-    Box(modifier.fillMaxSize().background(AppColors.Bg)) {
+    SeasonStage(SeasonLook.Saver, modifier.fillMaxSize().background(AppColors.Bg)) {
         // часы → первая картинка и стиль → стиль плавно, как и смена картинок
         Slides(shown.takeUnless { items.isEmpty() || waiting }, mode) { layer ->
             // уходящий стиль остаётся на своей картинке: номер уже относится к новому
