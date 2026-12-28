@@ -41,6 +41,7 @@ import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.focusRestorer
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.CompositingStrategy
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
@@ -111,8 +112,9 @@ fun NavRail(
         Box(
             Modifier
                 .fillMaxHeight()
-                .width(AppDimens.RailExpanded + 96.dp)
-                .graphicsLayer { alpha = reveal() }
+                .width(RailFadeEnd)
+                // один прямоугольник: прозрачность — сразу в кисти, без отдельного слоя в пол-экрана
+                .graphicsLayer { alpha = reveal(); compositingStrategy = CompositingStrategy.ModulateAlpha }
                 .background(RailFade),
         )
 
@@ -169,12 +171,24 @@ fun NavRail(
     }
 }
 
-/** Фон раскрытого меню: один на всё приложение, а не новый на каждой сборке. */
+/** Под пунктами меню фон сплошной, дальше растворяется до [RailFadeEnd]. */
+private val RailSolid = 200.dp
+private val RailFadeEnd = 560.dp
+
+/**
+ * Фон раскрытого меню: один на всё приложение, а не новый на каждой сборке. Цвет — как у страницы: светлее её меню
+ * читалось полосой с краем. Растворяется плавно с обоих концов: у прямого градиента глаз видит линию там, где
+ * цвет начинает меняться.
+ */
 private val RailFade = Brush.horizontalGradient(
-    0f to AppColors.Surface,
-    0.7f to AppColors.Surface,
-    1f to Color.Transparent,
+    0f to AppColors.Bg,
+    *Array(FADE_STEPS + 1) { i ->
+        val t = i.toFloat() / FADE_STEPS
+        val from = RailSolid / RailFadeEnd
+        (from + (1f - from) * t) to AppColors.Bg.copy(alpha = 1f - t * t * t * (t * (6f * t - 15f) + 10f))
+    },
 )
+private const val FADE_STEPS = 16
 
 /** Высота нижнего пункта «Войти» / аватар. */
 private val AccountH = 48.dp
