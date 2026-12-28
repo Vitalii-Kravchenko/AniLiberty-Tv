@@ -71,19 +71,19 @@ const SC={
  splash:{text:[[480,400,960,260],[740,750,440,60]],img:'s1-splash-1080p-1650.png',cards:[],drift:170,hello:1},
  saver:{text:[[80,740,520,280],[80,60,260,80],[1560,60,280,130]],img:'saver.png',cards:[],drift:46,soft:1}};
 function flakes(mode){const r=rnd(7),o=[];
- const add=(n,k,r0,r1,v,a)=>{for(let i=0;i<n;i++)o.push({k,x:r()*2000-40,y:r()*1180,r:r0+r()*(r1-r0),v:v*(.8+r()*.4),a:a*(.75+r()*.25),p:r()*6.28,w:.5+r()*.7,s:10+r()*22,q:(r()-.5)*.9})};
- if(mode=='full'){add(80,0,1.4,2.6,42,.55);add(42,0,3,4.6,74,.75);add(16,1,10,17,104,.85)}
- if(mode=='lite'){add(24,0,1.8,2.8,42,.55);add(14,0,3,4.4,60,.75)}
+ const add=(n,k,r0,r1,v,a)=>{for(let i=0;i<n;i++)o.push({k,x:r()*2000-40,y:(i+r())/n*1180,r:r0+r()*(r1-r0),v:v*(.8+r()*.4),a:a*(.75+r()*.25),p:r()*6.28,w:.5+r()*.7,s:10+r()*22,q:(r()-.5)*.9})};
+ if(mode=='full'){add(44,0,1.4,2.6,42,.6);add(26,0,3,4.6,74,.8);add(26,1,8,11,84,.85);add(18,1,12,18,104,.95)}
+ if(mode=='lite'){add(12,0,1.8,2.8,42,.6);add(8,0,3,4.4,60,.8);add(14,1,9,15,72,.9)}
  return o}
 function crystal(x,y,r,rot,a){g.save();g.translate(x,y);g.rotate(rot);g.strokeStyle=`rgba(235,245,255,${a})`;g.lineWidth=Math.max(1.4,r*.13);g.lineCap='round';g.beginPath();
  for(let i=0;i<6;i++){g.rotate(Math.PI/3);g.moveTo(0,0);g.lineTo(0,-r);g.moveTo(0,-r*.55);g.lineTo(r*.27,-r*.82);g.moveTo(0,-r*.55);g.lineTo(-r*.27,-r*.82)}g.stroke();g.restore()}
-function snow(mode,t,sc){g.save();
- g.globalCompositeOperation='lighten';
+function snow(mode,t,sc,over){g.save();
+ if(over){g.shadowColor='rgba(0,20,45,.6)';g.shadowBlur=5}else g.globalCompositeOperation='lighten';
  for(const f of flakes(mode)){const full=mode=='full';let y=(f.y+f.v*t)%1180-50,x=f.x+(full?Math.sin(t*f.w+f.p)*f.s:0);
   let a=f.a;if(sc.rail){ // над текстом слева — тише
    if(x<144)a*=.55}
-  a*=quiet(sc,x,y,f.k?16:4);
-  if(f.k)crystal(x,y,f.r,f.p+t*f.q,a);else{const G=g.createRadialGradient(x,y,0,x,y,f.r*1.35);G.addColorStop(0,`rgba(255,255,255,${a})`);G.addColorStop(.6,`rgba(240,247,255,${a*.9})`);G.addColorStop(1,'rgba(230,240,255,0)');g.fillStyle=G;g.beginPath();g.arc(x,y,f.r*1.35,0,7);g.fill()}}
+  a*=quiet(sc,x,y,f.k?16:4,over);
+  if(f.k)crystal(x,y,f.r,f.p+(full?t*f.q:0),a);else{const G=g.createRadialGradient(x,y,0,x,y,f.r*1.35);G.addColorStop(0,`rgba(255,255,255,${a})`);G.addColorStop(.6,`rgba(240,247,255,${a*.9})`);G.addColorStop(1,'rgba(230,240,255,0)');g.fillStyle=G;g.beginPath();g.arc(x,y,f.r*1.35,0,7);g.fill()}}
  g.restore()}
 function cap(x,y,w,seed){const r=rnd(seed*97+13),n=Math.round(w/34),top=[],bot=[];
  for(let i=0;i<=n;i++){const u=i/n,e=Math.min(1,Math.sin(Math.PI*u)*2.6);top.push([x+4+u*(w-8),y+3-(5+r()*9+5*Math.sin(u*3.1+seed))*e]);bot.push([x+4+u*(w-8),y+4+(2+r()*9)*e])}
@@ -113,17 +113,19 @@ window.draw=(name,set,mode,t)=>{const sc=SC[name];g.clearRect(0,0,1920,1080);g.d
 // ---------- общее ----------
 const TAU=Math.PI*2, pick=(r,a)=>a[Math.floor(r()*a.length)];
 /** Летящее — позади карточек и кнопок, над текстом тише. */
-function behind(sc,fn){g.save();if(!window.front&&(sc.cards.length||sc.rail||sc.block)){const p=new Path2D();p.rect(0,0,1920,1080);if(sc.rail)p.roundRect(36,54,72,72,16);for(const[x,y,w,h,r]of[...sc.cards,...(sc.block||[])])p.roundRect(x,y,w,h,r);g.clip(p,'evenodd')}fn();g.restore()}
-// Где летящему быть тише. Сверху — полупрозрачно и быстро становится чётким; у строк текста — почти гаснет.
+function fall(sc,fn){const card=()=>{const p=new Path2D();for(const[x,y,w,h,r]of sc.cards)p.roundRect(x,y,w,h,r);return p},hole=()=>{if(!sc.rail&&!sc.block)return;const p=new Path2D();p.rect(0,0,1920,1080);if(sc.rail)p.roundRect(36,54,72,72,16);for(const[x,y,w,h,r]of sc.block||[])p.roundRect(x,y,w,h,r);g.clip(p,'evenodd')};
+ g.save();hole();if(sc.cards.length){const p=card();p.rect(0,0,1920,1080);g.clip(p,'evenodd')}fn(false);g.restore();
+ if(sc.cards.length){g.save();hole();g.clip(card());fn(true);g.restore()}}
+// Летящее появляется сразу под украшением и видно целиком; поверх карточек — в полную силу.
+// Тише — только у строк текста (вполовину) и у светлых кнопок с тёмными буквами (почти гаснет).
 // Текст ищем на самом снимке внутри зон sc.text: клетка 16×16 с резким перепадом яркости — буквы.
-function textField(sc){const W=120,H=68,d=g.getImageData(0,0,1920,1080).data,on=[];
- for(const[X,Y,w,h]of sc.text||[])for(let cy=Math.max(0,Y>>4);cy<Math.min(H,(Y+h)/16);cy++)for(let cx=Math.max(0,X>>4);cx<Math.min(W,(X+w)/16);cx++){let lo=255,hi=0;for(let y=cy*16;y<Math.min(1080,cy*16+16);y+=2)for(let x=cx*16;x<cx*16+16;x+=2){const v=d[(y*1920+x)*4+1];if(v<lo)lo=v;if(v>hi)hi=v}if(hi-lo>95)on.push([cx*16+8,cy*16+8])}
- const f=new Float32Array(W*H).fill(999);for(const[X,Y]of on)for(let cy=Math.max(0,(Y>>4)-5);cy<=Math.min(H-1,(Y>>4)+5);cy++)for(let cx=Math.max(0,(X>>4)-5);cx<=Math.min(W-1,(X>>4)+5);cx++){const q=Math.hypot(cx*16+8-X,cy*16+8-Y),k=cy*W+cx;if(q<f[k])f[k]=q}
- return f}
-function quiet(sc,x,y,m){const s=v=>v*v*(3-2*v),c=v=>Math.max(0,Math.min(1,v)),top=sc.garland?40:-20;
- let a=.3+.7*s(c((y-top)/130));if(sc.calm&&x>144)a*=.3;if(!sc.q)return a;
- const u=c((x-8)/1904)*119,v=c((y-8)/1072)*67,i=Math.min(118,u|0),j=Math.min(66,v|0),F=(i,j)=>Math.min(90,sc.q[j*120+i]),d=(F(i,j)*(1-u+i)+F(i+1,j)*(u-i))*(1-v+j)+(F(i,j+1)*(1-u+i)+F(i+1,j+1)*(u-i))*(v-j);
- return a*(.1+.9*s(c((d-10-m*.5)/50)))}
+function textField(sc){const W=120,H=68,d=g.getImageData(0,0,1920,1080).data,near=pts=>{const f=new Float32Array(W*H).fill(90);for(const[X,Y]of pts)for(let cy=Math.max(0,(Y>>4)-5);cy<=Math.min(H-1,(Y>>4)+5);cy++)for(let cx=Math.max(0,(X>>4)-5);cx<=Math.min(W-1,(X>>4)+5);cx++){const q=Math.hypot(cx*16+8-X,cy*16+8-Y),k=cy*W+cx;if(q<f[k])f[k]=q}return f},text=[],light=[];
+ for(const[X,Y,w,h]of sc.text||[])for(let cy=Math.max(0,Y>>4);cy<Math.min(H,(Y+h)/16);cy++)for(let cx=Math.max(0,X>>4);cx<Math.min(W,(X+w)/16);cx++){let lo=255,hi=0,sum=0,n=0;for(let y=cy*16;y<Math.min(1080,cy*16+16);y+=2)for(let x=cx*16;x<cx*16+16;x+=2){const v=d[(y*1920+x)*4+1];sum+=v;n++;if(v<lo)lo=v;if(v>hi)hi=v}if(hi-lo>95)(sum/n>165?light:text).push([cx*16+8,cy*16+8])}
+ return[near(text),near(light)]}
+function quiet(sc,x,y,m,over){const s=v=>v*v*(3-2*v),c=v=>Math.max(0,Math.min(1,v)),top=sc.garland?40:-20;
+ let a=.6+.4*s(c((y-top)/70));if(sc.calm&&x>144)a*=.4;if(!sc.q||over)return a;
+ const u=c((x-8)/1904)*119,v=c((y-8)/1072)*67,i=Math.min(118,u|0),j=Math.min(66,v|0),near=(f,r)=>{const F=(i,j)=>f[j*120+i],d=(F(i,j)*(1-u+i)+F(i+1,j)*(u-i))*(1-v+j)+(F(i,j+1)*(1-u+i)+F(i+1,j+1)*(u-i))*(v-j);return s(c((d-8-m*.5)/r))};
+ return a*(.5+.5*near(sc.q[0],24))*(.06+.94*near(sc.q[1],24))}
 function fly(seed,n,size,speed){const r=rnd(seed);return[...Array(n)].map(()=>({x:r()*2060-70,y:r()*1200,s:size[0]+r()*(size[1]-size[0]),v:speed*(.7+r()*.6),p:r()*TAU,w:.5+r()*.6,a:.7+r()*.3,c:r()}))}
 /** Ветка вдоль верхнего края: у меню выше — логотип под ней не задет. */
 function branch(seed,dark,light,leafy){const r=rnd(seed),Y=x=>3+5*Math.sin(x*.0061+1)+3*Math.sin(x*.017);
@@ -138,7 +140,7 @@ function petal(x,y,s,rot,flip,a,c){g.save();g.translate(x,y);g.rotate(rot);g.sca
 function blossom(x,y,r,rot,c=.7){g.save();g.translate(x,y);g.rotate(rot);for(let i=0;i<5;i++){g.save();g.rotate(i*TAU/5);const G=g.createLinearGradient(0,0,0,-r);G.addColorStop(0,'#e4628f');G.addColorStop(.42,c>.5?'#ffc3d5':'#fba9c3');G.addColorStop(1,c>.5?'#fff2f6':'#ffdbe6');g.fillStyle=G;g.strokeStyle='rgba(190,80,120,.35)';g.lineWidth=Math.max(.5,r*.03);
   g.beginPath();g.moveTo(0,0);g.bezierCurveTo(-r*.62,-r*.3,-r*.6,-r*.92,-r*.15,-r);g.lineTo(0,-r*.84);g.lineTo(r*.15,-r);g.bezierCurveTo(r*.6,-r*.92,r*.62,-r*.3,0,0);g.fill();g.stroke();g.restore()}
  g.strokeStyle='#c43f70';g.lineWidth=Math.max(.6,r*.04);for(let i=0;i<8;i++){const a=i*TAU/8+.3,l=r*(.26+.12*(i%2));g.beginPath();g.moveTo(0,0);g.lineTo(Math.cos(a)*l,Math.sin(a)*l);g.stroke();g.fillStyle='#ffd886';g.beginPath();g.arc(Math.cos(a)*l,Math.sin(a)*l,Math.max(.9,r*.065),0,TAU);g.fill()}g.restore()}
-function petals(sc,mode,t){const full=mode=='full',n=full?60:mode=='lite'?22:0;behind(sc,()=>{for(const f of fly(21,n,[10,19],full?52:46)){const y=(f.y+f.v*t)%1200-60,x=((f.x+(full?26*t+Math.sin(t*f.w+f.p)*46:16*t)+70)%2060)-70;petal(x,y,f.s,f.p+(full?t*f.w*.8:0),full?Math.cos(t*f.w*1.7+f.p):.8*Math.sign(f.c-.5),f.a*quiet(sc,x,y,12),f.c)}})}
+function petals(sc,mode,t){const full=mode=='full',n=full?60:mode=='lite'?22:0;fall(sc,over=>{for(const f of fly(21,n,[10,19],full?52:46)){const y=(f.y+f.v*t)%1200-60,x=((f.x+(full?26*t+Math.sin(t*f.w+f.p)*46:16*t)+70)%2060)-70;petal(x,y,f.s,f.p+(full?t*f.w*.8:0),full?Math.cos(t*f.w*1.7+f.p):.8*Math.sign(f.c-.5),f.a*quiet(sc,x,y,12,over),f.c)}})}
 function sakura(){branch(31,'#3b2523','#80594f',(tips,r)=>{for(const[x,y,low,q]of tips){if(q<.2){g.fillStyle='#e0608c';g.beginPath();g.ellipse(x,y+4,4,6.5,0,0,TAU);g.fill();g.fillStyle='#6b3a3f';g.beginPath();g.arc(x,y-1,3,0,TAU);g.fill();continue}const n=low?1:1+Math.floor(q*3.2);for(let i=0;i<n;i++)blossom(x+(r()-.5)*30*(n>1),y+(low?0:(r()-.35)*17),low?9+r()*3:11+r()*7,r()*TAU,r())}})}
 function sprig(x,y,w,i){const r=rnd(i*71+5),L=i%2,X=u=>L?x+w-u:x+u;for(let k=0;k<4;k++)petal(X(w*(.5+r()*.45)),y-2-r()*2,6+r()*3,1.4+r()*.5,.9,1,r());
  g.save();g.strokeStyle='#4a2f2c';g.lineWidth=4;g.lineCap='round';g.shadowColor='rgba(0,0,0,.45)';g.shadowBlur=6;g.shadowOffsetY=2;g.beginPath();g.moveTo(X(-12),y+34);g.quadraticCurveTo(X(4),y+2,X(w*.36),y-7);g.stroke();for(const[u,v,s]of[[-2,8,13],[16,-3,15],[38,-8,11],[w*.27,-9,9]])blossom(X(u),y+v,s,r()*TAU,r());g.restore()}
@@ -152,7 +154,7 @@ function hills(h,back,front,mid){farHill(h,back);mid();nearHill(h,front)}
 function clip(cx,cy,r){g.save();g.shadowColor='rgba(0,0,0,.5)';g.shadowBlur=5;g.shadowOffsetY=2;blossom(cx-r*.5,cy-r*.8,r*.38,.5,.3);blossom(cx+r*.5,cy-r*.8,r*.38,.9,.4);blossom(cx,cy-r*.98,r*.52,.2,.9);g.restore()}
 
 // ---------- лето: вечерний фестиваль ----------
-function fireflies(sc,mode,t){const full=mode=='full',n=full?46:mode=='lite'?18:0;behind(sc,()=>{g.globalCompositeOperation='lighter';for(const f of fly(43,n,[2.2,4],14)){const y=1130-((1200-f.y+f.v*t)%1200),x=f.x+(full?Math.sin(t*f.w*.7+f.p)*60+Math.sin(t*f.w*1.9+f.p*2)*14:0),b=(full?.35+.65*Math.pow(.5+.5*Math.sin(t*f.w*2+f.p),1.5):.8)*f.a*quiet(sc,x,y,16),R=f.s*7;
+function fireflies(sc,mode,t){const full=mode=='full',n=full?46:mode=='lite'?18:0;fall(sc,over=>{g.globalCompositeOperation='lighter';for(const f of fly(43,n,[2.2,4],14)){const y=1130-((1200-f.y+f.v*t)%1200),x=f.x+(full?Math.sin(t*f.w*.7+f.p)*60+Math.sin(t*f.w*1.9+f.p*2)*14:0),b=(full?.35+.65*Math.pow(.5+.5*Math.sin(t*f.w*2+f.p),1.5):.8)*f.a*quiet(sc,x,y,16,over),R=f.s*7;
   const G=g.createRadialGradient(x,y,0,x,y,R);G.addColorStop(0,`rgba(250,255,190,${b})`);G.addColorStop(.18,`rgba(214,242,110,${b*.75})`);G.addColorStop(1,'rgba(150,210,60,0)');g.fillStyle=G;g.beginPath();g.arc(x,y,R,0,TAU);g.fill()}})}
 const LC=[['#ff9a56','#d8502c'],['#ffe0a0','#e79a3c'],['#ff7c74','#c53243'],['#fff3da','#dfae6a']];
 function lantern(x,y,s,k,tilt,b){g.save();g.translate(x,y);g.rotate(tilt);g.scale(s,s);const[c,d]=LC[k%4];g.strokeStyle='#2a2320';g.lineWidth=2;g.beginPath();g.moveTo(0,-2);g.lineTo(0,5);g.stroke();
@@ -187,7 +189,7 @@ function momiji(x,y,s,rot,flip,a,k,stem=1){const A=[-2.25,-1.5,-.74,0,.74,1.5,2.
  g.strokeStyle='rgba(255,230,170,.42)';g.lineWidth=Math.max(.6,s*.035);g.beginPath();for(let i=0;i<7;i++){g.moveTo(0,0);g.lineTo(...P(A[i],R[i]*.8))}g.stroke();g.restore()}
 function ginkgo(x,y,s,rot,flip,a){g.save();g.translate(x,y);g.rotate(rot);g.scale(Math.max(.25,Math.abs(flip)),1);g.globalAlpha*=a;g.strokeStyle='#c9962a';g.lineWidth=Math.max(1,s*.08);g.beginPath();g.moveTo(0,s*.35);g.lineTo(s*.05,s*1.1);g.stroke();const G=g.createLinearGradient(0,s*.4,0,-s*.8);G.addColorStop(0,'#d79a26');G.addColorStop(1,'#ffe07a');g.fillStyle=G;g.beginPath();g.moveTo(0,s*.45);g.quadraticCurveTo(-s*.35,s*.1,-s*1.02,-s*.1);g.quadraticCurveTo(-s*.8,-s*.8,-s*.08,-s*.78);g.lineTo(0,-s*.42);g.lineTo(s*.08,-s*.78);g.quadraticCurveTo(s*.8,-s*.8,s*1.02,-s*.1);g.quadraticCurveTo(s*.35,s*.1,0,s*.45);g.fill();g.restore()}
 const leaf=(x,y,s,rot,flip,a,c)=>c>.82?ginkgo(x,y,s*.85,rot,flip,a):momiji(x,y,s,rot,flip,a,Math.floor(c*60));
-function leaves(sc,mode,t){const full=mode=='full',n=full?34:mode=='lite'?13:0;behind(sc,()=>{for(const f of fly(64,n,[17,31],full?62:54)){const y=(f.y+f.v*t)%1200-60,x=((f.x-(full?20*t-Math.sin(t*f.w+f.p)*60:12*t)+70)%2060+2060)%2060-70;leaf(x,y,f.s,f.p+(full?Math.sin(t*f.w*1.3+f.p)*1.1:0),full?Math.cos(t*f.w*1.2+f.p*2):.85,f.a*quiet(sc,x,y,16),f.c)}})}
+function leaves(sc,mode,t){const full=mode=='full',n=full?34:mode=='lite'?13:0;fall(sc,over=>{for(const f of fly(64,n,[17,31],full?62:54)){const y=(f.y+f.v*t)%1200-60,x=((f.x-(full?20*t-Math.sin(t*f.w+f.p)*60:12*t)+70)%2060+2060)%2060-70;leaf(x,y,f.s,f.p+(full?Math.sin(t*f.w*1.3+f.p)*1.1:0),full?Math.cos(t*f.w*1.2+f.p*2):.85,f.a*quiet(sc,x,y,16,over),f.c)}})}
 function maple(){branch(58,'#33221c','#6f4c3a',(tips,r)=>{for(const[x,y,low,q]of tips){if(!low&&q>.84){g.strokeStyle='#4a2f22';g.lineWidth=1.6;for(let i=0;i<7;i++){const X=x+(r()-.5)*26,Y=y+6+r()*13;g.beginPath();g.moveTo(x,y);g.lineTo(X,Y);g.stroke();const G=g.createRadialGradient(X-1.5,Y-1.5,.5,X,Y,5.4);G.addColorStop(0,'#ffa27a');G.addColorStop(.5,'#e2452f');G.addColorStop(1,'#94201f');g.fillStyle=G;g.beginPath();g.arc(X,Y,5.2,0,TAU);g.fill()}continue}const n=low?1:1+Math.floor(q*2.6);for(let i=0;i<n;i++)momiji(x+(r()-.5)*32*(n>1),y+(low?0:4+r()*8),low?11+r()*3:15+r()*8,Math.PI+(r()-.5)*1.5,1,1,Math.floor(r()*5),0)}})}
 function fallen(x,y,w,i){const r=rnd(i*37+3),L=i%2,X=u=>L?x+w-u:x+u;g.save();g.shadowColor='rgba(0,0,0,.5)';g.shadowBlur=6;g.shadowOffsetY=2;const n=2+i%2;for(let k=0;k<n;k++)leaf(X(w*(.34+k*.2+r()*.1)),y-4,11+r()*4,(r()-.5)*3,.8,1,r());leaf(X(24+r()*6),y-3,17,(r()-.5)*2,.9,1,.16+.15*(i%3));leaf(X(4),y+6,20,(L?1:-1)*(.5+r()*.5),1,1,[.0167,.034,.05,.07][i%4]);g.restore()}
 function heap(h,soft,m,t){const big=h>90;once('heapA'+h,()=>farHill(h,['#5b2a1f','#2f1512']));const part=(a,b)=>once('heap'+h+a,()=>{const r=rnd(15),N=big?420:300;for(let i=0;i<N;i++){const u=i/N,x=r()*1960-20,y=1080-top2(h,x)*(1.35-u*1.15)-h*.1*(1-u),q=[13+r()*8,r()*TAU,.65+r()*.35,r()];if(u<a||u>=b)continue;g.save();g.filter=u<.45?'brightness(.62)':u<.75?'brightness(.84)':'none';leaf(x,y,q[0]*(big?1.75:1),q[1],q[2],1,q[3]);g.restore()}});part(0,.5);if(big){toro(LX,groundY(h,LX,30),1.25,pulse(m,t));critter(RX,groundY(h,RX,32),1.35,'tanuki')}else for(const x of SPOTS){acorn(x-10,groundY(h,x)-13,1.25,-.5);acorn(x+10,groundY(h,x)-12,1.15,.6)}once('heapB'+h,()=>nearHill(h,['#8a3f22','#43201a']));if(big){shade(h,LX,34,'rgba(30,8,4,.5)');shade(h,RX,40,'rgba(30,8,4,.5)')}part(.5,1.1)}
@@ -270,8 +272,8 @@ const SEASON={
  spring:{hello:['Тёплой весны!','#FFC9D9'],air:petals,card:sprig,low:(h,s,m,t)=>carpet(h,s,m,t),hat:clip,top:sakura},
  summer:{hello:['Яркого лета!','#FFE3A3'],air:fireflies,card:vine,low:(h,s,m,t)=>meadow(h*(h>90?.68:.82),m,t),hat:straw,top:lanterns},
  autumn:{hello:['Уютной осени!','#FFC489'],air:leaves,card:fallen,low:(h,s,m,t)=>heap(h,s,m,t),hat:tanuki,top:maple},
- winter:{hello:['Снежной зимы!','#D6E9FF'],air:(sc,m,t)=>behind(sc,()=>snow(m,t,sc)),card:snowcard,low:(h,s,m,t)=>yuki(h,s,m,t),hat:kasa,top:pines},
- newyear:{hello:['С Новым годом!','#F6D9A0'],air:(sc,m,t)=>behind(sc,()=>snow(m,t,sc)),card:snowcard,low:(h,s,m,t)=>yuki(h,s,m,t,1),hat:mikan,top:shimenawa}};
+ winter:{hello:['Снежной зимы!','#D6E9FF'],air:(sc,m,t)=>fall(sc,o=>snow(m,t,sc,o)),card:snowcard,low:(h,s,m,t)=>yuki(h,s,m,t),hat:kasa,top:pines},
+ newyear:{hello:['С Новым годом!','#F6D9A0'],air:(sc,m,t)=>fall(sc,o=>snow(m,t,sc,o)),card:snowcard,low:(h,s,m,t)=>yuki(h,s,m,t,1),hat:mikan,top:shimenawa}};
 const NAMES={winter:'Зима',newyear:'Зима',spring:'Весна',summer:'Лето',autumn:'Осень'};
 const txt=(s,x,y,f,c,al='left')=>{g.font=f;g.fillStyle=c;g.textAlign=al;g.fillText(s,x,y);g.textAlign='left'};
 const box=(x,y,w,h,r,c)=>{g.fillStyle=c;g.beginPath();g.roundRect(x,y,w,h,r);g.fill()};
@@ -286,7 +288,7 @@ function seasonSheet(th){seasonRows(th,1);g.fillStyle='rgba(0,0,0,.78)';g.fillRe
  [['По календарю','Меняется само · сейчас '+NAMES[th].toLowerCase()],['Зима','Снег и камелии, с 15 декабря по 14 января — новогодние дни'],['Весна','Цветёт сакура'],['Лето','Фонарики и светлячки'],['Осень','Листья клёна и гинкго']].forEach((o,i)=>setRow(848,172+104*i,968,...o,!i));
  g.strokeStyle='#0f0f0f';g.lineWidth=4;g.lineCap='round';g.lineJoin='round';g.beginPath();g.moveTo(1751,220);g.lineTo(1760,229);g.lineTo(1778,210);g.stroke()}
 function decorate(sc,S,mode,t){if(sc.hello){g.save();g.textAlign='center';g.font='600 46px Mont';g.fillStyle=S.hello[1];g.fillText(S.hello[0],960,800);g.restore()}
- if(!window.front)S.air(sc,mode,t);sc.cards.forEach((k,i)=>S.card(k[0],k[1],k[2],i+3));if(window.front)S.air(sc,mode,t);if(sc.over)g.drawImage(imgs[sc.over],0,0);if(sc.drift)S.low(sc.drift,sc.soft,mode,t);if(sc.hat)S.hat(...sc.hat);if(sc.garland){g.save();g.translate(0,-(sc.lift||0));S.top(t,mode);g.restore()}}
+ sc.cards.forEach((k,i)=>S.card(k[0],k[1],k[2],i+3));S.air(sc,mode,t);if(sc.over)g.drawImage(imgs[sc.over],0,0);if(sc.drift)S.low(sc.drift,sc.soft,mode,t);if(sc.hat)S.hat(...sc.hat);if(sc.garland){g.save();g.translate(0,-(sc.lift||0));S.top(t,mode);g.restore()}}
 window.season=(name,theme,mode,t)=>{const sc=SC[name],S=SEASON[theme];g.clearRect(0,0,1920,1080);g.drawImage(imgs[sc.img],0,0,1920,1080);if(sc.paint)sc.paint(theme=='none'?'winter':theme);if(!S)return;if(!sc.q&&sc.text&&sc.text.length)sc.q=textField(sc);if(!sc.dim)return decorate(sc,S,mode,t);
  const main=g,o=new OffscreenCanvas(1920,1080);g=o.getContext('2d');decorate(sc,S,mode,t);g=main;const p=new Path2D();p.rect(0,0,1920,1080);p.roundRect(...sc.panel);g.save();g.clip(p,'evenodd');g.globalAlpha=sc.dim;g.drawImage(o,0,0);g.restore()}
 window.ready=Promise.all([...new Set(Object.values(SC).flatMap(s=>s.over?[s.img,s.over]:[s.img]))].map(load)).then(()=>Promise.all([document.fonts.load('600 46px Mont','С'),document.fonts.load('600 30px Inter','С'),document.fonts.load('400 26px Inter','С'),document.fonts.load('700 48px Mont','С')]));
