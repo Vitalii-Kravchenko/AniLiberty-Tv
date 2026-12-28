@@ -324,6 +324,10 @@ private fun HomeLoaded(
     var cardInfo by remember { mutableStateOf(lastFocus?.let(::infoOf)) }
     var shownCard by remember { mutableStateOf(cardInfo) }
     var heroFocused by remember { mutableStateOf(!returned[0] && shownCard == null) }
+    // Наверху слайд, а не карточка. Не то же, что фокус: ушли с «Смотреть» в боковое меню — слайд остаётся,
+    // раньше вместо него возвращалась карточка, на которой стояли последней
+    var slideOnTop by remember { mutableStateOf(heroFocused) }
+    val onCard = remember { booleanArrayOf(!heroFocused) }
     // серию посмотрели — «осталось» и номер серии меняются и в описании, а не только на карточке; и описание
     // аниме могло дойти, когда карточка уже в фокусе
     LaunchedEffect(continueItems, texts) {
@@ -343,12 +347,14 @@ private fun HomeLoaded(
         if (returned[0] && cardInfo != null) {
             returned[0] = false
             shownCard = cardInfo
+            if (onCard[0]) slideOnTop = false
             return@LaunchedEffect
         }
         delay(120)
         if (hold?.holding != true) prefetchBackdrop(context, cardInfo?.let { backdropFor(it, covers.value).first }, window)
         delay(180)
         shownCard = cardInfo
+        if (onCard[0]) slideOnTop = false
     }
     // и фон следующего слайда — до автосмены
     LaunchedEffect(slide, slides.size) {
@@ -439,7 +445,7 @@ private fun HomeLoaded(
     }
 
     val current = slides.getOrNull(slide)
-    val slideShown = heroFocused || shownCard == null
+    val slideShown = slideOnTop || shownCard == null
     val info = if (slideShown) current?.let { s -> s.release?.let { heroOf(res, it, stringResource(s.overline), s.backdrop, coverId = if (s.banner) null else it.id) } ?: promoInfo(s) } else shownCard
     // фокус задержался на релизе — узнаём его широкий кадр (при удержании стрелки — нет)
     LaunchedEffect(info?.coverId) {
@@ -490,7 +496,18 @@ private fun HomeLoaded(
     fun focusMod(key: String, onFocus: () -> Unit = {}): Modifier =
         (if (key == lastFocus) Modifier.focusRequester(restore) else Modifier)
             .then(if (key == moved?.first && key != HERO_WATCH) Modifier.focusRequester(next) else Modifier)
-            .onFocusChanged { if (it.isFocused) { lastFocus = key; infoOf(key)?.let { i -> cardInfo = i }; onFocus() } }
+            .onFocusChanged {
+                if (it.isFocused) {
+                    lastFocus = key
+                    infoOf(key)?.let { i ->
+                        cardInfo = i
+                        onCard[0] = true
+                        // её описание уже готово; другой карточки — через 300 мс, а до тех пор слайд, а не прежняя
+                        if (i == shownCard) slideOnTop = false
+                    }
+                    onFocus()
+                }
+            }
 
     Box(Modifier.fillMaxSize().onFocusChanged { pageFocused[0] = it.hasFocus }) {
         HomeBackdrop(info, covers)
@@ -524,6 +541,8 @@ private fun HomeLoaded(
                         modifier = Modifier.onFocusChanged {
                             heroFocused = it.hasFocus
                             if (it.hasFocus) {
+                                slideOnTop = true
+                                onCard[0] = false
                                 rowInFocus[0] = null
                                 scope.launch { listState.animateScrollToItem(0) }
                             }
