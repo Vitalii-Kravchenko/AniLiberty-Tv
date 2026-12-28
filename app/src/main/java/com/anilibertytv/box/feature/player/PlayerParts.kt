@@ -1,6 +1,7 @@
 package com.anilibertytv.box.feature.player
 
 import kotlin.math.roundToInt
+import kotlin.math.ceil
 import androidx.compose.ui.res.stringArrayResource
 import com.anilibertytv.shared.schedule.airDay
 import com.anilibertytv.box.core.util.isOnline
@@ -82,6 +83,8 @@ import androidx.compose.ui.layout.LayoutCoordinates
 import androidx.compose.ui.layout.onPlaced
 import androidx.compose.ui.layout.positionInRoot
 import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.ui.platform.testTag
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.foundation.focusGroup
 import androidx.compose.ui.focus.FocusDirection
 import androidx.compose.ui.focus.FocusRequester
@@ -794,6 +797,10 @@ private fun DrawScope.plate(color: Color, w: Float, h: Float) {
 
 // ---------- «Следующий эпизод» (макет 12, справа) ----------
 
+/** Сколько полоса отсчёта стоит полной перед переходом. С запасом на то, что место в серии известно с точностью до 250 мс. */
+private const val NEXT_FULL_LINE_MS = 300L
+const val NEXT_LINE_TAG = "next-line"
+
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun NextEpisodeCard(
@@ -809,14 +816,31 @@ fun NextEpisodeCard(
     total: Int = PlaybackRules.NEXT_COUNTDOWN_SEC,
     /** Следующая серия уже на диске (§5.5 п.6). */
     ready: Boolean = false,
+    speed: Float = 1f,
+    /** Сколько осталось играть самой серии, мс реального времени. */
+    videoLeftMs: () -> Long = { Long.MAX_VALUE },
 ) {
-    var left by remember(next.id) { mutableIntStateOf(total) }
+    // один отсчёт на цифру, полосу и переход: раньше полоса шла вслед за цифрой, на секунду позже, и следующая
+    // серия включалась, когда полоса прошла 9/10 (жалоба с приставки)
+    val passed = remember(next.id) { Animatable(0f) }
+    var lengthMs by remember(next.id) { mutableFloatStateOf(total * 1_000f) }
     if (countdown) {
-        LaunchedEffect(next.id, running) {
-            while (running && left > 0) { delay(1_000); left-- }
-            if (left == 0) onPlay()
+        LaunchedEffect(next.id, running, speed) {
+            if (!running) return@LaunchedEffect
+            val rest = 1f - passed.value
+            if (rest > 0f) {
+                // серия кончится раньше отсчёта (короткие титры, перемотали) — полоса успевает дойти вместе с ней
+                val ms = minOf(lengthMs * rest, videoLeftMs().coerceAtLeast(0).toFloat())
+                lengthMs = ms / rest
+                // отсчёт идёт в реальном времени при любом режиме «Анимации» (§3.5 п.10)
+                withContext(RealTimeMotion) { passed.animateTo(1f, tween((ms - NEXT_FULL_LINE_MS).toInt().coerceAtLeast(0), easing = LinearEasing)) }
+            }
+            // полную полосу успевают увидеть
+            delay(NEXT_FULL_LINE_MS)
+            onPlay()
         }
     }
+    val left by remember(next.id) { derivedStateOf { ceil((1f - passed.value) * lengthMs / 1_000f - 0.01f).toInt() } }
     val lift by animateFloatAsState(if (lifted) 1f else 0f, tween(200), label = "lift")
     val density = LocalDensity.current
     val shape = RoundedCornerShape(AppDimens.RadiusPanel)
@@ -843,13 +867,7 @@ fun NextEpisodeCard(
                 modifier = Modifier.padding(12.dp).clip(RoundedCornerShape(8.dp)).background(Color.Black.copy(alpha = 0.72f)).padding(horizontal = 10.dp, vertical = 5.dp),
             )
             if (countdown) {
-                // отсчёт идёт в реальном времени при любом режиме «Анимации» (§3.5 п.10)
-                val p = remember(next.id) { Animatable((total - left).toFloat() / total) }
-                LaunchedEffect(left) {
-                    val target = (total - left).toFloat() / total
-                    if (p.targetValue != target) withContext(RealTimeMotion) { p.animateTo(target, tween(1_000, easing = LinearEasing)) }
-                }
-                ProgressLine({ p.value }, Modifier.align(Alignment.BottomCenter))
+                ProgressLine({ passed.value }, Modifier.align(Alignment.BottomCenter).testTag(NEXT_LINE_TAG))
             }
         }
         Column(Modifier.padding(16.dp)) {

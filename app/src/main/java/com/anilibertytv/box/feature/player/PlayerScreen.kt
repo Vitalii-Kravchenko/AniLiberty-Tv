@@ -623,6 +623,8 @@ fun PlayerContent(
                     .onFocusChanged { cardFocus[0] = it.hasFocus },
                 total = ui.settings.nextCountdownSec,
                 ready = nextReady,
+                speed = ui.speed,
+                videoLeftMs = { tick.value.run { if (isPlaying && durationMs > 0) ((durationMs - positionMs) / ui.speed).toLong() else Long.MAX_VALUE } },
             )
         }
 
