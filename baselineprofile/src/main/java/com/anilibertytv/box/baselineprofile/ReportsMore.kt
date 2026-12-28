@@ -1695,6 +1695,7 @@ class ReportsKept : ReportsThumbBase() {
             "$toast; ${downloads().last { it.startsWith("готово") }}"
         }
         item("75.4", "Без интернета, приложение открыли заново: миниатюры сразу") {
+            val written = traces().size
             stop(); link("anilibertytv://release/$alias")
             need(By.desc("В коллекцию"), "страница", 60_000); SystemClock.sleep(2_000)
             for (i in 0..12) { if ("Эпизод " in focusWords()) break; tap(down, 500) }
@@ -1702,7 +1703,7 @@ class ReportsKept : ReportsThumbBase() {
             tap(ok, 3_000)
             val at = awaitProgress(-3, 60_000)
             // «Серии заранее» пишут в журнал, только когда серию включают: сразу после «Сохранить» там старая строка
-            check("серия 4" in last() && have(last(), alias, "4") < 0) { "осталась и в «Сериях заранее»: ${last()}" }
+            check(traces().size > written && have(last(), alias, "4") < 0) { "осталась и в «Сериях заранее»: ${last()}" }
             val before = thumbLines().size
             val s = series(listOf(right to 20, right to 35, left to 28, right to 12, left to 8))
             shot("75.4-player")
