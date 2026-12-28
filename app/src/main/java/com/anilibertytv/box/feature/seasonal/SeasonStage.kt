@@ -24,10 +24,12 @@ import androidx.compose.runtime.State
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableDoubleStateOf
 import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshots.Snapshot
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Modifier
@@ -173,7 +175,17 @@ class SeasonHost(weak: Boolean = false, internal val frozenAt: Double? = null) {
 
     private data class EdgeKey(val season: Season, val width: Int, val variant: Int)
 
-    internal class Edge(val bytes: Int) { var bitmap: Bitmap? by mutableStateOf(null) }
+    internal class Edge(val bytes: Int) { @Volatile var bitmap: Bitmap? = null }
+
+    /**
+     * Сколько кромок уже готово. Отдельное состояние на всех, а не у каждой кромки: состояние, созданное прямо
+     * при рисовании, Compose до следующего своего «среза» считает новым и об изменении никому не говорит, —
+     * карточка так и оставалась без снега, пока её не перерисует что-нибудь другое.
+     */
+    private var ready by mutableIntStateOf(0)
+
+    /** Картинка кромки; ещё не готова — null, и карточка перерисуется, когда будет. */
+    internal fun picture(e: Edge): Bitmap? = e.bitmap ?: run { ready; e.bitmap }
 
     private val edges = object : LruCache<EdgeKey, Edge>(if (weak) 3 shl 20 else 8 shl 20) {
         override fun sizeOf(key: EdgeKey, value: Edge) = value.bytes
@@ -186,7 +198,7 @@ class SeasonHost(weak: Boolean = false, internal val frozenAt: Double? = null) {
         val e = Edge(((width + 2 * EDGE_SIDE * unit) * (EDGE_UP + EDGE_DOWN) * unit * 4).toInt())
         edges.put(key, e)
         fun make() = try { cardEdge(season, unit, width / unit, key.variant) } catch (_: OutOfMemoryError) { null }
-        if (frozenAt != null) e.bitmap = make() else scope.launch { e.bitmap = make() }
+        if (frozenAt != null) e.bitmap = make() else scope.launch { e.bitmap = make(); Snapshot.withMutableSnapshot { ready++ } }
         return e
     }
 
@@ -215,7 +227,7 @@ private class SeasonCards(private val host: SeasonHost) : CardDecor {
         val season = host.season ?: return
         val unit = density / 2
         if (size.width < MIN_CARD * unit) return
-        val b = host.edge(season, unit, size.width.roundToInt(), seed).bitmap ?: return
+        val b = host.picture(host.edge(season, unit, size.width.roundToInt(), seed)) ?: return
         drawIntoCanvas { it.nativeCanvas.drawBitmap(b, -EDGE_SIDE * unit, -EDGE_UP * unit, paint) }
     }
 

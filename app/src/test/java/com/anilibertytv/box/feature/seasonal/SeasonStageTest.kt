@@ -14,6 +14,7 @@ import androidx.compose.foundation.text.BasicText
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
@@ -80,6 +81,36 @@ class SeasonStageTest {
         assertEquals(0, picture().touched(0, 0, 1920, 1080))
         look = SeasonLook()
         assertTrue(picture().touched(0, 0, 1920, 1080) > 10_000)
+    }
+
+    /**
+     * Кромки карточек готовит фоновый поток, и карточка должна перерисоваться сама, когда кромка готова: на
+     * эмуляторе расписание так и оставалось без снега. Ничего другого на экране не меняется («Выключенные»).
+     */
+    @Test fun edgesAppearByThemselves() {
+        val live = SeasonHost().apply { season = Season.Winter }
+        var page by mutableStateOf(0)
+        compose.setContent {
+            CompositionLocalProvider(LocalSeason provides live, LocalCardDecor provides live.cards, LocalAnimationMode provides AnimationMode.Off) {
+                SeasonStage(SeasonLook(), Modifier.fillMaxSize().background(Color(0xFF0F0F0F))) {
+                    // ширина каждый раз новая — и кромки новые
+                    key(page) { for (i in 0 until 4) Box(Modifier.offset((100 + i * 200).dp, 200.dp).size((100 + page).dp, 150.dp).cardDecor(page * 10 + i)) }
+                }
+            }
+        }
+        repeat(8) {
+            page = it
+            compose.waitForIdle()
+            val until = System.currentTimeMillis() + 10_000
+            var bare: List<Int>
+            do {
+                val b = compose.onRoot().captureToImage().asAndroidBitmap()
+                bare = (0 until 4).filter { i -> b.touched((100 + i * 200) * 2 + 20, 390, 100, 10) < 100 }
+                Thread.sleep(100)
+                compose.waitForIdle()
+            } while (bare.isNotEmpty() && System.currentTimeMillis() < until)
+            assertEquals("страница $it: карточки без снега", emptyList<Int>(), bare)
+        }
     }
 
     /** QR-код и клавиатура: точь-в-точь как без оформления, в любое время года. */
