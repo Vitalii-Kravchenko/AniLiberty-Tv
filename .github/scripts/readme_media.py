@@ -28,7 +28,7 @@ SHOTS = {
 }
 # анимация → запись, начало и конец в секундах (None — до конца)
 FILMS = {
-    "tour": ("film-home", 1.75, None), "download": ("film-download", 0, None), "seek": ("film-player", 1.3, None),
+    "tour": ("film-home", 1.15, None), "download": ("film-download", 0, None), "seek": ("film-player", 1.3, None),
     "search": ("film-search", 0, None), "catalog": ("film-catalog", 0, None),
 }
 SIZE = (1600, 900)
