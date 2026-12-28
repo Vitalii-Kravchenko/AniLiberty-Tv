@@ -369,7 +369,7 @@ class ReportsPrefetch : ReportsDiskBase() {
             t.filter { "Авто" in it || "ГБ" in it }.take(5).joinToString(" | ")
         }
         item("47.4a", "Следующая серия качается только после текущей") {
-            // с 200-й секунды: 5 мин тишины, потом остаток серии и вся следующая — до эндинга успевают
+            // с 200-й секунды: тишина, пока не наберётся 5 мин, потом остаток серии и вся следующая — до эндинга успевают
             play(alias, ep3, 200, "серия")
             val first = await(14 * 60_000L, "загрузка следующей") { have(it, alias, "4") > 0 }
             val all = traces().filter { it.startsWith("загрузка") }
@@ -625,7 +625,8 @@ class ReportsNetwork : ReportsDiskBase() {
         }
         item("58.1", "Серию включили со страницы аниме: она качается один раз") {
             host("unblock"); home()
-            // три минуты: «Серии заранее» ещё молчат, качает только плеер
+            // «Серии заранее» молчат (экономия трафика): качает только плеер
+            sh("cmd netpolicy set restrict-background true")
             fun watch(): Pair<Double, Int> {
                 SystemClock.sleep(50_000)
                 val a = position(); val app = appBytes(); val device = deviceBytes()
@@ -635,6 +636,7 @@ class ReportsNetwork : ReportsDiskBase() {
                 // эмулятор в это время может обновлять свои приложения: считаем только наше
                 return (mine?.let { it * 8 / 1000.0 / 110_000 } ?: rate) to position() - a
             }
+            try {
             // со страницы — и то же место той же серии по ссылке: от сцены к сцене битрейт меняется в полтора раза
             play(alias, ep3, 200, "серия")
             SystemClock.sleep(20_000)
@@ -652,6 +654,7 @@ class ReportsNetwork : ReportsDiskBase() {
             check(direct.second > 90 && page.second > 90) { "серия стояла: $text" }
             check(page.first < direct.first * 1.4) { "лишнее: $text" }
             text
+            } finally { sh("cmd netpolicy set restrict-background false") }
         }
         item("47.3", "Медленный интернет: загрузка не мешает текущей серии") {
             host("unblock"); offline(); online()
@@ -687,7 +690,7 @@ class ReportsNetwork : ReportsDiskBase() {
  */
 @RunWith(AndroidJUnit4::class)
 class ReportsSkip : ReportsVideo() {
-    /** Под полоской — только кадр: ни строки цвета кнопки, ни тёмной черты. */
+    /** Сверху, снизу и над полоской — ни одной чужой строки: кнопка, полоска и сразу кадр. */
     private fun underLine(id: String, words: String): String {
         val box = checkNotNull(device.findObject(By.textContains(words))) { "кнопки нет" }.visibleBounds
         val px = checkNotNull(InstrumentationRegistry.getInstrumentation().uiAutomation.takeScreenshot()) { "нет снимка" }.copy(Bitmap.Config.ARGB_8888, false)
@@ -699,7 +702,15 @@ class ReportsSkip : ReportsVideo() {
         val out = (0..3).mapNotNull { n ->
             val x = (box.left - (44 - n * 6) * d).toInt()
             val last = (box.bottom..minOf(px.height - 6, box.bottom + (30 * d).toInt())).lastOrNull { line(rgb(x, it)) } ?: return@mapNotNull null
-            "x=$x: кнопка ${rgb(x, box.top)}, полоска до $last ${rgb(x, last)}, ниже " + (1..4).joinToString { "${rgb(x, last + it)}" }
+            fun far(a: Triple<Int, Int, Int>, b: Triple<Int, Int, Int>) = maxOf(kotlin.math.abs(a.first - b.first), kotlin.math.abs(a.second - b.second), kotlin.math.abs(a.third - b.third))
+            val plate = rgb(x, box.top)
+            var top = box.top; while (top > 4 && far(rgb(x, top - 1), plate) <= 2) top--
+            val seam = (box.top..last).first { line(rgb(x, it)) }
+            check(far(rgb(x, seam - 1), plate) <= 2) { "x=$x: над полоской чужая строка ${rgb(x, seam - 1)}, кнопка $plate" }
+            // соседние строки кадра почти одинаковы: черта у края кнопки отличалась бы от следующей за ней
+            check(far(rgb(x, top - 1), rgb(x, top - 2)) < 48) { "x=$x: над кнопкой черта ${(1..4).map { rgb(x, top - it) }}" }
+            check(far(rgb(x, last + 1), rgb(x, last + 2)) < 48) { "x=$x: под кнопкой черта ${(1..4).map { rgb(x, last + it) }}" }
+            "x=$x: над кнопкой ${(1..3).map { rgb(x, top - it) }}, кнопка с $top $plate, над полоской ${rgb(x, seam - 1)}, полоска до $last ${rgb(x, last)}, ниже " + (1..4).joinToString { "${rgb(x, last + it)}" }
         }
         check(out.isNotEmpty()) { "полоски нет" }
         return out.joinToString(" | ")
@@ -720,11 +731,11 @@ class ReportsSkip : ReportsVideo() {
     @Test fun underTheLine() {
         val alias = checkNotNull(args.getString("alias")); val ep3 = checkNotNull(args.getString("ep3")); val op3 = checkNotNull(args.getString("op3")).toInt()
         home()
-        for (n in 1..3) item("70.$n", "Опенинг: под полоской только кадр") {
+        for (n in 1..3) item("70.$n", "Опенинг: сверху, снизу и над полоской нет черт") {
             stop(); link("anilibertytv://release/$alias?episode=$ep3&t=${op3 - 12 + (n - 1) * 25}")
             both("70.$n", "Пропустить опенинг")
         }
-        for (n in 1..2) item("71.$n", "Эндинг: под полоской только кадр") {
+        for (n in 1..2) item("71.$n", "Эндинг: сверху, снизу и над полоской нет черт") {
             stop(); link("anilibertytv://release/arknights-rise-from-ember?episode=9fb47b60-fb9f-468c-81c7-7c162d370b46&t=${985 + (n - 1) * 30}")
             both("71.$n", "Пропустить эндинг")
         }

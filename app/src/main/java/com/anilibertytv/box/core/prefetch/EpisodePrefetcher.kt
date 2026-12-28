@@ -66,6 +66,8 @@ data class PlaySession(
     val nextQuality: () -> Quality? = { quality },
     /** Чей это просмотр: прежний плеер закрывается уже после того, как новый начал серию. */
     val owner: Any? = null,
+    /** С какого места включили серию: продолжили с середины — эту часть уже смотрели. */
+    val startMs: Long = 0,
 )
 
 /** Для плеера: докуда текущая серия уже на диске и готова ли следующая. */
@@ -103,6 +105,8 @@ class EpisodePrefetcher @Inject constructor(
     @Volatile private var wants = false
     @Volatile private var loading = false
     @Volatile private var watchedMs = 0L
+    /** С какого места продолжили аниме: столько уже смотрели до этого. */
+    @Volatile private var startMs = 0L
     @Volatile private var finished = false
     /** Серии этого аниме были на диске ещё до начала просмотра. Только в потоке загрузчика. */
     private var hadBefore = false
@@ -132,11 +136,13 @@ class EpisodePrefetcher @Inject constructor(
         if (old != null && old.release.id != s.release.id) finish()
         if (old == null || old.release.id != s.release.id) {
             watchedMs = 0
+            startMs = s.startMs
             finished = false
             scope.launch { hadBefore = store.load().any { it.id == s.release.id } }
         }
         session = s
-        positionMs = 0
+        // не ноль: до первого тика плеера загрузчик взял бы кусок с начала серии
+        positionMs = s.startMs
         durationMs = 0
         bufferedAheadMs = 0
         _progress.value = PrefetchProgress(s.episode.id)
@@ -203,7 +209,7 @@ class EpisodePrefetcher @Inject constructor(
         job?.cancel()
         job = null
         lastProgressAt = 0
-        val watched = watchedMs
+        val watched = startMs + watchedMs
         val done = finished
         _progress.value = PrefetchProgress()
         scope.launch {
@@ -244,8 +250,8 @@ class EpisodePrefetcher @Inject constructor(
             val s = session ?: return
             val settings = store.settings.first()
             if (settings.mode == PrefetchMode.Off || restricted()) { store.trace("ждём: выключено или лимитная сеть"); delay(10_000); continue }
-            // первые 5 мин серию «пробуют»: работает только обычный буфер плеера
-            if (!PrefetchRules.canStart(watchedMs)) { delay(2_000); continue }
+            // первые 5 мин аниме «пробуют» (вернулись к нему — 2 мин): работает только обычный буфер плеера
+            if (!PrefetchRules.canStart(watchedMs, startMs, hadBefore)) { delay(2_000); continue }
             val space = store.space(s.quality.height)
             if (space.capacity is PrefetchCapacity.Off) {
                 // места нет — и кеш в это время могла стереть сама система

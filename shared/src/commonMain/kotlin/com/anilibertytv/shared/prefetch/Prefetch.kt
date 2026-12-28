@@ -106,7 +106,17 @@ object PrefetchRules {
     /** Не включали 3 дня — серии аниме удаляются. */
     const val STALE_MS = 3 * 24 * 60 * 60_000L
 
-    fun canStart(watchedMs: Long) = watchedMs >= START_AFTER_MS
+    /** Аниме уже смотрят — после возвращения в плеер ждём меньше. */
+    const val RETURN_AFTER_MS = 2 * 60_000L
+
+    /**
+     * Пора ли качать. [watchedMs] — сколько смотрят с открытия плеера. Аниме уже смотрели раньше — его серии на
+     * диске ([hadBefore], как в [onLeave]) или вместе с местом [startMs], с которого продолжили, набралось 5 мин, —
+     * хватает двух минут. Раньше после каждого возвращения 5 минут шли заново, и при просмотре с середины
+     * следующая серия не успевала загрузиться (жалоба с приставки).
+     */
+    fun canStart(watchedMs: Long, startMs: Long = 0, hadBefore: Boolean = false) =
+        watchedMs >= START_AFTER_MS || (watchedMs >= RETURN_AFTER_MS && (hadBefore || startMs + watchedMs >= START_AFTER_MS))
 
     fun wantsNext(mode: PrefetchMode, capacity: PrefetchCapacity, currentComplete: Boolean, positionMs: Long, durationMs: Long, hasNext: Boolean): Boolean =
         mode == PrefetchMode.Both && capacity == PrefetchCapacity.Full && hasNext && currentComplete &&

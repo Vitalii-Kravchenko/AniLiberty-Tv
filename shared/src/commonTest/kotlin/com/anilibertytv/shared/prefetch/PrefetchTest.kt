@@ -48,6 +48,13 @@ class PrefetchTest {
     @Test fun rules() {
         assertFalse(PrefetchRules.canStart(4 * 60_000L))
         assertTrue(PrefetchRules.canStart(5 * 60_000L))
+        // вернулись к аниме, которое уже смотрят, — 2 минуты
+        assertFalse(PrefetchRules.canStart(60_000L, hadBefore = true))
+        assertTrue(PrefetchRules.canStart(2 * 60_000L, hadBefore = true))
+        assertFalse(PrefetchRules.canStart(60_000L, startMs = 12 * 60_000L))
+        assertTrue(PrefetchRules.canStart(2 * 60_000L, startMs = 12 * 60_000L))
+        assertFalse(PrefetchRules.canStart(2 * 60_000L, startMs = 60_000L))
+        assertTrue(PrefetchRules.canStart(4 * 60_000L, startMs = 60_000L))
         val full = PrefetchCapacity.Full
         assertFalse(PrefetchRules.wantsNext(PrefetchMode.Both, full, currentComplete = true, positionMs = 600_000, durationMs = 1_440_000, hasNext = true))
         assertTrue(PrefetchRules.wantsNext(PrefetchMode.Both, full, currentComplete = true, positionMs = 720_000, durationMs = 1_440_000, hasNext = true))

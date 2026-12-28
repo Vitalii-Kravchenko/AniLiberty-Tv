@@ -262,6 +262,70 @@ class EpisodeStoreTest {
         assertEquals("списков взято: ${issued.get()}", 2, store.completeSegments(folder(1, 5)))
     }
 
+    /**
+     * Досмотрели до середины, вышли, перезапустили приложение и продолжили (жалоба с приставки): 5 минут «пробуют
+     * аниме» не идут заново — через 2 минуты загружаются остаток серии и следующая. Новое аниме ждёт 5, как и раньше.
+     */
+    @Test fun continuedFromTheMiddleDownloadsSooner() {
+        org.robolectric.shadows.ShadowStatFs.registerStats(context.filesDir.path, 8_000_000, 6_000_000, 6_000_000)
+        val cm = context.getSystemService(android.net.ConnectivityManager::class.java)
+        shadowOf(cm).setActiveNetworkInfo(cm.getNetworkInfo(android.net.ConnectivityManager.TYPE_WIFI))
+        val http = OkHttpClient.Builder().addInterceptor { chain ->
+            val name = chain.request().url.pathSegments.last()
+            val body = if (name.endsWith(".m3u8")) "#EXTM3U\n#EXT-X-TARGETDURATION:60\n" + (0..9).joinToString("") { "#EXTINF:60.0,\na_0000$it.ts\n" } + "#EXT-X-ENDLIST\n" else "видео"
+            okhttp3.Response.Builder().request(chain.request()).protocol(okhttp3.Protocol.HTTP_1_1).code(200).message("-")
+                .body(okhttp3.ResponseBody.create(null, body)).build()
+        }.build()
+        fun ep(release: Int, n: Int) = Samples.release.episodes.first().copy(id = "r$release-$n", hls480 = null, hls720 = folder(release, n) + "abc.m3u8", hls1080 = null)
+        val prefetcher = EpisodePrefetcher(context, store, http, AppLog(context))
+        fun watch(release: Int, from: Long, watched: Long, waitMs: Long) {
+            prefetcher.begin(PlaySession(Samples.release.copy(id = release, alias = "a$release"), ep(release, 5), ep(release, 6), Quality.P720, startMs = from))
+            EpisodePrefetcher::class.java.getDeclaredField("watchedMs").apply { isAccessible = true }.setLong(prefetcher, watched)
+            val until = System.currentTimeMillis() + waitMs
+            while (store.completeSegments(folder(release, 6)) < 10 && System.currentTimeMillis() < until) {
+                prefetcher.progress(from, 600_000, 30_000, isPlaying = true)
+                Thread.sleep(50)
+            }
+        }
+        watch(1, 330_000, 60_000, 4_000)
+        assertEquals("вернулись минуту назад", 0, store.completeSegments(folder(1, 5)))
+        prefetcher.leave()
+        watch(1, 330_000, 120_000, 20_000)
+        assertEquals("остаток текущей: с 5-й минуты", 5, store.completeSegments(folder(1, 5)))
+        assertEquals("следующая целиком", 10, store.completeSegments(folder(1, 6)))
+        prefetcher.leave()
+        watch(2, 0, 120_000, 4_000)
+        assertEquals("новое аниме, две минуты", 0, store.completeSegments(folder(2, 5)))
+        prefetcher.leave()
+    }
+
+    /** Пауза, свёрнутое приложение, другое качество: отсчёт «первых 5 минут» стоит на месте и потом идёт дальше, а не с нуля. */
+    @Test fun pauseKeepsWatchedTime() {
+        val prefetcher = EpisodePrefetcher(context, store, OkHttpClient(), AppLog(context))
+        val watched = EpisodePrefetcher::class.java.getDeclaredField("watchedMs").apply { isAccessible = true }
+        fun begin(q: Quality = Quality.P720, from: Long = 0) = prefetcher.begin(PlaySession(ReleaseDto(1, alias = "a1"), EpisodeDto("e1"), null, q, owner = this, startMs = from))
+        fun ticks(isPlaying: Boolean) = repeat(8) { prefetcher.progress(60_000, 600_000, 30_000, isPlaying); Thread.sleep(50) }
+        begin()
+        watched.setLong(prefetcher, 200_000)
+        ticks(true)
+        val a = watched.getLong(prefetcher)
+        assertTrue("идёт: $a", a > 200_200)
+        ticks(false)
+        val b = watched.getLong(prefetcher)
+        assertTrue("на паузе стоит: $a → $b", b - a < 150)
+        ticks(true)
+        val c = watched.getLong(prefetcher)
+        assertTrue("после паузы идёт дальше: $b → $c", c - b > 200)
+        prefetcher.pause(this)
+        prefetcher.resume()
+        begin(from = 60_000)
+        begin(Quality.P1080, 60_000)
+        assertEquals("свернули и сменили качество", c, watched.getLong(prefetcher))
+        ticks(true)
+        assertTrue(watched.getLong(prefetcher) - c in 200..2_000)
+        prefetcher.leave(this)
+    }
+
     /** Серия встала на загрузку: интернет нужен плееру, загрузчик ждёт. Буфер набрался — качает с его края. */
     @Test fun waitsWhilePlayerIsStarving() {
         org.robolectric.shadows.ShadowStatFs.registerStats(context.filesDir.path, 8_000_000, 6_000_000, 6_000_000)

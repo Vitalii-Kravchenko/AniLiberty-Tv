@@ -610,7 +610,7 @@ class PlayerViewModel @Inject constructor(
                 e.ending.takeIf { s.skipEnding != SkipMode.Manual }?.toMs(),
             )
             val next = PlaybackRules.next(_ui.value.episodes, ep.id)?.takeIf { it.hasHls }
-            prefetcher.begin(PlaySession(r, ep, next, q, skips(ep), skips(next), nextQuality = { next?.let(::pickQuality) }, owner = this))
+            prefetcher.begin(PlaySession(r, ep, next, q, skips(ep), skips(next), nextQuality = { next?.let(::pickQuality) }, owner = this, startMs = positionMs))
         }
         val p = ensurePlayer()
         if (p.currentMediaItem != null && p.currentMediaItem?.mediaId != ep.id) stuck.reset()

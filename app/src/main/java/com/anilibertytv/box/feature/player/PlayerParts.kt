@@ -1,7 +1,6 @@
 package com.anilibertytv.box.feature.player
 
 import kotlin.math.roundToInt
-import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.res.stringArrayResource
 import com.anilibertytv.shared.schedule.airDay
 import com.anilibertytv.box.core.util.isOnline
@@ -14,10 +13,10 @@ import com.anilibertytv.box.feature.download.downloadText
 import com.anilibertytv.box.feature.download.downloadHint
 import com.anilibertytv.box.feature.download.downloadOf
 import com.anilibertytv.box.core.designsystem.EpisodeStill
-import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.interaction.collectIsFocusedAsState
 import androidx.compose.ui.graphics.drawscope.clipRect
+import androidx.compose.ui.graphics.drawscope.translate
 import androidx.compose.ui.graphics.ClipOp
 import kotlinx.coroutines.withContext
 import com.anilibertytv.box.core.designsystem.RealTimeMotion
@@ -140,6 +139,7 @@ import com.anilibertytv.box.core.designsystem.AppIcons
 import com.anilibertytv.box.core.designsystem.AppType
 import com.anilibertytv.box.core.designsystem.DeferredImage
 import com.anilibertytv.box.core.designsystem.FocusScale
+import com.anilibertytv.box.core.designsystem.Motion
 import com.anilibertytv.box.core.designsystem.LocalOverscanPadding
 import com.anilibertytv.box.core.designsystem.Montserrat
 import com.anilibertytv.box.core.designsystem.PosterCard
@@ -690,7 +690,6 @@ fun SkipButton(
         }
     }
     val lift by animateFloatAsState(if (lifted || raised) 1f else 0f, tween(200), label = "lift")
-    val density = LocalDensity.current
     val interactions = rememberInteractions()
     val focused by interactions.collectIsFocusedAsState()
     // кнопка появилась сама — фокус приходит к ней через кадр-другой, и всё это время она была чёрной, а потом
@@ -708,23 +707,20 @@ fun SkipButton(
             .padding(overlayPadding())
             .padding(bottom = 36.dp)
             .graphicsLayer {
-                translationY = -with(density) { 112.dp.roundToPx() } * lift
+                // по целым пикселям и в движении
+                translationY = -(112.dp.toPx() * lift).roundToInt().toFloat()
                 alpha = if (visible) 1f else 0f
             },
     ) {
-        // нижний край — ровно по пикселям и в фокусе: иначе последняя строка полоски закрашена на четверть, и на
-        // тёмном кадре под красным видна чёрная черта
-        var height by remember { mutableIntStateOf(0) }
-        val focusedScale = if (height == 0) FocusScale.Button else 1f + 2f * (height * (FocusScale.Button - 1f) / 2).roundToInt().coerceAtLeast(1) / height
         val pressed by interactions.collectIsPressedAsState()
-        val rest = Color(0xE6202020)
-        // с отсчётом фон рисует passedLine вместе с полоской, сама кнопка прозрачная
-        val own = passed == null
+        // кнопку увеличиваем сами, а не масштабом слоя: при масштабе края и стык с полоской попадали между
+        // пикселями, и видеочип приставки оставлял там тёмную черту — то снизу, то сверху
+        val grown by animateFloatAsState(if (focused && !pressed) 1f else 0f, tween(Motion.Short, easing = Motion.Standard), label = "grown")
         Button(
             interactionSource = interactions,
             onClick = onSkip,
             modifier = Modifier
-                .onSizeChanged { height = it.height }
+                .skipPlate(if (focused || pressed) AppColors.Text else Color(0xFF202020), { grown }, passed)
                 .heightIn(min = 52.dp)
                 .focusRequester(focus.skip)
                 .focusProperties {
@@ -732,23 +728,23 @@ fun SkipButton(
                     down = if (lifted) focus.seek else FocusRequester.Default
                 }
                 .onKeyEvent(onHiddenKey),
-            // отступы — у содержимого: полоска рисуется на нём и касается краёв самой кнопки
             contentPadding = PaddingValues(0.dp),
-            scale = ButtonDefaults.scale(focusedScale = focusedScale),
+            // размер и фон — в skipPlate
+            scale = ButtonDefaults.scale(focusedScale = 1f),
             shape = ButtonDefaults.shape(RoundedCornerShape(12.dp)),
             colors = ButtonDefaults.colors(
-                containerColor = if (own) rest else Color.Transparent,
+                containerColor = Color.Transparent,
                 contentColor = AppColors.Text,
-                focusedContainerColor = if (own) AppColors.Text else Color.Transparent,
+                focusedContainerColor = Color.Transparent,
                 focusedContentColor = AppColors.Bg,
-                pressedContainerColor = if (own) AppColors.Text else Color.Transparent,
+                pressedContainerColor = Color.Transparent,
                 pressedContentColor = AppColors.Bg,
             ),
         ) {
             // строка во всю высоту кнопки: иначе содержимое стояло выше середины
             Row(
                 Modifier.heightIn(min = 52.dp)
-                    .then(if (passed == null) Modifier else Modifier.passedLine(if (focused || pressed) AppColors.Text else rest, passed))
+                    .graphicsLayer { val s = 1f + (FocusScale.Button - 1f) * grown; scaleX = s; scaleY = s }
                     .padding(horizontal = 26.dp, vertical = 12.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
@@ -762,21 +758,38 @@ fun SkipButton(
 }
 
 /**
- * Полоска по низу кнопки «Пропустить»: выезжает от левого края и доходит до правого — тогда кнопка
- * исчезает сама, и опенинг идёт дальше. Рисуется внутри кнопки: снаружи она не росла вместе с ней в
- * фокусе и не доставала до краёв. Доля читается при рисовании — без пересборки экрана.
- * Фон кнопки [color] и полоска не лежат друг на друге: иначе по нижнему краю, где пиксели закрашены
- * частично, из-под красного проступал белый (просьба с приставки).
+ * Фон кнопки «Пропустить» и полоска отсчёта по её низу: выезжает от левого края и доходит до правого — тогда
+ * кнопка исчезает сама, и опенинг идёт дальше. Доли [grown] и [passed] читаются при рисовании, без пересборки экрана.
+ *
+ * Чужих черт быть не должно ни сверху, ни снизу, ни над полоской (просьбы с приставки), поэтому:
+ * - все границы — на целых пикселях, и пока кнопка растёт в фокусе, тоже;
+ * - прямые края закрашивает прямоугольник без сглаживания, скругление — только в углах;
+ * - фон непрозрачный и заходит под полоску на пиксель: между ними нет щели. Дальше под неё он не идёт —
+ *   иначе в скруглённом углу из-под красного проступал бы белый.
  */
-private fun Modifier.passedLine(color: Color, passed: () -> Float) = drawWithContent {
-    val corner = CornerRadius(12.dp.toPx())
-    val top = size.height - 4.dp.toPx()
-    val end = size.width * passed().coerceIn(0f, 1f)
-    // запас за краем кнопки: граница областей не проходит по самому краю
-    val out = 4.dp.toPx()
-    clipRect(-out, top, end, size.height + out, ClipOp.Difference) { drawRoundRect(color, cornerRadius = corner) }
-    if (end > 0f) clipRect(-out, top, end, size.height + out) { drawRoundRect(AppColors.Brand, cornerRadius = corner) }
-    drawContent()
+private fun Modifier.skipPlate(color: Color, grown: () -> Float, passed: (() -> Float)?) = drawBehind {
+    val more = (FocusScale.Button - 1f) / 2 * grown()
+    val dx = (size.width * more).roundToInt().toFloat()
+    val dy = (size.height * more).roundToInt().toFloat()
+    val w = size.width + dx * 2
+    val h = size.height + dy * 2
+    translate(-dx, -dy) {
+        if (passed == null) { plate(color, w, h); return@translate }
+        val top = h - 4.dp.toPx().roundToInt()
+        val end = (w * passed().coerceIn(0f, 1f)).roundToInt().toFloat()
+        if (end <= 0f) { plate(color, w, h); return@translate }
+        // запас за краем кнопки: граница областей не проходит по самому краю
+        val out = 4.dp.toPx().roundToInt().toFloat()
+        val full = end >= w
+        clipRect(-out, top + 1f, if (full) w + out else end - 1f, h + out, ClipOp.Difference) { plate(color, w, h) }
+        clipRect(-out, top, if (full) w + out else end, h + out) { plate(AppColors.Brand, w, h) }
+    }
+}
+
+private fun DrawScope.plate(color: Color, w: Float, h: Float) {
+    val r = 12.dp.toPx().roundToInt().toFloat()
+    drawRoundRect(color, size = Size(w, h), cornerRadius = CornerRadius(r))
+    drawRect(color, Offset(r, 0f), Size(w - r * 2, h))
 }
 
 // ---------- «Следующий эпизод» (макет 12, справа) ----------
