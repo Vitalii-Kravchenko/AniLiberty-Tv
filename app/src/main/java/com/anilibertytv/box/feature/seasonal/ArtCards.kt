@@ -370,7 +370,7 @@ internal fun Pen.fallen(w: Float, i: Int) {
             4 -> { strew(6, .14f, .97f); maple(3f, -4f, 21f, 2, c.m * .4f) }
             5 -> { gold(40f, -2f, 11f, .4f); maple(23f, -1f, 13f, 1); maple(2f, 0f, 16f, 3, c.m * .9f); strew(1, .6f, .8f) }
             6 -> { inLeaves(24f, 20f) { persimmon(-9f, 11f); persimmon(11f, 8f) }; strew(2, .4f, .8f) }
-            7 -> { maple(2f, 1f, 15f, 0, c.m * .7f); flat(w * .55f, -3.5f, 15f, .3f); dragonfly(c.at(w * .55f), -12f, c.m); strew(1, .8f, .95f) }
+            7 -> { maple(2f, 1f, 15f, 0, c.m * .7f); flat(w * .55f, -3.5f, 15f, .3f); dragonfly(c.at(w * .55f), -13f, c.m); strew(1, .8f, .95f) }
             8 -> { for (k in 5 downTo 1) flat(6f + k * 15, -3f, 17 - k * 1.2f, k * .137f); maple(1f, -1f, 16f, 0) }
             9 -> { inLeaves(28f, 13f) { at(sx = .62f) { bird("#e08a4a", "#a9552a", "#5a2c18") } }; gold(0f, 2f, 13f, .8f); strew(3, .4f, .9f) }
             10 -> { inLeaves(24f, 13f) { at(sx = .6f) { chestnut() } }; maple(-1f, 2f, 13f, 2, c.m); flat(w * .5f, -3f, 13f, .9f) }
@@ -379,9 +379,18 @@ internal fun Pen.fallen(w: Float, i: Int) {
     }
 }
 
-/** Красная стрекоза акатомбо — примета японской осени. */
-private fun Pen.dragonfly(x: Float, y: Float, d: Float) = at(x, y, -.12f * d, d, 1f) {
-    fill("rgba(232,243,255,.88)"); for ((a, l) in listOf(-.95f to 14f, -.35f to 12f, .95f to 14f, .35f to 12f)) at(-3f, 0f, a) { ellipse(0f, -l * .55f, 2.7f, l * .56f) }
-    roundCaps(); stroke("#d8402f", 3f); seg(-6f, 0f, 16f, 0f)
-    fill("#d8402f"); circle(-7f, 0f, 4f); fill("#5a1a14"); circle(-9f, -1.4f, 1.7f)
+/** Красная стрекоза акатомбо — примета японской осени. Сидит на листе лапками в (0, 9), крылья подняты и отведены к хвосту. */
+private fun Pen.dragonfly(x: Float, y: Float, d: Float) = at(x, y, -.1f * d, d, 1f) {
+    fun wing(root: Float, a: Float, l: Float, c: String) = at(root, -2f, a) {
+        fill(c); begin(); move(0f, 0f); curve(-4.6f, -l * .35f, -4.4f, -l * .95f, 0f, -l); curve(3.4f, -l * .9f, 2.4f, -l * .3f, 0f, 0f); close(); fill()
+        fill("#b8432f"); ellipse(-1.2f, -l * .88f, 1.1f, 1.7f)
+    }
+    roundCaps()
+    stroke("#5a1a14", 1.1f); seg(-3f, 2f, -5f, 9f); seg(0f, 2f, 0f, 9f); seg(2f, 2f, 5f, 8.6f)
+    wing(-1f, .3f, 19f, "rgba(176,196,216,.75)"); wing(2f, .86f, 18f, "rgba(176,196,216,.75)")
+    // хвост тонкий, к концу чуть толще
+    stroke("#d8402f", 2.6f); seg(3f, 0f, 23f, -1.5f); stroke("#a92a20", 3f); seg(20.5f, -1.3f, 23.5f, -1.6f)
+    fill(linear(0f, -4f, 0f, 4f, 0f to "#f0604a", 1f to "#b52d22")); ellipse(0f, 0f, 5.4f, 3.7f)
+    wing(-2f, .02f, 20f, "rgba(236,245,255,.9)"); wing(1.5f, .58f, 19f, "rgba(236,245,255,.9)")
+    fill("#d8402f"); circle(-7f, .3f, 3.4f); fill("#5a1a14"); circle(-8.2f, -.7f, 1.9f); fill("#fff"); circle(-8.8f, -1.3f, .6f)
 }
