@@ -75,6 +75,10 @@ if [ "$class" = ReportsFps ]; then
   python3 .github/scripts/fps_titles.py "${PART:-0}" 4 > fps.txt; wc -l fps.txt
   adb push fps.txt /data/local/tmp/fps.txt && adb shell chmod 644 /data/local/tmp/fps.txt
 fi
+if [ "$class" = ReportsSpeed ]; then
+  # проверка сама звёздочки в пути не раскрывает
+  echo 'cat /proc/$1/task/*/stat' > threads.sh && adb push threads.sh /data/local/tmp/threads.sh && adb shell chmod 644 /data/local/tmp/threads.sh
+fi
 A=-Pandroid.testInstrumentationRunnerArguments
 ./gradlew :baselineprofile:connectedBenchmarkReleaseAndroidTest -Paniliberty.x86=true \
   $A.class=com.anilibertytv.box.baselineprofile.$class $A.reports=1 $A.fontScale=$scale \
