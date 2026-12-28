@@ -53,6 +53,8 @@ class PlayerKeysTest {
         override fun dismissNext() { calls += "dismissNext" }
         override fun playNext() { calls += "next" }
         override fun commitSeek() { calls += "commit" }
+        override fun cancelScrub() { cancels++ }
+        var cancels = 0
         override fun retry() { calls += "retry" }
     }
 
@@ -185,6 +187,27 @@ class PlayerKeysTest {
         compose.mainClock.advanceTimeBy(2_000)
         press(Key.DirectionCenter)
         assertEquals(listOf("seek10", "pause"), actions.calls)
+    }
+
+    /** Перемотка без меню ждёт 1,5 с: OK и открытое меню применяют её сразу, «Назад» отменяет. */
+    @Test fun miniSeekWaitsForOkMenuOrBack() {
+        start()
+        fun seek() { press(Key.DirectionRight); tick.value = tick.value.copy(targetMs = 310_000); compose.mainClock.advanceTimeBy(100) }
+        fun applied() { tick.value = tick.value.copy(targetMs = null); compose.mainClock.advanceTimeBy(2_000) }
+        seek(); press(Key.DirectionCenter)
+        assertEquals(listOf("seek10", "commit"), actions.calls)
+        applied()
+        // карточка «Далее» появилась, пока ждали: «Назад» — про перемотку, а не про карточку
+        seek(); tick.value = tick.value.copy(nextCard = true); compose.mainClock.advanceTimeBy(300)
+        val before = actions.cancels
+        back()
+        assertEquals(before + 1, actions.cancels)
+        assertTrue(actions.calls.toString(), "dismissNext" !in actions.calls)
+        tick.value = tick.value.copy(nextCard = false); applied()
+        actions.calls.clear()
+        seek(); press(Key.DirectionUp)
+        assertEquals(listOf("seek10", "commit"), actions.calls)
+        compose.onNode(isFocused() and hasContentDescription("Пауза")).assertExists()
     }
 
     /** Жалоба с приставки: перемотка в эндинг и OK запускали следующую серию (карточка забирала фокус). */

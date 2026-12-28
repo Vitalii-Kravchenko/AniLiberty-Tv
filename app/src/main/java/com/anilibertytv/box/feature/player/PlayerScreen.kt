@@ -253,6 +253,8 @@ fun PlayerContent(
     fun focusIdle() = if (skipAllowed && !skipGone) f.skip else if (showNext) f.next else f.root
 
     fun showControls(focus: FocusRequester? = f.play) {
+        // меню открыли, не дождавшись перехода: переходим сразу — иначе полоса меню сбросила бы перемотку
+        if (seekMini && hasTarget) actions.commitSeek()
         controls = true
         shownByBack = false
         seekMini = false
@@ -316,7 +318,7 @@ fun PlayerContent(
             hideControls()
         }
     }
-    // откуда начали мотать: белый путь на полосе (§5.1). Со скрытым меню шаги применяются через 0,6 с,
+    // откуда начали мотать: белый путь на полосе (§5.1). Со скрытым меню шаги применяются через 1,5 с,
     // а место помним, пока полоса на экране, — чтобы успеть вернуться
     val seekFrom = remember(ui.episode?.id) { mutableStateOf<Long?>(null) }
     LaunchedEffect(seekFrom, hasTarget, seekMini) {
@@ -417,6 +419,8 @@ fun PlayerContent(
             saver -> { saver = false; showControls() }
             blocking || dialog -> latestOnBack()
             panel != null -> closePanel()
+            // ждёт перехода: «Назад» отменяет перемотку, даже если тем временем появилась карточка «Далее»
+            seekMini && hasTarget -> actions.cancelScrub()
             showNext && !controls -> actions.dismissNext()
             hasTarget -> actions.cancelScrub()
             controls && shownByBack -> latestOnBack()
@@ -491,6 +495,7 @@ fun PlayerContent(
                 // раньше он ставил паузу и открывал управление, а в зоне эндинга нажимал «Смотреть»
                 // на карточке следующей серии, которая успела забрать фокус
                 if (seekMini && !controls && !dialog && e.key in OkKeys) {
+                    if (hasTarget) actions.commitSeek()
                     seekMini = false
                     swallowOkUp = true
                     return@onPreviewKeyEvent true

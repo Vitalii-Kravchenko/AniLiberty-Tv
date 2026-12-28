@@ -167,6 +167,26 @@ class PlayerRetryTest {
         assertEquals(com.anilibertytv.shared.player.PlaybackRules.Segment.Ending, vm.tick.value.segment)
     }
 
+    /** Перемотка без меню применяется через 1,5 с после последнего нажатия: кадр над полосой успевают рассмотреть. */
+    @Test fun seekAppliesAfterPause() {
+        until("плеер") { vm.player.value?.currentMediaItem != null }
+        vm.seekBy(300); run(1_200)
+        vm.seekBy(300); run(1_200)
+        assertEquals(600_000L, vm.tick.value.targetMs)
+        run(500)
+        assertEquals(null, vm.tick.value.targetMs)
+        assertEquals(600_000L, vm.player.value!!.currentPosition)
+    }
+
+    /** Свернули раньше, чем перемотка применилась: возвращаемся на новое место. */
+    @Test fun seekIsKeptWhenAppLeaves() {
+        until("плеер") { vm.player.value?.currentMediaItem != null }
+        vm.seekBy(600); run(200)
+        vm.onStop(); run(3_000); vm.onStart()
+        until("плеер снова") { vm.player.value?.currentMediaItem != null }
+        assertEquals(600_000L, vm.player.value!!.currentPosition)
+    }
+
     /** Плеер остановила система: сам он не продолжал, и ▶ не помогал. */
     @Test fun stoppedBySystemContinues() {
         until("плеер") { vm.player.value?.currentMediaItem != null }

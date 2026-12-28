@@ -170,6 +170,12 @@ data class Tick(
 }
 
 /**
+ * Через сколько после последнего ←/→ перемотка со скрытым меню применяется сама. Было 0,6 с: кадр над полосой
+ * пропадал раньше, чем его успевали рассмотреть (жалоба с приставки).
+ */
+internal const val SEEK_APPLY_MS = 1_500L
+
+/**
  * Плеер (PLAN §5): ExoPlayer с HLS через общий OkHttp, локальные таймкоды, пропуск OP/ED,
  * следующий эпизод, восстановление после ошибок. Плеер освобождается в onStop и
  * создаётся заново в onStart с той же позиции (§5.4).
@@ -712,6 +718,8 @@ class PlayerViewModel @Inject constructor(
     private fun onEnded() {
         val ui = _ui.value
         if (!playsCurrent()) return
+        // мотали на последних секундах, а серия успела кончиться: переходим, куда просили, а не к следующей
+        if (seekJob?.isActive == true && _tick.value.targetMs != null) { commitSeek(); return }
         saveNow(ended = true)
         val next = ui.next
         when {
@@ -853,7 +861,7 @@ class PlayerViewModel @Inject constructor(
     fun play() { _player.value?.play() }
     fun pause() { _player.value?.pause() }
 
-    /** Перемотка со скрытым интерфейсом: копим шаги и применяем через 0,6 с после последнего нажатия. */
+    /** Перемотка со скрытым интерфейсом: копим шаги и применяем через [SEEK_APPLY_MS] после последнего нажатия; OK — сразу. */
     fun seekBy(deltaSec: Int) {
         val p = _player.value ?: return
         val t = _tick.value
@@ -862,7 +870,7 @@ class PlayerViewModel @Inject constructor(
         _tick.update { it.copy(targetMs = target) }
         seekJob?.cancel()
         seekJob = viewModelScope.launch {
-            delay(600)
+            delay(SEEK_APPLY_MS)
             commitSeek()
         }
     }
@@ -1071,6 +1079,8 @@ class PlayerViewModel @Inject constructor(
         if (stopped) return
         stopped = true
         adJob?.cancel()
+        // свернули раньше, чем применилась перемотка: запоминаем новое место, а не старое
+        if (seekJob?.isActive == true) commitSeek()
         val p = _player.value
         if (p != null) {
             resumeAfterStartMs = p.currentPosition

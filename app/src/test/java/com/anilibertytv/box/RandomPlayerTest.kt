@@ -100,7 +100,7 @@ class RandomPlayerTest {
         private fun answered() { if (playing && ui.resumeAsk != null) ui = ui.copy(resumeAsk = null) }
         override fun play() { calls += "play"; playing = true; answered(); publish() }
         override fun pause() { calls += "pause"; playing = false; publish() }
-        override fun seekBy(deltaSec: Int) { scrub(deltaSec); commitIn = 600 }
+        override fun seekBy(deltaSec: Int) { scrub(deltaSec); commitIn = com.anilibertytv.box.feature.player.SEEK_APPLY_MS }
         override fun scrubBy(deltaSec: Int) { scrub(deltaSec); commitIn = -1 }
         private fun scrub(d: Int) { target = (shown() + d * 1000L).coerceIn(0, DURATION * 1000L - 1_000); publish() }
         override fun commitSeek() { val t = target ?: return; pos = t; target = null; commitIn = -1; ended = false; stall = 300; skipped.clear(); publish() }

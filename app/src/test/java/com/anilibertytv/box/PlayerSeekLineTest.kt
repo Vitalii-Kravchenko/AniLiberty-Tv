@@ -82,7 +82,7 @@ class PlayerSeekLineTest {
         start()
         press(Key.DirectionRight, 12)
         line("forward").let { (red, white) -> assertNear("начало", 420_000, red); assertNear("отметка", 540_000, white) }
-        // шаги применились (0,6 с), серия пошла дальше — начало ещё на месте
+        // шаги применились (1,5 с), серия пошла дальше — начало ещё на месте
         commit()
         compose.mainClock.advanceTimeBy(1_000)
         line("applied").let { (red, white) -> assertNear("начало после перехода", 420_000, red); assertNear("отметка", 540_000, white) }
