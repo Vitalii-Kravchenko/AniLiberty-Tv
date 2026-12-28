@@ -29,6 +29,10 @@ import com.anilibertytv.box.feature.seasonal.SeasonLook
 import com.anilibertytv.box.feature.splash.SplashOverlay
 import com.anilibertytv.box.navigation.AppScaffold
 import com.anilibertytv.box.navigation.RailItem
+import com.anilibertytv.box.feature.login.LoginCodeContent
+import com.anilibertytv.box.feature.seasonal.SeasonStage
+import com.anilibertytv.box.feature.update.UpdatePermissionScreen
+import com.anilibertytv.shared.account.OtpState
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -78,6 +82,26 @@ class SeasonShotsTest {
     @Test fun release() = Season.entries.forEach { s ->
         shot("release-$s", s) {
             AppScaffold(RailItem.Home, {}, season = look) { ReleaseContent(UiState.Content(Samples.releaseData), Samples.timecodes, {}) }
+        }
+    }
+
+    /** Открытое меню, вход по QR-коду и окно разрешения. */
+    @Test fun otherScreens() = Season.entries.forEach { s ->
+        shot("menu-$s", s) {
+            AppScaffold(RailItem.Home, {}, forceExpanded = true, season = look) { HomeContent(UiState.Content(Samples.home), Samples.continueItems, loginHint = false, onRetry = {}) }
+        }
+        shot("login-$s", s) {
+            AppScaffold(RailItem.Home, {}, showRail = false, season = look) {
+                LoginCodeContent(OtpState.Code("482915", 107_000), {})
+            }
+        }
+        shot("permission-$s", s) { SeasonStage(look, Modifier.fillMaxSize()) { UpdatePermissionScreen("1.0.0", {}, {}) } }
+    }
+
+    /** «Анимации»: в «Упрощённых» летит меньше, в «Выключенных» — ничего, рисунки на местах. */
+    @Test fun modes() = Season.entries.forEach { s ->
+        for (mode in listOf(AnimationMode.Reduced, AnimationMode.Off)) shot("home-$s-$mode", s, mode) {
+            AppScaffold(RailItem.Home, {}, season = look) { HomeContent(UiState.Content(Samples.home), Samples.continueItems, loginHint = false, onRetry = {}) }
         }
     }
 }
