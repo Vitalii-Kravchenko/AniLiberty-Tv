@@ -1,5 +1,6 @@
 package com.anilibertytv.box.baselineprofile
 
+import android.app.ActivityManager
 import androidx.benchmark.macro.BaselineProfileMode
 import androidx.benchmark.macro.CompilationMode
 import androidx.benchmark.macro.FrameTimingMetric
@@ -8,6 +9,7 @@ import androidx.benchmark.macro.StartupMode
 import androidx.benchmark.macro.StartupTimingMetric
 import androidx.benchmark.macro.junit4.MacrobenchmarkRule
 import androidx.test.ext.junit.runners.AndroidJUnit4
+import androidx.test.platform.app.InstrumentationRegistry
 import androidx.test.uiautomator.By
 import org.junit.Assert.assertTrue
 import org.junit.Rule
@@ -43,8 +45,27 @@ class ReleaseCheck {
         measure()
     }
 
+    /**
+     * Приставка с 1 ГБ: запись замера разбирает программа, которой одной нужно около полугигабайта, и сценарий вставал
+     * на ней намертво — приложение тут ни при чём. Проходим его без записи, кадры считает сама система (gfxinfo).
+     */
+    private val small = (InstrumentationRegistry.getInstrumentation().context.getSystemService(ActivityManager::class.java)).let { am ->
+        ActivityManager.MemoryInfo().also(am::getMemoryInfo).totalMem < 1_500_000_000L
+    }
+
+    private fun unmeasured(name: String, scenario: MacrobenchmarkScope.() -> Unit) = MacrobenchmarkScope(PACKAGE, true).run {
+        calmHome()
+        killProcess()
+        device.executeShellCommand("dumpsys gfxinfo $PACKAGE reset")
+        scenario()
+        val frames = device.executeShellCommand("dumpsys gfxinfo $PACKAGE").lines().map { it.trim() }
+        fun of(key: String) = frames.firstOrNull { it.startsWith(key) }?.substringAfter(": ") ?: "?"
+        step("| $name (gfxinfo) | — | ${of("50th percentile")} / ${of("90th percentile")} / ${of("99th percentile")} | ${of("Janky frames")} |")
+        killProcess()
+    }
+
     /** Холодный старт и ряды главной — ради чисел, трижды. */
-    @Test fun startAndHome() = cold { rule.measureRepeated(
+    @Test fun startAndHome() = if (small) repeat(3) { unmeasured("startAndHome") { homeRows() } } else cold { rule.measureRepeated(
         packageName = PACKAGE,
         metrics = listOf(StartupTimingMetric(), FrameTimingMetric()),
         compilationMode = CompilationMode.Partial(BaselineProfileMode.Require),
@@ -52,14 +73,28 @@ class ReleaseCheck {
         iterations = 3,
         setupBlock = { calmHome() },
     ) {
-        startToHome()
-        browseHome(rows = 6)
-        step("сценарий пройден, дальше — разбор замера")
-        assertTrue("приложение закрылось посреди сценария", device.hasObject(By.pkg(PACKAGE)))
+        homeRows()
     } }
 
+    private fun MacrobenchmarkScope.homeRows() {
+        startToHome()
+        browseHome(rows = 6)
+        finished()
+    }
+
+    private fun MacrobenchmarkScope.everything() {
+        startToHome()
+        browseScreens()
+        finished()
+    }
+
+    private fun MacrobenchmarkScope.finished() {
+        step("сценарий пройден")
+        assertTrue("приложение закрылось посреди сценария", device.hasObject(By.pkg(PACKAGE)))
+    }
+
     /** Каждый экран, до которого доходит гость: открылся и загрузился ([browseScreens]). */
-    @Test fun everyScreen() = cold { rule.measureRepeated(
+    @Test fun everyScreen() = if (small) unmeasured("everyScreen") { everything() } else cold { rule.measureRepeated(
         packageName = PACKAGE,
         metrics = listOf(FrameTimingMetric()),
         compilationMode = CompilationMode.Partial(BaselineProfileMode.Require),
@@ -67,9 +102,6 @@ class ReleaseCheck {
         iterations = 1,
         setupBlock = { calmHome() },
     ) {
-        startToHome()
-        browseScreens()
-        step("сценарий пройден, дальше — разбор замера")
-        assertTrue("приложение закрылось посреди сценария", device.hasObject(By.pkg(PACKAGE)))
+        everything()
     } }
 }

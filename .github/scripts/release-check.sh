@@ -15,3 +15,7 @@ trap 'kill $WATCH 2>/dev/null' EXIT
 ./gradlew :baselineprofile:connectedBenchmarkReleaseAndroidTest -Paniliberty.x86=true \
   -Pandroid.testInstrumentationRunnerArguments.class=com.anilibertytv.box.baselineprofile.ReleaseCheck \
   -Pandroid.testInstrumentationRunnerArguments.androidx.benchmark.suppressErrors=EMULATOR,LOW-BATTERY,DEBUGGABLE
+code=$?
+# эмулятор с 1 ГБ: кадры посчитала система (ReleaseCheck.unmeasured)
+timeout 30 adb logcat -d -v raw -s ReleaseCheck | grep '^| '
+exit $code
