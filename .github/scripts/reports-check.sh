@@ -81,8 +81,8 @@ if [ "$class" = ReportsSpeed ]; then
   echo 'cat /proc/$1/task/*/stat' > threads.sh && adb push threads.sh /data/local/tmp/threads.sh && adb shell chmod 644 /data/local/tmp/threads.sh
 fi
 A=-Pandroid.testInstrumentationRunnerArguments
-# замер длинный: каждый пункт — в журнал сразу, чтобы обрыв не унёс с собой уже готовые числа
-[ "$class" = ReportsSpeed ] && { adb logcat -v raw -s REPORTS:I & }
+# каждый пункт — в журнал сразу: если эмулятор пропадёт, видно, что успело пройти и на чём он упал
+adb logcat -v raw -s REPORTS:I &
 # сценарий встал — останавливаем его раньше, чем кончится время задания: снимки и журнал ещё успеют сохраниться
 timeout 4200 ./gradlew :baselineprofile:connectedBenchmarkReleaseAndroidTest -Paniliberty.x86=true \
   $A.class=com.anilibertytv.box.baselineprofile.$class $A.reports=1 $A.fontScale=$scale \
