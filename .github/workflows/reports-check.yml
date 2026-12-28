@@ -69,6 +69,13 @@ jobs:
           - { name: "Эмулятор: неподвижное", class: ReportsGpu, profile: tv_720p, scale: "1.0", look: still }
           - { name: "Эмулятор: упрощённые", class: ReportsGpu, profile: tv_720p, scale: "1.0", look: reduced }
           - { name: "Эмулятор: полные", class: ReportsGpu, profile: tv_720p, scale: "1.0", look: full }
+          # то же на прошлых версиях приложения: с какого изменения началось
+          - { name: "Эмулятор: 889eea0", class: ReportsGpuBisect, profile: tv_720p, scale: "1.0", look: asis, app: 889eea0 }
+          - { name: "Эмулятор: dee1d67", class: ReportsGpuBisect, profile: tv_720p, scale: "1.0", look: asis, app: dee1d67 }
+          - { name: "Эмулятор: fd56455", class: ReportsGpuBisect, profile: tv_720p, scale: "1.0", look: asis, app: fd56455 }
+          - { name: "Эмулятор: d32f38c", class: ReportsGpuBisect, profile: tv_720p, scale: "1.0", look: asis, app: d32f38c }
+          - { name: "Эмулятор: 0be24da", class: ReportsGpuBisect, profile: tv_720p, scale: "1.0", look: asis, app: 0be24da }
+          - { name: "Эмулятор: сейчас", class: ReportsGpuBisect, profile: tv_720p, scale: "1.0", look: asis }
           - { name: "Память", class: ReportsMemory, profile: tv_1080p, scale: "1.0" }
           - { name: "Случайный пульт 1080p", class: ReportsWalk, profile: tv_1080p, scale: "1.0" }
           - { name: "Случайный пульт 720p", class: ReportsWalk, profile: tv_720p, scale: "1.0" }
@@ -79,7 +86,7 @@ jobs:
           - { name: "Вид 4K", class: ReportsLook, profile: tv_4k, scale: "1.0" }
           - { name: "Вид 1080p, текст 130%", class: ReportsLook, profile: tv_1080p, scale: "1.3" }
     env:
-      RUN: ${{ (inputs.only == '' && matrix.class != 'ReportsFps' && matrix.class != 'ReportsSpeed' && matrix.class != 'ReleaseCheck' && matrix.class != 'ReportsGpu') || contains(format(',{0},', inputs.only), format(',{0},', matrix.class)) }}
+      RUN: ${{ (inputs.only == '' && matrix.class != 'ReportsFps' && matrix.class != 'ReportsSpeed' && matrix.class != 'ReleaseCheck' && !startsWith(matrix.class, 'ReportsGpu')) || contains(format(',{0},', inputs.only), format(',{0},', matrix.class)) }}
     steps:
       - uses: actions/checkout@v7
         if: env.RUN == 'true'
@@ -105,6 +112,12 @@ jobs:
           echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
           sudo udevadm control --reload-rules
           sudo udevadm trigger --name-match=kvm
+
+      - name: Прошлая версия приложения, проверки — нынешние
+        if: env.RUN == 'true' && matrix.app
+        run: |
+          git fetch -q --depth 100 origin reports-wip
+          git rm -rq app shared && git checkout ${{ matrix.app }} -- app shared
 
       - name: Сборка заранее (пока эмулятор не запущен)
         if: env.RUN == 'true'
@@ -147,7 +160,7 @@ jobs:
       - uses: actions/upload-artifact@v7
         if: always() && env.RUN == 'true'
         with:
-          name: ${{ matrix.class }}-${{ matrix.profile }}-${{ matrix.scale }}${{ matrix.part }}${{ matrix.look }}
+          name: ${{ matrix.class }}-${{ matrix.profile }}-${{ matrix.scale }}${{ matrix.part }}${{ matrix.look }}${{ matrix.app }}
           path: reports/
           if-no-files-found: ignore
 

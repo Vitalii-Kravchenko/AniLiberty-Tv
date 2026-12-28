@@ -108,9 +108,10 @@ class ReportsSpeed : SeasonLooks() {
  * задания (отладчик).
  */
 @RunWith(AndroidJUnit4::class)
-class ReportsGpu : SeasonLooks() {
+open class ReportsGpu : SeasonLooks() {
     @Test fun alive() {
         val look = when (val name = args.getString("look")) {
+            "asis" -> null
             "none" -> Look("без оформления", null, "Полные")
             "still" -> Look("неподвижное", "Зима", "Выключены")
             "reduced" -> Look("упрощённые", "Зима", "Упрощённые")
@@ -118,15 +119,19 @@ class ReportsGpu : SeasonLooks() {
             else -> error("какое оформление: $name")
         }
         log("начали: оформление — как при первом запуске")
-        home(); log("главная открылась, сейчас выберем «${look.name}»")
-        apply(look); log("выбрали «${look.name}»")
+        home(); log("главная открылась")
+        if (look != null) { apply(look); log("выбрали «${look.name}»") }
         val from = SystemClock.elapsedRealtime(); var round = 0
         while (SystemClock.elapsedRealtime() - from < 14 * 60_000) {
             stop(); home(); SystemClock.sleep(2_500)
             repeat(3) { tap(down, 500); repeat(4) { tap(right, 250) } }
             tap(ok, 3_000); tap(back, 1_500)
-            for (s in listOf(Section.Catalog, Section.Schedule, Section.Genres)) { scope.open(s); SystemClock.sleep(1_500); tap(right, 500); hold(down, 2_000); hold(up, 1_500) }
-            log("${look.name}: круг ${++round}, ${(SystemClock.elapsedRealtime() - from) / 1000} с — эмулятор жив")
+            for (s in listOf(Section.Catalog, Section.Schedule, Section.Genres)) { scope.open(s); log("раздел ${s.name}"); SystemClock.sleep(1_500); tap(right, 500); hold(down, 2_000); hold(up, 1_500) }
+            log("${look?.name ?: "как есть"}: круг ${++round}, ${(SystemClock.elapsedRealtime() - from) / 1000} с — эмулятор жив")
         }
     }
 }
+
+/** То же на прошлых версиях приложения (reports-check.yml, `app`). */
+@RunWith(AndroidJUnit4::class)
+class ReportsGpuBisect : ReportsGpu()
