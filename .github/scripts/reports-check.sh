@@ -5,6 +5,7 @@ set -u
 class=$1; scale=${2:-1.0}
 # обновление поверх прошлой версии и обрыв питания: между частями проверки приложение ставят заново, а эмулятор гасят
 [ "$class" = ReportsUpgrade ] && exec bash .github/scripts/reports-upgrade.sh "reports/$class-${3:-tv}-$scale"
+[ "$class" = ReleaseCheck ] && exec bash .github/scripts/release-check.sh
 # снимки каждого эмулятора — в своей папке: артефакты потом складываются вместе
 out=reports/$class-${3:-tv}-$scale
 # проверке нужен скрытый метод — выключить проводную сеть эмулятора

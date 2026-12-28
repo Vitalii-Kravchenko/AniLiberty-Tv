@@ -5,6 +5,17 @@ watch() {
   while sleep 60; do
     echo "::group::Эмулятор, $(date -u +%T)"
     timeout 20 adb shell 'grep -E "MemAvailable|SwapFree" /proc/meminfo; dumpsys activity activities | grep -m1 -i resumed; top -b -n 1 -m 8 | tail -9' 2>&1
+    # отвечает ли приложение системе: на Android 9 с летящим снегом запрос о кадрах не дожидался ответа
+    pid=$(timeout 10 adb shell pidof com.anilibertytv.box | tr -d '\r')
+    if [ -n "$pid" ]; then
+      from=$(date +%s%N)
+      timeout 20 adb shell 'dumpsys -t 6 gfxinfo com.anilibertytv.box' > gfx.txt 2>&1
+      took=$(( ($(date +%s%N) - from) / 1000000 ))
+      echo "ответ о кадрах за $took мс: $(grep -E 'Total frames|Janky|50th|99th|TIMEOUT|EXPIRED' gfx.txt | tr -s ' \r\n' ' ' | cut -c1-200)"
+      if [ $took -gt 5000 ] && [ -z "$traced" ]; then
+        traced=1; timeout 30 adb shell "su 0 debuggerd -b $pid" | grep -aE -A16 '^"(RenderThread|.*anilibertytv|Binder)' | head -90 | cut -c1-170
+      fi
+    fi
     timeout 10 adb logcat -d -v time -s ReleaseCheck Benchmark 2>/dev/null | tail -5
     echo "::endgroup::"
   done
