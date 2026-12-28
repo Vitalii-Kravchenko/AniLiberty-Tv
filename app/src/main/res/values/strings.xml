@@ -444,6 +444,7 @@
     <string name="search_error_title">Поиск не отвечает</string>
     <string name="search_system_hint">Печатайте системной клавиатурой или с телефона: приложение Google TV → «Пульт» → клавиатура. Назад — вернуться к своей клавиатуре.</string>
     <string name="voice_listening">Говорите · Русский · OK — готово · Back — отмена</string>
+    <string name="voice_done">Готово, ищем</string>
     <string name="voice_again">Не расслышали, скажите ещё раз</string>
     <string name="voice_permission">Нужен доступ к микрофону пульта для голосового поиска</string>
     <string name="voice_no_sound_title">Не слышно микрофон</string>

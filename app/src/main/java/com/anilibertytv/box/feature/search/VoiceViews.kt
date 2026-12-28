@@ -84,7 +84,7 @@ fun VoiceOverlay(state: VoiceUi.Listening, onDone: () -> Unit, onCancel: () -> U
                 val text = when {
                     state.permission -> stringResource(R.string.voice_permission)
                     state.again && state.partial.isEmpty() -> stringResource(R.string.voice_again)
-                    state.partial.isNotEmpty() -> state.partial + " …"
+                    state.partial.isNotEmpty() -> if (state.done) state.partial else state.partial + " …"
                     else -> "…"
                 }
                 Text(
@@ -96,7 +96,7 @@ fun VoiceOverlay(state: VoiceUi.Listening, onDone: () -> Unit, onCancel: () -> U
                     modifier = Modifier.widthIn(max = 760.dp),
                 )
                 Spacer(Modifier.height(12.dp))
-                Text(stringResource(R.string.voice_listening), style = AppType.BodyL, color = AppColors.Muted, textAlign = TextAlign.Center)
+                Text(stringResource(if (state.done) R.string.voice_done else R.string.voice_listening), style = AppType.BodyL, color = AppColors.Muted, textAlign = TextAlign.Center)
             }
         }
     }

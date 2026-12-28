@@ -150,6 +150,32 @@ class EpisodeStoreTest {
         assertTrue(store.isComplete(folder(1, 6) + "a_00000.ts"))
     }
 
+    /**
+     * Следующая серия скачалась в прошлый раз, приложение закрыли и вернулись за минуту до конца: на
+     * карточке «Далее» — «Загружено» сразу, хотя сам загрузчик ещё ждёт свои две минуты.
+     */
+    @Test fun nextFromLastTimeIsReadyAtOnce() {
+        put(folder(1, 6) + "a_00000.ts", 1_000)
+        put(folder(1, 7) + "a_00000.ts", 1_000)
+        store.update {
+            listOf(CachedRelease(1, "a1", "Аниме", lastWatchedMs = 1, episodes = listOf(
+                CachedEpisode("e6", "6", 720, folder(1, 6), 1, complete = true, size = 1_000),
+                CachedEpisode("e7", "7", 720, folder(1, 7), 1, complete = true, size = 1_000),
+            )))
+        }
+        val prefetcher = EpisodePrefetcher(context, store, OkHttpClient(), AppLog(context))
+        fun ready(next: String?, quality: Quality): Boolean {
+            prefetcher.begin(PlaySession(ReleaseDto(1, alias = "a1"), EpisodeDto("e6"), next?.let { EpisodeDto(it) }, quality, startMs = 1_380_000))
+            val until = System.currentTimeMillis() + 1_000
+            while (!prefetcher.progress.value.nextReady && System.currentTimeMillis() < until) Thread.sleep(20)
+            return prefetcher.progress.value.nextReady
+        }
+        assertTrue("серия на диске", ready("e7", Quality.P720))
+        assertFalse("включится в другом качестве — из сети", ready("e7", Quality.P1080))
+        assertFalse("следующей нет", ready(null, Quality.P720))
+        prefetcher.leave()
+    }
+
     /** «Следующий сезон»: новый плеер уже начал серию, и только потом закрылся прежний — загрузка нового идёт дальше. */
     @Test fun closingPreviousPlayerKeepsNewSession() {
         val prefetcher = EpisodePrefetcher(context, store, OkHttpClient(), AppLog(context))

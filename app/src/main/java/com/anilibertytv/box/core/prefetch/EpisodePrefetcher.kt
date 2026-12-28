@@ -38,6 +38,7 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.job
 import kotlinx.coroutines.launch
@@ -146,7 +147,7 @@ class EpisodePrefetcher @Inject constructor(
         durationMs = 0
         bufferedAheadMs = 0
         _progress.value = PrefetchProgress(s.episode.id)
-        scope.launch { keepOnly(s) }
+        scope.launch { keepOnly(s); ready(s) }
         start()
     }
 
@@ -248,6 +249,7 @@ class EpisodePrefetcher @Inject constructor(
         var written = 0L
         while (coroutineContext.isActive) {
             val s = session ?: return
+            ready(s)
             val settings = store.settings.first()
             if (settings.mode == PrefetchMode.Off || restricted()) { store.trace("ждём: выключено или лимитная сеть"); delay(10_000); continue }
             // первые 5 мин аниме «пробуют» (вернулись к нему — 2 мин): работает только обычный буфер плеера
@@ -431,9 +433,19 @@ class EpisodePrefetcher @Inject constructor(
             if (!store.isComplete(seg.key())) break
             to = seg.startMs + seg.durationMs
         }
-        // «Загружено» на карточке — только если плеер включит именно скачанное качество
-        val next = s.next?.let { n -> store.completeHeight(n.id)?.let { it == s.nextQuality()?.height } } == true
-        if (session === s) _progress.value = PrefetchProgress(s.episode.id, to, next)
+        if (session === s) _progress.value = PrefetchProgress(s.episode.id, to, nextReady(s))
+    }
+
+    /** «Загружено» на карточке — только если плеер включит именно скачанное качество. */
+    private fun nextReady(s: PlaySession) = s.next?.let { n -> store.completeHeight(n.id)?.let { it == s.nextQuality()?.height } } == true
+
+    /**
+     * Следующая серия могла лежать на диске ещё с прошлого раза: говорим об этом сразу, а не когда
+     * загрузчик начнёт работать. Вернулись за минуту до конца — его двух минут ждать уже некогда.
+     */
+    private fun ready(s: PlaySession) {
+        val ready = nextReady(s)
+        _progress.update { if (session === s && it.episodeId == s.episode.id) it.copy(nextReady = ready) else it }
     }
 
     private fun HlsSegment.key() = HlsPlaylist.key(url)

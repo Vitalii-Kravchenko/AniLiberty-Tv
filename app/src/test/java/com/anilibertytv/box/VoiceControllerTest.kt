@@ -7,6 +7,7 @@ import android.content.IntentFilter
 import android.os.Bundle
 import android.os.Looper
 import android.speech.RecognitionService
+import android.speech.RecognizerIntent
 import android.speech.SpeechRecognizer
 import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
@@ -18,6 +19,7 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Test
@@ -86,17 +88,37 @@ class VoiceControllerTest {
 
     private val shown get() = (voice.ui as? VoiceUi.Listening)?.partial
 
-    /** Google закончил фразу сразу, как человек замолчал: окно ещё 2 с на экране, потом закрывается. */
-    @Test fun windowStaysTwoSecondsAfterPhrase() {
+    /** Микрофон выключен: распознаватель отпущен, второй раз прослушивание не включали. */
+    private fun micIsOff(r: ShadowSpeechRecognizer) = assertTrue("микрофон остался включён", r.isDestroyed)
+
+    /** Google закончил сам: микрофон выключен сразу и больше не включается, фраза ещё секунду на экране. */
+    @Test fun googleEndsPhrase() {
         startListening()
-        recognizer.triggerOnPartialResults(phrase("магическая"))
-        recognizer.triggerOnResults(phrase("магическая"))
-        pass(VoicePolicy.SILENCE_MS - 100)
+        val r = recognizer
+        r.triggerOnPartialResults(phrase("магическая"))
+        r.triggerOnResults(phrase("магическая"))
+        micIsOff(r)
+        assertEquals(VoiceUi.Listening(partial = "магическая", done = true), voice.ui)
+        pass(VoicePolicy.SHOWN_MS - 100)
         assertEquals("магическая", shown)
-        assertEquals(emptyList<String>(), heard)
         pass(200)
         assertEquals(VoiceUi.Idle, voice.ui)
         assertEquals(listOf("магическая"), heard)
+        pass(10_000)
+        assertTrue("включился снова", recognizer === r)
+    }
+
+    @Test fun windowStaysTwoSecondsAfterPart() {
+        startListening()
+        val r = recognizer
+        r.triggerOnPartialResults(phrase("наруто"))
+        r.triggerOnSegmentResults(phrase("наруто"))
+        pass(VoicePolicy.SILENCE_MS - 100)
+        assertEquals("наруто", shown)
+        pass(200)
+        assertEquals(VoiceUi.Idle, voice.ui)
+        assertEquals(listOf("наруто"), heard)
+        micIsOff(r)
     }
 
     /** Тишину считаем от последнего слова: Google ответил поздно — ждём меньше, но не меньше секунды. */
@@ -104,7 +126,7 @@ class VoiceControllerTest {
         startListening()
         recognizer.triggerOnPartialResults(phrase("блич"))
         pass(1_800)
-        recognizer.triggerOnResults(phrase("блич"))
+        recognizer.triggerOnSegmentResults(phrase("блич"))
         pass(VoicePolicy.MORE_MIN_MS - 100)
         assertEquals("блич", shown)
         pass(200)
@@ -113,24 +135,37 @@ class VoiceControllerTest {
 
     @Test fun phraseContinuesAfterPause() {
         startListening()
-        recognizer.triggerOnResults(phrase("магическая"))
+        val r = recognizer
+        r.triggerOnSegmentResults(phrase("магическая"))
         pass(1_500)
-        recognizer.triggerOnPartialResults(phrase("битва"))
+        r.triggerOnPartialResults(phrase("битва"))
         assertEquals("магическая битва", shown)
-        pass(5_000)
+        pass(3_000)
         assertEquals("пока говорят, окно открыто", "магическая битва", shown)
-        recognizer.triggerOnResults(phrase("битва"))
+        r.triggerOnSegmentResults(phrase("битва"))
+        r.triggerOnEndOfSegmentedSession()
         pass(VoicePolicy.SILENCE_MS + 100)
         assertEquals(listOf("магическая битва"), heard)
+        micIsOff(r)
     }
 
-    /** Продолжения нет или распознаватель занят: фраза не теряется, окно не закрывается раньше. */
+    /** Часть пришла вместе с уже сказанным — слова не повторяются. */
+    @Test fun wholePhraseInPart() {
+        startListening()
+        recognizer.triggerOnSegmentResults(phrase("магическая"))
+        recognizer.triggerOnSegmentResults(phrase("Магическая битва"))
+        pass(VoicePolicy.SILENCE_MS + 100)
+        assertEquals(listOf("Магическая битва"), heard)
+    }
+
     @Test fun errorWhileWaitingKeepsPhrase() {
         for (error in listOf(SpeechRecognizer.ERROR_NO_MATCH, SpeechRecognizer.ERROR_RECOGNIZER_BUSY, SpeechRecognizer.ERROR_NETWORK)) {
             heard.clear()
             startListening()
-            recognizer.triggerOnResults(phrase("наруто"))
-            recognizer.triggerOnError(error)
+            val r = recognizer
+            r.triggerOnSegmentResults(phrase("наруто"))
+            r.triggerOnError(error)
+            micIsOff(r)
             pass(VoicePolicy.SILENCE_MS - 100)
             assertEquals("ошибка $error", "наруто", shown)
             pass(200)
@@ -142,7 +177,7 @@ class VoiceControllerTest {
     /** Связь пропала посреди продолжения: ищем то, что уже на экране. */
     @Test fun errorInContinuationUsesShownText() {
         startListening()
-        recognizer.triggerOnResults(phrase("магическая"))
+        recognizer.triggerOnSegmentResults(phrase("магическая"))
         recognizer.triggerOnPartialResults(phrase("битва"))
         recognizer.triggerOnError(SpeechRecognizer.ERROR_NETWORK)
         assertEquals(listOf("магическая битва"), heard)
@@ -151,7 +186,7 @@ class VoiceControllerTest {
 
     @Test fun okDoesNotWait() {
         startListening()
-        recognizer.triggerOnResults(phrase("наруто"))
+        recognizer.triggerOnSegmentResults(phrase("наруто"))
         voice.finish()
         assertEquals(listOf("наруто"), heard)
         startListening()
@@ -162,27 +197,73 @@ class VoiceControllerTest {
         assertEquals("ответ один", 2, heard.size)
     }
 
-    @Test fun backWhileWaitingCancels() {
+    @Test fun backTurnsMicOff() {
         startListening()
-        recognizer.triggerOnResults(phrase("наруто"))
+        val r = recognizer
+        r.triggerOnSegmentResults(phrase("наруто"))
         voice.cancel()
-        pass(5_000)
+        micIsOff(r)
+        pass(20_000)
         assertEquals(emptyList<String>(), heard)
         assertEquals(VoiceUi.Idle, voice.ui)
+    }
+
+    /** Распознаватель перестал отвечать: микрофон не остаётся включённым. */
+    @Test fun silentRecognizerIsTurnedOff() {
+        startListening()
+        val r = recognizer
+        r.triggerOnPartialResults(phrase("наруто"))
+        pass(VoicePolicy.STUCK_MS + 100)
+        assertEquals(listOf("наруто"), heard)
+        micIsOff(r)
+
+        startListening()
+        val noise = recognizer
+        noise.triggerOnRmsChanged(8f)
+        pass(VoicePolicy.LISTEN_MS + 100)
+        micIsOff(noise)
+        recognizer.triggerOnRmsChanged(8f)
+        pass(VoicePolicy.LISTEN_MS + 100)
+        assertEquals(VoiceUi.Panel(VoicePanel.NoMatch), voice.ui)
+        micIsOff(recognizer)
+    }
+
+    /** Нажали OK, а ответа нет: берём то, что на экране. */
+    @Test fun okWithoutAnswer() {
+        startListening()
+        recognizer.triggerOnPartialResults(phrase("наруто"))
+        voice.finish()
+        pass(VoicePolicy.FINISH_MS + 100)
+        assertEquals(listOf("наруто"), heard)
+        micIsOff(recognizer)
     }
 
     /** Говорит сам телевизор: окно не остаётся навсегда. */
     @Test fun endlessSpeechEnds() {
         startListening()
-        repeat(VoicePolicy.MORE_ROUNDS + 1) { recognizer.triggerOnResults(phrase("слово")) }
+        repeat(VoicePolicy.MORE_ROUNDS + 1) { recognizer.triggerOnSegmentResults(phrase("слово $it")) }
         assertEquals(VoiceUi.Idle, voice.ui)
         assertEquals(1, heard.size)
+    }
+
+    /** Просим 2 с тишины целым числом и фразу частями; не умеет — просим по-старому, а не показываем ошибку. */
+    @Test fun askForSilenceAndParts() {
+        startListening()
+        val first = recognizer
+        val asked = first.lastRecognizerIntent
+        assertEquals(2_000, asked.getIntExtra(RecognizerIntent.EXTRA_SPEECH_INPUT_COMPLETE_SILENCE_LENGTH_MILLIS, 0))
+        assertEquals(RecognizerIntent.EXTRA_SPEECH_INPUT_COMPLETE_SILENCE_LENGTH_MILLIS, asked.getStringExtra(RecognizerIntent.EXTRA_SEGMENTED_SESSION))
+        first.triggerOnError(SpeechRecognizer.ERROR_CLIENT)
+        micIsOff(first)
+        assertTrue(voice.ui is VoiceUi.Listening)
+        assertFalse(recognizer.lastRecognizerIntent.hasExtra(RecognizerIntent.EXTRA_SEGMENTED_SESSION))
     }
 
     @Test fun silenceShowsPanel() {
         startListening()
         pass(VoicePolicy.NO_SOUND_MS + 100)
         assertEquals(VoiceUi.Panel(VoicePanel.NoSound), voice.ui)
+        micIsOff(recognizer)
     }
 
     @Test fun leavingAppStopsListening() {

@@ -6,6 +6,7 @@ import com.anilibertytv.box.core.datastore.VoicePref
 import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
+import android.os.Build
 import android.os.Bundle
 import android.os.SystemClock
 import android.speech.RecognitionListener
@@ -56,9 +57,10 @@ sealed interface VoiceUi {
 
     /**
      * Слушаем: [partial] — текст по ходу речи, [level] 0…1 — громкость для колец,
-     * [again] — «Не расслышали, скажите ещё раз», [permission] — ждём ответа на запрос микрофона.
+     * [again] — «Не расслышали, скажите ещё раз», [permission] — ждём ответа на запрос микрофона,
+     * [done] — микрофон уже выключен, фраза ещё секунду на экране.
      */
-    data class Listening(val partial: String = "", val level: Float = 0f, val again: Boolean = false, val permission: Boolean = false) : VoiceUi
+    data class Listening(val partial: String = "", val level: Float = 0f, val again: Boolean = false, val permission: Boolean = false, val done: Boolean = false) : VoiceUi
 
     data class Panel(val kind: VoicePanel) : VoiceUi
 }
@@ -104,10 +106,15 @@ class VoiceController internal constructor(
     private var noSound: Job? = null
     private var later: Job? = null
     private var heard = false
-    /** Уже распознанное: Google закончил фразу, а мы ещё ждём продолжения ([listenMore]). */
+    /** Уже распознанное: Google закончил фразу, а окно ещё на экране ([hold]). */
     private var said = ""
     private var more: Job? = null
     private var rounds = 0
+    private var extended = false
+    /** Просим фразу частями ([hold]); распознаватель этого не умеет — больше не просим. */
+    private var parts = true
+    /** Распознаватель замолчал совсем: сам он микрофон может и не выключить. */
+    private var stuck: Job? = null
     /** Нажали OK: ждать продолжения не нужно. */
     private var finishing = false
     private var lastVoiceAt = 0L
@@ -147,7 +154,9 @@ class VoiceController internal constructor(
     override fun finish() {
         if (ui !is VoiceUi.Listening) return
         finishing = true
-        if (more?.isActive == true) done(said) else runCatching { recognizer?.stopListening() }
+        if (more?.isActive == true) return done(said)
+        runCatching { recognizer?.stopListening() }
+        limit(VoicePolicy.FINISH_MS)
     }
 
     /** Back — отменить. */
@@ -156,7 +165,7 @@ class VoiceController internal constructor(
         later?.cancel()
         more?.cancel()
         ui = VoiceUi.Idle
-        runCatching { recognizer?.cancel() }
+        micOff()
     }
 
     override fun closePanel() {
@@ -189,13 +198,24 @@ class VoiceController internal constructor(
         noSound?.cancel()
         later?.cancel()
         more?.cancel()
-        runCatching { recognizer?.destroy() }
+        micOff()
+    }
+
+    /**
+     * Микрофон свободен сразу: одного `cancel` распознавателю Google на приставке мало — если он ещё
+     * запускался, микрофон оставался включён и после закрытия окна (0.9.12).
+     */
+    private fun micOff() {
+        stuck?.cancel()
+        val r = recognizer ?: return
         recognizer = null
+        runCatching { r.cancel() }
+        runCatching { r.destroy() }
     }
 
     private fun listen(again: Boolean) {
         val r = recognizer ?: runCatching { SpeechRecognizer.createSpeechRecognizer(context) }.getOrNull()?.also {
-            it.setRecognitionListener(listener)
+            it.setRecognitionListener(Listener(it))
             recognizer = it
         }
         if (r == null) {
@@ -213,36 +233,59 @@ class VoiceController internal constructor(
             handle(VoiceError.Other)
             return
         }
+        limit(VoicePolicy.LISTEN_MS)
         // за 3 с ни звука — у пульта, похоже, нет микрофона
         noSound?.cancel()
         noSound = scope.launch {
             delay(VoicePolicy.NO_SOUND_MS)
             if (!heard && ui is VoiceUi.Listening) {
-                runCatching { r.cancel() }
                 handle(VoiceError.NoSound)
             }
         }
     }
 
+    // время тишины — Int: Long распознаватель не прочитает и закончит фразу по-своему
     private fun listenIntent() = Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH)
             .putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL, RecognizerIntent.LANGUAGE_MODEL_FREE_FORM)
             .putExtra(RecognizerIntent.EXTRA_LANGUAGE, LANGUAGE)
             .putExtra(RecognizerIntent.EXTRA_PARTIAL_RESULTS, true)
             .putExtra(RecognizerIntent.EXTRA_MAX_RESULTS, 1)
-            .putExtra(RecognizerIntent.EXTRA_SPEECH_INPUT_COMPLETE_SILENCE_LENGTH_MILLIS, VoicePolicy.SILENCE_MS)
-            .putExtra(RecognizerIntent.EXTRA_SPEECH_INPUT_POSSIBLY_COMPLETE_SILENCE_LENGTH_MILLIS, VoicePolicy.SILENCE_MS)
+            .putExtra(RecognizerIntent.EXTRA_SPEECH_INPUT_COMPLETE_SILENCE_LENGTH_MILLIS, VoicePolicy.SILENCE_MS.toInt())
+            .putExtra(RecognizerIntent.EXTRA_SPEECH_INPUT_POSSIBLY_COMPLETE_SILENCE_LENGTH_MILLIS, VoicePolicy.SILENCE_MS.toInt())
             .putExtra(RecognizerIntent.EXTRA_CALLING_PACKAGE, context.packageName)
+            .apply {
+                if (Build.VERSION.SDK_INT >= 33 && parts) {
+                    putExtra(RecognizerIntent.EXTRA_SEGMENTED_SESSION, RecognizerIntent.EXTRA_SPEECH_INPUT_COMPLETE_SILENCE_LENGTH_MILLIS)
+                }
+            }
 
     /**
      * Google заканчивает фразу сам и нашу просьбу о тишине не всегда слушает: окно закрывалось, едва
-     * человек замолчал. Поэтому тишину досчитываем сами, до [VoicePolicy.SILENCE_MS] от последнего
-     * звука, и всё это время слушаем: сказали ещё — слова добавятся к запросу.
+     * человек замолчал. Просим его не закрывать микрофон до [VoicePolicy.SILENCE_MS] тишины
+     * (`EXTRA_SEGMENTED_SESSION`, Android 13+): фраза приходит частями, и здесь мы ждём следующую.
+     * Включать микрофон второй раз нельзя: слышен его сигнал, и он оставался включён (0.9.12).
      */
-    private fun listenMore() {
+    private fun hold() {
         rounds++
+        extended = false
+        stuck?.cancel()
         val quiet = SystemClock.elapsedRealtime() - lastVoiceAt
         waitMore((VoicePolicy.SILENCE_MS - quiet).coerceIn(VoicePolicy.MORE_MIN_MS, VoicePolicy.SILENCE_MS))
-        runCatching { recognizer?.startListening(listenIntent()) }
+    }
+
+    /** За [ms] распознаватель ничего не прислал: берём то, что уже на экране, и выключаем микрофон. */
+    private fun limit(ms: Long) {
+        stuck?.cancel()
+        stuck = scope.launch {
+            delay(ms)
+            val now = ui as? VoiceUi.Listening ?: return@launch
+            if (now.partial.isNotEmpty()) {
+                done(now.partial)
+            } else {
+                stuck = null
+                handle(VoiceError.NoMatch)
+            }
+        }
     }
 
     private fun waitMore(ms: Long) {
@@ -257,15 +300,42 @@ class VoiceController internal constructor(
         noSound?.cancel()
         later?.cancel()
         ui = VoiceUi.Idle
-        runCatching { recognizer?.cancel() }
+        micOff()
         onFinal(text)
         more?.cancel()
     }
 
-    private fun joined(text: String) = if (said.isEmpty()) text else "$said $text"
+    /** Часть может прийти и вместе с уже сказанным — тогда второй раз его не добавляем. */
+    private fun joined(text: String) = if (said.isEmpty() || text.startsWith(said, ignoreCase = true)) text else "$said $text"
+
+    /** Очередная часть фразы; [last] — Google закончил и микрофон выключил. */
+    private fun heardPart(results: Bundle?, last: Boolean) {
+        val now = ui as? VoiceUi.Listening ?: return
+        noSound?.cancel()
+        val text = results?.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION)?.firstOrNull()?.trim()
+        if (!text.isNullOrEmpty()) {
+            policy.onSuccess()
+            said = joined(text)
+        } else if (!last) {
+            return
+        } else if (said.isEmpty()) {
+            return handle(VoiceError.NoMatch)
+        }
+        if (finishing || rounds >= VoicePolicy.MORE_ROUNDS) return done(said)
+        ui = now.copy(partial = said, again = false, level = 0f, done = last)
+        onPartial(said)
+        if (last) {
+            micOff()
+            // продолжения уже не будет: показываем, что услышали, и закрываем
+            waitMore(VoicePolicy.SHOWN_MS)
+        } else {
+            hold()
+        }
+    }
 
     private fun handle(e: VoiceError) {
         noSound?.cancel()
+        micOff()
         when (policy.onError(e, systemDialogAvailable)) {
             VoiceAction.ListenAgain -> listen(again = true)
             VoiceAction.RetryLater -> later = scope.launch {
@@ -279,15 +349,23 @@ class VoiceController internal constructor(
         }
     }
 
-    private val listener = object : RecognitionListener {
+    /** [owner] выключили — его запоздалые ответы не нужны: слушает уже другой или никто. */
+    private inner class Listener(private val owner: SpeechRecognizer) : RecognitionListener {
+        private val off get() = recognizer !== owner
+
         override fun onReadyForSpeech(params: Bundle?) = Unit
         override fun onBeginningOfSpeech() {
+            if (off) return
             heard = true
             // заговорили снова — даём время на первое слово; был просто шум — закроется как обычно
-            if (more?.isActive == true) waitMore(VoicePolicy.SILENCE_MS)
+            if (more?.isActive == true && !extended) {
+                extended = true
+                waitMore(VoicePolicy.SILENCE_MS)
+            }
         }
 
         override fun onRmsChanged(rmsdB: Float) {
+            if (off) return
             // −2…10 дБ → 0…1; заметный звук значит, что микрофон есть
             val level = ((rmsdB + 2f) / 12f).coerceIn(0f, 1f)
             if (rmsdB > 4f) {
@@ -302,45 +380,52 @@ class VoiceController internal constructor(
         // после «Назад» распознаватель ещё может ответить: раньше ошибка («не расслышали») включала
         // прослушивание снова, а запоздалая фраза меняла запрос
         override fun onError(error: Int) {
+            if (off) return
             val now = ui as? VoiceUi.Listening ?: return
             when {
+                error == SpeechRecognizer.ERROR_CLIENT && parts && !heard && now.partial.isEmpty() -> {
+                    parts = false
+                    micOff()
+                    listen(again = false)
+                }
                 said.isEmpty() -> handle(VoicePolicy.classify(error))
-                // продолжения нет — фраза уже есть, досчитываем тишину; занят — пробуем ещё раз
-                more?.isActive == true -> if (VoicePolicy.classify(error) == VoiceError.Busy && later?.isActive != true) {
-                    later = scope.launch {
-                        delay(VoicePolicy.BUSY_RETRY_MS)
-                        if (more?.isActive == true) runCatching { recognizer?.startListening(listenIntent()) }
-                    }
+                // продолжения нет — фраза уже есть, досчитываем тишину
+                more?.isActive == true -> {
+                    micOff()
+                    ui = now.copy(level = 0f, done = true)
                 }
                 else -> done(now.partial.ifEmpty { said })
             }
         }
 
         override fun onResults(results: Bundle?) {
-            if (ui !is VoiceUi.Listening) return
-            noSound?.cancel()
-            val text = results?.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION)?.firstOrNull()?.trim()
-            if (text.isNullOrEmpty()) {
-                if (said.isEmpty()) handle(VoiceError.NoMatch) else if (more?.isActive != true) done(said)
-                return
+            if (!off) heardPart(results, last = true)
+        }
+
+        override fun onSegmentResults(segmentResults: Bundle) {
+            if (!off) heardPart(segmentResults, last = false)
+        }
+
+        override fun onEndOfSegmentedSession() {
+            if (off) return
+            val now = ui as? VoiceUi.Listening ?: return
+            when {
+                more?.isActive == true -> {
+                    micOff()
+                    ui = now.copy(level = 0f, done = true)
+                }
+                now.partial.isNotEmpty() -> done(now.partial)
+                else -> handle(VoiceError.NoMatch)
             }
-            policy.onSuccess()
-            said = joined(text)
-            if (finishing || rounds >= VoicePolicy.MORE_ROUNDS) {
-                done(said)
-                return
-            }
-            (ui as? VoiceUi.Listening)?.let { ui = it.copy(partial = said, again = false, level = 0f) }
-            onPartial(said)
-            listenMore()
         }
 
         override fun onPartialResults(partialResults: Bundle?) {
-            if (ui !is VoiceUi.Listening) return
+            if (off || ui !is VoiceUi.Listening) return
             val text = partialResults?.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION)?.firstOrNull()?.trim()
             if (!text.isNullOrEmpty()) {
                 heard = true
                 more?.cancel()
+                if (!finishing) limit(VoicePolicy.STUCK_MS)
                 lastVoiceAt = SystemClock.elapsedRealtime()
                 val all = joined(text)
                 (ui as? VoiceUi.Listening)?.let { ui = it.copy(partial = all, again = false) }
