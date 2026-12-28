@@ -81,12 +81,11 @@ if [ "$class" = ReportsSpeed ]; then
   echo 'cat /proc/$1/task/*/stat' > threads.sh && adb push threads.sh /data/local/tmp/threads.sh && adb shell chmod 644 /data/local/tmp/threads.sh
 fi
 A=-Pandroid.testInstrumentationRunnerArguments
-if [ "$class" = ReportsGpu ]; then
-  sudo apt-get install -y gdb > /dev/null 2>&1
-  sudo gdb -q -batch -p "$(pgrep -f qemu-system | head -1)" -ex 'set pagination off' -ex 'handle SIGUSR1 SIGUSR2 SIGPIPE SIGALRM SIG34 SIG35 nostop noprint pass' \
-    -ex continue -ex 'echo === падение ===\n' -ex bt -ex 'info registers rip' -ex 'x/3i $pc' -ex 'info sharedlibrary' > gdb.txt 2>&1 &
-  sleep 25
-fi
+# эмулятор упал — от него остаётся снимок памяти: по нему видно, где именно (отладчик на живом эмуляторе его вешает)
+qemu=$(pgrep -f qemu-system | head -1)
+sudo sysctl -q -w kernel.core_pattern=/tmp/core.%p fs.suid_dumpable=1
+sudo prlimit --pid "$qemu" --core=unlimited && echo 0x1 | sudo tee "/proc/$qemu/coredump_filter" > /dev/null
+exe=$(readlink "/proc/$qemu/exe")
 # каждый пункт — в журнал сразу: если эмулятор пропадёт, видно, что успело пройти и на чём он упал
 adb logcat -v raw -s REPORTS:I &
 # сценарий встал — останавливаем его раньше, чем кончится время задания: снимки и журнал ещё успеют сохраниться
@@ -99,8 +98,13 @@ code=$?
 kill $helper ${account:-} 2> /dev/null; pkill -f 'REPORTS_HOST:I'
 # эмулятор иногда падает сам (видеокарта у него программная), а adb ждал бы его до конца отведённого времени
 lost() {
-  free -m; sudo dmesg | tail -15 | cut -c1-250
-  [ -f gdb.txt ] && { sed -n '/=== падение/,$p' gdb.txt; grep -E "received signal|exited" gdb.txt; } | cut -c1-300 | head -90
+  free -m | head -2; sudo dmesg | grep -iE "segfault|trap|oom|killed" | tail -5
+  pgrep -f qemu-system > /dev/null && echo "процесс эмулятора ещё жив" || echo "процесс эмулятора завершился"
+  sleep 20; sudo ls -l /tmp/ | grep core; sudo find /tmp "$HOME/.android" -name "*.dmp" -size +0 2> /dev/null
+  core=$(sudo find /tmp -maxdepth 1 -name 'core.*' | head -1)
+  [ -n "$core" ] || return
+  sudo apt-get install -y gdb > /dev/null 2>&1
+  sudo gdb -q -batch "$exe" "$core" -ex 'set pagination off' -ex bt -ex 'x/3i $pc' -ex 'info registers' 2>&1 | grep -vE "^\[New|warning|^Reading" | cut -c1-260 | head -90
 }
 timeout 60 adb wait-for-device || { lost;  echo "::error::эмулятор пропал посреди проверки — это не приложение, перезапустите"; exit 1; }
 host "speed 0" > /dev/null 2>&1
