@@ -177,6 +177,7 @@ fun CatalogContent(
     // Когда фокус возвращается на карточку, сетка нужна сразу
     val gridReady = rememberAfterFirstFrame(enabled = lastFocus == null)
     val refsReady by rememberUpdatedState(refs !is UiState.Loading)
+    val failedPage by rememberUpdatedState(results.items.isEmpty() && results.error != null)
     // «Каталог» выбран в меню (§4.2): наверх и фокус на текущую сортировку
     OnPageStart(RailItem.Catalog) {
         lastFocus = null
@@ -185,7 +186,8 @@ fun CatalogContent(
         // первый вход: сортировки ещё грузятся, а без них фокус достался бы «Мне повезёт».
         // Ждём чуть меньше, чем запасной путь меню ([Motion.ScreenFallbackMs])
         withTimeoutOrNull(Motion.ScreenFallbackMs - 50) { snapshotFlow { refsReady }.first { it } }
-        sortFocus.requestFocusAfterFrame()
+        // нет интернета: фокус уже на «Повторить» экрана ошибки, а панель вернула бы его на «Мне повезёт»
+        if (!failedPage) sortFocus.requestFocusAfterFrame()
     }
     // «Мне повезёт» — не в сетке: на неё возвращаемся сразу
     val wasLucky = remember { lastFocus == LUCKY }

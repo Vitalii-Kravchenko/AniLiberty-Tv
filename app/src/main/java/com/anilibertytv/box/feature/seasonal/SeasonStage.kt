@@ -152,6 +152,13 @@ class SeasonHost(weak: Boolean = false, internal val frozenAt: Double? = null) {
         null
     }
 
+    private val paces = HashMap<Pair<AnimationMode, Int>, SeasonPace>()
+
+    /** Один на все экраны: приставка, которая не успевает на главной, не успеет и в каталоге. */
+    internal fun pace(mode: AnimationMode, hz: Float): SeasonPace = paces.getOrPut(mode to hz.roundToInt()) {
+        SeasonPace(period = (1e9 / hz.coerceIn(24f, 240f)).toLong(), least = if (mode == AnimationMode.Full) 0L else HALF_NS)
+    }
+
     private var started = false
 
     /** Первый кадр приложения — раньше любых рисунков: на старте процессор нужен ему. */
@@ -313,15 +320,16 @@ private fun BoxScope.SeasonPicture(
 
     // движение: экран не виден или закрыт — ничего не считается и не рисуется
     val lifecycle = LocalLifecycleOwner.current.lifecycle
+    val view = LocalView.current
     LaunchedEffect(mode, covered, quiet, lifecycle) {
         if (mode == AnimationMode.Off || covered || host.frozenAt != null) return@LaunchedEffect
         // «Упрощённые»: через кадр — глазу хватает, приставке вдвое легче
-        val step = if (mode == AnimationMode.Full) 0L else HALF_NS
+        val pace = host.pace(mode, view.display?.refreshRate ?: 60f)
         lifecycle.repeatOnLifecycle(Lifecycle.State.RESUMED) {
             var last = 0L
             while (true) withInfiniteAnimationFrameNanos { now ->
                 if (last == 0L) last = now
-                if (now - last >= step) {
+                if (pace.due(now)) {
                     // приставка задумалась — движение замедлится, а не прыгнет
                     val dt = min((now - last) / 1e9f, MAX_DT)
                     last = now
@@ -333,7 +341,7 @@ private fun BoxScope.SeasonPicture(
     }
 
     // где текст: после кнопки, когда экран успокоился, и ещё раз, когда всё загрузилось и доехало
-    val root = (LocalView.current as? RootForTest)?.semanticsOwner
+    val root = (view as? RootForTest)?.semanticsOwner
     var lift by remember { mutableFloatStateOf(0f) }
     val depth = if (look.top) SeasonImages.topDepth(images.season) else 0f
     LaunchedEffect(quiet, look, depth, covered, root) {
@@ -506,7 +514,7 @@ private const val AFTER_START_MS = 150L
 private const val SHOW_MS = 500
 private const val LIFT_MS = 350
 private const val HAT_MS = 200
-private const val HALF_NS = 28_000_000L
+private const val HALF_NS = 32_000_000L
 private const val MAX_DT = .1f
 /** Сколько времени кадра отдаём поиску текста. */
 private const val SLICE_NS = 1_500_000L

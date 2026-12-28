@@ -10,11 +10,13 @@ import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.semantics.getOrNull
 import androidx.compose.ui.test.ExperimentalTestApi
+import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.isFocused
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performKeyInput
 import androidx.compose.ui.test.pressKey
+import androidx.compose.ui.test.requestFocus
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.anilibertytv.box.core.data.CatalogRefs
 import com.anilibertytv.box.core.designsystem.AniLibertyTheme
@@ -139,5 +141,38 @@ class PageStartTest {
         compose.mainClock.advanceTimeBy(500)
         compose.waitForIdle()
         assertFocused("Среда")
+    }
+
+    /** Без интернета (проверка по отчётам, 56.3): фокус уже отдан «Повторить» — страница не возвращает его в панель. */
+    @Test fun catalogErrorKeepsRetryFocused() {
+        var refs by mutableStateOf<UiState<CatalogRefs>>(UiState.Loading)
+        var results by mutableStateOf(PagedState<ReleaseDto>(loading = true))
+        val actions = object : CatalogActions {
+            override fun update(change: (CatalogFilter) -> CatalogFilter) = Unit
+            override fun reset() = Unit
+            override fun loadMore() = Unit
+            override fun retry() = Unit
+            override fun lucky() = Unit
+            override fun open(key: String) = Unit
+        }
+        compose.mainClock.autoAdvance = false
+        val pageStart = PageStart().apply { request(RailItem.Catalog) }
+        compose.setContent {
+            AniLibertyTheme {
+                CompositionLocalProvider(LocalPageStart provides pageStart) {
+                    AppScaffold(RailItem.Catalog, {}) { CatalogContent(refs, CatalogFilter(sorting = "A"), results, false, actions) }
+                }
+            }
+        }
+        repeat(4) { compose.mainClock.advanceTimeByFrame() }
+        // сортировок ещё нет — фокус достался единственной кнопке
+        compose.onNode(hasText("Мне повезёт")).requestFocus()
+        compose.mainClock.advanceTimeByFrame()
+        results = PagedState(loading = false, error = "нет сети")
+        repeat(4) { compose.mainClock.advanceTimeByFrame() }
+        assertFocused("Повторить")
+        refs = UiState.Error("нет сети")
+        compose.mainClock.advanceTimeBy(1_500)
+        assertFocused("Повторить")
     }
 }
