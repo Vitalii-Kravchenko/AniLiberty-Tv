@@ -51,6 +51,7 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.foundation.focusGroup
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.focus.FocusDirection
 import androidx.compose.ui.focus.FocusRequester
 import com.anilibertytv.box.R
 import androidx.compose.ui.res.stringResource
@@ -71,6 +72,8 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.ui.node.RootForTest
+import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.platform.LocalWindowInfo
 import androidx.compose.runtime.withFrameNanos
 import androidx.navigation.NavController
@@ -683,6 +686,8 @@ fun AppScaffold(
 ) {
     val hold = rememberDpadHoldState()
     val contentFocus = remember { FocusRequester() }
+    val view = LocalView.current
+    val menuReturn = remember(view) { MenuReturn { (view as? RootForTest)?.semanticsOwner?.unmergedRootSemanticsNode } }
     var railFocused by remember { mutableStateOf(false) }
     var contentFocused by remember { mutableStateOf(false) }
     // Переход между экранами (не из меню): старый экран уходит вместе с фокусом, и Android отдаёт
@@ -772,6 +777,7 @@ fun AppScaffold(
     var leftHeld by remember { mutableStateOf(false) }
     val select: (RailItem) -> Unit = { item ->
         touched[0] = false
+        menuReturn.forget()
         onSelect(item)
         // запасной путь: если экран не забрал фокус сам (§4.2), уводим его из меню на первый элемент
         // справа — после смены экрана, чтобы не попасть в уходящий. Одной попытки мало: сразу после
@@ -787,6 +793,7 @@ fun AppScaffold(
     // То, что было в фокусе, исчезло. Экран мог сам поставить фокус на соседний элемент; не поставил —
     // ставим на первый. При переходах и окнах поверх это делают их замки выше
     SideEffect { hold.focused = contentFocused || railFocused }
+    LaunchedEffect(railFocused) { if (railFocused) menuReturn.find() }
     LaunchedEffect(contentFocused, railFocused) {
         if (contentFocused) hadFocus[0] = true
         // без меню (плеер, вход) фокус ведёт сам экран
@@ -814,7 +821,11 @@ fun AppScaffold(
                         leftHeld = it.type == KeyEventType.KeyDown && it.key == Key.DirectionLeft
                         // экран ещё без фокуса, а зритель жмёт ←: пускаем в меню
                         if (!contentFocused && it.type == KeyEventType.KeyDown && it.key == Key.DirectionLeft) { railLocked = false; startLock = false }
-                        false
+                        if (it.type == KeyEventType.KeyDown && contentFocused) menuReturn.note()
+                        // → из меню: туда, откуда ушли; этого места нет — на начало страницы, а не на то,
+                        // что оказалось на высоте пункта меню. Странице нечего дать — как решит Android
+                        it.type == KeyEventType.KeyDown && it.key == Key.DirectionRight && railFocused &&
+                            (menuReturn.back() || runCatching { contentFocus.requestFocus(FocusDirection.Enter) }.getOrDefault(false))
                     },
             ) {
                 Box(
@@ -822,6 +833,7 @@ fun AppScaffold(
                         .fillMaxSize()
                         .padding(start = if (railSpace) AppDimens.RailCollapsed else 0.dp)
                         .onFocusChanged { contentFocused = it.hasFocus }
+                        .menuReturn(menuReturn)
                         .focusRequester(contentFocus),
                 ) {
                     // прокрутка к фокусу «по краю» для всех списков. Системное правило Android TV ставит

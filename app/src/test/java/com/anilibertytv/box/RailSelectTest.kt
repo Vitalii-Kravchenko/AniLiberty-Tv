@@ -208,6 +208,40 @@ class RailSelectTest {
         assertEquals(RailItem.Settings, tab)
     }
 
+    /** Жалоба с приставки: → из меню открывал карточку на высоте пункта меню, а не ту, с которой ушли. */
+    @Test fun rightFromRailReturnsToSameCard() {
+        start()
+        press(Key.DirectionDown)
+        val card = focused()
+        // куда бы ни сдвинулись в меню, возврат один
+        for ((key, times) in listOf(Key.DirectionDown to 0, Key.DirectionDown to 6, Key.DirectionUp to 3)) {
+            press(Key.DirectionLeft)
+            assert(railExpanded()) { focused() }
+            press(key, times)
+            press(Key.DirectionRight)
+            assertEquals(card, focused())
+            assert(!railExpanded())
+        }
+    }
+
+    /** Пока меню открыто, карточка пропала: → на начало страницы, а не на случайную. */
+    @Test fun rightFromRailWhenCardIsGone() {
+        var watching by mutableStateOf(Samples.continueItems)
+        compose.setContent {
+            AniLibertyTheme { AppScaffold(RailItem.Home, {}) { HomeContent(UiState.Content(Samples.home), watching, false, {}) } }
+        }
+        compose.waitForIdle()
+        press(Key.DirectionDown)
+        assert(focused() != "Смотреть") { focused() }
+        press(Key.DirectionLeft)
+        assert(railExpanded())
+        compose.runOnIdle { watching = emptyList() }
+        compose.waitForIdle()
+        press(Key.DirectionDown, 6)
+        press(Key.DirectionRight)
+        assertEquals("Смотреть", focused())
+    }
+
     /** Жалоба с приставки: после «Проверить сейчас» фокус улетал в боковое меню. */
     @Test fun checkNowKeepsFocusInCard() {
         start()

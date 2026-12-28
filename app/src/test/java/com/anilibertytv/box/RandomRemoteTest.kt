@@ -103,6 +103,14 @@ class RandomRemoteTest {
         return (c.getOrNull(SemanticsProperties.ContentDescription).orEmpty() + c.getOrNull(SemanticsProperties.Text).orEmpty().map { it.text }).joinToString(" ").take(34)
     }
 
+    /** Сколько раз сходили в боковое меню и вернулись. */
+    private var trips = 0
+
+    private fun quiet(key: Key) { compose.onRoot().performKeyInput { pressKey(key, 10) }; compose.mainClock.advanceTimeBy(1_500) }
+
+    /** Меню стоит у левого края, экран — правее него. */
+    private fun inMenu() = compose.onAllNodes(isFocused()).fetchSemanticsNodes().firstOrNull()?.let { it.positionInRoot.x < 72 * it.layoutInfo.density.density - 1 } == true
+
     /**
      * [changes] — данные и сеть меняются; [before] — нажатия до проверки; [leave] — с чего можно уйти на
      * другой экран (с карточки, а не с вкладки или меню).
@@ -153,6 +161,21 @@ class RandomRemoteTest {
                 if (b.height < n.size.height - 4 || b.width < n.size.width - 4) bad += "№$round после возврата с «$was» карточка «${name()}» видна не вся ($how)"
                 from = name()
             }
+            // спокойно в боковое меню и обратно: → возвращает туда, откуда ушли, на любом экране (§4.2)
+            if (random.nextInt(3) == 0 && !inMenu()) {
+                var was = name()
+                var left = 0
+                while (!inMenu() && left++ < 40) { was = name(); quiet(Key.DirectionLeft) }
+                if (inMenu()) {
+                    val moves = List(random.nextInt(0, 6)) { if (random.nextBoolean()) Key.DirectionDown else Key.DirectionUp }
+                    moves.forEach { quiet(it) }
+                    val item = name()
+                    quiet(Key.DirectionRight)
+                    trips++
+                    if (name() != was) bad += "№$round ушли в меню с «$was», → с пункта «$item» — а фокус на «${name()}»"
+                    from = name()
+                }
+            }
             repeat(random.nextInt(2, 10)) {
                 val pause = random.nextLong(20, 250)
                 when (random.nextInt(24)) {
@@ -181,6 +204,7 @@ class RandomRemoteTest {
         }
         assertTrue("плохо ${bad.size}, мест ${places.size}, очередь $seed\n" + bad.take(12).joinToString("\n"), bad.isEmpty())
         assertTrue("фокус почти не ходит: $places", places.size > 10)
+        assertTrue("в меню почти не ходили: $trips", trips > 5)
     }
 
     private val many = (0 until 90).map { i -> Samples.others[i % Samples.others.size].copy(id = 1000 + i, alias = "h$i", name = NameDto(if (i % 5 == 0) "Очень длинное название аниме номер $i для двух строк" else "Аниме $i")) }
