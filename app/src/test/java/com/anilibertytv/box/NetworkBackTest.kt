@@ -41,15 +41,19 @@ class NetworkBackTest {
     @Test fun badgeDisappearsItself() {
         var home by mutableStateOf(Samples.home.copy(offline = true))
         var loads = 0
+        // список слушателей общий на все тесты: свой туда добавляет и загрузчик серий, который ждёт сеть в фоне
+        val others = callbacks.toSet()
         compose.setContent {
             AniLibertyTheme { HomeContent(UiState.Content(home), emptyList(), false, { loads++; home = home.copy(offline = false) }) }
         }
         compose.onNodeWithText("Нет соединения · сохранённая версия").assertExists()
         assertEquals("сети нет — сами не дёргаем", 0, loads)
+        val own = callbacks - others
+        assertTrue("плашка есть — за сетью следим", own.isNotEmpty())
         networkBack()
         assertEquals(1, loads)
         compose.onNodeWithText("Нет соединения · сохранённая версия").assertDoesNotExist()
-        assertEquals("плашки нет — за сетью больше не следим", 0, callbacks.size)
+        assertEquals("плашки нет — за сетью больше не следим", 0, callbacks.count { it in own })
     }
 
     private fun wifiOn() {
