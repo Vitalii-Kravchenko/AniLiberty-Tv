@@ -833,11 +833,14 @@
     <!-- Этап 5: заставка телевизора (макет 34) -->
     <string name="pref_seasonal">Сезонное оформление</string>
     <string name="pref_seasonal_text">Снег, лепестки, светлячки и листья на экранах</string>
+    <string name="pref_seasonal_still">Здесь украшения неподвижны. Чтобы снег летел, выберите «Анимации» сами</string>
     <string name="pref_season">Время года</string>
     <string name="pref_season_text">Какое оформление показывать</string>
     <string name="season_question">Оставить сезонное оформление?</string>
     <string name="season_question_text">Зимой на экранах идёт снег, весной летят лепестки, летом — светлячки, осенью — листья. Из-за этого на некоторых приставках картинка может стать менее плавной.</string>
     <string name="season_question_lags">Если заметите рывки, упростите анимации — кроме «Полных» есть «Упрощённые» и «Выключены» — или выключите оформление совсем.</string>
+    <string name="season_question_still">Зимой на экранах снег, весной — сакура, летом — фонарики и цветы, осенью — листья клёна. На этой приставке украшения неподвижны: так картинка остаётся плавной.</string>
+    <string name="season_question_still_more">Чтобы снег и листья летели, выберите «Анимации»: «Упрощённые» или «Полные». Если картинка станет идти рывками, верните «Авто».</string>
     <string name="season_question_keep">Оставить</string>
     <string name="season_question_off">Выключить</string>
     <string name="season_question_later">Это можно изменить в любой момент: Настройки → Интерфейс → «Анимации» и «Сезонное оформление»</string>

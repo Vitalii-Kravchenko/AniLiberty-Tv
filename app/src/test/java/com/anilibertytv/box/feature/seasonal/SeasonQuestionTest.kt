@@ -23,7 +23,7 @@ class SeasonQuestionTest {
     private val answers = mutableListOf<String>()
 
     @Before fun show() {
-        compose.setContent { SeasonQuestion(onKeep = { answers += "оставить" }, onTurnOff = { answers += "выключить" }) }
+        compose.setContent { SeasonQuestion(still = false, onKeep = { answers += "оставить" }, onTurnOff = { answers += "выключить" }) }
         compose.waitForIdle()
         button("Оставить").assertIsFocused()
     }

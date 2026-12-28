@@ -11,18 +11,15 @@ name = sys.argv[1] if len(sys.argv) > 1 else "эмулятор"
 root = sys.argv[2] if len(sys.argv) > 2 else "baselineprofile/build/outputs/connected_android_test_additional_output"
 files = glob.glob(f"{root}/**/*benchmarkData.json", recursive=True)
 print(f"### {name}\n")
-results = glob.glob("baselineprofile/build/outputs/androidTest-results/connected/**/TEST-*.xml", recursive=True)
-broken = not results
-for xml in results:
+for xml in glob.glob("baselineprofile/build/outputs/androidTest-results/connected/**/TEST-*.xml", recursive=True):
     for case in ET.parse(xml).iter("testcase"):
         for bad in case.findall("failure") + case.findall("error"):
-            broken = True
             reason = (bad.text or bad.get("message") or "").strip().split("\n")[0][:600]
             print(f"❌ **{case.get('name')}**: {reason}\n")
             # аннотация — в журнал шага (stderr), а не в отчёт
             print(f"::error title={name}: {case.get('name')}::{reason}", file=sys.stderr)
 if not files:
-    print("Замеров нет — " + ("сценарий не дошёл до конца, см. журнал шага." if broken else "на 1 ГБ сценарий идёт без записи, кадры — в журнале шага (gfxinfo).") + "\n")
+    print("Замеров нет — сценарий не дошёл до конца, см. журнал шага.\n")
     sys.exit(0)
 
 

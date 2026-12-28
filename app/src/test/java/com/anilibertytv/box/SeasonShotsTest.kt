@@ -104,9 +104,10 @@ class SeasonShotsTest {
         for ((name, season, scale) in listOf(Triple("winter", Season.Winter, 1f), Triple("summer", Season.Summer, 1f), Triple("newyear-fs130", Season.NewYear, 1.3f))) {
             shot("question-$name", season, fontScale = scale) {
                 AppScaffold(RailItem.Home, {}, season = look) { HomeContent(UiState.Content(Samples.home), Samples.continueItems, loginHint = false, onRetry = {}) }
-                SeasonQuestionContent({}, {})
+                SeasonQuestionContent(still = false, {}, {})
             }
         }
+        shot("question-still-fs130", Season.Winter, AnimationMode.Off, fontScale = 1.3f) { Box(Modifier.fillMaxSize()) { SeasonQuestionContent(still = true, {}, {}) } }
     }
 
     /** «Анимации»: в «Упрощённых» летит меньше, в «Выключенных» — ничего, рисунки на местах. */

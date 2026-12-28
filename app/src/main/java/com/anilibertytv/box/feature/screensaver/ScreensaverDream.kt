@@ -78,9 +78,10 @@ class ScreensaverDream : DreamService(), LifecycleOwner, SavedStateRegistryOwner
                 val s by style.collectAsStateWithLifecycle()
                 val list by items.collectAsStateWithLifecycle()
                 val mode by motion.mode.collectAsStateWithLifecycle()
+                val animations by motion.choice.collectAsStateWithLifecycle()
                 // настройки ещё не прочитаны — без украшений: иначе выключенное оформление мелькнуло бы
                 val ui by prefs.ui.collectAsStateWithLifecycle(null)
-                val season = rememberSeasonHost(on = ui?.seasonal == true, choice = ui?.season ?: SeasonChoice.Calendar)
+                val season = rememberSeasonHost(on = ui?.seasonal == true, choice = ui?.season ?: SeasonChoice.Calendar, animations = animations)
                 CompositionLocalProvider(LocalAnimationMode provides mode, LocalSeason provides season) {
                     AniLibertyTheme { Screensaver(s, list, state = state) }
                 }

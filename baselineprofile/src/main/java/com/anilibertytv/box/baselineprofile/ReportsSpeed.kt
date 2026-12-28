@@ -19,11 +19,8 @@ class ReportsSpeed : ReportsBase() {
     private val looks = listOf(
         Look("без оформления, полные", null, "Полные"),
         Look("новогоднее, полные", "Зима", "Полные"),
-        Look("лето, полные", "Лето", "Полные"),
-        Look("осень, полные", "Осень", "Полные"),
         Look("без оформления, упрощённые", null, "Упрощённые"),
         Look("новогоднее, упрощённые", "Зима", "Упрощённые"),
-        Look("лето, упрощённые", "Лето", "Упрощённые"),
     )
 
     private var seasonal = true
@@ -80,18 +77,18 @@ class ReportsSpeed : ReportsBase() {
         "память ${mb("TOTAL PSS")} МБ, из неё картинки и прочее native ${mb("Native Heap")} МБ, графика ${mb("Graphics")} МБ"
     }
 
-    private fun launch(): Int = List(5) {
+    private fun launch(): Int = List(3) {
         stop(); SystemClock.sleep(1_500)
         val t = Regex("TotalTime: (\\d+)").find(sh("am start -W -n $PACKAGE/.MainActivity"))?.groupValues?.get(1)?.toInt() ?: -1
-        SystemClock.sleep(6_000); t
-    }.sorted()[2]
+        SystemClock.sleep(5_000); t
+    }.sorted()[1]
 
     @Test fun speed() {
         home()
         for (round in 1..2) for ((i, l) in looks.withIndex()) item("speed-$round-$i", "круг $round: ${l.name}") {
             apply(l)
             home(); SystemClock.sleep(6_000)
-            val idle = measure { grab -> repeat(10) { SystemClock.sleep(1_500); grab() } }
+            val idle = measure { grab -> repeat(6) { SystemClock.sleep(1_500); grab() } }
             val walk = measure { grab -> repeat(3) { tap(down, 700); repeat(5) { tap(right, 350) }; grab(); repeat(3) { tap(left, 350) }; grab() } }
             scope.open(Section.Catalog); SystemClock.sleep(3_000); tap(right, 800)
             val grid = measure { grab -> repeat(2) { hold(down, 3_000); grab(); hold(up, 2_500); grab() } }

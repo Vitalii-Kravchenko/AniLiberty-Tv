@@ -127,6 +127,17 @@ class SeasonStageTest {
         }
     }
 
+    /** Слабая приставка с «Анимациями: Авто»: рисунки на местах, движения нет; выбрали режим сами — летит. */
+    @Test fun stillOnWeakBox() {
+        host.still = true; season = Season.Winter
+        show { }
+        val b = picture()
+        assertEquals(0, b.touched(300, 300, 1500, 500))
+        assertTrue(b.touched(0, 1000, 1920, 80) > 10_000)
+        host.still = false
+        assertTrue(picture().touched(300, 300, 1500, 500) > 200)
+    }
+
     /** Кадры до запуска не перерисовываются: иначе снег отнимал бы процессор у загрузки главной. */
     @Test fun stillUntilLaunched() {
         val live = SeasonHost().apply { launched = false; season = Season.Winter }

@@ -30,26 +30,27 @@ import com.anilibertytv.box.feature.common.DialogPanel
 
 /**
  * «Оставить сезонное оформление?» (§3.8): один раз — при первом запуске или после обновления до 1.0.
+ * [still] — на слабой приставке украшения неподвижны ([SeasonHost.still]), о рывках говорить незачем.
  * Главная под окном затемнена не до конца: оформление, о котором речь, видно за ним. Назад = «Оставить».
  */
 @Composable
-fun SeasonQuestion(onKeep: () -> Unit, onTurnOff: () -> Unit) {
-    AppDialog(onDismissRequest = onKeep) { SeasonQuestionContent(onKeep, onTurnOff) }
+fun SeasonQuestion(still: Boolean, onKeep: () -> Unit, onTurnOff: () -> Unit) {
+    AppDialog(onDismissRequest = onKeep) { SeasonQuestionContent(still, onKeep, onTurnOff) }
 }
 
 /** Содержимое без окна диалога (для скриншот-тестов). */
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-fun SeasonQuestionContent(onKeep: () -> Unit, onTurnOff: () -> Unit) {
+fun SeasonQuestionContent(still: Boolean, onKeep: () -> Unit, onTurnOff: () -> Unit) {
     val focus = remember { FocusRequester() }
     Box(Modifier.fillMaxSize().background(AppColors.Bg.copy(alpha = 0.6f)), contentAlignment = Alignment.Center) {
         DialogPanel(maxWidth = 540.dp) {
             Column {
                 Text(stringResource(R.string.season_question), style = AppType.H2)
                 Spacer(Modifier.height(10.dp))
-                Text(stringResource(R.string.season_question_text), style = AppType.Body, color = AppColors.Muted)
+                Text(stringResource(if (still) R.string.season_question_still else R.string.season_question_text), style = AppType.Body, color = AppColors.Muted)
                 Spacer(Modifier.height(8.dp))
-                Text(stringResource(R.string.season_question_lags), style = AppType.Body, color = AppColors.Muted)
+                Text(stringResource(if (still) R.string.season_question_still_more else R.string.season_question_lags), style = AppType.Body, color = AppColors.Muted)
                 Spacer(Modifier.height(22.dp))
                 FlowRow(horizontalArrangement = Arrangement.spacedBy(12.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                     AppButton(stringResource(R.string.season_question_keep), onKeep, Modifier.focusRequester(focus), icon = AppIcons.Check)

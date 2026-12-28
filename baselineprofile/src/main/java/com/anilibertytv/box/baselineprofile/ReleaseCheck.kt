@@ -1,6 +1,5 @@
 package com.anilibertytv.box.baselineprofile
 
-import android.app.ActivityManager
 import androidx.benchmark.macro.BaselineProfileMode
 import androidx.benchmark.macro.CompilationMode
 import androidx.benchmark.macro.FrameTimingMetric
@@ -9,9 +8,7 @@ import androidx.benchmark.macro.StartupMode
 import androidx.benchmark.macro.StartupTimingMetric
 import androidx.benchmark.macro.junit4.MacrobenchmarkRule
 import androidx.test.ext.junit.runners.AndroidJUnit4
-import androidx.test.platform.app.InstrumentationRegistry
 import androidx.test.uiautomator.By
-import androidx.test.uiautomator.UiDevice
 import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
@@ -46,26 +43,8 @@ class ReleaseCheck {
         measure()
     }
 
-    /**
-     * Android TV 9 с 1 ГБ: Macrobenchmark узнаёт о запуске из `dumpsys gfxinfo`, а с летящим снегом ответ туда
-     * приходит слишком поздно — приложение давно работает, а сценарий не начинается. Проходим его без замера.
-     */
-    private val small = (InstrumentationRegistry.getInstrumentation().context.getSystemService(ActivityManager::class.java)).let { am ->
-        ActivityManager.MemoryInfo().also(am::getMemoryInfo).totalMem < 1_500_000_000L
-    }
-
-    private fun unmeasured(name: String, scenario: MacrobenchmarkScope.() -> Unit) = MacrobenchmarkScope(PACKAGE, true).run {
-        calmHome()
-        killProcess()
-        scenario()
-        val frames = device.executeShellCommand("dumpsys -t 5 gfxinfo $PACKAGE").lines().map { it.trim() }
-        fun of(key: String) = frames.firstOrNull { it.startsWith(key) }?.substringAfter(": ") ?: "?"
-        step("| $name (gfxinfo) | — | ${of("50th percentile")} / ${of("90th percentile")} / ${of("99th percentile")} | ${of("Janky frames")} |")
-        killProcess()
-    }
-
     /** Холодный старт и ряды главной — ради чисел, трижды. */
-    @Test fun startAndHome() = if (small) repeat(3) { unmeasured("startAndHome") { homeRows(::launchPlain) } } else cold { rule.measureRepeated(
+    @Test fun startAndHome() = cold { rule.measureRepeated(
         packageName = PACKAGE,
         metrics = listOf(StartupTimingMetric(), FrameTimingMetric()),
         compilationMode = CompilationMode.Partial(BaselineProfileMode.Require),
@@ -73,30 +52,14 @@ class ReleaseCheck {
         iterations = 3,
         setupBlock = { calmHome() },
     ) {
-        homeRows()
+        startToHome()
+        browseHome(rows = 6)
+        step("сценарий пройден, дальше — разбор замера")
+        assertTrue("приложение закрылось посреди сценария", device.hasObject(By.pkg(PACKAGE)))
     } }
 
-    private fun launchPlain() { InstrumentationRegistry.getInstrumentation().let { UiDevice.getInstance(it) }.executeShellCommand("am start -W -n $PACKAGE/.MainActivity") }
-
-    private fun MacrobenchmarkScope.homeRows(launch: () -> Unit = { startActivityAndWait() }) {
-        startToHome(launch)
-        browseHome(rows = 6)
-        finished()
-    }
-
-    private fun MacrobenchmarkScope.everything(launch: () -> Unit = { startActivityAndWait() }) {
-        startToHome(launch)
-        browseScreens()
-        finished()
-    }
-
-    private fun MacrobenchmarkScope.finished() {
-        step("сценарий пройден")
-        assertTrue("приложение закрылось посреди сценария", device.hasObject(By.pkg(PACKAGE)))
-    }
-
     /** Каждый экран, до которого доходит гость: открылся и загрузился ([browseScreens]). */
-    @Test fun everyScreen() = if (small) unmeasured("everyScreen") { everything(::launchPlain) } else cold { rule.measureRepeated(
+    @Test fun everyScreen() = cold { rule.measureRepeated(
         packageName = PACKAGE,
         metrics = listOf(FrameTimingMetric()),
         compilationMode = CompilationMode.Partial(BaselineProfileMode.Require),
@@ -104,6 +67,9 @@ class ReleaseCheck {
         iterations = 1,
         setupBlock = { calmHome() },
     ) {
-        everything()
+        startToHome()
+        browseScreens()
+        step("сценарий пройден, дальше — разбор замера")
+        assertTrue("приложение закрылось посреди сценария", device.hasObject(By.pkg(PACKAGE)))
     } }
 }

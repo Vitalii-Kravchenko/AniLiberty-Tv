@@ -167,6 +167,13 @@ class SeasonHost(weak: Boolean = false, internal val frozenAt: Double? = null) {
      */
     var launched: Boolean by mutableStateOf(true)
 
+    /**
+     * Слабая приставка и «Анимации: Авто»: рисунки есть, но ничего не движется. Каждый шаг снега — перерисовка всего
+     * экрана; на Android TV 9 с 1 ГБ на неё уходило всё время, и пульт отвечал в несколько раз медленнее. Выбрали
+     * «Полные» или «Упрощённые» сами — летит.
+     */
+    var still: Boolean by mutableStateOf(false)
+
     private var started = false
 
     /** Первый кадр приложения — раньше любых рисунков: на старте процессор нужен ему. */
@@ -240,11 +247,16 @@ private class SeasonCards(private val host: SeasonHost) : CardDecor {
     private companion object { const val MIN_CARD = 120f }
 }
 
-/** Настройки и дата → что показываем. Дата меняется и в работающем приложении: в полночь и пока оно в фоне. */
+/**
+ * Настройки и дата → что показываем. Дата меняется и в работающем приложении: в полночь и пока оно в фоне.
+ * [animations] — «Анимации», выбранные зрителем (null — «Авто»); [launched] = false — летящее ждёт [SeasonHost.launched].
+ */
 @Composable
-fun rememberSeasonHost(on: Boolean, choice: SeasonChoice): SeasonHost {
+fun rememberSeasonHost(on: Boolean, choice: SeasonChoice, animations: AnimationMode?, launched: Boolean = true): SeasonHost {
     val context = LocalContext.current
-    val host = remember { SeasonHost(weak = DeviceProfile.of(context).weak).apply { launched = false } }
+    val weak = remember { DeviceProfile.of(context).weak }
+    val host = remember { SeasonHost(weak).also { it.launched = launched } }
+    host.still = weak && animations == null
     val clock = remember { BoxClock(context) }
     val lifecycle = LocalLifecycleOwner.current.lifecycle
     val date by produceState(today(clock), clock, lifecycle) {
@@ -328,7 +340,7 @@ private fun BoxScope.SeasonPicture(
     host: SeasonHost, images: SeasonImages, look: SeasonLook, page: Any, zones: QuietZones, keys: MutableSharedFlow<Unit>,
     covered: Boolean, railOpen: () -> Float, alpha: () -> Float, coordinates: () -> LayoutCoordinates?,
 ) {
-    val mode = LocalAnimationMode.current
+    val mode = if (host.still) AnimationMode.Off else LocalAnimationMode.current
     val unit = images.unit
     val air = remember(images, mode) { SeasonAir(images.season, mode, images.w, images.h) }
     val quiet = remember(images.w, images.h) { QuietMap(images.w, images.h) }

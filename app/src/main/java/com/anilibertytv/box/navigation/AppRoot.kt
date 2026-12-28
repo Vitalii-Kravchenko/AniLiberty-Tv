@@ -242,7 +242,8 @@ fun AppRoot(
 
     // сезонное оформление (§16): что сейчас показывать — одно на всё приложение
     val ui by root.ui.collectAsStateWithLifecycle()
-    val season = rememberSeasonHost(ui.seasonal, ui.season)
+    val animations by root.animations.collectAsStateWithLifecycle()
+    val season = rememberSeasonHost(ui.seasonal, ui.season, animations.choice, launched = false)
     // летящее — когда приложение запустилось: заставка ушла и первый экран успел показаться
     LaunchedEffect(splashing) { if (!splashing) { delay(SEASON_AFTER_MS); season.launched = true } }
 
@@ -651,7 +652,7 @@ fun AppRoot(
     // следом — про сезонное оформление; тем, кто обновился до 1.0, — только это окно. Уже выключили сами
     // в настройках — не спрашиваем
     if (askSeason && ui.seasonal && !askOverscan && !splashing && dialog == null && reportStep == null && !fullScreen && !calibrating && topLevel == RailItem.Home) {
-        SeasonQuestion(onKeep = { root.answerSeason(true) }, onTurnOff = { root.answerSeason(false) })
+        SeasonQuestion(still = season.still, onKeep = { root.answerSeason(true) }, onTurnOff = { root.answerSeason(false) })
     }
     if (calibrating) {
         val saved by root.saved.collectAsStateWithLifecycle()

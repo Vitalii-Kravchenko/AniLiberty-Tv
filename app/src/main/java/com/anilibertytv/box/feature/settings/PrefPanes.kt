@@ -413,7 +413,7 @@ internal fun PauseSaverRow(state: PrefsState, actions: PrefsActions) {
 @Composable
 internal fun SeasonRows(state: PrefsState, actions: PrefsActions, onPick: () -> Unit) {
     val on = state.ui.seasonal
-    SettingsRow(stringResource(R.string.pref_seasonal), stringResource(R.string.pref_seasonal_text), RowTrailing.Toggle(on), { actions.setSeasonal(!on) })
+    SettingsRow(stringResource(R.string.pref_seasonal), stringResource(if (LocalSeason.current?.still == true) R.string.pref_seasonal_still else R.string.pref_seasonal_text), RowTrailing.Toggle(on), { actions.setSeasonal(!on) })
     if (!on) return
     val now = LocalSeason.current?.calendar
     val value = stringResource(state.ui.season.label)
