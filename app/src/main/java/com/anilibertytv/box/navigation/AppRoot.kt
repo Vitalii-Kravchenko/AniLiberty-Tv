@@ -1,6 +1,7 @@
 package com.anilibertytv.box.navigation
 
 import com.anilibertytv.box.feature.seasonal.rememberSeasonHost
+import com.anilibertytv.box.feature.seasonal.SeasonQuestion
 import com.anilibertytv.box.feature.seasonal.SeasonStage
 import com.anilibertytv.box.feature.seasonal.SeasonLook
 import com.anilibertytv.box.feature.seasonal.LocalSeason
@@ -225,6 +226,7 @@ fun AppRoot(
     var welcome by remember { mutableStateOf<String?>(null) }
     val overscan by root.overscan.collectAsStateWithLifecycle()
     val askOverscan by root.askOverscan.collectAsStateWithLifecycle()
+    val askSeason by root.askSeason.collectAsStateWithLifecycle()
     var calibrating by rememberSaveable { mutableStateOf(false) }
     // заставка (§4.1): только при холодном запуске без ссылки; пульт на ней игнорируется, кроме Назад
     var splashing by rememberSaveable { mutableStateOf(splash && link == null) }
@@ -643,6 +645,11 @@ fun AppRoot(
             onAllVisible = root::answerOverscan,
             onCropped = { root.answerOverscan(); calibrating = true },
         )
+    }
+    // следом — про сезонное оформление; тем, кто обновился до 1.0, — только это окно. Уже выключили сами
+    // в настройках — не спрашиваем
+    if (askSeason && ui.seasonal && !askOverscan && !splashing && dialog == null && reportStep == null && !fullScreen && !calibrating && topLevel == RailItem.Home) {
+        SeasonQuestion(onKeep = { root.answerSeason(true) }, onTurnOff = { root.answerSeason(false) })
     }
     if (calibrating) {
         val saved by root.saved.collectAsStateWithLifecycle()

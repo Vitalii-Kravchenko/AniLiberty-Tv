@@ -194,6 +194,7 @@ class UiPrefs(private val context: Context) {
         val saver = stringPreferencesKey("ui_screensaver")
         val seasonal = booleanPreferencesKey("ui_seasonal")
         val season = stringPreferencesKey("ui_season")
+        val seasonAsked = booleanPreferencesKey("ui_season_asked")
     }
 
     val overscan: Flow<Overscan> = context.appPrefs.data
@@ -324,6 +325,12 @@ class UiPrefs(private val context: Context) {
     suspend fun setScreensaver(v: ScreensaverStyle) = edit { it[K.saver] = v.name }
     suspend fun setSeasonal(on: Boolean) = edit { it[K.seasonal] = on }
     suspend fun setSeason(v: SeasonChoice) = edit { it[K.season] = v.name }
+
+    /** Рассказали ли про сезонное оформление (§3.8): до 1.0 его не было, поэтому после обновления — тоже «нет». */
+    suspend fun seasonAsked(): Boolean = context.appPrefs.data.first()[K.seasonAsked] == true
+
+    /** Ответ и отметка о нём — одной записью: выключенное оформление не «забудется», если приложение закроют. */
+    suspend fun answerSeason(keep: Boolean) = edit { it[K.seasonAsked] = true; it[K.seasonal] = keep }
 
     suspend fun playerNow(): PlayerSettings = player.first()
 

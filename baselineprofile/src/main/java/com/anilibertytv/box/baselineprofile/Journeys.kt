@@ -82,20 +82,28 @@ internal fun MacrobenchmarkScope.open(section: Section) {
 
 /**
  * Запуск до главной: ждём, пока она загрузится и уйдёт заставка; при первом запуске отвечаем на
- * вопрос о краях экрана («Все уголки видны»).
+ * вопрос о краях экрана («Все уголки видны») и о сезонном оформлении («Оставить»).
  */
 internal fun MacrobenchmarkScope.startToHome(launch: () -> Unit = { startActivityAndWait() }) {
     pressHome()
     launch()
-    waitFor(By.text(Pattern.compile("Новые эпизоды|Продолжить просмотр|Подробнее|Все уголки видны")), "главная", 60_000)
+    waitFor(By.text(Pattern.compile("Новые эпизоды|Продолжить просмотр|Подробнее|Все уголки видны|Оставить")), "главная", 60_000)
     current = Section.Home
     // главная уже собрана, но поверх ещё заставка, и кнопки она не пропускает (на эмуляторе — дольше
     // 10 с): жмём ←, пока не раскроется меню, и возвращаемся на «Смотреть»
     val until = System.currentTimeMillis() + 40_000
-    while (!device.hasObject(railOpen) && System.currentTimeMillis() < until) {
+    val corners = By.text("Все уголки видны")
+    val season = By.text("Оставить")
+    while ((device.hasObject(season) || !device.hasObject(railOpen)) && System.currentTimeMillis() < until) {
         // вопрос о краях экрана — когда заставка ушла: фокус на «Все уголки видны»
         // часы перевели вперёд — приложение проверило обновление и показывает окно
-        if (device.hasObject(By.text("Все уголки видны"))) ok() else if (device.hasObject(By.text("Позже"))) back() else left()
+        when {
+            // следом за ним всегда второй вопрос: ← в промежутке раскрыло бы меню под его окном
+            device.hasObject(corners) -> { ok(); device.wait(Until.hasObject(season), 5_000) }
+            device.hasObject(season) -> ok()
+            device.hasObject(By.text("Позже")) -> back()
+            else -> left()
+        }
     }
     check(device.hasObject(railOpen)) { "главная не отвечает на кнопки: заставка не закончилась за 40 с" }
     right()

@@ -99,12 +99,17 @@ class RootViewModel @Inject constructor(
     /** Первый запуск: «Видны все четыре красных уголка?». */
     val askOverscan: StateFlow<Boolean> = _askOverscan.asStateFlow()
 
+    private val _askSeason = MutableStateFlow(false)
+    /** Первый запуск или первый после обновления до 1.0: «Оставить сезонное оформление?». */
+    val askSeason: StateFlow<Boolean> = _askSeason.asStateFlow()
+
     init {
         viewModelScope.launch {
             val asked = prefs.overscanAsked()
             // размер текста известен до первого кадра — экран не «прыгает» после заставки
             _ui.value = prefs.ui.first()
             _askOverscan.value = !asked
+            _askSeason.value = !prefs.seasonAsked()
             loaded.value = true
             prefs.ui.collect { _ui.value = it }
         }
@@ -114,6 +119,11 @@ class RootViewModel @Inject constructor(
     fun answerOverscan() {
         _askOverscan.value = false
         viewModelScope.launch { prefs.setOverscanAsked() }
+    }
+
+    fun answerSeason(keep: Boolean) {
+        _askSeason.value = false
+        viewModelScope.launch { prefs.answerSeason(keep) }
     }
 
     fun preview(v: Overscan) { prefs.overscanPreview.value = v }

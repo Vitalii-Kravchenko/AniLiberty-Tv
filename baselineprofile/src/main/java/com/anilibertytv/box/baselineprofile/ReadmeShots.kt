@@ -107,6 +107,9 @@ class ReadmeShots : ReportsDiskBase() {
         take("first-run", "Первый запуск: края экрана") {
             start(); need(By.text("Все уголки видны"), "вопрос о краях", 60_000); SystemClock.sleep(6_000); "есть"
         }
+        take("season-question", "Первый запуск: сезонное оформление") {
+            tap(ok, 1_500); need(By.text("Оставить сезонное оформление?"), "вопрос об оформлении", 20_000); SystemClock.sleep(3_000); "есть"
+        }
         home()
         take("login", "Вход по коду") {
             scope.open(Section.Login); need(By.text("Ждём подтверждения на сайте…"), "код"); SystemClock.sleep(1_500); shot("login")

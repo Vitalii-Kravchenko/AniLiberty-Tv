@@ -30,6 +30,7 @@ import com.anilibertytv.box.feature.splash.SplashOverlay
 import com.anilibertytv.box.navigation.AppScaffold
 import com.anilibertytv.box.navigation.RailItem
 import com.anilibertytv.box.feature.login.LoginCodeContent
+import com.anilibertytv.box.feature.seasonal.SeasonQuestionContent
 import com.anilibertytv.box.feature.seasonal.SeasonStage
 import com.anilibertytv.box.feature.update.UpdatePermissionScreen
 import com.anilibertytv.shared.account.OtpState
@@ -96,6 +97,16 @@ class SeasonShotsTest {
             }
         }
         shot("permission-$s", s) { SeasonStage(look, Modifier.fillMaxSize()) { UpdatePermissionScreen("1.0.0", {}, {}) } }
+    }
+
+    /** «Оставить сезонное оформление?» поверх главной: видно и окно, и само оформление. */
+    @Test fun question() {
+        for ((name, season, scale) in listOf(Triple("winter", Season.Winter, 1f), Triple("summer", Season.Summer, 1f), Triple("newyear-fs130", Season.NewYear, 1.3f))) {
+            shot("question-$name", season, fontScale = scale) {
+                AppScaffold(RailItem.Home, {}, season = look) { HomeContent(UiState.Content(Samples.home), Samples.continueItems, loginHint = false, onRetry = {}) }
+                SeasonQuestionContent({}, {})
+            }
+        }
     }
 
     /** «Анимации»: в «Упрощённых» летит меньше, в «Выключенных» — ничего, рисунки на местах. */
