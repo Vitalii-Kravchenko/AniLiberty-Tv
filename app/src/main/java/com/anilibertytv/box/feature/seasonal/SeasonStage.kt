@@ -152,6 +152,16 @@ class SeasonHost(weak: Boolean = false, internal val frozenAt: Double? = null) {
         null
     }
 
+    private var started = false
+
+    /** Первый кадр приложения — раньше любых рисунков: на старте процессор нужен ему. */
+    internal suspend fun afterStart() {
+        if (started) return
+        repeat(2) { withFrameNanos { } }
+        delay(AFTER_START_MS)
+        started = true
+    }
+
     internal suspend fun load(k: Key): SeasonImages? = cached(k) ?: withContext(worker) { make(k) }
 
     private data class EdgeKey(val season: Season, val width: Int, val variant: Int)
@@ -281,7 +291,10 @@ private fun BoxScope.SeasonLayers(
 private fun rememberImages(host: SeasonHost, key: SeasonHost.Key): SeasonImages? {
     if (host.frozenAt != null) return remember(key) { host.make(key) }
     var shown by remember { mutableStateOf(host.cached(key)) }
-    LaunchedEffect(key) { host.load(key)?.let { shown = it } }
+    LaunchedEffect(key) {
+        host.afterStart()
+        host.load(key)?.let { shown = it }
+    }
     return shown
 }
 
@@ -488,6 +501,8 @@ private const val RAIL_SOLID = 400f
 private const val RAIL_END = 1120f
 private const val GAP = 4f
 private const val MAX_LIFT = 40f
+/** Через столько после первого кадра начинаем готовить рисунки. */
+private const val AFTER_START_MS = 150L
 private const val SHOW_MS = 500
 private const val LIFT_MS = 350
 private const val HAT_MS = 200
