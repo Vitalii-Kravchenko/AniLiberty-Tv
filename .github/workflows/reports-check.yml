@@ -70,12 +70,11 @@ jobs:
           - { name: "Эмулятор: упрощённые", class: ReportsGpu, profile: tv_720p, scale: "1.0", look: reduced }
           - { name: "Эмулятор: полные", class: ReportsGpu, profile: tv_720p, scale: "1.0", look: full }
           # то же на прошлых версиях приложения: с какого изменения началось
-          - { name: "Эмулятор: 889eea0", class: ReportsGpuBisect, profile: tv_720p, scale: "1.0", look: asis, app: 889eea0 }
-          - { name: "Эмулятор: dee1d67", class: ReportsGpuBisect, profile: tv_720p, scale: "1.0", look: asis, app: dee1d67 }
-          - { name: "Эмулятор: fd56455", class: ReportsGpuBisect, profile: tv_720p, scale: "1.0", look: asis, app: fd56455 }
-          - { name: "Эмулятор: d32f38c", class: ReportsGpuBisect, profile: tv_720p, scale: "1.0", look: asis, app: d32f38c }
-          - { name: "Эмулятор: 0be24da", class: ReportsGpuBisect, profile: tv_720p, scale: "1.0", look: asis, app: 0be24da }
-          - { name: "Эмулятор: сейчас", class: ReportsGpuBisect, profile: tv_720p, scale: "1.0", look: asis }
+          - { name: "Эмулятор: 4af9627", class: ReportsGpuBisect, profile: tv_720p, scale: "1.0", look: asis, app: 4af9627 }
+          - { name: "Эмулятор: 63aacca", class: ReportsGpuBisect, profile: tv_720p, scale: "1.0", look: asis, app: 63aacca }
+          - { name: "Эмулятор: 6f91b8f", class: ReportsGpuBisect, profile: tv_720p, scale: "1.0", look: asis, app: 6f91b8f }
+          - { name: "Эмулятор: сейчас, 720p", class: ReportsGpuBisect, profile: tv_720p, scale: "1.0", look: asis }
+          - { name: "Эмулятор: сейчас, 1080p", class: ReportsGpuBisect, profile: tv_1080p, scale: "1.0", look: asis }
           - { name: "Память", class: ReportsMemory, profile: tv_1080p, scale: "1.0" }
           - { name: "Случайный пульт 1080p", class: ReportsWalk, profile: tv_1080p, scale: "1.0" }
           - { name: "Случайный пульт 720p", class: ReportsWalk, profile: tv_720p, scale: "1.0" }
@@ -116,7 +115,7 @@ jobs:
       - name: Прошлая версия приложения, проверки — нынешние
         if: env.RUN == 'true' && matrix.app
         run: |
-          git fetch -q --depth 100 origin reports-wip
+          git fetch -q --depth 400 origin reports-wip
           git rm -rq app shared && git checkout ${{ matrix.app }} -- app shared
 
       - name: Сборка заранее (пока эмулятор не запущен)

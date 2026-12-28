@@ -20,9 +20,7 @@ import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.focus.FocusEventModifierNode
 import androidx.compose.ui.focus.FocusState
 import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.BlendMode
-import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.CompositingStrategy
 import androidx.compose.ui.graphics.drawscope.translate
@@ -41,11 +39,13 @@ import androidx.compose.ui.text.drawText
 import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Constraints
+import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
 import androidx.tv.material3.LocalContentColor
 import androidx.tv.material3.Text
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.delay
+import kotlin.math.ceil
 
 /** Сколько карточка стоит в фокусе, прежде чем длинное название побежит: при листании ничего не мелькает. */
 private const val RUN_DELAY_MS = 900L
@@ -146,9 +146,8 @@ private fun Run(title: String, cut: BooleanArray, running: MutableState<Boolean>
             }
             .graphicsLayer { compositingStrategy = CompositingStrategy.Offscreen }
             .drawWithCache {
-                val soft = Size(fade, size.height)
-                val left = Brush.horizontalGradient(*SoftEdge, startX = 0f, endX = fade)
-                val right = Brush.horizontalGradient(*SoftEdge, startX = fade, endX = 0f)
+                // целые пиксели: у края картинки не должно быть полупрозрачной полоски
+                val soft = IntSize(ceil(fade).toInt(), ceil(size.height).toInt())
                 val path = text.size.width + fade * GAP
                 onDrawBehind {
                     val x = Edge.toPx() - offset.floatValue
@@ -156,18 +155,17 @@ private fun Run(title: String, cut: BooleanArray, running: MutableState<Boolean>
                     if (x + path < size.width) drawText(text, ink, Offset(x + path, 0f))
                     // слева край мягкий, только пока там есть уехавшие буквы: стоящее начало видно чётко
                     val gone = minOf(offset.floatValue, path - offset.floatValue, fade).coerceAtLeast(0f)
-                    translate(left = gone - fade) { drawRect(left, size = soft, blendMode = BlendMode.DstIn) }
-                    translate(left = size.width - fade) { drawRect(right, size = soft, blendMode = BlendMode.DstIn) }
+                    translate(left = gone - fade) { drawImage(SoftLeft, dstSize = soft, blendMode = BlendMode.DstIn) }
+                    translate(left = size.width - fade) { drawImage(SoftRight, dstSize = soft, blendMode = BlendMode.DstIn) }
                 }
             },
     )
 }
 
 /** Плавный переход без заметной границы: в начале и в конце прозрачность меняется медленнее (smoothstep). */
-private val SoftEdge = Array(9) { i ->
-    val t = i / 8f
-    t to Color.Black.copy(alpha = t * t * (3 - 2 * t))
-}
+private val SoftLeft by lazy { softRamp(SOFT_PX) { t -> t * t * (3 - 2 * t) } }
+private val SoftRight by lazy { softRamp(SOFT_PX) { t -> (1 - t) * (1 - t) * (1 + 2 * t) } }
+private const val SOFT_PX = 64
 
 /**
  * Название карточки в фокусе — для ряда, где под постерами названий нет («Похожие» и части франшизы на
