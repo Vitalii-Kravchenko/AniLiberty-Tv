@@ -14,6 +14,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.MotionDurationScale
 import androidx.compose.ui.draw.drawWithCache
 import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.focus.FocusEventModifierNode
@@ -43,6 +44,7 @@ import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.dp
 import androidx.tv.material3.LocalContentColor
 import androidx.tv.material3.Text
+import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.delay
 
 /** Сколько карточка стоит в фокусе, прежде чем длинное название побежит: при листании ничего не мелькает. */
@@ -103,17 +105,20 @@ private fun Run(title: String, cut: BooleanArray, running: MutableState<Boolean>
     val fade = with(density) { style.fontSize.toPx() * FADE }
     LaunchedEffect(title) {
         running.value = false
-        delay(RUN_DELAY_MS)
+        // анимации замедлены в Android — строка вместе с ними; быстрее обычного не бежит: её читают
+        val slow = (currentCoroutineContext()[MotionDurationScale]?.scaleFactor ?: 1f).coerceAtLeast(1f)
+        fun time(ms: Number) = (ms.toFloat() * slow).toLong()
+        delay(time(RUN_DELAY_MS))
         if (!cut[0]) return@LaunchedEffect
         val measured = measurer.measure(title, style, maxLines = 1, softWrap = false)
         val path = measured.size.width + fade * GAP
-        val perMs = with(density) { (style.fontSize.value * SPEED).dp.toPx() } / 1000f
+        val perMs = with(density) { (style.fontSize.value * SPEED).dp.toPx() } / 1000f / slow
         offset.floatValue = 0f
         line = measured
         running.value = true
-        delay(START_MS.toLong())
+        delay(time(START_MS))
         repeat(runs) { i ->
-            if (i > 0) delay(PAUSE_MS.toLong())
+            if (i > 0) delay(time(PAUSE_MS))
             val from = withFrameNanos { it }
             do {
                 offset.floatValue = (withFrameNanos { it } - from) / 1_000_000f * perMs
@@ -122,7 +127,7 @@ private fun Run(title: String, cut: BooleanArray, running: MutableState<Boolean>
             offset.floatValue = 0f
         }
         // прошло [runs] раз — снова обычный вид: в две строки видно больше, чем в остановившейся одной
-        delay(500)
+        delay(time(500))
         running.value = false
     }
     DisposableEffect(Unit) { onDispose { running.value = false } }

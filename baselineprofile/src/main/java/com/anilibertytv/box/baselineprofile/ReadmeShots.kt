@@ -204,7 +204,8 @@ class ReadmeShots : ReportsDiskBase() {
         take("film-home", "Запись: главная и страница аниме") {
             home(); SystemClock.sleep(5_000)
             film("film-home") {
-                slow(down, pause = 5_000); slow(right, 2, 4_500); slow(down, pause = 4_000); slow(right, 3, 3_500)
+                // у первой карточки — длинное название: стоим, пока оно не побежит
+                slow(down, pause = 21_000); slow(right, 2, 4_500); slow(down, pause = 4_000); slow(right, 3, 3_500)
                 slow(ok, pause = 13_000); slow(down, 3, 3_000); slow(right, 3, 3_500)
             }
             "снято"
