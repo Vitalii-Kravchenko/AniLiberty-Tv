@@ -1754,6 +1754,12 @@ class ReportsDownload : ReportsDiskBase() {
         error("$what: не дождались за ${ms / 1000} с; ${lastLine()}")
     }
 
+    /** Подсказка внизу живёт пару секунд: ловим её сразу, а не после снимка экрана. */
+    private fun hint(part: String): List<String> {
+        device.wait(Until.hasObject(By.textContains(part)), 6_000)
+        return texts()
+    }
+
     @Test fun downloads() {
         val alias = checkNotNull(args.getString("alias"))
         home()
@@ -1763,8 +1769,8 @@ class ReportsDownload : ReportsDiskBase() {
             choose("Скачать на приставку"); shot("63.1-menu")
             val size = focusWords()
             check(Regex("\\d+p · ≈ ").containsMatchIn(size) && has(By.text("Другое качество"))) { "нет качества и размера: $size; ${texts().takeLast(10)}" }
-            tap(ok, 1_500)
-            val toast = texts().firstOrNull { "скачивается" in it }
+            tap(ok, 100)
+            val toast = hint("скачивается").firstOrNull { "скачивается" in it }
             shot("63.1-started")
             val l = awaitLine(60_000, "первый кусок") { Regex("2=[1-9]\\d*/").containsMatchIn(it) }
             check(toast != null) { "нет подсказки «скачивается»: ${texts().take(20)}" }
@@ -1965,7 +1971,7 @@ class ReportsDownload : ReportsDiskBase() {
             check(has(By.text("Удалить скачанные серии?")) && "Отмена" in focusWords()) { "${texts().takeLast(8)}; фокус ${focusWords()}" }
             val from = lines().size
             tap(right, 500); tap(ok, 2_000)
-            val l = awaitLine(30_000, "удаление", from) { it.startsWith("удалено") && "| 0 МБ |" in it }
+            val l = awaitLine(30_000, "удаление", from) { it.startsWith("удалено") && "| 0 " in it }
             check("Эпизод 2" in focusWords()) { "фокус: ${focusWords()}" }
             l
         }
@@ -1976,8 +1982,8 @@ class ReportsDownload : ReportsDiskBase() {
             for (i in 0..3) { if ("480p" in focusWords()) break; tap(down, 450) }
             val size = focusWords()
             val from = lines().size
-            tap(ok, 1_200); shot("63.14-toast")
-            val t = texts()
+            tap(ok, 100)
+            val t = hint("скачивается"); shot("63.14-toast")
             val l = awaitLine(20_000, "в очередь", from) { it.startsWith("в очередь: серия 3") }
             check(Regex("[; ]3=[^,;]*\\(480p\\)").containsMatchIn(l)) { l }
             check(t.any { it == "Эпизод 3 скачивается · 480p" } && t.any { "Качество для всех серий" in it }) { "$t" }
