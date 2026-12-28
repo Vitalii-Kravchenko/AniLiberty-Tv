@@ -113,6 +113,34 @@ class SeasonStageTest {
         }
     }
 
+    /** Пока приложение запускается, рисунки на местах, но ничего не летит; запустилось — полетело. */
+    @Test fun nothingFliesUntilLaunched() {
+        host.launched = false
+        show { }
+        for (s in Season.entries) {
+            host.launched = false; season = s
+            val still = picture()
+            assertEquals("$s: летит на заставке", 0, still.touched(300, 300, 1500, 500))
+            assertTrue("$s: внизу пусто", still.touched(0, 1000, 1920, 80) > 10_000)
+            host.launched = true
+            assertTrue("$s: не полетело", picture().touched(300, 300, 1500, 500) > 200)
+        }
+    }
+
+    /** Кадры до запуска не перерисовываются: иначе снег отнимал бы процессор у загрузки главной. */
+    @Test fun stillUntilLaunched() {
+        val live = SeasonHost().apply { launched = false; season = Season.Winter }
+        compose.setContent {
+            CompositionLocalProvider(LocalSeason provides live, LocalAnimationMode provides AnimationMode.Full) {
+                SeasonStage(look, Modifier.fillMaxSize().background(Color(0xFF0F0F0F))) { }
+            }
+        }
+        val until = System.currentTimeMillis() + 10_000
+        while (picture().touched(0, 1000, 1920, 80) < 10_000) { check(System.currentTimeMillis() < until) { "рисунков нет" }; Thread.sleep(100) }
+        picture()
+        assertArrayEquals(picture().part(0, 0, 1920, 1080), picture().part(0, 0, 1920, 1080))
+    }
+
     /** QR-код и клавиатура: точь-в-точь как без оформления, в любое время года. */
     @Test fun nothingOverQuietZone() {
         show { Box(Modifier.offset(200.dp, 150.dp).size(300.dp, 200.dp).quietZone().background(Color.White)) }

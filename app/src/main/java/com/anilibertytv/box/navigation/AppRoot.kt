@@ -243,6 +243,8 @@ fun AppRoot(
     // сезонное оформление (§16): что сейчас показывать — одно на всё приложение
     val ui by root.ui.collectAsStateWithLifecycle()
     val season = rememberSeasonHost(ui.seasonal, ui.season)
+    // летящее — когда приложение запустилось: заставка ушла и первый экран успел показаться
+    LaunchedEffect(splashing) { if (!splashing) { delay(SEASON_AFTER_MS); season.launched = true } }
 
     if (needsPermission) {
         // экран разрешения целиком вместо интерфейса: фокус не уйдёт в меню
@@ -687,6 +689,9 @@ internal fun NavController.leavePlayerTo(alias: String) {
 
 /** То же для поиска: его вкладка открывается поверх сохранённого стека, и плеер остался бы в нём. */
 internal fun NavController.closePlayer() { popBackStack<PlayerRoute>(inclusive = true) }
+
+/** Через столько после заставки начинает лететь снег: первым рядам главной ещё нужны картинки. */
+private const val SEASON_AFTER_MS = 1_000L
 
 /** Сколько ждём, пока новый экран сможет взять фокус после выбора вкладки: дольше — нет сети, решает зритель. */
 private const val FocusFallbackMs = 10_000L

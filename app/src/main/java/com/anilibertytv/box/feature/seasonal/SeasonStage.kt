@@ -161,6 +161,12 @@ class SeasonHost(weak: Boolean = false, internal val frozenAt: Double? = null) {
         SeasonPace(period = (1e9 / hz.coerceIn(24f, 240f)).toLong(), least = if (mode == AnimationMode.Full) 0L else HALF_NS)
     }
 
+    /**
+     * Приложение запустилось: заставка ушла, главная на экране. До этого ничего не летит и не качается — на старте
+     * процессор нужен загрузке, — а рисунки (ветки, сугробы, приветствие) уже на местах.
+     */
+    var launched: Boolean by mutableStateOf(true)
+
     private var started = false
 
     /** Первый кадр приложения — раньше любых рисунков: на старте процессор нужен ему. */
@@ -238,7 +244,7 @@ private class SeasonCards(private val host: SeasonHost) : CardDecor {
 @Composable
 fun rememberSeasonHost(on: Boolean, choice: SeasonChoice): SeasonHost {
     val context = LocalContext.current
-    val host = remember { SeasonHost(weak = DeviceProfile.of(context).weak) }
+    val host = remember { SeasonHost(weak = DeviceProfile.of(context).weak).apply { launched = false } }
     val clock = remember { BoxClock(context) }
     val lifecycle = LocalLifecycleOwner.current.lifecycle
     val date by produceState(today(clock), clock, lifecycle) {
@@ -333,8 +339,10 @@ private fun BoxScope.SeasonPicture(
     // движение: экран не виден или закрыт — ничего не считается и не рисуется
     val lifecycle = LocalLifecycleOwner.current.lifecycle
     val view = LocalView.current
-    LaunchedEffect(mode, covered, quiet, lifecycle) {
-        if (mode == AnimationMode.Off || covered || host.frozenAt != null) return@LaunchedEffect
+    val fly = remember(images) { Animatable(if (host.launched) 1f else 0f) }
+    LaunchedEffect(fly, host.launched) { if (host.launched) fly.animateTo(1f, tween(FLY_MS)) }
+    LaunchedEffect(mode, covered, quiet, lifecycle, host.launched) {
+        if (mode == AnimationMode.Off || covered || !host.launched || host.frozenAt != null) return@LaunchedEffect
         // «Упрощённые»: через кадр — глазу хватает, приставке вдвое легче
         val pace = host.pace(mode, view.display?.refreshRate ?: 60f)
         lifecycle.repeatOnLifecycle(Lifecycle.State.RESUMED) {
@@ -386,7 +394,7 @@ private fun BoxScope.SeasonPicture(
     if (air.count > 0) Spacer(
         Modifier.matchParentSize().graphicsLayer().drawBehind {
             val t = time.doubleValue
-            val a = shown.value * alpha()
+            val a = shown.value * fly.value * alpha()
             if (a <= 0f) return@drawBehind
             field.open = railOpen()
             drawIntoCanvas {
@@ -524,6 +532,7 @@ private const val MAX_LIFT = 40f
 /** Через столько после первого кадра начинаем готовить рисунки. */
 private const val AFTER_START_MS = 150L
 private const val SHOW_MS = 500
+private const val FLY_MS = 900
 private const val LIFT_MS = 350
 private const val HAT_MS = 200
 private const val HALF_NS = 32_000_000L
