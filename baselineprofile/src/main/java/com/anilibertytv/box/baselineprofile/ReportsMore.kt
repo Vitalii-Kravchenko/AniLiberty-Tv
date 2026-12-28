@@ -690,42 +690,54 @@ class ReportsNetwork : ReportsDiskBase() {
  */
 @RunWith(AndroidJUnit4::class)
 class ReportsSkip : ReportsVideo() {
-    /** Сверху, снизу и над полоской — ни одной чужой строки: кнопка, полоска и сразу кадр. */
-    private fun underLine(id: String, words: String): String {
+    /**
+     * Сверху, снизу и над полоской — ни одной чужой строки: кнопка, полоска и сразу кадр. Черта у края кнопки шла бы
+     * по всей её ширине, поэтому строку у края сравниваем со следующей за ней по середине отличий (медиане): линии
+     * рисунка в самом аниме медиану не сдвигают.
+     */
+    private fun edges(id: String, words: String, needLine: Boolean): String {
         val box = checkNotNull(device.findObject(By.textContains(words))) { "кнопки нет" }.visibleBounds
         val px = checkNotNull(InstrumentationRegistry.getInstrumentation().uiAutomation.takeScreenshot()) { "нет снимка" }.copy(Bitmap.Config.ARGB_8888, false)
-        shot(id)
         val d = box.height() / 26f
         fun rgb(x: Int, y: Int) = px.getPixel(x, y).let { Triple(it shr 16 and 255, it shr 8 and 255, it and 255) }
         fun line(c: Triple<Int, Int, Int>) = c.first > 225 && c.second in 30..80 && c.third in 30..80
-        // полоска заполняется слева: берём столбцы у значка
-        val out = (0..3).mapNotNull { n ->
-            val x = (box.left - (44 - n * 6) * d).toInt()
-            val last = (box.bottom..minOf(px.height - 6, box.bottom + (30 * d).toInt())).lastOrNull { line(rgb(x, it)) } ?: return@mapNotNull null
-            fun far(a: Triple<Int, Int, Int>, b: Triple<Int, Int, Int>) = maxOf(kotlin.math.abs(a.first - b.first), kotlin.math.abs(a.second - b.second), kotlin.math.abs(a.third - b.third))
-            val plate = rgb(x, box.top)
-            var top = box.top; while (top > 4 && far(rgb(x, top - 1), plate) <= 2) top--
-            val seam = (box.top..last).first { line(rgb(x, it)) }
-            check(far(rgb(x, seam - 1), plate) <= 2) { "x=$x: над полоской чужая строка ${rgb(x, seam - 1)}, кнопка $plate" }
-            // соседние строки кадра почти одинаковы: черта у края кнопки отличалась бы от следующей за ней
-            check(far(rgb(x, top - 1), rgb(x, top - 2)) < 48) { "x=$x: над кнопкой черта ${(1..4).map { rgb(x, top - it) }}" }
-            check(far(rgb(x, last + 1), rgb(x, last + 2)) < 48) { "x=$x: под кнопкой черта ${(1..4).map { rgb(x, last + it) }}" }
-            "x=$x: над кнопкой ${(1..3).map { rgb(x, top - it) }}, кнопка с $top $plate, над полоской ${rgb(x, seam - 1)}, полоска до $last ${rgb(x, last)}, ниже " + (1..4).joinToString { "${rgb(x, last + it)}" }
-        }
-        check(out.isNotEmpty()) { "полоски нет" }
-        return out.joinToString(" | ")
+        fun far(a: Triple<Int, Int, Int>, b: Triple<Int, Int, Int>) = maxOf(kotlin.math.abs(a.first - b.first), kotlin.math.abs(a.second - b.second), kotlin.math.abs(a.third - b.third))
+        // от значка до конца слов: скруглённых углов здесь нет
+        val xs = ((box.left - 44 * d).toInt()..box.right).toList()
+        val x = xs.first()
+        val plate = rgb(x, box.top)
+        fun isPlate(c: Triple<Int, Int, Int>) = far(c, plate) <= 2
+        check(isPlate(Triple(255, 255, 255)) || isPlate(Triple(32, 32, 32))) { "кнопка ещё меняет цвет: $plate" }
+        var top = box.top; while (top > 4 && isPlate(rgb(x, top - 1))) top--
+        var end = box.bottom; while (end < px.height - 6 && isPlate(rgb(x, end + 1))) end++
+        val seam = end
+        val red = line(rgb(x, end + 1)); if (red) while (end < px.height - 6 && line(rgb(x, end + 1))) end++
+        if (needLine) check(red) { "полоски нет, под кнопкой ${(1..4).map { rgb(x, end + it) }}" }
+        fun median(a: Int, b: Int) = xs.map { far(rgb(it, a), rgb(it, b)) }.sorted()[xs.size / 2]
+        val above = median(top - 1, top - 2); val below = median(end + 1, end + 2)
+        val text = "${if (plate.first > 128) "белая" else "чёрная"}, строки $top–$end, ${if (red) "полоска с ${seam + 1}" else "без полоски"}; " +
+            "отличие строки у края: сверху $above, снизу $below; над кнопкой ${(1..3).map { rgb(x, top - it) }}, под ней ${(1..3).map { rgb(x, end + it) }}"
+        if (above > 16 || below > 16) { shot("$id-bad"); error("ЧЕРТА: $text") }
+        shot(id)
+        return text
     }
 
     private fun both(id: String, words: String): String {
         need(By.textContains(words), "кнопка", 60_000)
         // полоска идёт вместе с видео: пока оно грузится, до столбцов у значка она не доходит
         val until = SystemClock.elapsedRealtime() + 20_000
+        val tries = mutableListOf<String>()
         var white: String? = null
         while (white == null) {
-            white = runCatching { underLine("$id-white", words) }.getOrElse { if (SystemClock.elapsedRealtime() > until) throw it else null }
+            white = runCatching { edges("$id-white", words, needLine = true) }.getOrElse {
+                tries += it.message.orEmpty()
+                check("ЧЕРТА" !in it.message.orEmpty() && SystemClock.elapsedRealtime() < until) { tries.distinct().joinToString(" / ") }
+                null
+            }
         }
         tap(down, 900)
-        return "БЕЛАЯ $white || ЧЁРНАЯ ${underLine("$id-black", words)}"
+        // отсчёт мог кончиться, пока открывалось меню: тогда кнопка в нём без полоски, края проверяем те же
+        return "$white || ${edges("$id-black", words, needLine = false)}" + if (tries.isEmpty()) "" else " || раньше: ${tries.distinct().joinToString(" / ")}"
     }
 
     @Test fun underTheLine() {
