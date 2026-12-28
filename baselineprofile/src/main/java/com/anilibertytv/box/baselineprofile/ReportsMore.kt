@@ -1691,7 +1691,6 @@ class ReportsKept : ReportsThumbBase() {
             val until = SystemClock.elapsedRealtime() + 5 * 60_000L
             while (downloads().none { it.startsWith("готово: серия 4") }) { check(SystemClock.elapsedRealtime() < until) { "не сохранилась: ${downloads().lastOrNull()}" }; SystemClock.sleep(1_000) }
             check(toast != null) { "нет подсказки" }
-            check(have(last(), alias, "4") < 0) { "осталась и там: ${last()}" }
             hold(ok, 900); need(By.text("Удалить с приставки"), "удаление вручную", 10_000); shot("75.3-menu"); tap(back, 1_000)
             "$toast; ${downloads().last { it.startsWith("готово") }}"
         }
@@ -1702,6 +1701,8 @@ class ReportsKept : ReportsThumbBase() {
             for (i in 0..14) { if ("Эпизод 4" in focusWords()) break; tap(if (i < 8) right else left, 500) }
             tap(ok, 3_000)
             val at = awaitProgress(-3, 60_000)
+            // «Серии заранее» пишут в журнал, только когда серию включают: сразу после «Сохранить» там старая строка
+            check("серия 4" in last() && have(last(), alias, "4") < 0) { "осталась и в «Сериях заранее»: ${last()}" }
             val before = thumbLines().size
             val s = series(listOf(right to 20, right to 35, left to 28, right to 12, left to 8))
             shot("75.4-player")
