@@ -60,6 +60,9 @@ private var current = Section.Home
 /** Раздел открылся не через [open]: перезапуск, «Назад» на главную. */
 internal fun opened(section: Section) { current = section }
 
+/** Отметка в журнале эмулятора: по ней видно, где сценарий встал (release-check.sh). */
+internal fun step(what: String) { android.util.Log.i("ReleaseCheck", what) }
+
 /** Подписи пунктов видны, только когда фокус в меню и оно раскрыто. */
 private val railOpen = By.text(Section.Schedule.label)
 
@@ -69,6 +72,7 @@ private val railOpen = By.text(Section.Schedule.label)
  * и после нажатия ещё отдаёт прежний пункт.
  */
 internal fun MacrobenchmarkScope.open(section: Section) {
+    step("раздел «${section.label}»")
     repeat(12) { if (!device.hasObject(railOpen)) left() }
     check(device.wait(Until.hasObject(railOpen), 3_000) == true) { "боковое меню не открылось перед «${section.label}»" }
     val steps = section.ordinal - current.ordinal
@@ -85,8 +89,10 @@ internal fun MacrobenchmarkScope.open(section: Section) {
  * вопрос о краях экрана («Все уголки видны») и о сезонном оформлении («Оставить»).
  */
 internal fun MacrobenchmarkScope.startToHome(launch: () -> Unit = { startActivityAndWait() }) {
+    step("запуск")
     pressHome()
     launch()
+    step("запустилось")
     waitFor(By.text(Pattern.compile("Новые эпизоды|Продолжить просмотр|Подробнее|Все уголки видны|Оставить")), "главная", 60_000)
     current = Section.Home
     // главная уже собрана, но поверх ещё заставка, и кнопки она не пропускает (на эмуляторе — дольше
@@ -106,6 +112,7 @@ internal fun MacrobenchmarkScope.startToHome(launch: () -> Unit = { startActivit
         }
     }
     check(device.hasObject(railOpen)) { "главная не отвечает на кнопки: заставка не закончилась за 40 с" }
+    step("главная отвечает на кнопки")
     right()
     // меню закрывается не сразу: пока его подписи на экране, open() решил бы, что оно уже открыто
     check(device.wait(Until.gone(railOpen), 5_000) == true) { "боковое меню не закрылось по →" }

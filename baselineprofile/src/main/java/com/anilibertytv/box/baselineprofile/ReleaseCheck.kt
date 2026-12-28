@@ -54,6 +54,7 @@ class ReleaseCheck {
     ) {
         startToHome()
         browseHome(rows = 6)
+        step("сценарий пройден, дальше — разбор замера")
         assertTrue("приложение закрылось посреди сценария", device.hasObject(By.pkg(PACKAGE)))
     } }
 
@@ -68,6 +69,7 @@ class ReleaseCheck {
     ) {
         startToHome()
         browseScreens()
+        step("сценарий пройден, дальше — разбор замера")
         assertTrue("приложение закрылось посреди сценария", device.hasObject(By.pkg(PACKAGE)))
     } }
 }
