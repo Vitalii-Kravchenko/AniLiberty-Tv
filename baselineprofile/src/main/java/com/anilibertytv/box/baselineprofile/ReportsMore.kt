@@ -1710,7 +1710,8 @@ class ReportsKept : ReportsThumbBase() {
         item("75.3", "«Сохранить» — без интернета") {
             offline()
             toRow("Сохранить на приставке", 8); tap(ok, 100)
-            val toast = hint("останется на приставке").firstOrNull { "останется на приставке" in it }; shot("75.3-toast")
+            device.wait(Until.hasObject(By.textContains("останется на приставке")), 6_000)
+            val toast = texts().firstOrNull { "останется на приставке" in it }; shot("75.3-toast")
             val until = SystemClock.elapsedRealtime() + 5 * 60_000L
             while (downloads().none { it.startsWith("готово: серия 4") }) { check(SystemClock.elapsedRealtime() < until) { "не сохранилась: ${downloads().lastOrNull()}" }; SystemClock.sleep(1_000) }
             check(toast != null) { "нет подсказки" }
