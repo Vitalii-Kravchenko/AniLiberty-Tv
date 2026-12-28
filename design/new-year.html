@@ -1,0 +1,62 @@
+<!doctype html>
+<!-- Макет новогодней темы (PLAN §16), вариант «В». Рисует украшения поверх снимков приложения 1920×1080.
+     Снимки (имена — в SC) в git не хранятся: положите их рядом с файлом.
+     Вызов: await ready; draw(экран, набор, режим, секунды), например draw('home','d','full',3).
+     Наборы: a — снег, сугроб, шапочка; b — ещё снег на карточках; c — ещё гирлянда от меню; d — гирлянда во всю ширину.
+     Режимы: full, lite, off (настройка «Анимации»), none — без темы. -->
+<meta charset=utf-8><style>
+@font-face{font-family:Mont;src:url(../app/src/main/res/font/montserrat.ttf);font-weight:100 900}@font-face{font-family:Inter;src:url(../app/src/main/res/font/inter.ttf);font-weight:100 900}
+body{margin:0;background:#000}canvas{display:block}</style><canvas id=c width=1920 height=1080></canvas><script>
+const c=document.getElementById('c'),g=c.getContext('2d');
+const rnd=s=>{let a=s;return()=>{a|=0;a=a+0x6D2B79F5|0;let t=Math.imul(a^a>>>15,1|a);t=t+Math.imul(t^t>>>7,61|t)^t;return((t^t>>>14)>>>0)/4294967296}};
+const imgs={};const load=n=>new Promise(r=>{const i=new Image();i.onload=()=>{imgs[n]=i;r()};i.src=n});
+const row=(y,n=6,w=264,step=304,h=400)=>[...Array(n)].map((_,i)=>[240+step*i,y,w,h,20]);
+const SC={
+ open:{img:'home-1080p.png',over:'rail-open.png',text:[[0,0,680,1080],[230,80,1290,380],[230,660,800,60]],cards:row(756),block:[[236,485,296,82,16],[551,486,310,80,16]],drift:40,hat:[68,978,40],rail:1,garland:1},
+ home:{text:[[230,80,1290,380],[230,660,800,60],[230,590,240,20]],img:'home-1080p.png',cards:row(756),drift:40,hat:[68,978,40],rail:1,garland:1,block:[[236,485,296,82,16],[551,486,310,80,16]]},
+ cont:{text:[[230,80,1290,460],[230,790,1570,40],[230,920,800,50],[0,180,110,680]],img:'home-continue-user.png',cards:[[234,569,373,208,22],[640,572,360,202,20],[1040,572,360,202,20],[1440,572,360,202,20],...row(1003)],drift:40,hat:[68,978,40],rail:1,garland:1},
+ rel:{text:[[640,80,1140,870],[230,950,330,60]],img:'release-1080p.png',cards:[[240,95,360,510,20],...[0,1,2,3,4].map(i=>[240+400*i,1038,360,202,20])],drift:40,hat:[68,978,40],rail:1,garland:1,block:[[652,493,296,86,16],[957,493,86,80,16],[1057,493,248,80,16],[1322,493,336,80,16],[1418,632,280,80,16],[652,93,606,60,16],[1266,93,84,60,16],[1366,93,82,60,16],[1464,93,116,60,16],[1630,93,146,60,16]]},
+ splash:{text:[[480,400,960,260],[740,750,440,60]],img:'s1-splash-1080p-1650.png',cards:[],drift:170,hello:1},
+ saver:{text:[[80,740,520,280],[80,60,260,80],[1560,60,280,130]],img:'saver.png',cards:[],drift:46,soft:1}};
+function flakes(mode){const r=rnd(7),o=[];
+ const add=(n,k,r0,r1,v,a)=>{for(let i=0;i<n;i++)o.push({k,x:r()*2000-40,y:r()*1180,r:r0+r()*(r1-r0),v:v*(.8+r()*.4),a:a*(.75+r()*.25),p:r()*6.28,w:.5+r()*.7,s:10+r()*22,q:(r()-.5)*.9})};
+ if(mode=='full'){add(80,0,1.4,2.6,42,.55);add(42,0,3,4.6,74,.75);add(16,1,10,17,104,.85)}
+ if(mode=='lite'){add(24,0,1.8,2.8,42,.55);add(14,0,3,4.4,60,.75)}
+ return o}
+function crystal(x,y,r,rot,a){g.save();g.translate(x,y);g.rotate(rot);g.strokeStyle=`rgba(235,245,255,${a})`;g.lineWidth=Math.max(1.4,r*.13);g.lineCap='round';g.beginPath();
+ for(let i=0;i<6;i++){g.rotate(Math.PI/3);g.moveTo(0,0);g.lineTo(0,-r);g.moveTo(0,-r*.55);g.lineTo(r*.27,-r*.82);g.moveTo(0,-r*.55);g.lineTo(-r*.27,-r*.82)}g.stroke();g.restore()}
+function snow(mode,t,sc){g.save();
+ g.globalCompositeOperation='lighten';
+ if(sc.cards.length){const p=new Path2D();p.rect(0,0,1920,1080);for(const[x,y,w,h,r]of [...sc.cards,...(sc.block||[])])p.roundRect(x,y,w,h,r);g.clip(p,'evenodd')}
+ for(const f of flakes(mode)){const full=mode=='full';let y=(f.y+f.v*t)%1180-50,x=f.x+(full?Math.sin(t*f.w+f.p)*f.s:0);
+  let a=f.a;if(sc.rail){ // над текстом слева — тише
+   if(x<144)a*=.55}
+  let z=0;for(const[X,Y,W,H]of sc.text||[]){const m=f.k?20:0,dx=Math.max(X-m-x,0,x-X-W-m),dy=Math.max(Y-m-y,0,y-Y-H-m);z=Math.max(z,1-Math.min(1,Math.hypot(dx,dy)/50))}a*=1-z*(f.k?1:.55);
+  if(f.k)crystal(x,y,f.r,f.p+t*f.q,a);else{const G=g.createRadialGradient(x,y,0,x,y,f.r*1.35);G.addColorStop(0,`rgba(255,255,255,${a})`);G.addColorStop(.6,`rgba(240,247,255,${a*.9})`);G.addColorStop(1,'rgba(230,240,255,0)');g.fillStyle=G;g.beginPath();g.arc(x,y,f.r*1.35,0,7);g.fill()}}
+ g.restore()}
+function cap(x,y,w,seed){const r=rnd(seed*97+13),n=Math.round(w/34),top=[],bot=[];
+ for(let i=0;i<=n;i++){const u=i/n,e=Math.min(1,Math.sin(Math.PI*u)*2.6);top.push([x+4+u*(w-8),y+3-(5+r()*9+5*Math.sin(u*3.1+seed))*e]);bot.push([x+4+u*(w-8),y+4+(2+r()*9)*e])}
+ const sm=(p,rev)=>{const q=rev?[...p].reverse():p;for(let i=0;i<q.length-1;i++){const m=[(q[i][0]+q[i+1][0])/2,(q[i][1]+q[i+1][1])/2];g.quadraticCurveTo(q[i][0],q[i][1],m[0],m[1])}const l=q[q.length-1];g.lineTo(l[0],l[1])};
+ g.save();g.shadowColor='rgba(0,0,0,.45)';g.shadowBlur=8;g.shadowOffsetY=3;g.beginPath();g.moveTo(top[0][0],top[0][1]);sm(top);sm(bot,1);g.closePath();
+ const G=g.createLinearGradient(0,y-16,0,y+14);G.addColorStop(0,'#fff');G.addColorStop(.55,'#f0f6fd');G.addColorStop(1,'#b9cfe6');g.fillStyle=G;g.fill();g.restore()}
+function drift(h,soft){const L=(base,amp,f,ph,c0,c1,al)=>{g.save();g.globalAlpha=al;g.beginPath();g.moveTo(0,1080);for(let x=0;x<=1920;x+=8)g.lineTo(x,1080-base-amp*(.6*Math.sin(x*f+ph)+.4*Math.sin(x*f*2.3+ph*2)));g.lineTo(1920,1080);g.closePath();const G=g.createLinearGradient(0,1080-base-amp,0,1080);G.addColorStop(0,c0);G.addColorStop(1,c1);g.fillStyle=G;g.fill();g.restore()};
+ L(h*.68,h*.30,.0042,1.1,'#8fa9c6','#5d7794',soft?.75:.9);L(h*.42,h*.24,.0058,4.0,'#eaf3fc','#9db8d3',soft?.85:.96)}
+const BC=['#FE3635','#FFC24B','#4BD08B','#5AB0FF','#F4F0FF'];
+function garland(t,mode,wide){const y0=-6,W=(1930-150)/7,L=[...(wide?[[-34,184,30,4]]:[]),...[...Array(7)].map((_,i)=>[150+i*W,W,64,6])];let k=wide?1:0;
+ g.save();g.strokeStyle='rgba(38,58,48,1)';g.lineWidth=4;g.beginPath();for(const[X,w,h]of L){g.moveTo(X,y0);g.quadraticCurveTo(X+w/2,y0+h,X+w,y0)}g.stroke();
+ for(const[X,w,h,n]of L)for(let j=0;j<n;j++){const u=(j+.5)/n,x=X+u*w,y=y0+h*2*u*(1-u),col=BC[k%5];
+  const b=mode=='full'?.62+.38*Math.sin(t*2.2+k*1.9):.85,ang=(u-.5)*-.5;k++;
+  g.save();g.translate(x,y);g.rotate(ang);g.fillStyle='#2b4337';g.fillRect(-4,0,8,8);
+  g.globalAlpha=b*.55;const G=g.createRadialGradient(0,17,2,0,17,30);G.addColorStop(0,col);G.addColorStop(1,'rgba(0,0,0,0)');g.fillStyle=G;g.beginPath();g.arc(0,17,30,0,7);g.fill();
+  g.globalAlpha=.45+.55*b;g.fillStyle=col;g.beginPath();g.moveTo(-6.5,8);g.bezierCurveTo(-10,17,-5,26,0,29);g.bezierCurveTo(5,26,10,17,6.5,8);g.closePath();g.fill();g.globalAlpha=.7*b;g.fillStyle='#fff';g.beginPath();g.ellipse(-2.5,15,1.8,4,0,0,7);g.fill();g.restore()}
+ g.restore()}
+function hat(cx,cy,r){g.save();g.translate(cx-r*.30,cy-r*.80);g.rotate(-.30);const s=r/40;g.scale(s,s);g.shadowColor='rgba(0,0,0,.5)';g.shadowBlur=6;g.shadowOffsetY=2;
+ let G=g.createLinearGradient(-26,-30,28,6);G.addColorStop(0,'#ff5a55');G.addColorStop(1,'#c81d20');g.fillStyle=G;g.beginPath();g.moveTo(-27,2);g.bezierCurveTo(-24,-24,-8,-44,14,-41);g.bezierCurveTo(30,-39,39,-28,42,-14);g.bezierCurveTo(33,-24,25,-25,21,-22);g.bezierCurveTo(26,-14,28,-6,28,2);g.closePath();g.fill();
+ g.strokeStyle='rgba(120,8,12,.45)';g.lineWidth=2;g.shadowBlur=0;g.shadowOffsetY=0;g.beginPath();g.moveTo(21,-22);g.bezierCurveTo(12,-22,6,-18,3,-12);g.stroke();
+ G=g.createLinearGradient(0,-6,0,12);G.addColorStop(0,'#fff');G.addColorStop(1,'#cbdcec');g.fillStyle=G;g.beginPath();g.roundRect(-33,-5,67,16,8);g.fill();for(let i=0;i<7;i++){g.beginPath();g.arc(-27+i*9.2,-3+(i%2)*2,5.5,0,7);g.fill()}
+ g.beginPath();g.arc(42,-10,9,0,7);g.fill();g.restore()}
+window.draw=(name,set,mode,t)=>{const sc=SC[name];g.clearRect(0,0,1920,1080);g.drawImage(imgs[sc.img],0,0,1920,1080);if(mode=='none')return;
+ if(sc.hello){g.save();g.textAlign='center';g.font='600 46px Mont';g.fillStyle='#F6D9A0';g.fillText('С Новым годом!',960,800);g.restore()}
+ snow(mode,t,sc);if(set!='a')sc.cards.forEach((k,i)=>cap(k[0],k[1],k[2],i+3));if(set=='c'&&sc.garland)garland(t,mode,0);if(sc.over)g.drawImage(imgs[sc.over],0,0);if(sc.drift)drift(sc.drift,sc.soft);if(sc.hat)hat(...sc.hat);if(set=='d'&&sc.garland)garland(t,mode,1)}
+window.ready=Promise.all([...new Set(Object.values(SC).flatMap(s=>s.over?[s.img,s.over]:[s.img]))].map(load)).then(()=>Promise.all([document.fonts.load('600 46px Mont','С'),document.fonts.load('600 30px Inter','С')]));
+</script>
