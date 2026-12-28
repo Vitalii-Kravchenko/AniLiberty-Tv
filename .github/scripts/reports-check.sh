@@ -87,7 +87,7 @@ sudo sysctl -q -w kernel.core_pattern=/tmp/core.%p fs.suid_dumpable=1
 sudo prlimit --pid "$qemu" --core=unlimited && echo 0x1 | sudo tee "/proc/$qemu/coredump_filter" > /dev/null
 exe=$(readlink "/proc/$qemu/exe")
 # каждый пункт — в журнал сразу: если эмулятор пропадёт, видно, что успело пройти и на чём он упал
-adb logcat -v raw -s REPORTS:I &
+adb logcat -v time -s REPORTS:I &
 # сценарий встал — останавливаем его раньше, чем кончится время задания: снимки и журнал ещё успеют сохраниться
 timeout 4200 ./gradlew :baselineprofile:connectedBenchmarkReleaseAndroidTest -Paniliberty.x86=true \
   $A.class=com.anilibertytv.box.baselineprofile.$class $A.reports=1 $A.fontScale=$scale \
@@ -103,8 +103,8 @@ lost() {
   sleep 20; sudo ls -l /tmp/ | grep core; sudo find /tmp "$HOME/.android" -name "*.dmp" -size +0 2> /dev/null
   core=$(sudo find /tmp -maxdepth 1 -name 'core.*' | head -1)
   [ -n "$core" ] || return
-  sudo apt-get install -y gdb > /dev/null 2>&1
-  sudo gdb -q -batch "$exe" "$core" -ex 'set pagination off' -ex bt -ex 'x/3i $pc' -ex 'info registers' 2>&1 | grep -vE "^\[New|warning|^Reading" | cut -c1-260 | head -90
+  { sudo apt-get update -q; sudo apt-get install -y gdb; } > apt.txt 2>&1 || tail -3 apt.txt
+  sudo gdb -q -batch "$exe" "$core" -ex 'set pagination off' -ex bt -ex 'x/6i $pc-12' -ex 'info symbol $pc' -ex 'info registers' 2>&1 | grep -vE "^\[New|warning|^Reading" | cut -c1-260 | head -90
 }
 timeout 60 adb wait-for-device || { lost;  echo "::error::эмулятор пропал посреди проверки — это не приложение, перезапустите"; exit 1; }
 host "speed 0" > /dev/null 2>&1

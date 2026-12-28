@@ -116,7 +116,9 @@ class ReportsGpu : SeasonLooks() {
             "full" -> Look("полные", "Зима", "Полные")
             else -> error("какое оформление: $name")
         }
-        home(); apply(look)
+        log("начали: оформление — как при первом запуске")
+        home(); log("главная открылась, сейчас выберем «${look.name}»")
+        apply(look); log("выбрали «${look.name}»")
         val from = SystemClock.elapsedRealtime(); var round = 0
         while (SystemClock.elapsedRealtime() - from < 14 * 60_000) {
             stop(); home(); SystemClock.sleep(2_500)
