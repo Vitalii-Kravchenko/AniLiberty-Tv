@@ -64,6 +64,8 @@ enum class DownloadPhase {
     /** Ждёт своей очереди. */
     Queued,
     Loading,
+    /** Серия уже была на диске («Серии заранее») — перекладывается к скачанному, интернет не нужен. */
+    Saving,
     /** Нет интернета или сервер не отвечает: продолжит сама. */
     Network,
     /** Свободное место дошло до запаса системы: продолжит, когда его освободят. */
@@ -148,6 +150,10 @@ class EpisodeDownloader @Inject constructor(
 
     // ── «Скачать» ──
 
+    /** Качество, в котором серию уже скачали «Серии заранее»; null — не скачана или скачана вручную. */
+    fun ready(ep: EpisodeDto): Quality? =
+        if (store.find(ep.id) != null) null else prefetched.readyHeight(ep.id)?.let { h -> Quality.available(ep).firstOrNull { it.height == h } }
+
     /** Во всех качествах серии: сколько она займёт и в каком скачается сама. */
     suspend fun choices(ep: EpisodeDto, releaseId: Int = 0): List<DownloadChoice> = withContext(Dispatchers.IO) {
         val usual = quality(ep)
@@ -161,6 +167,8 @@ class EpisodeDownloader @Inject constructor(
     suspend fun ask(ep: EpisodeDto, limitAgreed: Boolean = false, meteredAgreed: Boolean = false, chosen: Quality? = null, releaseId: Int = 0): DownloadAsk = withContext(Dispatchers.IO) {
         if (store.find(ep.id) != null) return@withContext DownloadAsk.Nothing
         val q = quality(ep, chosen) ?: return@withContext DownloadAsk.Nothing
+        // уже на диске: ни места, ни трафика не прибавится
+        if (ready(ep) == q) return@withContext DownloadAsk.Go
         val space = prefetched.space(q.height)
         val need = need(ep, q, releaseId)
         val queued = store.load().flatMap { it.episodes }.filterNot { it.complete }.sumOf { (it.estimate - store.bytes(it.folder)).coerceAtLeast(0) }
@@ -176,10 +184,10 @@ class EpisodeDownloader @Inject constructor(
 
     /**
      * Выбранное для этой серии, потом «Качество загрузки» из настроек. «Как в плеере» — то, в котором серию
-     * включит плеер; скачанная «Сериями заранее» — в её качестве. Такого у серии нет — ближайшее.
+     * включит плеер. Уже скачана «Сериями заранее» — в её качестве: второй раз не качаем. Такого у серии нет — ближайшее.
      */
     private suspend fun quality(ep: EpisodeDto, chosen: Quality? = null): Quality? =
-        (chosen ?: prefs.downloadQuality())?.let { Quality.pick(ep, it) } ?: PlaybackQuality.pick(ep, prefs.playerNow().quality, prefetched.completeHeight(ep.id)) { PlaybackQuality.auto(context) }
+        (chosen ?: ready(ep) ?: prefs.downloadQuality())?.let { Quality.pick(ep, it) } ?: PlaybackQuality.pick(ep, prefs.playerNow().quality, prefetched.completeHeight(ep.id)) { PlaybackQuality.auto(context) }
 
     /**
      * Сколько весит серия. У аниме уже есть скачанные в этом качестве — по ним: у разных аниме серии
@@ -201,6 +209,7 @@ class EpisodeDownloader @Inject constructor(
         val q = quality(ep, chosen) ?: return@withContext null
         val url = q.url(ep) ?: return@withContext null
         val size = DownloadSpace.need(prefetched.space(q.height).perEpisode, ep.duration)
+        if (ready(ep) == q) kept += ep.id
         store.update { list ->
             if (list.any { x -> x.episodes.any { it.id == ep.id } }) return@update list
             val base = list.firstOrNull { it.id == r.id } ?: DownloadedRelease(r.id, r.alias, r.name.main, r.poster?.best())
@@ -333,7 +342,7 @@ class EpisodeDownloader @Inject constructor(
                     }
                 }
                 _idle.value = false
-                set(e, DownloadPhase.Loading)
+                set(e, if (prefetched.holds(seg.key())) DownloadPhase.Saving else DownloadPhase.Loading)
                 written += download(seg) ?: continue
                 failures = 0
                 store.edit(e.id) { it.copy(segments = segments.size, done = segments.count { s -> store.holds(s.key()) }) }
@@ -443,12 +452,14 @@ class EpisodeDownloader @Inject constructor(
         if (minutes in 20..28) prefetched.recordSize(e.height, size)
         savePictures(r.id)
         now.value = null
-        _finished.value = Finished(r.name, e.number, _finished.value.count + 1)
+        if (!kept.remove(e.id)) _finished.value = Finished(r.name, e.number, _finished.value.count + 1)
         store.trace("готово: серия ${e.number}")
     }
 
     /** Последняя скачанная серия — для подсказки внизу экрана. */
     data class Finished(val name: String = "", val number: String = "", val count: Int = 0)
+    /** Оставлены из «Серий заранее»: «скачан» о них не говорим — ничего не скачивалось. */
+    private val kept: MutableSet<String> = java.util.Collections.synchronizedSet(HashSet())
     private val _finished = MutableStateFlow(Finished())
     val finished: StateFlow<Finished> = _finished.asStateFlow()
 

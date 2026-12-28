@@ -533,16 +533,18 @@ fun AppRoot(
             shown = downloadNoteOn && !fullScreen,
             title = when (note) {
                 is DownloadNote.Started -> stringResource(R.string.download_started, note.number, note.quality.label)
+                is DownloadNote.Kept -> stringResource(R.string.download_kept, note.number)
                 is DownloadNote.Finished -> stringResource(R.string.download_finished, note.number)
                 null -> ""
             },
             text = when (note) {
                 is DownloadNote.Finished -> note.name
+                is DownloadNote.Kept -> stringResource(R.string.download_kept_text)
                 is DownloadNote.Started -> stringResource(if (note.own) R.string.download_started_own else R.string.download_started_text)
                 null -> ""
             },
-            icon = if (note is DownloadNote.Finished) AppIcons.Check else AppIcons.Download,
-            tint = if (note is DownloadNote.Finished) AppColors.Success else AppColors.Info,
+            icon = if (note is DownloadNote.Started) AppIcons.Download else AppIcons.Check,
+            tint = if (note is DownloadNote.Started) AppColors.Info else AppColors.Success,
             onDone = { downloadNoteOn = false },
             modifier = Modifier.align(Alignment.BottomEnd),
         )

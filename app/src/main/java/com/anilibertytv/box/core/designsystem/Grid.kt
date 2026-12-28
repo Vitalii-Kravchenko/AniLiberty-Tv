@@ -83,6 +83,7 @@ fun GridPoster(
     onFocused: () -> Unit = {},
     metaAccent: Boolean = false,
     metaShort: String? = null,
+    metaTiny: String? = null,
     /** Вторая строка под [meta], от длинного к короткому: «вчера в 00:11» → «вчера». */
     metaSub: List<String> = emptyList(),
     releaseId: Int = 0,
@@ -124,9 +125,9 @@ fun GridPoster(
         Spacer(Modifier.height(10.dp))
         if (!meta.isNullOrEmpty()) {
             // [metaAccent] — новость (в расписании «7 эпизод» вышел), brand-soft и жирнее
-            // [metaShort] — короче, если полная подпись не влезает («Ждём 11-й из 24» → «Ждём 11-й»)
+            // [metaShort] — короче, если полная подпись не влезает («Ждём 11-й из 24» → «Ждём 11-й»), [metaTiny] — ещё короче
             FitText(
-                listOfNotNull(meta, metaShort),
+                listOfNotNull(meta, metaShort, metaTiny),
                 style = if (metaAccent) AppType.Caption.copy(fontWeight = androidx.compose.ui.text.font.FontWeight.SemiBold) else AppType.Caption,
                 color = if (metaAccent) AppColors.BrandSoft else AppColors.Faint,
             )

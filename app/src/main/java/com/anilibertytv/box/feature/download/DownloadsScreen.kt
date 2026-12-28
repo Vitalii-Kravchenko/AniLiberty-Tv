@@ -210,7 +210,7 @@ fun DownloadsContent(
         val gap = 20.dp
         val cols = if (large) 3 else 4
         val cardW = min((maxWidth - side - AppDimens.SafeH - gap * (cols - 1)) / cols, 300.dp)
-        EdgeScroll(top = 64.dp, bottom = 76.dp) {
+        EdgeScroll(top = 64.dp, bottom = 48.dp, grid = grid) {
             LazyVerticalGrid(
                 columns = GridCells.Fixed(cols),
                 state = grid,

@@ -191,6 +191,7 @@ class PlayerViewModel @Inject constructor(
     private val disk: DiskCache,
     private val motion: AppMotion,
     internal val frames: FrameCounter,
+    private val maker: PreviewMaker,
 ) : ViewModel() {
     private val route = savedState.toRoute<PlayerRoute>()
 
@@ -1125,13 +1126,14 @@ class PlayerViewModel @Inject constructor(
         val now = previews
         // та же серия, просто плеер создан заново (свернули и вернулись): готовые кадры остаются
         if (now != null && (ep == null || previewsOf != ep.id)) { now.close(); previews = null }
+        if (ep != null) maker.attach(PreviewMaker.Host(this, ep.id, _ui.value.release?.id, ::othersMayLoad))
         if (url == null) return
         if (!playing) { previews?.pause(); return }
         previewsOf = ep.id
-        (previews ?: newPreviews(url, fromDisk = onDisk != null).also { previews = it }).start()
+        (previews ?: newPreviews(ep.id, url, fromDisk = onDisk != null).also { previews = it }).start()
     }
 
-    private fun newPreviews(url: String, fromDisk: Boolean): SeekPreviews {
+    private fun newPreviews(id: String, url: String, fromDisk: Boolean): SeekPreviews {
         val video = episodeStore.playerSource(dataSource)
         val playlist = { episodeStore.playlistSource(dataSource.createDataSource()) }
         return SeekPreviews(
@@ -1153,7 +1155,14 @@ class PlayerViewModel @Inject constructor(
             show = { _preview.value = it?.asImageBitmap() },
             log = { log.i("player", it) },
             trace = { if (BuildConfig.EMULATOR) android.util.Log.i("AppLog", it) },
+            saved = { maker.load(id) }, save = { frames, whole -> maker.save(id, frames, whole) },
         )
+    }
+
+    /** Другим сериям на диске ([PreviewMaker]) можно готовить миниатюры: своих ждать не надо и серии это не мешает. */
+    private fun othersMayLoad(): Boolean {
+        val own = previews ?: return false
+        return own.done && _tick.value.targetMs == null && previewsMayLoad(fromDisk = true)
     }
 
     /** Готовить миниатюры заранее можно, только когда серии ничего не угрожает: есть запас, и она не вставала. */
@@ -1167,6 +1176,7 @@ class PlayerViewModel @Inject constructor(
     }
 
     override fun onCleared() {
+        maker.detach(this)
         previews?.close()
         previews = null
         saveNow()

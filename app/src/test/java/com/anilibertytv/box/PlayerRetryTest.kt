@@ -27,6 +27,7 @@ import com.anilibertytv.box.core.database.ProgressDatabase
 import com.anilibertytv.box.core.datastore.UiPrefs
 import com.anilibertytv.box.core.diag.AppLog
 import com.anilibertytv.box.feature.player.PlayerViewModel
+import com.anilibertytv.box.feature.player.PreviewMaker
 import com.anilibertytv.shared.account.AccountApi
 import com.anilibertytv.shared.api.AniLibertyApi
 import com.anilibertytv.shared.api.createHttpClient
@@ -117,6 +118,7 @@ class PlayerRetryTest {
         return PlayerViewModel(
             handle, context, api, progress, prefs, ads, SyncRepository(context, progress, db.pending(), account, api, session), broken, log,
             EpisodePrefetcher(context, episodes, broken, log), episodes, disk, AppMotion(context, prefs), FrameCounter(),
+            PreviewMaker(context, episodes, prefs, AppMotion(context, prefs), broken, log),
         )
     }
 

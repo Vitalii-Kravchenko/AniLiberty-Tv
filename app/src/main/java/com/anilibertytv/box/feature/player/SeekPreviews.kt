@@ -51,13 +51,26 @@ class SeekPreviews(
     private val trace: (String) -> Unit = {},
     private val codec: CoroutineDispatcher = Dispatchers.Default,
     private val now: () -> Long = SystemClock::elapsedRealtime,
+    /** Кадры, сохранённые с прошлого раза: место → JPEG (серия на диске). */
+    private val saved: suspend () -> Map<Long, ByteArray> = { emptyMap() },
+    /** Сохранить новые; второе — готовы все. false — серии на диске нет, спросить позже ещё раз. */
+    private val save: (Map<Long, ByteArray>, Boolean) -> Boolean = { _, _ -> false },
 ) {
     private var segments: List<HlsSegment> = emptyList()
     private var stride = 1
     private val ready = HashMap<Int, ByteArray>()
+    private val unsaved = LinkedHashSet<Int>()
+    private var wholeSaved = false
     private val opened = LruCache<Int, Bitmap>(OPENED)
     private val fails = HashMap<Int, Int>()
     private var failedInRow = 0
+
+    /** Заранее доставать больше нечего. */
+    var done = false
+        private set
+    /** Сколько раз подряд бросали: кадры не достаются. */
+    var gaveUp = 0
+        private set
 
     private var job: Job? = null
     private var grabber: FrameGrabber? = null
@@ -83,6 +96,7 @@ class SeekPreviews(
     fun pause() {
         job?.cancel()
         job = null
+        keep(whole = false)
         release()
         opened.evictAll()
         aim(null)
@@ -94,6 +108,17 @@ class SeekPreviews(
         tell()
         ready.clear()
     }
+
+    private fun keep(whole: Boolean) {
+        if (unsaved.isEmpty() && (!whole || wholeSaved)) return
+        if (save(unsaved.associate { middle(segments[it]) to ready.getValue(it) }, whole)) {
+            unsaved.clear()
+            if (whole) wholeSaved = true
+        }
+    }
+
+    /** Место, где берём кадр: не ровно начало — длительности в плейлисте округлены, и попали бы в предыдущий сегмент. */
+    private fun middle(s: HlsSegment) = s.startMs + s.durationMs / 4
 
     /** Отметка перемотки; null — отпустили. */
     fun aim(target: Long?) {
@@ -133,6 +158,8 @@ class SeekPreviews(
                 segments = try { load() } catch (e: CancellationException) { throw e } catch (_: Exception) { emptyList() }
                 if (segments.isEmpty()) { idle(RETRY_MS); continue }
                 stride = SeekPreviewPlan.stride(segments)
+                saved().forEach { (ms, jpeg) -> ready.putIfAbsent(SeekPreviewPlan.at(segments, ms), jpeg) }
+                if (aim != null) present()
             }
             if (target != null) {
                 // кнопку ещё держат: достанем то место, где остановятся
@@ -141,7 +168,12 @@ class SeekPreviews(
             }
             val next = if (target != null) wanted(target) else ahead()
             if (next == null) {
-                if (target == null && failedInRow == 0) { release(); tell() }
+                if (target == null && failedInRow == 0) {
+                    done = true
+                    release()
+                    tell()
+                    keep(whole = true)
+                }
                 idle(IDLE_MS)
                 continue
             }
@@ -151,6 +183,7 @@ class SeekPreviews(
                 release()
                 fails.clear()
                 failedInRow = 0
+                gaveUp++
                 if (ready.isEmpty()) segments = emptyList()
                 idle(RETRY_MS)
             } else if (aim == null) idle(if (took > SLOW_MS) took * 3 else took.coerceAtLeast(REST_MS))
@@ -177,8 +210,7 @@ class SeekPreviews(
         val from = now()
         val g = grabber ?: open().also { grabber = it }
         val before = g.bytes
-        // не ровно начало: длительности в плейлисте округлены, и попали бы в предыдущий сегмент
-        val got = g.frame(s.startMs + s.durationMs / 4)
+        val got = g.frame(middle(s))
         bytes += g.bytes - before
         val packed = got?.takeIf { abs(it.timeMs - s.startMs) <= s.durationMs / 2 + 500 }?.let { withContext(codec) { pack(it.bitmap) } }
         val took = now() - from
@@ -189,7 +221,9 @@ class SeekPreviews(
             return took
         }
         failedInRow = 0
+        gaveUp = 0
         ready[i] = packed
+        unsaved += i
         if (aim != null) present()
         return took
     }

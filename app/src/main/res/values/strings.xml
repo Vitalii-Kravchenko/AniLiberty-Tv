@@ -477,6 +477,8 @@
     <string name="schedule_waiting_open">Ждём %1$d-й</string>
     <string name="schedule_released">%1$d эпизод</string>
     <string name="schedule_complete">Сезон вышел целиком</string>
+    <string name="schedule_complete_short">Сезон вышел</string>
+    <string name="schedule_complete_tiny">Весь сезон</string>
     <string name="schedule_mine">Только мои</string>
     <string name="schedule_empty_mine">В этот день ничего из избранного, «Смотрю» и «Запланировано»</string>
     <string name="schedule_empty">В этот день новых серий нет</string>
@@ -1002,6 +1004,12 @@
     <!-- Загрузка серий вручную (§5.6) -->
     <string name="download_title">Загружено</string>
     <string name="download_action">Скачать на приставку</string>
+    <string name="download_keep">Сохранить на приставке</string>
+    <string name="download_keep_text">Уже загружена · %1$s</string>
+    <string name="download_keep_note">Серия загрузилась сама, пока вы смотрели, и потом удалится автоматически. Сохраните её — она останется на приставке, пока вы не удалите её сами.</string>
+    <string name="download_saving">Сохраняется</string>
+    <string name="download_kept">Эпизод %1$s останется на приставке</string>
+    <string name="download_kept_text">Удалить можно в «Моё» → «Загружено»</string>
     <string name="download_other">Другое качество</string>
     <string name="download_other_text">Выбрать только для этой серии</string>
     <string name="download_quality_title">Эпизод %1$s — качество загрузки</string>

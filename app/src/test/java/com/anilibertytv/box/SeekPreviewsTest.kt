@@ -91,6 +91,10 @@ class SeekPreviewsTest {
         val shown = mutableListOf<Int?>()
         val log = mutableListOf<String>()
 
+        /** Что лежит на диске; null — серии там нет. */
+        var disk: MutableMap<Long, ByteArray>? = null
+        var whole = false
+
         private inner class Fake : FrameGrabber {
             override var bytes = 0L
             override suspend fun frame(positionMs: Long): Grabbed? {
@@ -108,6 +112,7 @@ class SeekPreviewsTest {
             "u", scope.backgroundScope, load = { check(online); segments }, open = { opens++; Fake() },
             position = { at }, quiet = { quiet }, show = { shown += it?.let { b -> b.width - 1 } }, log = { log += it },
             codec = StandardTestDispatcher(scope.testScheduler), now = { scope.testScheduler.currentTime },
+            saved = { disk.orEmpty() }, save = { f, all -> disk?.let { it += f; if (all) whole = true; true } ?: false },
         )
 
         fun pass(ms: Long) { scope.advanceTimeBy(ms); scope.runCurrent() }
@@ -125,6 +130,33 @@ class SeekPreviewsTest {
         assertEquals(158, p.asked.size)
         p.previews.aim(null)
         assertNull(p.last())
+    }
+
+    @Test fun `серия на диске — кадры сохраняются, и второй раз их не достаём`() = runTest {
+        val p = Player(this).apply { disk = mutableMapOf() }
+        p.previews.start(); p.pass(20_000)
+        assertFalse(p.previews.done)
+        p.previews.pause()
+        val part = p.disk!!.size
+        assertTrue("$part", part > 5 && !p.whole)
+        p.previews.start(); p.pass(300_000)
+        assertTrue(p.previews.done && p.whole)
+        assertEquals(158, p.disk!!.size)
+        // без интернета и без единого нового кадра
+        val again = Player(this).apply { disk = p.disk; quiet = false }
+        again.previews.start(); again.previews.aim(1_030_000); again.pass(1)
+        assertEquals(103, again.last())
+        again.previews.aim(null); again.quiet = true; again.pass(5_000)
+        assertTrue(again.asked.toString(), again.asked.isEmpty())
+        assertTrue(again.previews.done)
+    }
+
+    @Test fun `серия попала на диск, пока её смотрели, — сохраняются и прежние кадры`() = runTest {
+        val p = Player(this)
+        p.previews.start(); p.pass(20_000); p.previews.pause()
+        p.disk = mutableMapOf()
+        p.previews.start(); p.pass(300_000)
+        assertEquals(158, p.disk!!.size)
     }
 
     @Test fun `ещё готовятся — сразу ближайший, потом точный`() = runTest {

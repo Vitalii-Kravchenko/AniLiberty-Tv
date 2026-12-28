@@ -133,6 +133,27 @@ class ScheduleScreenTest {
     @Config(qualifiers = "ru-w960dp-h540dp-land-television-tvdpi")
     @Test fun offline720pFont130() = offlineShot("schedule-offline-720p-font130", 1.3f)
 
+    /** Сезон вышел: подпись помещается целиком, а не «Сезон выше…». */
+    private fun complete(name: String, fontScale: Float) {
+        val done = week.mapValues { (_, list) -> list.map { it.copy(nextEpisodeNumber = null, publishedEpisode = null, fullSeasonReleased = true) } }
+        show(UiState.Content(done), fontScale)
+        captureScreen("build/outputs/roborazzi/$name.png")
+        val all = compose.onAllNodes(hasText("Сезон вышел", substring = true) or hasText("Весь сезон")).fetchSemanticsNodes()
+        assertTrue("подписей нет", all.isNotEmpty())
+        all.forEach { n ->
+            val out = mutableListOf<androidx.compose.ui.text.TextLayoutResult>()
+            n.config[androidx.compose.ui.semantics.SemanticsActions.GetTextLayoutResult].action!!(out)
+            assertTrue("обрезана: ${out[0].layoutInput.text} при ${n.size}", !out[0].isLineEllipsized(0) && !out[0].hasVisualOverflow)
+        }
+    }
+
+    @Test fun completeSeason() = complete("schedule-complete", 1f)
+    @Test fun completeSeasonFont115() = complete("schedule-complete-font115", 1.15f)
+    @Test fun completeSeasonFont130() = complete("schedule-complete-font130", 1.3f)
+
+    @Config(qualifiers = "ru-w960dp-h540dp-land-television-tvdpi")
+    @Test fun completeSeason720pFont130() = complete("schedule-complete-720p-font130", 1.3f)
+
     @Test fun focusOnTabSwitchesDay() {
         show()
         focusTab("Среда")

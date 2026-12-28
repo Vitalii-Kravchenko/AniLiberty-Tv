@@ -35,6 +35,7 @@ import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -79,6 +80,8 @@ interface Downloads {
     /** В каких качествах её можно скачать и сколько она займёт. */
     suspend fun choices(r: ReleaseDto, ep: EpisodeDto): List<DownloadChoice> = emptyList()
     fun remove(episodeIds: List<String>) {}
+    /** Уже скачана «Сериями заранее» — в этом качестве. */
+    fun ready(ep: EpisodeDto): Quality? = null
 }
 
 /** null — загрузки нет (снимки экранов в проверках): пункты меню и значки не показываются. */
@@ -111,6 +114,7 @@ fun downloadText(d: EpisodeDownload, quality: Boolean = false): String {
         when (d.phase) {
             DownloadPhase.Queued -> R.string.download_queued
             DownloadPhase.Loading -> R.string.download_loading
+            DownloadPhase.Saving -> R.string.download_saving
             DownloadPhase.Network -> R.string.download_no_network
             DownloadPhase.Space -> R.string.download_no_space
             DownloadPhase.Metered -> R.string.download_metered
@@ -127,13 +131,25 @@ fun downloadHint(r: ReleaseDto): String? =
     if (LocalDownloads.current == null || r.isBlockedByGeo || r.isBlockedByCopyrights || r.episodes.none { it.hasHls }) null
     else stringResource(R.string.download_hint)
 
-/** Пункты меню серии: «Скачать» и «Другое качество», «Отменить загрузку» или «Удалить с приставки». */
+/**
+ * Пункты меню серии: «Скачать» и «Другое качество», «Отменить загрузку» или «Удалить с приставки». Серия уже
+ * загружена («Серии заранее») — «Сохранить на приставке»: качать нечего, она лишь перестаёт удаляться сама.
+ */
 @Composable
 fun DownloadMenuRows(release: ReleaseDto, episode: EpisodeDto, onClose: () -> Unit, modifier: Modifier = Modifier) {
     val downloads = LocalDownloads.current ?: return
     val d = downloadOf(episode.id)
     if (d == null) {
         if (!episode.hasHls || release.isBlockedByGeo || release.isBlockedByCopyrights) return
+        val ready = remember(downloads, episode.id) { downloads.ready(episode) }
+        if (ready != null) {
+            MenuRow(
+                AppIcons.Download, stringResource(R.string.download_keep), { onClose(); downloads.download(release, episode, ready) },
+                modifier, text = stringResource(R.string.download_keep_text, ready.label),
+            )
+            Note(stringResource(R.string.download_keep_note), Modifier.padding(start = 15.dp, end = 14.dp, top = 2.dp, bottom = 12.dp), gap = 17.dp)
+            return
+        }
         val choices by produceState<List<DownloadChoice>?>(null, downloads, episode.id) { value = downloads.choices(release, episode) }
         // место под подпись — сразу: пункты под «Скачать» не сдвигаются, когда размер посчитан
         val usual = choices?.firstOrNull { it.usual }?.let { choiceText(it) } ?: if (choices == null) " " else null
@@ -169,6 +185,16 @@ fun DownloadMenuRows(release: ReleaseDto, episode: EpisodeDto, onClose: () -> Un
     }
 }
 
+/** Пояснение со значком «i». */
+@Composable
+private fun Note(text: String, modifier: Modifier, gap: Dp = 12.dp) {
+    Row(modifier) {
+        Icon(AppIcons.Info, contentDescription = null, tint = AppColors.Info, modifier = Modifier.padding(top = 1.dp).size(20.dp))
+        Spacer(Modifier.width(gap))
+        Text(text, style = AppType.Body, color = AppColors.Muted)
+    }
+}
+
 /** «1080p · ≈ 0,9 ГБ». */
 @Composable
 private fun choiceText(c: DownloadChoice): String = stringResource(R.string.download_quality_size, c.quality.label, StorageMath.format(c.bytes))
@@ -191,11 +217,7 @@ internal fun DownloadQualitySheet(episode: EpisodeDto, choices: List<DownloadCho
             }
         }
         Spacer(Modifier.height(16.dp))
-        Row(Modifier.padding(horizontal = 16.dp)) {
-            Icon(AppIcons.Info, contentDescription = null, tint = AppColors.Info, modifier = Modifier.padding(top = 1.dp).size(20.dp))
-            Spacer(Modifier.width(12.dp))
-            Text(stringResource(R.string.download_quality_note), style = AppType.Body, color = AppColors.Muted)
-        }
+        Note(stringResource(R.string.download_quality_note), Modifier.padding(horizontal = 16.dp))
         LaunchedEffect(Unit) { focus.requestFocusAfterFrame() }
     }
 }
@@ -228,6 +250,8 @@ sealed interface DownloadDialog {
 sealed interface DownloadNote {
     /** [own] — качество выбрали только для этой серии. */
     data class Started(val number: String, val quality: Quality, val own: Boolean) : DownloadNote
+    /** Уже загруженную серию оставили: качать нечего. */
+    data class Kept(val number: String) : DownloadNote
     data class Finished(val name: String, val number: String) : DownloadNote
 }
 
@@ -266,8 +290,10 @@ class DownloadsViewModel @Inject constructor(private val downloader: EpisodeDown
                 DownloadAsk.Go -> {
                     asked = null
                     val usual = downloader.choices(a.ep).firstOrNull { it.usual }?.quality
+                    val ready = downloader.ready(a.ep)
                     val q = downloader.enqueue(a.r, a.ep, a.metered, a.quality)
-                    if (q != null) _notes.tryEmit(DownloadNote.Started(a.ep.number, q, own = a.quality != null && q != usual))
+                    if (q != null && q == ready) _notes.tryEmit(DownloadNote.Kept(a.ep.number))
+                    else if (q != null) _notes.tryEmit(DownloadNote.Started(a.ep.number, q, own = a.quality != null && q != usual))
                 }
                 DownloadAsk.Nothing -> asked = null
                 is DownloadAsk.NoSpace -> _dialog.value = DownloadDialog.NoSpace(answer.need, answer.free)
@@ -291,6 +317,7 @@ class DownloadsViewModel @Inject constructor(private val downloader: EpisodeDown
     }
 
     override fun remove(episodeIds: List<String>) = downloader.remove(episodeIds)
+    override fun ready(ep: EpisodeDto): Quality? = downloader.ready(ep)
 }
 
 /** Окна о месте и лимитной сети поверх любого экрана, в том числе плеера. */

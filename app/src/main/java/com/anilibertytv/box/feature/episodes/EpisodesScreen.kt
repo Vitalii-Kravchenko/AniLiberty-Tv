@@ -324,8 +324,7 @@ fun EpisodesContent(
         val cols = if (large) 3 else 4
         val inner = maxWidth - side - AppDimens.SafeH
         val cardW = min((inner - gap * (cols - 1)) / cols, 300.dp)
-        // запас снизу — под название серии под кадром
-        EdgeScroll(top = 12.dp, bottom = 76.dp) {
+        EdgeScroll(top = 12.dp, bottom = 48.dp, grid = grid) {
             LazyVerticalGrid(
                 columns = GridCells.Fixed(cols),
                 state = grid,

@@ -68,6 +68,9 @@ class DownloadStore @Inject constructor(@ApplicationContext context: Context) :
     private val indexFile = File(home, "index.json")
     private val lock = Any()
 
+    /** Миниатюры перемотки — и для скачанного вручную, и для «Серий заранее»: серия переходит от одних к другим. */
+    val thumbs = ThumbStore(File(home, "thumbs")).also { it.owner { load().flatMap { r -> r.episodes.map { e -> e.id } } } }
+
     private val _releases = MutableStateFlow<List<DownloadedRelease>>(emptyList())
     val releases: StateFlow<List<DownloadedRelease>> = _releases.asStateFlow()
     private var loaded = false
@@ -136,6 +139,7 @@ class DownloadStore @Inject constructor(@ApplicationContext context: Context) :
         val folder = find(episodeId)?.folder
         update { list -> list.map { r -> r.copy(episodes = r.episodes.filterNot { it.id == episodeId }) }.filterNot { it.episodes.isEmpty() } }
         if (folder != null) removeFolder(folder)
+        thumbs.sweep()
         dropPages()
     }
 
@@ -207,7 +211,7 @@ class DownloadStore @Inject constructor(@ApplicationContext context: Context) :
         if (tmp.renameTo(file)) synchronized(lock) { images = images() + (file.name to file) }
     }
 
-    fun imageBytes(): Long = pictures.walkTopDown().filter { it.isFile }.sumOf { it.length() }
+    fun imageBytes(): Long = pictures.walkTopDown().filter { it.isFile }.sumOf { it.length() } + thumbs.bytes(load().flatMap { r -> r.episodes.map { it.id } })
 
     private fun name(url: String): String {
         val path = url.substringAfter("://").substringAfter('/').substringBefore('?')

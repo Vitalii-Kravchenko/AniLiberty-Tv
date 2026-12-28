@@ -82,7 +82,8 @@ class DownloadsTest {
     private val r = Samples.release
     private fun state(percent: Int, phase: DownloadPhase) = EpisodeDownload(r.id, percent, phase, 720)
 
-    private inner class Fake(map: Map<String, EpisodeDownload> = emptyMap()) : Downloads {
+    private inner class Fake(map: Map<String, EpisodeDownload> = emptyMap(), val onDisk: Quality? = null) : Downloads {
+        override fun ready(ep: EpisodeDto) = onDisk
         override val states = MutableStateFlow(map)
         val calls = mutableListOf<String>()
         override fun download(r: ReleaseDto, ep: EpisodeDto, quality: Quality?) { calls += "download:${ep.number}" + quality?.let { ":${it.label}" }.orEmpty() }
@@ -145,6 +146,30 @@ class DownloadsTest {
         assertTrue(exists("«Настройки» → «Память и кэш» → «Качество загрузки»"))
         key(Key.DirectionDown); key(Key.DirectionCenter)
         assertEquals(listOf("download:4:720p"), f.calls)
+    }
+
+    /** Серия уже загрузилась сама: качать нечего — её можно только оставить, и сказано, зачем. */
+    private fun loadedByItself(fontScale: Float, suffix: String) {
+        val f = Fake(onDisk = Quality.P1080)
+        menu(f, r.episodes[3].copy(hls1080 = "a", hls720 = "b"), "download-menu-keep$suffix", fontScale)
+        assertTrue(exists("Уже загружена · 1080p") && exists("потом удалится автоматически"))
+        assertTrue(!exists("Скачать на приставку") && !exists("Другое качество"))
+        val note = compose.onNode(hasText("пока вы не удалите её сами", substring = true)).fetchSemanticsNode().boundsInRoot
+        assertTrue("$note", note.width > 0 && note.height > 0)
+        focus(hasText("Сохранить на приставке"))
+        key(Key.DirectionCenter)
+        assertEquals(listOf("download:4:1080p"), f.calls)
+    }
+
+    @Test fun keepLoadedEpisode() = loadedByItself(1f, "")
+
+    @Config(qualifiers = "ru-w960dp-h540dp-land-television-tvdpi")
+    @Test fun keepLoadedEpisode720pFont130() = loadedByItself(1.3f, "-720p-font130")
+
+    @Test fun keepLoadedEpisodeInPlayer() {
+        show(Fake(onDisk = Quality.P1080)) { com.anilibertytv.box.feature.download.PlayerEpisodeMenu(r, r.episodes[3], onPlay = {}, onClose = {}) }
+        shot("download-menu-keep-player")
+        assertTrue(exists("Сохранить на приставке"))
     }
 
     @Test fun otherQualityForOneEpisode() = otherQuality(1f, "")

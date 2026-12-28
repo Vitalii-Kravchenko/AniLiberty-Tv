@@ -72,6 +72,9 @@ open class SegmentCache(protected val context: Context, protected val dir: File)
         }.getOrNull()
     }
 
+    /** Адрес сохранённого плейлиста серии по её папке. */
+    protected fun playlistKey(folder: String): String? = cache.keys.firstOrNull { it.startsWith(folder) && !isVideo(it) }
+
     // ── байты на диске ──
 
     private fun isVideo(key: String) = !key.endsWith(".m3u8")

@@ -1232,27 +1232,23 @@ class ReportsRates : ReportsVideo() {
     }
 }
 
-/**
- * Кадры при перемотке: через сколько после последнего нажатия над полосой появляется кадр. Время пишет само
- * приложение (сборка для эмулятора): «thumb: место near|exact мс» — ближайший готовый кадр и точный.
- */
-@RunWith(AndroidJUnit4::class)
-class ReportsThumbs : ReportsVideo() {
-    private data class Shown(val near: Long?, val exact: Long?)
+/** Перемотка и время, через которое над полосой появляется кадр. */
+abstract class ReportsThumbBase : ReportsDiskBase() {
+    protected data class Shown(val near: Long?, val exact: Long?)
 
     /** Отметку — на [presses] шагов, дождаться точного кадра и отпустить. */
-    private fun scrub(side: Int, presses: Int): Shown {
+    protected fun scrub(side: Int, presses: Int): Shown {
         // управление гаснет через 5 с: показываем заново, чтобы ↑ попал на полосу, а не в скрытый плеер
         hidden(); showControls(); tap(up, 500)
-        val before = lines().size
+        val before = thumbLines().size
         repeat(presses) { tap(side, 120) }
         val until = SystemClock.elapsedRealtime() + 25_000
-        var got = lines().drop(before)
+        var got = thumbLines().drop(before)
         while (SystemClock.elapsedRealtime() < until) {
             SystemClock.sleep(700)
-            got = lines().drop(before)
+            got = thumbLines().drop(before)
             // точный кадр последнего места, а не того, что проскочили
-            if (got.isNotEmpty() && got.last().second == "exact") { SystemClock.sleep(1_200); val now = lines().drop(before); if (now.size == got.size) break; got = now }
+            if (got.isNotEmpty() && got.last().second == "exact") { SystemClock.sleep(1_200); val now = thumbLines().drop(before); if (now.size == got.size) break; got = now }
         }
         val target = got.lastOrNull()?.first
         val last = got.filter { it.first == target }
@@ -1261,18 +1257,25 @@ class ReportsThumbs : ReportsVideo() {
     }
 
     /** Ждём, пока управление погаснет само: лишний «Назад» вышел бы из плеера. */
-    private fun hidden() { device.wait(Until.gone(controls), 10_000) }
+    protected fun hidden() { device.wait(Until.gone(controls), 10_000) }
 
     /** Место, вид, мс. */
-    private fun lines() = sh("logcat -d -v raw -s AppLog:I").lines().filter { it.startsWith("thumb: ") }.map { it.split(" ") }
+    protected fun thumbLines() = sh("logcat -d -v raw -s AppLog:I").lines().filter { it.startsWith("thumb: ") }.map { it.split(" ") }
         .filter { it.size == 4 }.map { Triple(it[1], it[2], it[3].toLong()) }
 
-    private fun series(what: List<Pair<Int, Int>>): String {
+    protected fun series(what: List<Pair<Int, Int>>): String {
         val all = what.map { (side, n) -> scrub(side, n) }
         fun sum(ms: List<Long?>) = ms.filterNotNull().sorted().let { if (it.isEmpty()) "нет" else "медиана ${it[it.size / 2]}, худшее ${it.last()} мс (${it.size} из ${ms.size})" }
         return "первый кадр: ${sum(all.map { it.near })}; точный: ${sum(all.map { it.exact })}; ${all.map { "${it.near}/${it.exact}" }}"
     }
+}
 
+/**
+ * Кадры при перемотке: через сколько после последнего нажатия над полосой появляется кадр. Время пишет само
+ * приложение (сборка для эмулятора): «thumb: место near|exact мс» — ближайший готовый кадр и точный.
+ */
+@RunWith(AndroidJUnit4::class)
+class ReportsThumbs : ReportsThumbBase() {
     private fun dropped() = texts().firstNotNullOfOrNull { Regex("потеряно кадров (\\d+)").find(it)?.groupValues?.get(1)?.toInt() } ?: -1
 
     @Test fun thumbs() {
@@ -1651,6 +1654,62 @@ class ReportsHold : ReportsVideo() {
             check(p in 290..420) { "серия с $p с" }
             stop()
             "$card → $p с"
+        }
+    }
+}
+
+/** Серия загрузилась сама (0.9.9): миниатюры готовы заранее, в меню — «Сохранить», сеть ни для чего не нужна. */
+@RunWith(AndroidJUnit4::class)
+class ReportsKept : ReportsThumbBase() {
+    private fun app() = sh("logcat -d -v raw -s AppLog:I").lines()
+    private fun downloads() = sh("logcat -d -v raw -s Download:I").lines()
+
+    @Test fun kept() {
+        val alias = checkNotNull(args.getString("alias")); val ep3 = checkNotNull(args.getString("ep3"))
+        home(); settings(2); toRow("Кадры при перемотке"); tap(ok, 1_200); tap(down, 500); tap(ok, 1_500)
+        item("75.1", "Следующая серия загрузилась — её миниатюры готовятся и сохраняются") {
+            play(alias, ep3, 200, "серия")
+            val l = await(23 * 60_000L, "следующая целиком") { Regex("[ ,]4=(\\d+)/\\1 целиком").containsMatchIn(it) }
+            // на паузе серия не кончится и не перейдёт на следующую сама
+            toControl("Пауза", right); tap(ok, 800)
+            val from = SystemClock.elapsedRealtime(); val until = from + 12 * 60_000L
+            fun made() = app().lastOrNull { "серия на диске, миниатюры:" in it }
+            while (made() == null) { check(SystemClock.elapsedRealtime() < until) { "миниатюр нет: ${app().filter { "миниатюры" in it }}" }; SystemClock.sleep(3_000) }
+            "${made()}; через ${(SystemClock.elapsedRealtime() - from) / 1000} с; $l"
+        }
+        item("75.2", "Меню загруженной серии: «Сохранить на приставке», сказано, что она загружена и удалится сама") {
+            card(alias, "4"); choose("Сохранить на приставке"); shot("75.2-menu")
+            val t = texts()
+            check(t.any { "Уже загружена · " in it } && t.any { "удалится автоматически" in it }) { "$t" }
+            check("Скачать на приставку" !in t && "Другое качество" !in t) { "$t" }
+            focusWords()
+        }
+        item("75.3", "«Сохранить» — без интернета") {
+            offline()
+            toRow("Сохранить на приставке", 8); tap(ok, 900)
+            val toast = texts().firstOrNull { "останется на приставке" in it }; shot("75.3-toast")
+            val until = SystemClock.elapsedRealtime() + 5 * 60_000L
+            while (downloads().none { it.startsWith("готово: серия 4") }) { check(SystemClock.elapsedRealtime() < until) { "не сохранилась: ${downloads().lastOrNull()}" }; SystemClock.sleep(1_000) }
+            check(toast != null) { "нет подсказки" }
+            check(have(last(), alias, "4") < 0) { "осталась и там: ${last()}" }
+            hold(ok, 900); need(By.text("Удалить с приставки"), "удаление вручную", 10_000); shot("75.3-menu"); tap(back, 1_000)
+            "$toast; ${downloads().last { it.startsWith("готово") }}"
+        }
+        item("75.4", "Без интернета, приложение открыли заново: миниатюры сразу") {
+            stop(); link("anilibertytv://release/$alias")
+            need(By.desc("В коллекцию"), "страница", 60_000); SystemClock.sleep(2_000)
+            for (i in 0..12) { if ("Эпизод " in focusWords()) break; tap(down, 500) }
+            for (i in 0..14) { if ("Эпизод 4" in focusWords()) break; tap(if (i < 8) right else left, 500) }
+            tap(ok, 3_000)
+            val at = awaitProgress(-3, 60_000)
+            val before = thumbLines().size
+            val s = series(listOf(right to 20, right to 35, left to 28, right to 12, left to 8))
+            shot("75.4-player")
+            val got = thumbLines().drop(before).filter { it.second == "exact" }
+            check(got.size >= 5) { "точных кадров ${got.size}: $s" }
+            check(got.map { it.third }.sorted().let { it[it.size / 2] } < 1_500) { "медленно: $s" }
+            online()
+            "серия с $at с; $s"
         }
     }
 }

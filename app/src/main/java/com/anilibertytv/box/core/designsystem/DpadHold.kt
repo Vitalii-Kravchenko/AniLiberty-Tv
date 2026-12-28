@@ -246,6 +246,8 @@ fun rowDistance(offset: Float, size: Float, containerSize: Float, topPx: Float, 
  * экран не двигают совсем. Без этого на приставке действовало системное правило Android TV
  * (элемент в фокусе — на 30 % высоты) по границам увеличенной карточки, которые меняются,
  * пока она увеличивается, — и в нижних рядах картинка подёргивалась вверх-вниз.
+ *
+ * С [grid] положение берём из раскладки, до пикселя; [bottom] тогда — запас под всей карточкой, вместе с названием.
  */
 @Composable
 fun EdgeScroll(
@@ -278,6 +280,20 @@ fun EdgeScroll(
                     val cell = grid?.let { exactCell(it, offset + size / 2) }
                     if (cell != null) return rowDistance(cell.first, cell.second, containerSize, topPx, topPx, isAligned())
                     return rowDistance(offset, size, containerSize, topPx, bottomPx, isAligned(), plain.of(size))
+                }
+                // есть раскладка сетки — считаем по ней, без допуска: из-за него ↓ останавливалась, чуть не
+                // доехав до места, а → на том же ряду дотягивала оставшееся — все карточки подскакивали
+                grid?.let { exactCell(it, offset + size / 2) }?.let { (y, height) ->
+                    val before = grid.layoutInfo.beforeContentPadding.toFloat()
+                    // шапка страницы — первый элемент: к ней возвращаемся до самого начала
+                    val atStart = grid.layoutInfo.visibleItemsInfo.firstOrNull()?.let { it.index == 0 && it.offset.y + before == y } == true
+                    val above = y - if (atStart) maxOf(topPx, before) else topPx
+                    val below = y + height + bottomPx - containerSize
+                    return when {
+                        above < -1f -> above
+                        below > 1f && above > 1f -> minOf(below, above)
+                        else -> 0f
+                    }
                 }
                 // границы приходят с увеличением карточки в фокусе (до ×1,06), и пока оно анимируется,
                 // они «дышат» на несколько пикселей. Мелкий выход за край не считаем — иначе ←/→

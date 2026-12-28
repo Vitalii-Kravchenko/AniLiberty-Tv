@@ -9,7 +9,11 @@ import androidx.media3.datasource.DataSpec
 import androidx.media3.datasource.cache.CacheDataSource
 import androidx.media3.datasource.cache.CacheWriter
 import androidx.media3.datasource.okhttp.OkHttpDataSource
+import coil3.SingletonImageLoader
+import coil3.request.CachePolicy
+import coil3.request.ImageRequest
 import com.anilibertytv.box.core.util.isMetered
+import com.anilibertytv.shared.image.ImageUrlResolver
 import com.anilibertytv.box.BuildConfig
 import com.anilibertytv.box.core.diag.AppLog
 import com.anilibertytv.shared.api.ApiConfig
@@ -335,12 +339,19 @@ class EpisodePrefetcher @Inject constructor(
         val list = store.load()
         val r = list.firstOrNull { it.id == s.release.id }
         if (r?.episodes?.any { it.folder == t.folder } == true) return
+        savePicture(t.ep)
         val entry = CachedEpisode(t.ep.id, t.ep.number, t.quality.height, t.folder, segments = playlists[t.quality.url(t.ep)]?.size ?: 0)
         store.update { all ->
             val base = all.firstOrNull { it.id == s.release.id }
                 ?: CachedRelease(s.release.id, s.release.alias, s.release.name.main, s.release.poster?.best())
             listOf(base.copy(lastWatchedMs = store.now(all), episodes = base.episodes + entry)) + all.filterNot { it.id == s.release.id }
         }
+    }
+
+    /** Кадр серии — в кеш картинок: без интернета «Следующий эпизод» и список серий остались бы без него. */
+    private fun savePicture(ep: EpisodeDto) {
+        val url = ImageUrlResolver.resolve(ep.preview?.best()) ?: return
+        runCatching { SingletonImageLoader.get(context).enqueue(ImageRequest.Builder(context).data(url).memoryCachePolicy(CachePolicy.DISABLED).build()) }
     }
 
     private suspend fun segments(ep: EpisodeDto, q: Quality): List<HlsSegment>? {

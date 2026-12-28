@@ -1,5 +1,17 @@
 package com.anilibertytv.box
 
+import com.anilibertytv.box.feature.download.DownloadsContent
+import com.anilibertytv.box.core.prefetch.DownloadGroup
+import com.anilibertytv.box.core.prefetch.DownloadItem
+import com.anilibertytv.box.core.prefetch.DownloadPhase
+import com.anilibertytv.box.core.prefetch.EpisodeDownload
+import androidx.compose.ui.focus.FocusRequester
+import com.anilibertytv.shared.model.EpisodeDto
+import com.anilibertytv.box.feature.episodes.EpisodesContent
+import androidx.compose.ui.unit.Density
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.test.assertIsFocused
+import androidx.compose.ui.test.assertIsDisplayed
 import com.anilibertytv.box.core.util.UiState
 import com.anilibertytv.box.feature.genres.GenresContent
 import com.anilibertytv.shared.model.FranchiseDto
@@ -230,6 +242,77 @@ class GridScrollTest {
         assertTrue("удержание ↑ не прокрутило: $low → $high", high < low)
         assertEquals("после ↑ сменилась колонка: $low → $high", 2, high % 4)
     }
+
+    /**
+     * Жалоба с приставки (0.9.7): «Все эпизоды», 16 серий, ↓ до последнего ряда, → — все карточки
+     * чуть подскакивают вверх. Покадрово, в каждом ряду.
+     */
+    private fun episodesStandStill(fontScale: Float, cols: Int) {
+        val r = Samples.release.copy(episodes = sixteen, episodesTotal = 16, isOngoing = false)
+        show(fontScale, RailItem.Catalog) { EpisodesContent(UiState.Content(r), emptyMap(), {}, {}, {}, {}) }
+        rowsStandStill(cols)
+        // вверх до кнопок: заголовок страницы снова виден
+        repeat(8) { press(Key.DirectionUp) }
+        compose.onNode(hasText("Эпизоды")).assertIsDisplayed()
+    }
+
+    /** То же в «Загружено»: те же карточки, та же прокрутка. */
+    private fun downloadsStandStill(fontScale: Float, cols: Int) {
+        val items = sixteen.map { DownloadItem(it, 1080, EpisodeDownload(Samples.release.id, 100, DownloadPhase.Done, 1080), null) }
+        show(fontScale, RailItem.My) {
+            DownloadsContent(listOf(DownloadGroup(Samples.release, items, 1_000_000_000L)), {}, {}, androidx.compose.runtime.remember { FocusRequester() })
+        }
+        rowsStandStill(cols)
+        // над первым рядом — название аниме
+        repeat(8) { press(Key.DirectionUp) }
+        compose.onNode(hasText(Samples.release.name.main)).assertIsDisplayed()
+    }
+
+    private val sixteen = (1..16).map { EpisodeDto(id = "s$it", ordinal = it.toDouble(), name = "Название серии $it", duration = 1440) }
+
+    private fun show(fontScale: Float, rail: RailItem, content: @androidx.compose.runtime.Composable () -> Unit) {
+        compose.setContent {
+            CompositionLocalProvider(LocalDensity provides Density(LocalDensity.current.density, fontScale)) {
+                AniLibertyTheme { AppScaffold(rail, {}) { content() } }
+            }
+        }
+        compose.waitForIdle()
+    }
+
+    private fun rowsStandStill(cols: Int) {
+        fun card(n: Int) = compose.onNode(hasContentDescription("Эпизод $n, ", substring = true) and hasClickAction())
+        fun y(n: Int) = card(n).fetchSemanticsNode().positionInRoot.y
+        card(1).requestFocus(); compose.waitForIdle()
+        for (row in 0..(15 / cols)) {
+            if (row > 0) press(Key.DirectionDown)
+            compose.mainClock.advanceTimeBy(1_000); compose.waitForIdle()
+            val first = row * cols + 1; val last = minOf(first + cols - 1, 16)
+            card(first).assertIsFocused()
+            // ряд виден целиком, с названиями
+            val n = compose.onNode(hasText("Эпизод $first · ", substring = true)).fetchSemanticsNode()
+            assertTrue("ряд ${row + 1}: низ обрезан", n.positionInRoot.y + n.size.height < compose.onRoot().fetchSemanticsNode().size.height)
+            if (last == first) continue
+            // карточка в фокусе увеличивается, поэтому смотрим на ту, до которой фокус не доходит
+            for ((probe, times) in listOf(last to last - first - 1, first to 3)) {
+                val before = y(probe); val seen = mutableSetOf(before)
+                compose.mainClock.autoAdvance = false
+                repeat(times) {
+                    compose.onRoot().performKeyInput { pressKey(Key.DirectionRight) }
+                    repeat(40) { compose.mainClock.advanceTimeByFrame(); seen += y(probe) }
+                }
+                compose.mainClock.autoAdvance = true; compose.waitForIdle()
+                assertEquals("ряд ${row + 1}: → сдвигала сетку: $seen", setOf(before), seen)
+            }
+            repeat(cols) { if (runCatching { card(first).assertIsFocused() }.isFailure) press(Key.DirectionLeft) }
+        }
+    }
+
+    @Test fun downloadsSidewaysDoesNotShift() = downloadsStandStill(1f, 4)
+    @Test fun downloadsSidewaysDoesNotShiftFont130() = downloadsStandStill(1.3f, 3)
+    @Config(qualifiers = "ru-w960dp-h540dp-land-television-tvdpi")
+    @Test fun episodesSidewaysDoesNotShift720p() = episodesStandStill(1f, 4)
+    @Test fun episodesSidewaysDoesNotShift() = episodesStandStill(1f, 4)
+    @Test fun episodesSidewaysDoesNotShiftFont130() = episodesStandStill(1.3f, 3)
 
     /** Жалоба с приставки (#9): после ↓ на 2–3 ряд и → в нижнем ряду верхний видимый ряд обрезан. */
     @Test fun topRowNeverCut() {

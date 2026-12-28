@@ -236,6 +236,38 @@ class EpisodeDownloaderTest {
         assertNull(store.page("anime"))
     }
 
+    /** Серия целиком загрузилась сама: «Сохранить» обходится без сети, качество — её, миниатюры остаются. */
+    @Test fun keepsLoadedEpisodeWithoutNetwork() = runBlocking {
+        val prefs = UiPrefs(context)
+        val ep = episode(1).copy(hls480 = playlist(1).replace("/720/", "/480/"))
+        fun put(url: String, bytes: ByteArray) =
+            CacheWriter(CacheDataSource(episodes.cache, ByteArrayDataSource(bytes)), DataSpec.Builder().setUri(url).setKey(HlsPlaylist.key(url)).build(), null, null).cache()
+        (0..2).forEach { put(playlist(1).replace("list.m3u8", "s_0000$it.ts"), ByteArray(1000)) }
+        put(playlist(1), ("#EXTM3U\n" + (0..2).joinToString("") { "#EXTINF:10.0,\ns_0000$it.ts\n" }).encodeToByteArray())
+        assertNull("ещё не целиком", downloader.ready(ep))
+        episodes.update { listOf(CachedRelease(1, "anime", "Аниме", episodes = listOf(CachedEpisode("e1", "1", 720, HlsPlaylist.folder(playlist(1)), 3, complete = true, size = 3000)))) }
+        episodes.thumbs.add("e1", mapOf(2_500L to ByteArray(10) { 1 }), whole = true)
+        assertEquals(listOf("e1"), episodes.onDisk(null).map { it.episodeId })
+        assertNotNull(episodes.savedPlaylist(episodes.onDisk(null).single().playlist))
+        try {
+            prefs.setDownloadQuality(Quality.P480)
+            fail = { true }; network(metered = true); asked.clear()
+            assertEquals(Quality.P720, downloader.ready(ep))
+            assertEquals("ни места, ни трафика не спрашиваем", DownloadAsk.Go, downloader.ask(ep))
+            assertEquals("второй раз в другом качестве не качаем", Quality.P720, downloader.enqueue(release.copy(episodes = listOf(ep)), ep))
+            until("серия") { done(1) && episodes.load().isEmpty() }
+            assertTrue("$asked", asked.none { it.endsWith(".ts") || it.endsWith(".m3u8") })
+            assertTrue("миниатюры остались", store.thumbs.load("e1").whole)
+            assertEquals("«скачан» не говорим", 0, downloader.finished.value.count)
+            assertNull(downloader.ready(ep))
+            downloader.remove(listOf("e1"))
+            // файлы удаляются сразу после записи в списке
+            until("удалена, и миниатюры") { store.load().isEmpty() && store.thumbs.load("e1").frames.isEmpty() }
+        } finally {
+            prefs.setDownloadQuality(null)
+        }
+    }
+
     /** Качество: выбранное для серии → «Качество загрузки» → как в плеере; нет такого — ближайшее. */
     @Test fun qualityOfDownload() = runBlocking {
         val prefs = UiPrefs(context)

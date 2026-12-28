@@ -323,7 +323,13 @@ fun ScheduleContent(
                             releaseId = r.id,
                             meta = meta ?: r.yearAndType(),
                             metaAccent = accent,
-                            metaShort = if (!accent && next != null && next > 0) stringResource(R.string.schedule_waiting_open, next) else null,
+                            metaShort = when {
+                                accent || meta == null -> null
+                                next != null && next > 0 -> stringResource(R.string.schedule_waiting_open, next)
+                                else -> stringResource(R.string.schedule_complete_short)
+                            },
+                            // крупный текст: «Сезон вышел» шире постера
+                            metaTiny = if (item.fullSeasonReleased && !accent && (next == null || next <= 0)) stringResource(R.string.schedule_complete_tiny) else null,
                             // когда именно вышла (`published_at`) — отдельной строкой: колонка узкая
                             metaSub = if (accent) releasedAt(item) else emptyList(),
                             onClick = { onOpen(r.routeKey) },

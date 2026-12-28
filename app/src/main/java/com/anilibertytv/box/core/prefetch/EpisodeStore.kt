@@ -98,6 +98,9 @@ class EpisodeStore @Inject constructor(
     val releases: StateFlow<List<CachedRelease>> = _releases.asStateFlow()
     private var loaded = false
 
+    /** Миниатюры перемотки серий, которые есть на диске. */
+    val thumbs: ThumbStore = downloads.thumbs.also { it.owner { load().flatMap { r -> r.episodes.map { e -> e.episodeId } } } }
+
     /**
      * Источник для плеера: скачанное вручную, потом «Серии заранее», остальное из сети. Сам плеер в кеш
      * не пишет: место занимают только загрузчики, по правилам и в пределах лимита.
@@ -154,6 +157,22 @@ class EpisodeStore @Inject constructor(
     fun completeHeight(episodeId: String): Int? = downloads.completeHeight(episodeId)
         ?: load().firstNotNullOfOrNull { r -> r.episodes.firstOrNull { it.episodeId == episodeId && it.complete }?.height }
 
+    /** В каком качестве серию целиком скачали «Серии заранее»; скачанная вручную не в счёт. */
+    fun readyHeight(episodeId: String): Int? =
+        load().firstNotNullOfOrNull { r -> r.episodes.firstOrNull { it.episodeId == episodeId && it.complete }?.height }
+
+    /** Серия целиком на диске и адрес её плейлиста: из него можно достать миниатюры без сети. */
+    data class OnDisk(val episodeId: String, val playlist: String)
+
+    /** Все такие серии: сначала аниме [first] (его сейчас смотрят), потом скачанное вручную, потом остальное. */
+    fun onDisk(first: Int?): List<OnDisk> {
+        val early = load().flatMap { r -> r.episodes.filter { it.complete }.map { r.id to it } }
+        val saved = downloads.load().flatMap { r -> r.episodes.filter { it.complete }.map { Triple(r.id, it.addedMs, OnDisk(it.id, it.url)) } }
+            .sortedBy { it.second }.map { it.first to it.third }
+        val found = saved + early.mapNotNull { (id, e) -> playlistKey(e.folder)?.let { id to OnDisk(e.episodeId, it) } }
+        return found.sortedByDescending { it.first == first }.map { it.second }.distinctBy { it.episodeId }
+    }
+
     /** Без сети выбирать не из чего: качество, в котором серии на диске больше всего, пусть и не вся. */
     fun offlineHeight(episodeId: String): Int? = completeHeight(episodeId)
         ?: (load().flatMap { it.episodes }.filter { it.episodeId == episodeId }.map { it.height to bytes(it.folder) } + listOfNotNull(downloads.part(episodeId)))
@@ -174,6 +193,7 @@ class EpisodeStore @Inject constructor(
         val r = load().firstOrNull { it.id == id } ?: return
         r.episodes.forEach { removeFolder(it.folder) }
         update { list -> list.filterNot { it.id == id } }
+        thumbs.sweep()
     }
 
     fun removeEpisode(releaseId: Int, folder: String) {
@@ -182,11 +202,13 @@ class EpisodeStore @Inject constructor(
             list.map { r -> if (r.id == releaseId) r.copy(episodes = r.episodes.filterNot { it.folder == folder }) else r }
                 .filterNot { it.episodes.isEmpty() }
         }
+        thumbs.sweep()
     }
 
     fun clearAll() {
         cache.keys.toList().forEach { runCatching { cache.removeResource(it) } }
         update { emptyList() }
+        thumbs.sweep()
     }
 
     /**
@@ -222,6 +244,7 @@ class EpisodeStore @Inject constructor(
     fun cleanup(now: Long = System.currentTimeMillis()) {
         load().filter { PrefetchRules.stale(it.lastWatchedMs, now) }.forEach { removeRelease(it.id) }
         dropLost()
+        thumbs.sweep()
         if (!dir.exists()) return
         val folders = load().flatMap { r -> r.episodes.map { it.folder } }
         cache.keys.filter { k -> folders.none { k.startsWith(it) } }.forEach { runCatching { cache.removeResource(it) } }

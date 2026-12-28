@@ -66,6 +66,7 @@ class MainActivity : ComponentActivity() {
     @Inject lateinit var frames: FrameCounter
     @Inject lateinit var prefs: UiPrefs
     @Inject lateinit var log: AppLog
+    @Inject lateinit var previews: dagger.Lazy<com.anilibertytv.box.feature.player.PreviewMaker>
     private val root: RootViewModel by viewModels()
 
     /** Ссылка, по которой открыли приложение (§6.5); AppRoot переходит по ней и сбрасывает. */
@@ -90,11 +91,13 @@ class MainActivity : ComponentActivity() {
 
     override fun onStop() {
         super.onStop()
+        previews.get().stop()
         stoppedAt = SystemClock.elapsedRealtime()
     }
 
     override fun onStart() {
         super.onStart()
+        previews.get().start()
         // вернулись после долгого отсутствия — проверить обновления, как при запуске
         if (stoppedAt > 0) updates.onReturn(SystemClock.elapsedRealtime() - stoppedAt)
     }
@@ -116,7 +119,10 @@ class MainActivity : ComponentActivity() {
 
     /** OK отпустили у нас, а нажали в окне, которое уже закрылось (клавиатура, диалог): это не нажатие. */
     @SuppressLint("RestrictedApi") // запрет — на ComponentActivity из androidx.core; сам метод — открытый метод Activity
-    override fun dispatchKeyEvent(event: KeyEvent): Boolean = ok.isStray(event) || super.dispatchKeyEvent(event)
+    override fun dispatchKeyEvent(event: KeyEvent): Boolean {
+        previews.get().touched()
+        return ok.isStray(event) || super.dispatchKeyEvent(event)
+    }
 
     @SuppressLint("RestrictedApi") // то же, что у dispatchKeyEvent выше
     private val endPress = { ok.endPress { super.dispatchKeyEvent(it) } }
