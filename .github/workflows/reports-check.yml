@@ -75,6 +75,11 @@ jobs:
           - { name: "Эмулятор: 6f91b8f", class: ReportsGpuBisect, profile: tv_720p, scale: "1.0", look: asis, app: 6f91b8f }
           - { name: "Эмулятор: сейчас, 720p", class: ReportsGpuBisect, profile: tv_720p, scale: "1.0", look: asis }
           - { name: "Эмулятор: сейчас, 1080p", class: ReportsGpuBisect, profile: tv_1080p, scale: "1.0", look: asis }
+          # другие режимы видеокарты эмулятора на версии, с которой он падает
+          - { name: "Эмулятор: 889eea0, software", class: ReportsGpuMode, profile: tv_720p, scale: "1.0", look: asis, app: 889eea0, gpu: software }
+          - { name: "Эмулятор: 889eea0, swiftshader", class: ReportsGpuMode, profile: tv_720p, scale: "1.0", look: asis, app: 889eea0, gpu: swiftshader }
+          - { name: "Эмулятор: 889eea0, swangle", class: ReportsGpuMode, profile: tv_720p, scale: "1.0", look: asis, app: 889eea0, gpu: swangle }
+          - { name: "Эмулятор: 889eea0, lavapipe", class: ReportsGpuMode, profile: tv_720p, scale: "1.0", look: asis, app: 889eea0, gpu: lavapipe }
           - { name: "Память", class: ReportsMemory, profile: tv_1080p, scale: "1.0" }
           - { name: "Случайный пульт 1080p", class: ReportsWalk, profile: tv_1080p, scale: "1.0" }
           - { name: "Случайный пульт 720p", class: ReportsWalk, profile: tv_720p, scale: "1.0" }
@@ -153,7 +158,7 @@ jobs:
           ram-size: ${{ matrix.ram || '2048M' }}
           disk-size: ${{ matrix.disk }}
           disable-animations: false
-          emulator-options: -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -camera-back none -no-snapshot
+          emulator-options: -no-window -gpu ${{ matrix.gpu || 'swiftshader_indirect' }} -noaudio -no-boot-anim -camera-back none -no-snapshot
           script: bash .github/scripts/reports-check.sh ${{ matrix.class }} ${{ matrix.scale }} ${{ matrix.profile }}
 
       - uses: actions/upload-artifact@v7

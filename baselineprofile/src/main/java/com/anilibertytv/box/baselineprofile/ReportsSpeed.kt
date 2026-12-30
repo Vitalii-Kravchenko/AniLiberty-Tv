@@ -40,9 +40,12 @@ class ReportsSpeed : SeasonLooks() {
     /** Такты процессора потоков приложения: главный, рисование, все вместе. */
     private fun ticks(): Triple<Long, Long, Long> {
         val pid = sh("pidof $PACKAGE").trim().substringBefore(' ')
+        check(pid.isNotEmpty()) { "приложение не запущено" }
         fun one(line: String) = line.substringAfterLast(") ").split(' ').let { it[11].toLong() + it[12].toLong() }
-        val threads = sh("su 0 sh /data/local/tmp/threads.sh $pid").lines().filter { ") " in it }
-        val all = one(sh("cat /proc/$pid/stat").trim())
+        // без su и с пределом по времени: иначе не ответившая команда держит замер до конца задания
+        val threads = sh("timeout 20 sh /data/local/tmp/threads.sh $pid").lines().filter { ") " in it }
+        check(threads.isNotEmpty()) { "не видно потоков приложения" }
+        val all = one(sh("timeout 20 cat /proc/$pid/stat").trim().also { check(") " in it) { "нет /proc/$pid/stat: «$it»" } })
         return Triple(threads.firstOrNull { it.startsWith("$pid ") }?.let(::one) ?: 0, threads.filter { "(RenderThread)" in it }.sumOf(::one), all)
     }
 
@@ -90,10 +93,13 @@ class ReportsSpeed : SeasonLooks() {
     @Test fun speed() {
         home()
         for (round in 1..2) for ((i, l) in looks.withIndex()) item("speed-$round-$i", "круг $round: ${l.name}") {
-            apply(l)
+            log("круг $round: ${l.name}")
+            apply(l); log("выбрали")
             home(); SystemClock.sleep(6_000)
             val idle = measure { grab -> repeat(6) { SystemClock.sleep(1_500); grab() } }
+            log("покой: ${idle.text()}")
             val walk = measure { grab -> repeat(3) { tap(down, 700); repeat(5) { tap(right, 350) }; grab(); repeat(3) { tap(left, 350) }; grab() } }
+            log("ряды: ${walk.text()}")
             scope.open(Section.Catalog); SystemClock.sleep(3_000); tap(right, 800)
             val grid = measure { grab -> repeat(2) { hold(down, 3_000); grab(); hold(up, 2_500); grab() } }
             val mem = memory()
@@ -134,3 +140,7 @@ open class ReportsGpu : SeasonLooks() {
 /** То же на прошлых версиях приложения (reports-check.yml, `app`). */
 @RunWith(AndroidJUnit4::class)
 class ReportsGpuBisect : ReportsGpu()
+
+/** То же с другими режимами видеокарты эмулятора (reports-check.yml, `gpu`). */
+@RunWith(AndroidJUnit4::class)
+class ReportsGpuMode : ReportsGpu()
