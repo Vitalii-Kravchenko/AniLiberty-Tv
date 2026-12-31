@@ -75,6 +75,9 @@ class ReportsSpeed : SeasonLooks() {
         return Sum(seen.values.map { it.first }, seen.values.map { it.second }, share(before.first, after.first), share(before.second, after.second), share(before.third, after.third), total / sec)
     }
 
+    /** ← по ряду; ряд оказался короче и открылось меню — сразу обратно: меню помнит пункт, с которого ушли. */
+    private fun back(times: Int) { repeat(times) { tap(left, 350); if (railIsOpen()) { tap(right, 500); return } } }
+
     private fun List<Double>.at(q: Double) = if (isEmpty()) 0.0 else sorted()[((size - 1) * q).toInt()]
     private fun Sum.text() = "главный поток %.1f / %.1f мс, рисование %.1f / %.1f мс (P50 / P90, %d кадров), процессор: главный %.0f%%, рисование %.0f%%, всё %.0f%%, %.0f к/с"
         .format(ui.at(.5), ui.at(.9), draw.at(.5), draw.at(.9), ui.size, cpuMain, cpuRender, cpuAll, fps)
@@ -98,7 +101,7 @@ class ReportsSpeed : SeasonLooks() {
             home(); SystemClock.sleep(6_000)
             val idle = measure { grab -> repeat(6) { SystemClock.sleep(1_500); grab() } }
             log("покой: ${idle.text()}")
-            val walk = measure { grab -> repeat(3) { tap(down, 700); repeat(5) { tap(right, 350) }; grab(); repeat(3) { tap(left, 350) }; grab() } }
+            val walk = measure { grab -> repeat(3) { tap(down, 700); repeat(5) { tap(right, 350) }; grab(); back(3); grab() } }
             log("ряды: ${walk.text()}")
             scope.open(Section.Catalog); SystemClock.sleep(3_000); tap(right, 800)
             val grid = measure { grab -> repeat(2) { hold(down, 3_000); grab(); hold(up, 2_500); grab() } }
