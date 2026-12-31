@@ -23,3 +23,16 @@ trap 'kill $WATCH 2>/dev/null' EXIT
 ./gradlew :baselineprofile:connectedBenchmarkReleaseAndroidTest -Paniliberty.x86=true \
   -Pandroid.testInstrumentationRunnerArguments.class=com.anilibertytv.box.baselineprofile.ReleaseCheck \
   -Pandroid.testInstrumentationRunnerArguments.androidx.benchmark.suppressErrors=EMULATOR,LOW-BATTERY,DEBUGGABLE
+code=$?
+if [ $code -ne 0 ]; then
+  # отчёт Gradle остаётся на машине GitHub — причину печатаем в журнал
+  echo "=== что не прошло ==="
+  find baselineprofile/build/outputs/androidTest-results -name '*.xml' -exec grep -hA12 -E '<failure|<error' {} + | cut -c1-400 | head -60
+  echo "=== шаги сценария ==="
+  timeout 20 adb logcat -d -v time -s ReleaseCheck | tail -40
+  echo "=== падения и зависания приложения ==="
+  timeout 20 adb logcat -d -b crash | tail -60 | cut -c1-300
+  timeout 20 adb logcat -d -s ActivityManager:E | tail -30 | cut -c1-300
+  timeout 20 adb logcat -d -v time -s AppLog:I | tail -30 | cut -c1-260
+fi
+exit $code
