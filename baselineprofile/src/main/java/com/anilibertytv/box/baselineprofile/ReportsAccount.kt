@@ -177,16 +177,18 @@ class ReportsAccount : ReportsVideo() {
         }
         item("43.11", "История: фильтры по периоду и статусу") {
             home(); my("История")
-            // у недосмотренных — «Эпизод 3 · 12:40»; «просмотрен» под узким постером не помещается, остаётся «Эпизод 3»
+            // под узким постером остаётся «Эпизод 3»: «просмотрен» не помещается никогда, время «8:03» — как повезёт с цифрами.
+            // Поэтому смотрим, какие аниме на экране (название идёт сразу за подписью), а не только подписи
             fun marks() = texts().filter { it.startsWith("Эпизод ") }
+            fun names() = texts().zipWithNext().filter { it.first.startsWith("Эпизод ") }.map { it.second }.toSet()
             fun hasTime(s: String) = Regex("\\d:\\d\\d").containsMatchIn(s)
             tap(up, 700)
             choose("Все эпизоды"); choose("Не досмотрены"); SystemClock.sleep(3_000)
-            val half = server.ask("asked history"); val a = marks(); shot("43.11-unwatched")
-            check("status=unwatched" in half && a.isNotEmpty() && a.any(::hasTime) && a.none { "просмотрен" in it }) { "$half; $a" }
+            val half = server.ask("asked history"); val a = marks(); val open = names(); shot("43.11-unwatched")
+            check("status=unwatched" in half && open.size > 3 && a.none { "просмотрен" in it }) { "$half; $a; $open" }
             choose("Не досмотрены"); choose("Просмотрены"); SystemClock.sleep(3_000)
-            val done = server.ask("asked history"); val b = marks(); shot("43.11-watched")
-            check("status=watched" in done && b.isNotEmpty() && b.none(::hasTime)) { "$done; $b" }
+            val done = server.ask("asked history"); val b = marks(); val seen = names(); shot("43.11-watched")
+            check("status=watched" in done && seen.size > 3 && b.none(::hasTime) && open.none { it in seen }) { "$done; $b; $open; $seen" }
             choose("За всё время"); choose("За неделю"); SystemClock.sleep(3_000)
             val week = server.ask("asked history")
             check("period=week" in week && "status=watched" in week && seconds(week) in 1..seconds(done)) { week }
