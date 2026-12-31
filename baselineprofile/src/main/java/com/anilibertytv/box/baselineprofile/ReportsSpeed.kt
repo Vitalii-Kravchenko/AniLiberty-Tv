@@ -149,6 +149,10 @@ open class ReportsGpu : SeasonLooks() {
 @RunWith(AndroidJUnit4::class)
 class ReportsGpuBisect : ReportsGpu()
 
+/** То же на Android TV 9 с 1 ГБ памяти. */
+@RunWith(AndroidJUnit4::class)
+class ReportsGpuWeak : ReportsGpu()
+
 /** То же с другими режимами видеокарты эмулятора (reports-check.yml, `gpu`). */
 @RunWith(AndroidJUnit4::class)
 class ReportsGpuMode : ReportsGpu()

@@ -73,7 +73,7 @@ jobs:
           - { name: "Эмулятор: сейчас, 720p", class: ReportsGpuBisect, profile: tv_720p, scale: "1.0", look: asis }
           - { name: "Эмулятор: сейчас, 1080p", class: ReportsGpuBisect, profile: tv_1080p, scale: "1.0", look: asis }
           - { name: "Эмулятор: сейчас, 720p, 1 ГБ", class: ReportsGpuBisect, profile: tv_720p, scale: "1.0", look: asis, ram: "1024M" }
-          - { name: "Эмулятор: сейчас, 720p, 1 ГБ, Android TV 9", class: ReportsGpuBisect, profile: tv_720p, scale: "1.0", look: asis, api: 28, ram: "1024M" }
+          - { name: "Эмулятор: сейчас, 720p, 1 ГБ, Android TV 9", class: ReportsGpuWeak, profile: tv_720p, scale: "1.0", look: asis, api: 28, ram: "1024M" }
           # другие режимы видеокарты эмулятора на версии, с которой он падает
           - { name: "Эмулятор: 889eea0, software", class: ReportsGpuMode, profile: tv_720p, scale: "1.0", look: asis, app: 889eea0, gpu: software }
           - { name: "Эмулятор: 889eea0, swiftshader", class: ReportsGpuMode, profile: tv_720p, scale: "1.0", look: asis, app: 889eea0, gpu: swiftshader }

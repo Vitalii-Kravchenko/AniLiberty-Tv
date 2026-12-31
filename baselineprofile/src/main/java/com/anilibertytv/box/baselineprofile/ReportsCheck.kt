@@ -284,6 +284,7 @@ abstract class ReportsBase {
 
     /** Проводная сеть: метод скрытый, а право на него есть только у shell. */
     private fun ethernet(on: Boolean) {
+        if (Build.VERSION.SDK_INT < 29) return // таких прав проверке ещё не дают
         runCatching {
             inst.uiAutomation.adoptShellPermissionIdentity()
             val manager = checkNotNull(inst.context.getSystemService("ethernet")) { "нет службы ethernet" }
