@@ -76,7 +76,7 @@ class ReportsSpeed : SeasonLooks() {
     }
 
     /** ← по ряду; ряд оказался короче и открылось меню — сразу обратно: меню помнит пункт, с которого ушли. */
-    private fun back(times: Int) { repeat(times) { tap(left, 350); if (railIsOpen()) { tap(right, 500); return } } }
+    private fun back(times: Int) { repeat(times) { tap(left, 350); if (railIsOpen()) { tap(right, 500); repeat(20) { if (!railIsOpen()) return; SystemClock.sleep(250) } } } }
 
     private fun List<Double>.at(q: Double) = if (isEmpty()) 0.0 else sorted()[((size - 1) * q).toInt()]
     private fun Sum.text() = "главный поток %.1f / %.1f мс, рисование %.1f / %.1f мс (P50 / P90, %d кадров), процессор: главный %.0f%%, рисование %.0f%%, всё %.0f%%, %.0f к/с"
@@ -149,7 +149,7 @@ open class ReportsGpu : SeasonLooks() {
 @RunWith(AndroidJUnit4::class)
 class ReportsGpuBisect : ReportsGpu()
 
-/** То же на Android TV 9 с 1 ГБ памяти. */
+/** То же на старых Android TV с 1 ГБ памяти. */
 @RunWith(AndroidJUnit4::class)
 class ReportsGpuWeak : ReportsGpu()
 

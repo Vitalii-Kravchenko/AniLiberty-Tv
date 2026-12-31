@@ -15,7 +15,8 @@ android {
 
     defaultConfig {
         // снимать профиль без root можно с Android 9 (на 13+ — без дополнительных шагов)
-        minSdk = 28
+        // проверкам на Android TV 8 профиль не нужен (reports-check.yml)
+        minSdk = if (providers.gradleProperty("oldTv").orNull == "true") 26 else 28
         targetSdk = 37
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
     }
