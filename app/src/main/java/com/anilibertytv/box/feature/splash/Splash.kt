@@ -85,6 +85,13 @@ object SplashMotion {
     /** «Упрощённые»: логотип с надписью проявляются и гаснут без движения. */
     const val FADE = 300
     /**
+     * С сезонной сценкой (§16) логотип с приветствием — одна группа посередине неба над холмом: на столько dp выше
+     * середины экрана. Приветствие — в 28 dp под логотипом, а не само по себе между ним и снегом.
+     */
+    const val SEASON_LIFT = 56f
+    /** От середины логотипа до нижней линии букв приветствия, dp. */
+    const val HELLO_BASELINE = 104f
+    /**
      * Шаг часов заставки за кадр — не больше 34 мс (кадр при 30 к/с). Если приставка пропустила
      * кадры (сборка мусора, загрузка), анимация чуть замедляется, а не прыгает вперёд рывком.
      */
@@ -249,6 +256,8 @@ fun SplashOverlay(ready: Boolean, target: Rect?, onFinished: () -> Unit, onIntro
     val hello = remember(density, helloText) {
         helloText?.let { measurer.measure(it, TextStyle(fontFamily = Montserrat, fontWeight = FontWeight.SemiBold, fontSize = with(density) { 23.dp.toSp() }, color = Color(season.helloColor))) }
     }
+    // место выбираем один раз: заставка на ходу не прыгает
+    val raised = remember { season != null }
     // сезонная сценка (§16) уходит, когда под заставкой проявляется главная
     val seasonAlpha = remember(flight) {
         {
@@ -263,7 +272,8 @@ fun SplashOverlay(ready: Boolean, target: Rect?, onFinished: () -> Unit, onIntro
         val show = fadeIn * (if (flight) 1f else 1f - (x / X).coerceIn(0f, 1f))
         val dp = density.density
         val cx = size.width / 2
-        val cy = size.height / 2
+        // внизу сценка — середина свободного места выше середины экрана (замечание пользователя, 31.12.2026)
+        val cy = size.height / 2 - if (raised) SplashMotion.SEASON_LIFT * dp else 0f
 
         // главная проявляется под заставкой
         val home = if (flight) seg(x, X * 0.3f, X * 0.7f, SplashMotion.dec) else (x / X).coerceIn(0f, 1f)
@@ -328,7 +338,7 @@ fun SplashOverlay(ready: Boolean, target: Rect?, onFinished: () -> Unit, onIntro
 
         // «Снежной зимы!» — вместе со слоганом; медленная сеть — уступает место её строке
         if (hello != null && tagA * (1f - barA) > 0f) {
-            drawText(hello, topLeft = Offset(cx - hello.size.width / 2, cy + 130 * dp - hello.firstBaseline), alpha = tagA * (1f - barA))
+            drawText(hello, topLeft = Offset(cx - hello.size.width / 2, cy + SplashMotion.HELLO_BASELINE * dp - hello.firstBaseline), alpha = tagA * (1f - barA))
         }
 
         // логотип: в конце — на месте значка бокового меню, тем же размером и скруглением

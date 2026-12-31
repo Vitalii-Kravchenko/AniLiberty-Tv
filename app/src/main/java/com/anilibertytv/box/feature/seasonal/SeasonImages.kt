@@ -32,8 +32,14 @@ internal class SeasonImages(val season: Season, val w: Float, val h: Float, val 
     private fun sprite(half: Float, up: Float = half, down: Float = half, block: Pen.() -> Unit) =
         Sprite(picture(unit, -half, -up, half * 2, up + down, w, h, block = block), half, up)
 
-    /** Украшение сверху; сколько оно занимает — [topDepth]. */
-    val top: Bitmap? = if (!top) null else picture(unit, 0f, 0f, w, TOP_H, w, h, take) {
+    /**
+     * Украшение сверху рисуется крупнее и целиком уменьшается, чтобы кончалось над первой строкой любого экрана
+     * ([TOP_ROOM]). Одинаково везде: подвинься оно под заголовок страницы — при каждом переходе бы ездило.
+     */
+    private val fit = TOP_ROOM / topDepth(season)
+
+    /** Украшение сверху. */
+    val top: Bitmap? = if (!top) null else picture(unit * fit, 0f, 0f, w / fit, TOP_H, w / fit, h / fit, take) {
         when (season) {
             Season.Winter -> pines()
             Season.NewYear -> rope()
@@ -43,7 +49,9 @@ internal class SeasonImages(val season: Season, val w: Float, val h: Float, val 
         }
     }
 
-    val hangs: List<Hang> = when {
+    val hangs: List<Hang> = hung(top, w / fit, take).map { Hang(it.x * fit, it.y * fit, it.scale * fit, it.sprite, it.light) }
+
+    private fun hung(top: Boolean, w: Float, take: Int): List<Hang> = when {
         !top -> emptyList()
         season == Season.Summer -> {
             val lamps = List(LAMPS) { k -> sprite(48f, 26f, 78f) { lamp(k) } }
@@ -135,11 +143,14 @@ internal class SeasonImages(val season: Season, val w: Float, val h: Float, val 
         const val GLOW = 28f
         const val LEAF = 31f
 
-        /** Докуда свисает украшение: выше него не должно быть ни заголовков, ни кнопок. */
-        fun topDepth(season: Season): Float = when (season) {
+        /** Выше безопасной зоны (SafeV, 27 dp — это 54) ни у одного экрана ничего нет. */
+        const val TOP_ROOM = 52f
+
+        /** Докуда свисает украшение, как оно нарисовано. */
+        private fun topDepth(season: Season): Float = when (season) {
             Season.Winter -> 62f
             Season.NewYear -> 64f
-            Season.Spring -> 64f
+            Season.Spring -> 70f
             Season.Summer -> 78f
             Season.Autumn -> 64f
         }

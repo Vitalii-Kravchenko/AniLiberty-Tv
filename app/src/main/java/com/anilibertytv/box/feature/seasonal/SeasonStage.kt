@@ -58,6 +58,9 @@ import androidx.compose.ui.unit.IntSize
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.repeatOnLifecycle
+import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.dp
+import com.anilibertytv.box.core.designsystem.AppDimens
 import com.anilibertytv.box.core.datastore.SeasonChoice
 import com.anilibertytv.box.core.designsystem.AnimationMode
 import com.anilibertytv.box.core.designsystem.CardDecor
@@ -97,15 +100,13 @@ data class SeasonLook(
     val hat: Boolean = false,
     /** Настройки и профиль — много мелкого текста: летящее едва заметно. */
     val calm: Boolean = false,
-    /** Который из [TAKES] видов: на разных вкладках ветка, холмы и фигурки разные. */
-    val take: Int = 0,
     /** Текст, нарисованный на холсте: где он, от середины экрана, в единицах макета. */
     val text: List<Rect> = emptyList(),
 ) {
     companion object {
         const val TAKES = 4
 
-        val Splash = SeasonLook(low = SPLASH_LOW, top = false, text = listOf(Rect(-480f, -140f, 480f, 120f), Rect(-220f, 210f, 220f, 270f)))
+        val Splash = SeasonLook(low = SPLASH_LOW, top = false, text = listOf(Rect(-480f, -252f, 480f, 8f), Rect(-220f, 46f, 220f, 106f)))
         val Saver = SeasonLook(low = SAVER_LOW, top = false)
     }
 }
@@ -126,15 +127,23 @@ class SeasonHost(weak: Boolean = false, internal val frozenAt: Double? = null) {
     /** Для карточек ([com.anilibertytv.box.core.designsystem.LocalCardDecor]). */
     val cards = CardDecorHost().apply { decor = SeasonCards(this@SeasonHost) }
 
-    /** День меняет наборы местами: сегодня на главной одни фигурки, завтра другие. */
+    /** День года: завтра фигурки другие. */
     internal var today = 0
+
+    /** И при каждом запуске тоже. */
+    private val launch = if (frozenAt == null) (0 until SeasonLook.TAKES).random() else 0
+
+    /**
+     * Который из [SeasonLook.TAKES] видов: ветка, холмы и фигурки. Один на все экраны: вкладки меняются под оформлением,
+     * а оно стоит на месте. В 1.0.0 вид был у каждой вкладки свой — при каждом переходе всё мигало.
+     */
+    internal val take: Int get() = (today + launch) % SeasonLook.TAKES
 
     private val scope = CoroutineScope(SupervisorJob() + worker)
 
     internal data class Key(val season: Season, val size: IntSize, val unit: Float, val low: Float, val top: Boolean, val take: Int)
 
     private val kept = LinkedHashMap<Key, SeasonImages>()
-    private val keep = if (weak) 2 else 4
     private val variety = if (weak) EDGES / 2 else EDGES
 
     internal fun cached(k: Key): SeasonImages? = synchronized(kept) { kept[k] }
@@ -146,8 +155,8 @@ class SeasonHost(weak: Boolean = false, internal val frozenAt: Double? = null) {
             if (!scene(k.low)) synchronized(kept) {
                 kept.keys.removeAll { it.season != k.season || it.size != k.size }
                 kept[k] = made
-                // соседние вкладки — наготове, но не все сразу
-                while (kept.size > keep) kept.remove(kept.keys.first())
+                // экраны приложения и заставка телевизора
+                while (kept.size > KEEP) kept.remove(kept.keys.first())
             }
         }
     } catch (_: OutOfMemoryError) {
@@ -225,6 +234,7 @@ class SeasonHost(weak: Boolean = false, internal val frozenAt: Double? = null) {
     private fun variant(seed: Int): Int = variants[seed] ?: EDGE_ORDER[(given + given / variety * 2) % variety].also { variants.put(seed, it); given++ }
 
     private companion object {
+        const val KEEP = 2
         /** Рисунки готовит один поток с низким приоритетом: заставке и прокрутке он не мешает. */
         val worker by lazy { Executors.newSingleThreadExecutor { r -> Thread(r, "season").apply { isDaemon = true; priority = Thread.MIN_PRIORITY + 1 } }.asCoroutineDispatcher() }
     }
@@ -232,6 +242,14 @@ class SeasonHost(weak: Boolean = false, internal val frozenAt: Double? = null) {
 
 /** null — сезонного оформления здесь нет (тесты, окна). */
 val LocalSeason = staticCompositionLocalOf<SeasonHost?> { null }
+
+/**
+ * Место под украшением сверху для страниц, которые прокручиваются целиком (аниме, список эпизодов, франшиза):
+ * список начинается под ним, и прокрученное скрывается за ним, а не выглядывает между ветками. В покое всё там же, где
+ * без оформления: на столько же меньше отступ внутри списка.
+ */
+@Composable
+fun garlandRoom(): Dp = if (LocalSeason.current?.season != null) AppDimens.SafeV else 0.dp
 
 private class SeasonCards(private val host: SeasonHost) : CardDecor {
     private val paint = Paint(Paint.FILTER_BITMAP_FLAG)
@@ -317,7 +335,7 @@ private fun BoxScope.SeasonLayers(
     val unit = LocalDensity.current.density / 2
     var size by remember { mutableStateOf(IntSize.Zero) }
     val at = remember { arrayOfNulls<LayoutCoordinates>(1) }
-    val images = if (size.width == 0 || size.height == 0) null else rememberImages(host, SeasonHost.Key(season, size, unit, look.low, look.top, (look.take + host.today) % SeasonLook.TAKES))
+    val images = if (size.width == 0 || size.height == 0) null else rememberImages(host, SeasonHost.Key(season, size, unit, look.low, look.top, host.take))
     Box(Modifier.matchParentSize().onSizeChanged { size = it }.onGloballyPositioned { at[0] = it }) {
         if (images != null) SeasonPicture(host, images, look, page, zones, keys, covered, railOpen, alpha) { at[0] }
     }
@@ -374,16 +392,13 @@ private fun BoxScope.SeasonPicture(
 
     // где текст: после кнопки, когда экран успокоился, и ещё раз, когда всё загрузилось и доехало
     val root = (view as? RootForTest)?.semanticsOwner
-    var lift by remember { mutableFloatStateOf(0f) }
-    val depth = if (look.top) SeasonImages.topDepth(images.season) else 0f
-    LaunchedEffect(quiet, look, depth, covered, root) {
+    LaunchedEffect(quiet, look, covered, root) {
         if (covered) return@LaunchedEffect
         val text = look.text.map { it.translate(images.w / 2, images.h / 2) }
         suspend fun scan() {
             val here = coordinates()?.takeIf { it.isAttached }?.positionInRoot() ?: return
             quiet.begin(root?.unmergedRootSemanticsNode?.page(page), text)
-            while (!quiet.work(here, unit, if (look.hat) RAIL else 0f, if (host.frozenAt == null) SLICE_NS else Long.MAX_VALUE / 4)) withFrameNanos { }
-            lift = (depth + GAP - quiet.firstLine).coerceIn(0f, MAX_LIFT)
+            while (!quiet.work(here, unit, if (host.frozenAt == null) SLICE_NS else Long.MAX_VALUE / 4)) withFrameNanos { }
             if (host.frozenAt != null) quiet.step(1f)
         }
         withFrameNanos { }
@@ -397,10 +412,10 @@ private fun BoxScope.SeasonPicture(
             while (true) { delay(IDLE_MS); scan() }
         }
     }
-    val raised: State<Float> = animateFloatAsState(lift, if (mode == AnimationMode.Off) snap() else tween(LIFT_MS), label = "seasonLift")
+    val calm: State<Float> = animateFloatAsState(if (look.calm) 1f else 0f, if (mode == AnimationMode.Off) snap() else tween(CALM_FADE_MS), label = "seasonCalm")
     val hat: State<Float> = animateFloatAsState(if (look.hat) 1f else 0f, if (mode == AnimationMode.Off) snap() else tween(HAT_MS), label = "seasonHat")
 
-    val field = remember(quiet, look) { Field(quiet, look) }
+    val field = remember(quiet, look.top) { Field(quiet, look.top) }
     val frame = remember(images) { SeasonFrame(images) }
     // у летящего свой слой: на кадре перерисовывается только он, а не весь экран под ним
     if (air.count > 0) Spacer(
@@ -409,6 +424,7 @@ private fun BoxScope.SeasonPicture(
             val a = shown.value * fly.value * alpha()
             if (a <= 0f) return@drawBehind
             field.open = railOpen()
+            field.calm = calm.value
             drawIntoCanvas {
                 val c = it.nativeCanvas
                 c.save()
@@ -425,7 +441,7 @@ private fun BoxScope.SeasonPicture(
         Modifier.matchParentSize().graphicsLayer().drawBehind {
             val a = shown.value * alpha()
             if (a <= 0f) return@drawBehind
-            drawIntoCanvas { frame.draw(it.nativeCanvas, mode, time, a, raised.value, hat.value) }
+            drawIntoCanvas { frame.draw(it.nativeCanvas, mode, time, a, hat.value) }
         },
     )
 }
@@ -454,12 +470,13 @@ private fun Canvas.skip(zone: LayoutCoordinates, mine: LayoutCoordinates) {
 private fun Rect.translate(x: Float, y: Float) = Rect(left + x, top + y, right + x, bottom + y)
 
 /** Насколько видно летящее: у верхнего края чуть прозрачнее, у текста тише, над раскрытым меню — нет. */
-private class Field(private val quiet: QuietMap, private val look: SeasonLook) : Quiet {
+private class Field(private val quiet: QuietMap, private val top: Boolean) : Quiet {
     var open = 0f
+    var calm = 0f
 
     override fun at(x: Float, y: Float): Float {
-        var a = .6f + .4f * QuietMap.smooth((y - if (look.top) 40f else -20f) / 70f)
-        if (look.calm && x > RAIL) a *= .4f
+        var a = .6f + .4f * QuietMap.smooth((y - if (top) 40f else -20f) / 70f)
+        if (x > RAIL) a *= 1 - .6f * calm
         if (open > 0f) a *= 1 - open * (1 - QuietMap.smooth((x - RAIL_SOLID) / (RAIL_END - RAIL_SOLID)))
         return a * quiet.at(x, y)
     }
@@ -472,7 +489,7 @@ private class SeasonFrame(private val images: SeasonImages) {
     private val mesh = FloatArray((COLS + 1) * (ROWS + 1) * 2)
     private val u = images.unit
 
-    fun draw(c: Canvas, mode: AnimationMode, time: State<Double>, alpha: Float, lift: Float, hat: Float) {
+    fun draw(c: Canvas, mode: AnimationMode, time: State<Double>, alpha: Float, hat: Float) {
         val full = mode == AnimationMode.Full
         val y = images.h * u - images.lowHeight * u
         paint.alpha = (alpha * 255).roundToInt()
@@ -481,13 +498,12 @@ private class SeasonFrame(private val images: SeasonImages) {
             l.sway && full -> sway(c, l.bitmap, y, time.value)
             else -> c.drawBitmap(l.bitmap, 0f, y, paint)
         }
-        val up = -lift * u
-        images.top?.let { c.drawBitmap(it, 0f, up, paint) }
+        images.top?.let { c.drawBitmap(it, 0f, 0f, paint) }
         images.hangs.forEachIndexed { i, g ->
             // время читаем, только когда есть что качать: иначе на кадре ничего не перерисовывается
             val t = if (full) time.value else 0.0
             c.save()
-            c.translate(g.x * u, g.y * u + up)
+            c.translate(g.x * u, g.y * u)
             if (full && g.light == null) c.rotate(wave(t, 1.2, i * .9) * SWING)
             c.scale(g.scale, g.scale)
             c.drawBitmap(g.sprite.bitmap, -g.sprite.ax * u, -g.sprite.ay * u, paint)
@@ -539,13 +555,11 @@ private class SeasonFrame(private val images: SeasonImages) {
 private const val RAIL = 144f
 private const val RAIL_SOLID = 400f
 private const val RAIL_END = 1120f
-private const val GAP = 4f
-private const val MAX_LIFT = 40f
 /** Через столько после первого кадра начинаем готовить рисунки. */
 private const val AFTER_START_MS = 150L
 private const val SHOW_MS = 500
 private const val FLY_MS = 900
-private const val LIFT_MS = 350
+private const val CALM_FADE_MS = 400
 private const val HAT_MS = 200
 private const val HALF_NS = 32_000_000L
 private const val MAX_DT = .1f

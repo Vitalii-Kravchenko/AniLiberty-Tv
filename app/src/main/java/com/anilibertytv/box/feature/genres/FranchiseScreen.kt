@@ -1,5 +1,6 @@
 package com.anilibertytv.box.feature.genres
 
+import com.anilibertytv.box.feature.seasonal.garlandRoom
 import com.anilibertytv.box.core.designsystem.cardDecor
 import com.anilibertytv.box.feature.common.returnFocus
 import com.anilibertytv.box.feature.common.keepErrorWhileLoading
@@ -126,11 +127,12 @@ fun FranchiseContent(state: UiState<FranchiseDto>, onOpen: (String) -> Unit, onR
 
     returnFocus(memory, parts.map { it.id }, grid, restore, otherwise = first, before = 1)
 
-    val pad = PaddingValues(start = 28.dp, end = AppDimens.SafeH, top = AppDimens.SafeV + 8.dp, bottom = AppDimens.SafeV + 24.dp)
+    val pad = PaddingValues(start = 28.dp, end = AppDimens.SafeH, top = AppDimens.SafeV + 8.dp - garlandRoom(), bottom = AppDimens.SafeV + 24.dp)
     val minCols = gridMinColumns(6)
     when (val state = state.keepErrorWhileLoading()) {
         is UiState.Content -> ReleaseGrid(
             items = parts,
+            modifier = Modifier.padding(top = garlandRoom()),
             state = grid,
             minColumns = minCols,
             contentPadding = pad,

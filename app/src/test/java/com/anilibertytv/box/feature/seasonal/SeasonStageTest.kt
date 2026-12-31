@@ -194,28 +194,59 @@ class SeasonStageTest {
         }
         val root = compose.onRoot().fetchSemanticsNode()
         map.begin(root, emptyList())
-        while (!map.work(Offset.Zero, 1f, 0f, 200_000)) Unit
+        while (!map.work(Offset.Zero, 1f, 200_000)) Unit
         map.step(1f)
         assertEquals("пусто", 1f, map.at(1500f, 800f), .001f)
         assertEquals("у текста", QuietMap.TEXT, map.at(300f, 222f), .06f)
         assertEquals("на светлой кнопке", QuietMap.ON_LIGHT, map.at(260f, 620f), .06f)
-        assertEquals("верх страницы", 200f, map.firstLine, 1f)
-        // меню слева верх страницы не определяет
-        map.begin(root, emptyList()); map.work(Offset.Zero, 1f, 900f, Long.MAX_VALUE / 4)
-        assertEquals(Float.MAX_VALUE, map.firstLine, 0f)
     }
 
-    /** Заголовок у самого верха: украшение приподнимается и его не касается. */
-    @Test fun topMovesAwayFromTitle() {
+    /** Заголовок у верхнего края безопасной зоны (27 dp) — там же, где у настроек: украшение его не касается. */
+    @Test fun topLeavesTitle() {
         mode = AnimationMode.Off
-        season = Season.Spring
-        show { BasicText("Настройки", Modifier.offset(300.dp, 18.dp), style = TextStyle(Color(0xFFFF0000), 24.sp)) }
-        // от верха букв (36 точек) вниз — только текст на фоне, ничего розового рядом с ним
-        val high = picture()
-        compose.mainClock.advanceTimeBy(2_000)
-        val b = picture()
-        fun pink(p: Bitmap) = p.part(600, 40, 260, 30).count { android.graphics.Color.green(it) > 90 && android.graphics.Color.blue(it) > 90 }
-        assertTrue("касается букв: ${pink(high)} → ${pink(b)}", pink(b) <= 40)
+        val dirty = mutableListOf<String>()
+        show { }
+        for (s in Season.entries) {
+            season = s
+            // 54 — безопасная зона, буквы начинаются ещё ниже
+            val n = picture().touched(300, 60, 1500, 90)
+            if (n > 0) dirty += "$s: $n"
+        }
+        assertEquals("украшение заходит на строку заголовка", emptyList<String>(), dirty)
+    }
+
+    /**
+     * Переход между вкладками (замечание пользователя, 31.12.2026): страница меняется, а оформление стоит — не мигает и
+     * не ездит. В 1.0.0 у каждой вкладки был свой вид, он проступал с нуля, а верх подстраивался под заголовок.
+     */
+    @Test fun staysWhilePagesChange() {
+        // у каждого времени года свой хозяин: прежние рисунки остаются на экране, пока готовятся новые
+        val hosts = Season.entries.map { s -> SeasonHost().apply { launched = false; season = s } }
+        var now by mutableStateOf(0)
+        var page by mutableStateOf(0)
+        for ((n, s) in Season.entries.withIndex()) {
+            now = n
+            if (n == 0) compose.setContent {
+                key(now) { CompositionLocalProvider(LocalSeason provides hosts[now], LocalAnimationMode provides AnimationMode.Full) {
+                    SeasonStage(SeasonLook(calm = page % 2 == 1, hat = true), Modifier.fillMaxSize().background(Color(0xFF0F0F0F))) {
+                        BasicText("Настройки", Modifier.offset(300.dp, if (page % 2 == 1) 28.dp else 200.dp), style = TextStyle(Color.White, 24.sp))
+                    }
+                } }
+            }
+            val until = System.currentTimeMillis() + 10_000
+            while (picture().let { it.touched(0, 1040, 1920, 40) < 30_000 || it.touched(0, 0, 1920, 50) < 3_000 }) { check(System.currentTimeMillis() < until) { "$s: рисунков нет" }; Thread.sleep(100) }
+            compose.mainClock.advanceTimeBy(4_000)
+            val was = picture()
+            compose.mainClock.autoAdvance = false
+            page++
+            repeat(40) {
+                compose.mainClock.advanceTimeBy(48)
+                val b = compose.onRoot().captureToImage().asAndroidBitmap()
+                assertArrayEquals("$s: верх, ${it * 48} мс", was.part(0, 0, 1920, 54), b.part(0, 0, 1920, 54))
+                assertArrayEquals("$s: низ, ${it * 48} мс", was.part(0, 940, 1920, 140), b.part(0, 940, 1920, 140))
+            }
+            compose.mainClock.autoAdvance = true
+        }
     }
 
     /** Оформление не видно пульту и не забирает фокус. */
@@ -254,7 +285,7 @@ class SeasonStageTest {
             assertTrue("$s-$t: $solid", solid < 6f)
             assertEquals("$s-$t: выше 76", 0, all.part(0, 0, 1920, all.height - 76).count { (it ushr 24) > 40 })
             val top = im.top!!
-            val depth = SeasonImages.topDepth(s).toInt() + 6
+            val depth = SeasonImages.TOP_ROOM.toInt() + 4
             assertTrue("$s-$t: сверху ниже $depth", top.part(0, depth, 1920, top.height - depth).count { (it ushr 24) > 110 } < 60)
         }
     }

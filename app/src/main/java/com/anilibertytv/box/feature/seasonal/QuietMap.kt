@@ -12,7 +12,6 @@ import androidx.compose.ui.text.TextLayoutResult
 import kotlin.math.abs
 import kotlin.math.hypot
 import kotlin.math.max
-import kotlin.math.min
 
 /**
  * Где летящему быть тише (§16): у строк текста — вполовину, у тёмных букв на светлой кнопке — почти гаснет.
@@ -30,16 +29,10 @@ internal class QuietMap(w: Float, private val h: Float) {
     private val lines = ArrayList<TextLayoutResult>(1)
     private val queue = ArrayDeque<SemanticsNode>()
     private var budget = 0
-    private var found = Float.MAX_VALUE
-
-    /** Верх самого верхнего текста или кнопки страницы: украшение приподнимается, чтобы не касаться их. */
-    var firstLine = Float.MAX_VALUE
-        private set
 
     /** Начинает новую карту; дальше — [work], пока не вернёт true. [text] — строки, которых в дереве нет: их рисует холст. */
     fun begin(root: SemanticsNode?, text: List<Rect>) {
         next.fill(1f)
-        found = Float.MAX_VALUE
         queue.clear()
         if (root != null) queue.addLast(root)
         for (r in text) shade(r, TEXT)
@@ -48,22 +41,21 @@ internal class QuietMap(w: Float, private val h: Float) {
 
     /**
      * Кусок работы не дольше [ns]: дерево большого экрана целиком — это пара пропущенных кадров.
-     * [left] — правый край бокового меню: его строки украшение сверху не двигают. true — карта готова.
+     * true — карта готова.
      */
-    fun work(origin: Offset, unit: Float, left: Float, ns: Long): Boolean {
+    fun work(origin: Offset, unit: Float, ns: Long): Boolean {
         val until = System.nanoTime() + ns
         while (queue.isNotEmpty() && budget-- > 0) {
-            visit(queue.removeLast(), origin, unit, left)
+            visit(queue.removeLast(), origin, unit)
             if (System.nanoTime() > until && queue.isNotEmpty()) return false
         }
         queue.clear()
-        firstLine = found
         next = goal.also { goal = next }
         moving = true
         return true
     }
 
-    private fun visit(n: SemanticsNode, origin: Offset, unit: Float, left: Float) {
+    private fun visit(n: SemanticsNode, origin: Offset, unit: Float) {
         // экран успел смениться, пока считали
         if (!n.layoutInfo.isAttached || !n.layoutInfo.isPlaced) return
         val b = n.boundsInRoot.toUnits(origin, unit)
@@ -72,9 +64,6 @@ internal class QuietMap(w: Float, private val h: Float) {
         if (b.width <= 0 || b.height <= 0 || b.bottom < 0 || b.top > h) return
         val c = n.config
         val text = SemanticsProperties.Text in c || SemanticsProperties.EditableText in c
-        // карточки не в счёт: у них своё украшение на той же кромке
-        val button = SemanticsActions.OnClick in c && b.height < BUTTON
-        if (b.left >= left && (text || button)) found = min(found, max(0f, b.top))
         if (text) mark(n, b, origin, unit)
     }
 
@@ -142,7 +131,6 @@ internal class QuietMap(w: Float, private val h: Float) {
         private const val FADE_S = .3f
         /** Предохранитель: столько узлов за раз. На самых больших экранах их несколько сотен. */
         private const val BUDGET = 3_000
-        private const val BUTTON = 130f
         private const val PLATE_X = 90f
         private const val PLATE_Y = 16f
 

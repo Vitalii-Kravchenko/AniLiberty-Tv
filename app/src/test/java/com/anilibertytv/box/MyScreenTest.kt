@@ -305,8 +305,9 @@ class MyScreenTest {
             )
         }
         my(MyPage(MyTab.History, history = PagedState(items, total = items.size, loading = false, end = true)))
-        // в узкой колонке подпись сокращается до «Эпизод N», полная — если влезает
+        // досмотренный — «Эпизод N»; недосмотренный — с временем остановки, в узкой колонке коротко
         assertTrue(compose.onAllNodes(hasText("Эпизод 1", substring = true)).fetchSemanticsNodes().isNotEmpty())
+        assertTrue("нет времени остановки", compose.onAllNodes(hasText("Э2 · 6:52")).fetchSemanticsNodes().isNotEmpty())
         shot("my-history")
     }
 

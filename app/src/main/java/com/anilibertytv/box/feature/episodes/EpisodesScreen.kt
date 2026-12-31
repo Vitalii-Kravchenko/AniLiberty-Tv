@@ -1,5 +1,6 @@
 package com.anilibertytv.box.feature.episodes
 
+import com.anilibertytv.box.feature.seasonal.garlandRoom
 import com.anilibertytv.box.feature.home.airDayText
 import com.anilibertytv.shared.schedule.airDay
 import com.anilibertytv.box.feature.download.downloadHint
@@ -16,6 +17,7 @@ import com.anilibertytv.box.feature.common.OnNetworkBack
 import com.anilibertytv.box.feature.common.OfflineBadge
 import com.anilibertytv.box.core.util.isOnline
 import com.anilibertytv.box.core.data.DiskCache
+import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.Row
 import android.content.Context
 import com.anilibertytv.box.feature.common.keepErrorWhileLoading
@@ -318,7 +320,7 @@ fun EpisodesContent(
     returnFocus(memory, shown.map { it.key }.takeIf { r != null }, grid, restore, otherwise = first, before = 1)
     StartOver(grid, "$descending $range")
 
-    BoxWithConstraints(Modifier.fillMaxSize()) {
+    BoxWithConstraints(Modifier.fillMaxSize().padding(top = garlandRoom())) {
         val side = 40.dp
         val gap = 20.dp
         val cols = if (large) 3 else 4
@@ -328,7 +330,7 @@ fun EpisodesContent(
             LazyVerticalGrid(
                 columns = GridCells.Fixed(cols),
                 state = grid,
-                contentPadding = PaddingValues(start = side, end = AppDimens.SafeH, top = AppDimens.SafeV + 8.dp, bottom = AppDimens.SafeV + 24.dp),
+                contentPadding = PaddingValues(start = side, end = AppDimens.SafeH, top = AppDimens.SafeV + 8.dp - garlandRoom(), bottom = AppDimens.SafeV + 24.dp),
                 horizontalArrangement = Arrangement.spacedBy(gap, Alignment.Start),
                 verticalArrangement = Arrangement.spacedBy(22.dp),
                 modifier = Modifier.fillMaxSize(),

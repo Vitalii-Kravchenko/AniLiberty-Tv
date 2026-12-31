@@ -398,7 +398,7 @@ fun AppRoot(
             // и первая кнопка отдавала его меню — оно раскрывалось на секунду перед релизом
             overlayShown = askOverscan || calibrating || saverOn,
             // в плеере украшений нет, в настройках и профиле летящее едва заметно (§16)
-            season = if (fullScreen) null else SeasonLook(calm = calmScreen, take = lastTop.ordinal),
+            season = if (fullScreen) null else SeasonLook(calm = calmScreen),
             seasonCovered = splashing || saverOn,
         ) {
             CompositionLocalProvider(LocalShownScreen provides shown) { NavHost(

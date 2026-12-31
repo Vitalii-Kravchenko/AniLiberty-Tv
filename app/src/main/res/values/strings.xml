@@ -604,6 +604,7 @@
     <string name="my_episode">Эпизод %1$s</string>
     <string name="my_history_watched">Эпизод %1$s · просмотрен</string>
     <string name="my_history_at">Эпизод %1$s · %2$s</string>
+    <string name="my_history_at_short">Э%1$s · %2$s</string>
     <string name="my_sort_title">Сортировка избранного</string>
     <string name="my_period_title">Период</string>
     <string name="my_filters">Фильтры</string>
