@@ -332,10 +332,13 @@ abstract class ReportsDiskBase : ReportsVideo() {
     protected fun traces(): List<String> = sh("logcat -d -v raw -s Prefetch:I").lines().map { it.trim() }.filter { " | " in it }
     protected fun last(): String = traces().lastOrNull() ?: "журнал пуст"
 
-    /** Скачано сегментов серии [number] у аниме [alias]; −1 — серии на диске нет. */
+    /**
+     * Скачано сегментов серии [number] у аниме [alias]; −1 — серии на диске нет. На медленном интернете плеер сам
+     * уходит на качество ниже, и серия записана дважды: «3=1/142 (1080p), 3=105/142 (720p)» — берём большее.
+     */
     protected fun have(line: String, alias: String, number: String): Int =
         line.substringAfterLast(" | ").split("; ").firstOrNull { it.startsWith("$alias: ") }
-            ?.let { Regex("(?:: |, )$number=(\\d+)/").find(it.replaceFirst(alias, ""))?.groupValues?.get(1)?.toInt() } ?: -1
+            ?.let { Regex("(?:: |, )$number=(\\d+)/").findAll(it.replaceFirst(alias, "")).maxOfOrNull { m -> m.groupValues[1].toInt() } } ?: -1
 
     protected fun await(ms: Long, what: String, done: (String) -> Boolean): String {
         val from = traces().size; val until = SystemClock.elapsedRealtime() + ms
