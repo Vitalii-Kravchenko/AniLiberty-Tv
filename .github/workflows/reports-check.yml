@@ -80,6 +80,9 @@ jobs:
           - { name: "Эмулятор: 889eea0, swiftshader", class: ReportsGpuMode, profile: tv_720p, scale: "1.0", look: asis, app: 889eea0, gpu: swiftshader }
           - { name: "Эмулятор: 889eea0, swangle", class: ReportsGpuMode, profile: tv_720p, scale: "1.0", look: asis, app: 889eea0, gpu: swangle }
           - { name: "Эмулятор: 889eea0, lavapipe", class: ReportsGpuMode, profile: tv_720p, scale: "1.0", look: asis, app: 889eea0, gpu: lavapipe }
+          # полночь на ходу: сейчас и на 0.9.15; только по просьбе
+          - { name: "Полночь", class: ReportsMidnight, profile: tv_720p, scale: "1.0" }
+          - { name: "Полночь, 0.9.15", class: ReportsMidnight, profile: tv_1080p, scale: "1.0", app: d32f38c }
           - { name: "Память", class: ReportsMemory, profile: tv_1080p, scale: "1.0" }
           - { name: "Случайный пульт 1080p", class: ReportsWalk, profile: tv_1080p, scale: "1.0" }
           - { name: "Случайный пульт 720p", class: ReportsWalk, profile: tv_720p, scale: "1.0" }
@@ -90,7 +93,7 @@ jobs:
           - { name: "Вид 4K", class: ReportsLook, profile: tv_4k, scale: "1.0" }
           - { name: "Вид 1080p, текст 130%", class: ReportsLook, profile: tv_1080p, scale: "1.3" }
     env:
-      RUN: ${{ (inputs.only == '' && matrix.class != 'ReportsFps' && matrix.class != 'ReportsSpeed' && matrix.class != 'ReleaseCheck' && !startsWith(matrix.class, 'ReportsGpu')) || contains(format(',{0},', inputs.only), format(',{0},', matrix.class)) }}
+      RUN: ${{ (inputs.only == '' && matrix.class != 'ReportsFps' && matrix.class != 'ReportsSpeed' && matrix.class != 'ReportsMidnight' && matrix.class != 'ReleaseCheck' && !startsWith(matrix.class, 'ReportsGpu')) || contains(format(',{0},', inputs.only), format(',{0},', matrix.class)) }}
     steps:
       - uses: actions/checkout@v7
         if: env.RUN == 'true'

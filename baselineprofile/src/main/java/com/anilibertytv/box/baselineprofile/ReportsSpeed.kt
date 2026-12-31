@@ -114,7 +114,15 @@ class ReportsSpeed : SeasonLooks() {
  */
 @RunWith(AndroidJUnit4::class)
 open class ReportsGpu : SeasonLooks() {
-    @Test fun alive() {
+    /** Один круг: запуск, ряды главной, открыть и закрыть карточку, четыре раздела меню. */
+    protected fun walk() {
+        stop(); home(); SystemClock.sleep(2_500)
+        repeat(3) { tap(down, 500); repeat(4) { tap(right, 250) } }
+        tap(ok, 3_000); log("открыли: ${texts().take(6)}"); tap(back, 1_500)
+        for (s in listOf(Section.Catalog, Section.Schedule, Section.Genres)) { scope.open(s); log("раздел ${s.name}"); SystemClock.sleep(1_500); tap(right, 500); hold(down, 2_000); hold(up, 1_500) }
+    }
+
+    @Test open fun alive() {
         val look = when (val name = args.getString("look")) {
             "asis" -> null
             "none" -> Look("без оформления", null, "Полные")
@@ -128,10 +136,7 @@ open class ReportsGpu : SeasonLooks() {
         if (look != null) { apply(look); log("выбрали «${look.name}»") }
         val from = SystemClock.elapsedRealtime(); var round = 0
         while (SystemClock.elapsedRealtime() - from < 14 * 60_000) {
-            stop(); home(); SystemClock.sleep(2_500)
-            repeat(3) { tap(down, 500); repeat(4) { tap(right, 250) } }
-            tap(ok, 3_000); tap(back, 1_500)
-            for (s in listOf(Section.Catalog, Section.Schedule, Section.Genres)) { scope.open(s); log("раздел ${s.name}"); SystemClock.sleep(1_500); tap(right, 500); hold(down, 2_000); hold(up, 1_500) }
+            runCatching { walk() }.onFailure { log("НЕ ПРОШЁЛ: ${it.message}; на экране: ${texts().take(25)}"); shot("gpu-fail"); throw it }
             log("${look?.name ?: "как есть"}: круг ${++round}, ${(SystemClock.elapsedRealtime() - from) / 1000} с — эмулятор жив")
         }
     }
@@ -144,3 +149,39 @@ class ReportsGpuBisect : ReportsGpu()
 /** То же с другими режимами видеокарты эмулятора (reports-check.yml, `gpu`). */
 @RunWith(AndroidJUnit4::class)
 class ReportsGpuMode : ReportsGpu()
+
+/** Тот же путь, пока на часах полночь, — в том числе новогодняя: дата, расписание и оформление меняются на ходу. */
+@RunWith(AndroidJUnit4::class)
+class ReportsMidnight : ReportsGpu() {
+    /** Здесь нужна только полночь. */
+    override fun alive() = Unit
+
+    private fun time() = sh("date +%d.%m_%T").trim()
+
+    private fun clock(day: String) {
+        sh("settings put global auto_time 0")
+        val at = java.time.LocalDateTime.parse("${day}T23:58:00").atZone(java.time.ZoneId.systemDefault()).toEpochSecond()
+        sh("cmd alarm set-time ${at * 1000}"); SystemClock.sleep(1_000)
+        check("23:58" in time()) { "часы не переводятся: ${time()}" }
+    }
+
+    @Test fun midnight() {
+        home()
+        try {
+            for (day in listOf("2026-12-30", "2026-12-31")) {
+                item("midnight-walk-$day", "ходим через полночь, $day") {
+                    clock(day)
+                    repeat(6) { log("круг ${it + 1}, ${time()}"); walk() }
+                    time()
+                }
+                item("midnight-idle-$day", "полночь, пока главная на экране, $day") {
+                    clock(day); home()
+                    while (time().substringAfter('_') >= "23:00") SystemClock.sleep(2_000)
+                    SystemClock.sleep(10_000); shot("midnight-$day")
+                    scope.open(Section.Catalog); scope.open(Section.Schedule); scope.open(Section.Home)
+                    time()
+                }
+            }
+        } finally { sh("settings put global auto_time 1") }
+    }
+}
