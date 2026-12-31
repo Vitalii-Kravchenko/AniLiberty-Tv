@@ -1,0 +1,15 @@
+--------- beginning of main
+12-31 19:23:43.436 I/AppLog  ( 3430): I startup: профиль запуска ждёт компиляции системой: до неё возможны подёргивания
+12-31 19:23:57.050 I/AppLog  ( 3768): I startup: профиль запуска ждёт компиляции системой: до неё возможны подёргивания
+12-31 19:24:22.543 I/AppLog  ( 4485): I startup: профиль запуска ждёт компиляции системой: до неё возможны подёргивания
+12-31 19:24:45.656 I/AppLog  ( 4827): I startup: профиль запуска ждёт компиляции системой: до неё возможны подёргивания
+12-31 19:25:15.830 I/AppLog  ( 4974): I startup: профиль запуска ждёт компиляции системой: до неё возможны подёргивания
+12-31 19:25:49.419 I/AppLog  ( 5103): I startup: профиль запуска ждёт компиляции системой: до неё возможны подёргивания
+12-31 19:26:19.294 I/AppLog  ( 5220): I startup: профиль запуска ждёт компиляции системой: до неё возможны подёргивания
+12-31 19:27:19.124 I/AppLog  ( 5423): I startup: профиль запуска ждёт компиляции системой: до неё возможны подёргивания
+12-31 19:27:30.328 I/AppLog  ( 5423): W net: GET aniliberty.top/api/v1/anime/releases/romelia-senki: UnknownHostException Unable to resolve host "aniliberty.top": No address associated with hostname
+12-31 19:27:30.332 I/AppLog  ( 5423): I warmup: быстрый старт не успел: UnknownHostException
+12-31 19:27:30.431 I/AppLog  ( 5423): W net: GET anilibria.top/api/v1/anime/releases/romelia-senki: UnknownHostException Unable to resolve host "anilibria.top": No address associated with hostname
+12-31 19:27:30.431 I/AppLog  ( 5423): I warmup: быстрый старт не успел: UnknownHostException
+12-31 19:27:30.503 I/AppLog  ( 5423): W load: нет интернета: UnknownHostException
+12-31 19:27:47.363 I/AppLog  ( 5741): I startup: профиль запуска ждёт компиляции системой: до неё возможны подёргивания

@@ -1,0 +1,6 @@
+--------- beginning of main
+12-31 19:43:31.003 I/Prefetch( 3079): серия 12 | 647 МБ | romelia-senki: 3=107/142 (1080p, cache.libria.fun)
+12-31 19:47:05.022 I/Prefetch( 3079): загрузка | 650 МБ | kanojo-okarishimasu: 12=1/144 (1080p, cache.libria.fun); romelia-senki: 3=107/142 (1080p, cache.libria.fun)
+12-31 19:47:06.894 I/Prefetch( 3079): загрузка | 654 МБ | kanojo-okarishimasu: 12=2/144 (1080p, cache.libria.fun); romelia-senki: 3=107/142 (1080p, cache.libria.fun)
+12-31 19:47:09.105 I/Prefetch( 3079): загрузка | 657 МБ | kanojo-okarishimasu: 12=3/144 (1080p, cache.libria.fun); romelia-senki: 3=107/142 (1080p, cache.libria.fun)
+12-31 19:47:11.038 I/Prefetch( 3079): загрузка | 660 МБ | kanojo-okarishimasu: 12=4/144 (1080p, cache.libria.fun); romelia-senki: 3=107/142 (1080p, cache.libria.fun)

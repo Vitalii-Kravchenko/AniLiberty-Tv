@@ -1,0 +1,33 @@
+--------- beginning of main
+12-31 19:13:20.537 I/AppLog  ( 3514): I startup: профиль запуска ждёт компиляции системой: до неё возможны подёргивания
+12-31 19:13:37.362 I/AppLog  ( 4240): I startup: профиль запуска ждёт компиляции системой: до неё возможны подёргивания
+12-31 19:15:17.618 I/AppLog  ( 4240): W net: GET cache.libria.fun/videos/media/ts/10337/3/1080/f8b6f0343367a7907478bb4184c5a910_00036.ts: ConnectException Failed to connect to cache.libria.fun/[2606:4700:20::681a:38a]:443
+12-31 19:15:18.951 I/AppLog  ( 4240): W net: GET cache.libria.fun/videos/media/ts/10337/3/1080/f8b6f0343367a7907478bb4184c5a910_00036.ts: ConnectException Failed to connect to cache.libria.fun/[2606:4700:20::681a:38a]:443
+12-31 19:15:21.070 I/AppLog  ( 4240): W net: GET cache.libria.fun/videos/media/ts/10337/3/1080/f8b6f0343367a7907478bb4184c5a910_00036.ts: UnknownHostException Unable to resolve host "cache.libria.fun": No address associated with hostname
+12-31 19:15:24.394 I/AppLog  ( 4240): W net: GET cache.libria.fun/videos/media/ts/10337/3/1080/f8b6f0343367a7907478bb4184c5a910_00036.ts: UnknownHostException Unable to resolve host "cache.libria.fun": No address associated with hostname
+12-31 19:15:26.092 I/AppLog  ( 4240): W net: GET cache.libria.fun/videos/media/ts/10337/3/1080/f8b6f0343367a7907478bb4184c5a910_00037.ts: UnknownHostException Unable to resolve host "cache.libria.fun": No address associated with hostname
+12-31 19:15:26.124 I/AppLog  ( 4240): W net: GET cache.libria.fun/videos/media/ts/10337/3/1080/f8b6f0343367a7907478bb4184c5a910_00037.ts: UnknownHostException Unable to resolve host "cache.libria.fun": No address associated with hostname
+12-31 19:15:27.178 I/AppLog  ( 4240): W net: GET cache.libria.fun/videos/media/ts/10337/3/1080/f8b6f0343367a7907478bb4184c5a910_00037.ts: UnknownHostException Unable to resolve host "cache.libria.fun": No address associated with hostname
+12-31 19:15:29.054 I/AppLog  ( 4240): W net: GET cache.libria.fun/videos/media/ts/10337/3/1080/f8b6f0343367a7907478bb4184c5a910_00039.ts: UnknownHostException Unable to resolve host "cache.libria.fun": No address associated with hostname
+12-31 19:15:29.058 I/AppLog  ( 4240): W net: GET cache.libria.fun/videos/media/ts/10337/3/1080/f8b6f0343367a7907478bb4184c5a910_00039.ts: UnknownHostException Unable to resolve host "cache.libria.fun": No address associated with hostname
+12-31 19:15:30.132 I/AppLog  ( 4240): W net: GET cache.libria.fun/videos/media/ts/10337/3/1080/f8b6f0343367a7907478bb4184c5a910_00039.ts: UnknownHostException Unable to resolve host "cache.libria.fun": No address associated with hostname
+12-31 19:15:31.189 I/AppLog  ( 4240): W net: GET cache.libria.fun/videos/media/ts/10337/3/1080/f8b6f0343367a7907478bb4184c5a910_00040.ts: UnknownHostException Unable to resolve host "cache.libria.fun": No address associated with hostname
+12-31 19:15:31.191 I/AppLog  ( 4240): W net: GET cache.libria.fun/videos/media/ts/10337/3/1080/f8b6f0343367a7907478bb4184c5a910_00040.ts: UnknownHostException Unable to resolve host "cache.libria.fun": No address associated with hostname
+12-31 19:15:32.196 I/AppLog  ( 4240): W net: GET cache.libria.fun/videos/media/ts/10337/3/1080/f8b6f0343367a7907478bb4184c5a910_00040.ts: UnknownHostException Unable to resolve host "cache.libria.fun": No address associated with hostname
+12-31 19:15:34.212 I/AppLog  ( 4240): W net: GET cache.libria.fun/videos/media/ts/10337/3/1080/f8b6f0343367a7907478bb4184c5a910_00040.ts: UnknownHostException Unable to resolve host "cache.libria.fun": No address associated with hostname
+12-31 19:15:34.559 I/AppLog  ( 4240): W player: romelia-senki · эпизод 3 · 1080p: ERROR_CODE_IO_NETWORK_CONNECTION_FAILED (нет сети)
+12-31 19:15:35.103 I/AppLog  ( 4240): W net: GET cache.libria.fun/videos/media/ts/10337/3/1080/f8b6f0343367a7907478bb4184c5a910.m3u8: UnknownHostException Unable to resolve host "cache.libria.fun": No address associated with hostname
+12-31 19:15:35.108 I/AppLog  ( 4240): W net: GET cache.libria.fun/videos/media/ts/10337/3/1080/f8b6f0343367a7907478bb4184c5a910.m3u8: UnknownHostException Unable to resolve host "cache.libria.fun": No address associated with hostname
+12-31 19:15:36.140 I/AppLog  ( 4240): W net: GET cache.libria.fun/videos/media/ts/10337/3/1080/f8b6f0343367a7907478bb4184c5a910.m3u8: UnknownHostException Unable to resolve host "cache.libria.fun": No address associated with hostname
+12-31 19:15:38.144 I/AppLog  ( 4240): W net: GET cache.libria.fun/videos/media/ts/10337/3/1080/f8b6f0343367a7907478bb4184c5a910.m3u8: UnknownHostException Unable to resolve host "cache.libria.fun": No address associated with hostname
+12-31 19:15:38.239 I/AppLog  ( 4240): W player: romelia-senki · эпизод 3 · 1080p: ERROR_CODE_IO_NETWORK_CONNECTION_FAILED (нет сети)
+12-31 19:15:39.645 I/AppLog  ( 4240): W net: GET aniliberty.top/api/v1/anime/releases/latest: UnknownHostException Unable to resolve host "aniliberty.top": No address associated with hostname
+12-31 19:15:39.648 I/AppLog  ( 4240): W net: GET anilibria.top/api/v1/anime/releases/latest: UnknownHostException Unable to resolve host "anilibria.top": No address associated with hostname
+12-31 19:15:39.649 I/AppLog  ( 4240): W load: нет интернета: UnknownHostException
+12-31 19:16:06.808 I/AppLog  ( 5186): I startup: профиль запуска ждёт компиляции системой: до неё возможны подёргивания
+12-31 19:18:16.412 I/AppLog  ( 5412): I startup: профиль запуска ждёт компиляции системой: до неё возможны подёргивания
+12-31 19:18:48.864 I/AppLog  ( 5596): I startup: профиль запуска ждёт компиляции системой: до неё возможны подёргивания
+12-31 19:19:55.343 I/AppLog  ( 5809): I startup: профиль запуска ждёт компиляции системой: до неё возможны подёргивания
+12-31 19:20:10.179 I/AppLog  ( 5945): I startup: профиль запуска ждёт компиляции системой: до неё возможны подёргивания
+12-31 19:20:31.598 I/AppLog  ( 6079): I startup: профиль запуска ждёт компиляции системой: до неё возможны подёргивания
+12-31 19:21:23.166 I/AppLog  ( 6360): I startup: профиль запуска ждёт компиляции системой: до неё возможны подёргивания

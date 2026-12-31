@@ -1,0 +1,122 @@
+--------- beginning of main
+12-31 19:11:15.346 I/AppLog  ( 3471): I startup: профиль запуска ждёт компиляции системой: до неё возможны подёргивания
+12-31 19:11:29.611 I/AppLog  ( 4290): I startup: профиль запуска ждёт компиляции системой: до неё возможны подёргивания
+12-31 19:11:53.140 I/AppLog  ( 4587): I startup: профиль запуска ждёт компиляции системой: до неё возможны подёргивания
+12-31 19:12:31.912 I/AppLog  ( 4945): I startup: профиль запуска ждёт компиляции системой: до неё возможны подёргивания
+12-31 19:13:14.883 I/AppLog  ( 5169): I startup: профиль запуска ждёт компиляции системой: до неё возможны подёргивания
+12-31 19:13:39.520 I/AppLog  ( 5339): I startup: профиль запуска ждёт компиляции системой: до неё возможны подёргивания
+12-31 19:14:01.949 I/AppLog  ( 5593): W net: GET aniliberty.top/api/v1/app/status: UnknownHostException Unable to resolve host "aniliberty.top": No address associated with hostname
+12-31 19:14:02.117 I/AppLog  ( 5593): W net: GET anilibria.top/api/v1/app/status: UnknownHostException Unable to resolve host "anilibria.top": No address associated with hostname
+12-31 19:14:02.267 I/AppLog  ( 5593): W load: нет интернета: UnknownHostException
+12-31 19:14:02.280 I/AppLog  ( 5593): W net: GET aniliberty.top/api/v1/media/promotions: UnknownHostException Unable to resolve host "aniliberty.top": No address associated with hostname
+12-31 19:14:02.283 I/AppLog  ( 5593): W net: GET aniliberty.top/api/v1/media/videos: UnknownHostException Unable to resolve host "aniliberty.top": No address associated with hostname
+12-31 19:14:02.285 I/AppLog  ( 5593): W net: GET aniliberty.top/api/v1/anime/franchises/random: UnknownHostException Unable to resolve host "aniliberty.top": No address associated with hostname
+12-31 19:14:02.287 I/AppLog  ( 5593): W net: GET aniliberty.top/api/v1/anime/genres/random: UnknownHostException Unable to resolve host "aniliberty.top": No address associated with hostname
+12-31 19:14:02.289 I/AppLog  ( 5593): W net: GET aniliberty.top/api/v1/anime/catalog/releases: UnknownHostException Unable to resolve host "aniliberty.top": No address associated with hostname
+12-31 19:14:02.296 I/AppLog  ( 5593): W net: GET anilibria.top/api/v1/media/videos: UnknownHostException Unable to resolve host "anilibria.top": No address associated with hostname
+12-31 19:14:02.296 I/AppLog  ( 5593): W net: GET anilibria.top/api/v1/media/promotions: UnknownHostException Unable to resolve host "anilibria.top": No address associated with hostname
+12-31 19:14:02.303 I/AppLog  ( 5593): W net: GET anilibria.top/api/v1/anime/genres/random: UnknownHostException Unable to resolve host "anilibria.top": No address associated with hostname
+12-31 19:14:02.308 I/AppLog  ( 5593): W net: GET anilibria.top/api/v1/anime/catalog/releases: UnknownHostException Unable to resolve host "anilibria.top": No address associated with hostname
+12-31 19:14:02.312 I/AppLog  ( 5593): W net: GET anilibria.top/api/v1/anime/franchises/random: UnknownHostException Unable to resolve host "anilibria.top": No address associated with hostname
+12-31 19:14:02.313 I/AppLog  ( 5593): W net: GET aniliberty.top/api/v1/anime/releases/recommended: UnknownHostException Unable to resolve host "aniliberty.top": No address associated with hostname
+12-31 19:14:02.319 I/AppLog  ( 5593): W load: нет интернета: UnknownHostException
+12-31 19:14:02.326 I/AppLog  ( 5593): W net: GET aniliberty.top/api/v1/anime/releases/latest: UnknownHostException Unable to resolve host "aniliberty.top": No address associated with hostname
+12-31 19:14:02.328 I/AppLog  ( 5593): W load: нет интернета: UnknownHostException
+12-31 19:14:02.330 I/AppLog  ( 5593): W net: GET aniliberty.top/api/v1/anime/schedule/now: UnknownHostException Unable to resolve host "aniliberty.top": No address associated with hostname
+12-31 19:14:02.330 I/AppLog  ( 5593): W load: нет интернета: UnknownHostException
+12-31 19:14:02.339 I/AppLog  ( 5593): W load: нет интернета: UnknownHostException
+12-31 19:14:02.340 I/AppLog  ( 5593): W load: нет интернета: UnknownHostException
+12-31 19:14:02.350 I/AppLog  ( 5593): W net: GET anilibria.top/api/v1/anime/releases/recommended: UnknownHostException Unable to resolve host "anilibria.top": No address associated with hostname
+12-31 19:14:02.353 I/AppLog  ( 5593): W net: GET anilibria.top/api/v1/anime/schedule/now: UnknownHostException Unable to resolve host "anilibria.top": No address associated with hostname
+12-31 19:14:02.356 I/AppLog  ( 5593): W net: GET anilibria.top/api/v1/anime/releases/latest: UnknownHostException Unable to resolve host "anilibria.top": No address associated with hostname
+12-31 19:14:02.473 I/AppLog  ( 5593): W load: нет интернета: UnknownHostException
+12-31 19:14:02.479 I/AppLog  ( 5593): W load: нет интернета: UnknownHostException
+12-31 19:14:02.562 I/AppLog  ( 5593): W load: нет интернета: UnknownHostException
+12-31 19:14:02.786 I/AppLog  ( 5593): W net: POST aniliberty.top/api/v1/ads/statistics/events/register: UnknownHostException Unable to resolve host "aniliberty.top": No address associated with hostname
+12-31 19:14:02.904 I/AppLog  ( 5593): W net: POST anilibria.top/api/v1/ads/statistics/events/register: UnknownHostException Unable to resolve host "anilibria.top": No address associated with hostname
+12-31 19:14:02.912 I/AppLog  ( 5593): W load: нет интернета: UnknownHostException
+12-31 19:14:06.158 I/AppLog  ( 5593): W net: GET aniliberty.top/api/v1/anime/releases/latest: UnknownHostException Unable to resolve host "aniliberty.top": No address associated with hostname
+12-31 19:14:06.219 I/AppLog  ( 5593): W net: GET anilibria.top/api/v1/anime/releases/latest: UnknownHostException Unable to resolve host "anilibria.top": No address associated with hostname
+12-31 19:14:06.222 I/AppLog  ( 5593): W load: нет интернета: UnknownHostException
+12-31 19:14:06.709 I/AppLog  ( 5593): I startup: профиль запуска ждёт компиляции системой: до неё возможны подёргивания
+12-31 19:14:11.007 I/AppLog  ( 5593): W net: GET aniliberty.top/api/v1/anime/releases/9993: UnknownHostException Unable to resolve host "aniliberty.top": No address associated with hostname
+12-31 19:14:11.010 I/AppLog  ( 5593): W net: GET anilibria.top/api/v1/anime/releases/9993: UnknownHostException Unable to resolve host "anilibria.top": No address associated with hostname
+12-31 19:14:11.012 I/AppLog  ( 5593): W load: нет интернета: UnknownHostException
+12-31 19:14:11.432 I/AppLog  ( 5593): W net: GET cdn.anilibria.top/storage/releases/episodes/previews/10354/12/INYXsaJgi5JCK3st__6084c6e856695b9ccd00e9930f974ab6.webp → 504
+12-31 19:14:11.604 I/AppLog  ( 5593): W net: GET cdn.anilibria.top/storage/releases/episodes/previews/10354/12/INYXsaJgi5JCK3st__6084c6e856695b9ccd00e9930f974ab6.webp → 504
+12-31 19:14:12.217 I/AppLog  ( 5593): W net: GET aniliberty.top/api/v1/anime/releases/10354: UnknownHostException Unable to resolve host "aniliberty.top": No address associated with hostname
+12-31 19:14:12.218 I/AppLog  ( 5593): W net: GET anilibria.top/api/v1/anime/releases/10354: UnknownHostException Unable to resolve host "anilibria.top": No address associated with hostname
+12-31 19:14:12.219 I/AppLog  ( 5593): W load: нет интернета: UnknownHostException
+12-31 19:14:12.730 I/AppLog  ( 5593): W net: GET cdn.anilibria.top/storage/releases/posters/10344/rQHUVD3ZCsBBqWX8uLaQzAF4Q2sBVyTw.webp → 504
+12-31 19:14:12.756 I/AppLog  ( 5593): W net: GET cdn.anilibria.top/storage/media/videos/previews/1116/IQEQqvmoHCjDg0yU__12c5b54dc92e25b355712a4abdb4dd55.webp → 504
+12-31 19:14:12.774 I/AppLog  ( 5593): W net: GET cdn.anilibria.top/storage/media/videos/previews/1114/WvW5NFeW9twhuwDY__29fccef864426e3de1e56b9eaad11d61.webp → 504
+12-31 19:14:12.775 I/AppLog  ( 5593): W net: GET cdn.anilibria.top/storage/media/videos/previews/1115/HCx2DRBJwzdHLSPO__cbe638a96748a6a9e55c9a92d221224d.webp → 504
+12-31 19:14:12.783 I/AppLog  ( 5593): W net: GET cdn.anilibria.top/storage/media/videos/previews/1113/EISqrsVHowWOZZmO__d9fb9eab530fccae7972c8119ede57d7.webp → 504
+12-31 19:14:12.888 I/AppLog  ( 5593): W net: GET cdn.anilibria.top/storage/releases/posters/10303/BclGmQksf4uKL6OMMm0CRVXTjJ0dHeql.webp → 504
+12-31 19:14:12.890 I/AppLog  ( 5593): W net: GET cdn.anilibria.top/storage/releases/posters/10317/0qYavnEZzb5i4Cs9ZU4D99aTPAq9rKXQ.webp → 504
+12-31 19:14:12.894 I/AppLog  ( 5593): W net: GET cdn.anilibria.top/storage/releases/posters/10337/gUxm9urDTILqEbp7CcdBcenM6ZEXG2Q5.webp → 504
+12-31 19:14:12.918 I/AppLog  ( 5593): W net: GET cdn.anilibria.top/storage/releases/posters/10312/t51vdpw9nG27avZN9hOjfN6j02SsAn4T.webp → 504
+12-31 19:14:12.922 I/AppLog  ( 5593): W net: GET cdn.anilibria.top/storage/releases/posters/10302/0A9LDskh23jaJgH3NVD7DOLAftlHZViW.webp → 504
+12-31 19:14:12.949 I/AppLog  ( 5593): W net: GET cdn.anilibria.top/storage/releases/posters/10344/rQHUVD3ZCsBBqWX8uLaQzAF4Q2sBVyTw.webp → 504
+12-31 19:14:13.513 I/AppLog  ( 5593): W net: GET aniliberty.top/api/v1/anime/releases/10344: UnknownHostException Unable to resolve host "aniliberty.top": No address associated with hostname
+12-31 19:14:13.515 I/AppLog  ( 5593): W net: GET anilibria.top/api/v1/anime/releases/10344: UnknownHostException Unable to resolve host "anilibria.top": No address associated with hostname
+12-31 19:14:13.516 I/AppLog  ( 5593): W load: нет интернета: UnknownHostException
+12-31 19:14:13.990 I/AppLog  ( 5593): W net: GET cdn.anilibria.top/storage/media/videos/previews/1116/IQEQqvmoHCjDg0yU__12c5b54dc92e25b355712a4abdb4dd55.webp → 504
+12-31 19:14:14.213 I/AppLog  ( 5593): W net: GET cdn.anilibria.top/storage/releases/posters/9960/N9dJQZDzHkdcptrM27JkS7GDoXtGEvNr.webp → 504
+12-31 19:14:14.216 I/AppLog  ( 5593): W net: GET cdn.anilibria.top/storage/releases/posters/5926/DjUEnueGuTI8ttSmqOsS1ZGOB2AA9rEd.webp → 504
+12-31 19:14:14.223 I/AppLog  ( 5593): W net: GET cdn.anilibria.top/storage/releases/posters/10248/oZKQKPtJCnsvDYBOKdwXEK6IV4jQENcZ.webp → 504
+12-31 19:14:14.224 I/AppLog  ( 5593): W net: GET cdn.anilibria.top/storage/releases/posters/8555/YkhzOOhvSSmTMWh2kmIVtLNWU5Xal3bt.webp → 504
+12-31 19:14:14.225 I/AppLog  ( 5593): W net: GET cdn.anilibria.top/storage/releases/posters/10339/1cgr3U2U70bbiSZigvZUqtIPGs7H4k20.webp → 504
+12-31 19:14:14.226 I/AppLog  ( 5593): W net: GET cdn.anilibria.top/storage/releases/posters/3123/eizkgfkOAmaVcxGWC8QbWcshsYJYtaxs.webp → 504
+12-31 19:14:14.233 I/AppLog  ( 5593): W net: GET cdn.anilibria.top/storage/media/videos/previews/1116/IQEQqvmoHCjDg0yU__12c5b54dc92e25b355712a4abdb4dd55.webp → 504
+12-31 19:14:15.353 I/AppLog  ( 5593): W net: GET cdn.anilibria.top/storage/releases/posters/10312/7TkDEv69Cy98Hkrh1rpzoIkImN7DJ5QG.webp → 504
+12-31 19:14:15.598 I/AppLog  ( 5593): W net: GET cdn.anilibria.top/storage/anime/franchises/images/8ae02ad0-935f-440b-b1cf-d61721d81411/Jv2ueL6jo2yTtlgYuOmfqQBeIQbQiOpa.webp → 504
+12-31 19:14:15.600 I/AppLog  ( 5593): W net: GET cdn.anilibria.top/storage/anime/franchises/images/9b35db04-9ec9-4109-b799-8da4fcdcf9e6/FmwIiCd08D70CRTqudCLvC7QQI2cdCS0.webp → 504
+12-31 19:14:15.606 I/AppLog  ( 5593): W net: GET cdn.anilibria.top/storage/anime/franchises/images/4bdffe64-6e9e-4933-85bd-1080127ff916/6bNSdwoktG0oW0tOFx6qPJhOYuETeegu.webp → 504
+12-31 19:14:15.612 I/AppLog  ( 5593): W net: GET cdn.anilibria.top/storage/anime/franchises/images/9f51c503-ca5a-4d4b-a4b7-4e0a42eafded/fD7jIVKx0ggXIIV74NkW97eXTNhTjQbu.webp → 504
+12-31 19:14:15.617 I/AppLog  ( 5593): W net: GET cdn.anilibria.top/storage/releases/posters/10312/7TkDEv69Cy98Hkrh1rpzoIkImN7DJ5QG.webp → 504
+12-31 19:14:16.128 I/AppLog  ( 5593): W net: GET aniliberty.top/api/v1/anime/releases/10312: UnknownHostException Unable to resolve host "aniliberty.top": No address associated with hostname
+12-31 19:14:16.130 I/AppLog  ( 5593): W net: GET anilibria.top/api/v1/anime/releases/10312: UnknownHostException Unable to resolve host "anilibria.top": No address associated with hostname
+12-31 19:14:16.131 I/AppLog  ( 5593): W load: нет интернета: UnknownHostException
+12-31 19:14:16.562 I/AppLog  ( 5593): W net: GET cdn.anilibria.top/storage/releases/posters/5926/h7upoMj0Nn6GTimUCkXaZUSCjk81mP8K.webp → 504
+12-31 19:14:16.802 I/AppLog  ( 5593): W net: GET cdn.anilibria.top/storage/anime/genres/images/19/PT1KiDGHS5gpM0l96dqQvXqpN8eWp0ai.webp → 504
+12-31 19:14:16.803 I/AppLog  ( 5593): W net: GET cdn.anilibria.top/storage/anime/genres/images/23/WnCWKyC5Uod3TEXgMtmln7YuhfNFI3G8.webp → 504
+12-31 19:14:16.804 I/AppLog  ( 5593): W net: GET cdn.anilibria.top/storage/anime/genres/images/20/wzYONYpE3ju05VBIlaA9fSBTaNMfmtKv.webp → 504
+12-31 19:14:16.812 I/AppLog  ( 5593): W net: GET cdn.anilibria.top/storage/anime/genres/images/34/jHGgP6amKo4v6WOSexYn95EhUt2qjD7Y.webp → 504
+12-31 19:14:16.813 I/AppLog  ( 5593): W net: GET cdn.anilibria.top/storage/anime/genres/images/29/s5zVD6pLFle5lQUAtvj5wqh91W8Ru6jW.webp → 504
+12-31 19:14:16.817 I/AppLog  ( 5593): W net: GET cdn.anilibria.top/storage/anime/genres/images/7/rf3s2vEAYL0NEZwNfScyqxeCsQPe0h7f.webp → 504
+12-31 19:14:16.825 I/AppLog  ( 5593): W net: GET cdn.anilibria.top/storage/releases/posters/5926/h7upoMj0Nn6GTimUCkXaZUSCjk81mP8K.webp → 504
+12-31 19:14:17.384 I/AppLog  ( 5593): W net: GET aniliberty.top/api/v1/anime/releases/5926: UnknownHostException Unable to resolve host "aniliberty.top": No address associated with hostname
+12-31 19:14:17.386 I/AppLog  ( 5593): W net: GET anilibria.top/api/v1/anime/releases/5926: UnknownHostException Unable to resolve host "anilibria.top": No address associated with hostname
+12-31 19:14:17.387 I/AppLog  ( 5593): W load: нет интернета: UnknownHostException
+12-31 19:14:17.771 I/AppLog  ( 5593): W net: GET cdn.anilibria.top/storage/releases/posters/2127/krSqPS2i4IGyTk5KDIc7wrzY17XulL8Z.webp → 504
+12-31 19:14:17.845 I/AppLog  ( 5593): W net: GET cdn.anilibria.top/storage/releases/posters/9960/t116otu9PFbNbGcPkjiTbxrlMoxpgb8z.webp → 504
+12-31 19:14:18.000 I/AppLog  ( 5593): W net: GET cdn.anilibria.top/storage/releases/posters/8962/2jPEec8ayo34ZPSKnSeykpAhwNV24Stu.webp → 504
+12-31 19:14:18.065 I/AppLog  ( 5593): W net: GET cdn.anilibria.top/storage/releases/posters/9960/t116otu9PFbNbGcPkjiTbxrlMoxpgb8z.webp → 504
+12-31 19:14:18.484 I/AppLog  ( 5593): W net: GET cdn.anilibria.top/storage/releases/posters/10248/5UbG66NYAFlAMcbKvJN6J364BYlBORpb.webp → 504
+12-31 19:14:18.678 I/AppLog  ( 5593): W net: GET aniliberty.top/api/v1/anime/releases/9960: UnknownHostException Unable to resolve host "aniliberty.top": No address associated with hostname
+12-31 19:14:18.688 I/AppLog  ( 5593): W net: GET anilibria.top/api/v1/anime/releases/9960: UnknownHostException Unable to resolve host "anilibria.top": No address associated with hostname
+12-31 19:14:18.692 I/AppLog  ( 5593): W net: GET cdn.anilibria.top/storage/releases/posters/8908/c0rDrcwZH7G6VIRQ8N6dVwaKVCWrNADa.webp → 504
+12-31 19:14:18.712 I/AppLog  ( 5593): W load: нет интернета: UnknownHostException
+12-31 19:14:18.713 I/AppLog  ( 5593): W net: GET cdn.anilibria.top/storage/releases/posters/10248/5UbG66NYAFlAMcbKvJN6J364BYlBORpb.webp → 504
+12-31 19:14:19.250 I/AppLog  ( 5593): W net: GET aniliberty.top/api/v1/anime/releases/10248: UnknownHostException Unable to resolve host "aniliberty.top": No address associated with hostname
+12-31 19:14:19.251 I/AppLog  ( 5593): W net: GET anilibria.top/api/v1/anime/releases/10248: UnknownHostException Unable to resolve host "anilibria.top": No address associated with hostname
+12-31 19:14:19.253 I/AppLog  ( 5593): W load: нет интернета: UnknownHostException
+12-31 19:14:42.396 I/AppLog  ( 5902): I startup: профиль запуска ждёт компиляции системой: до неё возможны подёргивания
+12-31 19:15:31.692 I/AppLog  ( 6139): I startup: профиль запуска ждёт компиляции системой: до неё возможны подёргивания
+12-31 19:15:37.685 I/AppLog  ( 6257): I startup: профиль запуска ждёт компиляции системой: до неё возможны подёргивания
+12-31 19:16:23.602 I/AppLog  ( 6478): I startup: профиль запуска ждёт компиляции системой: до неё возможны подёргивания
+12-31 19:16:40.691 I/AppLog  ( 6636): I startup: профиль запуска ждёт компиляции системой: до неё возможны подёргивания
+12-31 19:17:21.638 I/AppLog  ( 6763): I startup: профиль запуска ждёт компиляции системой: до неё возможны подёргивания
+12-31 19:17:37.114 I/AppLog  ( 6867): I startup: профиль запуска ждёт компиляции системой: до неё возможны подёргивания
+12-31 19:18:08.397 I/AppLog  ( 6982): I startup: профиль запуска ждёт компиляции системой: до неё возможны подёргивания
+12-31 19:18:26.036 I/AppLog  ( 7099): I startup: профиль запуска ждёт компиляции системой: до неё возможны подёргивания
+12-31 19:19:01.130 I/AppLog  ( 7280): I startup: профиль запуска ждёт компиляции системой: до неё возможны подёргивания
+12-31 19:19:11.638 I/AppLog  ( 7380): I startup: профиль запуска ждёт компиляции системой: до неё возможны подёргивания
+12-31 19:20:26.904 I/AppLog  ( 7606): I startup: профиль запуска ждёт компиляции системой: до неё возможны подёргивания
+12-31 19:21:06.014 I/AppLog  ( 8083): I startup: профиль запуска ждёт компиляции системой: до неё возможны подёргивания
+12-31 19:21:12.213 I/AppLog  ( 8083): W net: GET aniliberty.top/api/v1/anime/catalog/releases: UnknownHostException Unable to resolve host "aniliberty.top": No address associated with hostname
+12-31 19:21:12.358 I/AppLog  ( 8083): W net: GET anilibria.top/api/v1/anime/catalog/releases: UnknownHostException Unable to resolve host "anilibria.top": No address associated with hostname
+12-31 19:21:12.413 I/AppLog  ( 8083): W load: нет интернета: UnknownHostException
+12-31 19:22:33.653 I/AppLog  ( 8667): I startup: профиль запуска ждёт компиляции системой: до неё возможны подёргивания
+12-31 19:23:06.361 I/AppLog  ( 8781): I startup: профиль запуска ждёт компиляции системой: до неё возможны подёргивания

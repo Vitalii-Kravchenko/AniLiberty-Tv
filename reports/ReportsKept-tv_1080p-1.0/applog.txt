@@ -1,0 +1,124 @@
+--------- beginning of main
+12-31 19:11:30.298 I/AppLog  ( 3551): I startup: профиль запуска ждёт компиляции системой: до неё возможны подёргивания
+12-31 19:12:03.076 I/AppLog  ( 4376): I startup: профиль запуска ждёт компиляции системой: до неё возможны подёргивания
+12-31 19:17:40.061 I/AppLog  ( 4376): I player: миниатюры: 142 из 142, в среднем 956 мс, скачано 18 МБ, в памяти 1512 КБ
+12-31 19:27:35.259 I/AppLog  ( 4376): I player: серия на диске, миниатюры: 142 из 142, в среднем 638 мс, скачано 67 МБ, в памяти 2351 КБ
+12-31 19:32:29.290 I/AppLog  ( 4376): I player: миниатюры: 142 из 142, в среднем 0 мс, скачано 0 МБ, в памяти 2351 КБ
+12-31 19:33:06.572 I/AppLog  (13059): W net: GET aniliberty.top/api/v1/app/status: UnknownHostException Unable to resolve host "aniliberty.top": No address associated with hostname
+12-31 19:33:06.652 I/AppLog  (13059): W net: GET anilibria.top/api/v1/app/status: UnknownHostException Unable to resolve host "anilibria.top": No address associated with hostname
+12-31 19:33:06.807 I/AppLog  (13059): W net: GET aniliberty.top/api/v1/anime/releases/romelia-senki: UnknownHostException Unable to resolve host "aniliberty.top": No address associated with hostname
+12-31 19:33:06.815 I/AppLog  (13059): I warmup: быстрый старт не успел: UnknownHostException
+12-31 19:33:07.401 I/AppLog  (13059): W load: нет интернета: UnknownHostException
+12-31 19:33:07.412 I/AppLog  (13059): W net: GET aniliberty.top/api/v1/media/promotions: UnknownHostException Unable to resolve host "aniliberty.top": No address associated with hostname
+12-31 19:33:07.434 I/AppLog  (13059): I warmup: быстрый старт не успел: UnknownHostException
+12-31 19:33:07.446 I/AppLog  (13059): W net: GET anilibria.top/api/v1/anime/releases/romelia-senki: UnknownHostException Unable to resolve host "anilibria.top": No address associated with hostname
+12-31 19:33:07.473 I/AppLog  (13059): W net: GET aniliberty.top/api/v1/anime/releases/latest: UnknownHostException Unable to resolve host "aniliberty.top": No address associated with hostname
+12-31 19:33:07.478 I/AppLog  (13059): W net: GET aniliberty.top/api/v1/anime/franchises/random: UnknownHostException Unable to resolve host "aniliberty.top": No address associated with hostname
+12-31 19:33:07.496 I/AppLog  (13059): W net: GET aniliberty.top/api/v1/anime/genres/random: UnknownHostException Unable to resolve host "aniliberty.top": No address associated with hostname
+12-31 19:33:07.545 I/AppLog  (13059): W net: GET aniliberty.top/api/v1/media/videos: UnknownHostException Unable to resolve host "aniliberty.top": No address associated with hostname
+12-31 19:33:07.556 I/AppLog  (13059): W net: GET aniliberty.top/api/v1/anime/releases/recommended: UnknownHostException Unable to resolve host "aniliberty.top": No address associated with hostname
+12-31 19:33:07.557 I/AppLog  (13059): W net: GET aniliberty.top/api/v1/anime/schedule/now: UnknownHostException Unable to resolve host "aniliberty.top": No address associated with hostname
+12-31 19:33:07.558 I/AppLog  (13059): W net: GET aniliberty.top/api/v1/anime/catalog/releases: UnknownHostException Unable to resolve host "aniliberty.top": No address associated with hostname
+12-31 19:33:08.374 I/AppLog  (13059): W net: GET anilibria.top/api/v1/media/promotions: UnknownHostException Unable to resolve host "anilibria.top": No address associated with hostname
+12-31 19:33:08.710 I/AppLog  (13059): W load: нет интернета: UnknownHostException
+12-31 19:33:08.728 I/AppLog  (13059): W net: GET anilibria.top/api/v1/anime/releases/recommended: UnknownHostException Unable to resolve host "anilibria.top": No address associated with hostname
+12-31 19:33:08.729 I/AppLog  (13059): W net: GET anilibria.top/api/v1/anime/genres/random: UnknownHostException Unable to resolve host "anilibria.top": No address associated with hostname
+12-31 19:33:08.729 I/AppLog  (13059): W net: GET anilibria.top/api/v1/anime/schedule/now: UnknownHostException Unable to resolve host "anilibria.top": No address associated with hostname
+12-31 19:33:08.729 I/AppLog  (13059): W net: GET anilibria.top/api/v1/media/videos: UnknownHostException Unable to resolve host "anilibria.top": No address associated with hostname
+12-31 19:33:08.729 I/AppLog  (13059): W net: GET anilibria.top/api/v1/anime/catalog/releases: UnknownHostException Unable to resolve host "anilibria.top": No address associated with hostname
+12-31 19:33:08.731 I/AppLog  (13059): W net: GET anilibria.top/api/v1/anime/releases/latest: UnknownHostException Unable to resolve host "anilibria.top": No address associated with hostname
+12-31 19:33:08.731 I/AppLog  (13059): W net: GET anilibria.top/api/v1/anime/franchises/random: UnknownHostException Unable to resolve host "anilibria.top": No address associated with hostname
+12-31 19:33:08.738 I/AppLog  (13059): W load: нет интернета: UnknownHostException
+12-31 19:33:08.784 I/AppLog  (13059): W load: нет интернета: UnknownHostException
+12-31 19:33:08.810 I/AppLog  (13059): W load: нет интернета: UnknownHostException
+12-31 19:33:08.811 I/AppLog  (13059): W load: нет интернета: UnknownHostException
+12-31 19:33:08.812 I/AppLog  (13059): W load: нет интернета: UnknownHostException
+12-31 19:33:08.813 I/AppLog  (13059): W load: нет интернета: UnknownHostException
+12-31 19:33:08.813 I/AppLog  (13059): W load: нет интернета: UnknownHostException
+12-31 19:33:10.549 I/AppLog  (13059): W net: GET aniliberty.top/api/v1/anime/releases/latest: UnknownHostException Unable to resolve host "aniliberty.top": No address associated with hostname
+12-31 19:33:10.551 I/AppLog  (13059): W net: GET anilibria.top/api/v1/anime/releases/latest: UnknownHostException Unable to resolve host "anilibria.top": No address associated with hostname
+12-31 19:33:10.551 I/AppLog  (13059): W load: нет интернета: UnknownHostException
+12-31 19:33:11.701 I/AppLog  (13059): I startup: профиль запуска ждёт компиляции системой: до неё возможны подёргивания
+12-31 19:33:16.624 I/AppLog  (13059): I player: миниатюры: 142 из 142, в среднем 0 мс, скачано 0 МБ, в памяти 2351 КБ
+12-31 19:33:26.641 I/AppLog  (13059): thumb: 20702 exact 5
+12-31 19:33:26.976 I/AppLog  (13059): thumb: 30702 exact 6
+12-31 19:33:27.241 I/AppLog  (13059): thumb: 40702 exact 1
+12-31 19:33:27.409 I/AppLog  (13059): thumb: 50702 exact 5
+12-31 19:33:27.647 I/AppLog  (13059): thumb: 60702 exact 21
+12-31 19:33:27.905 I/AppLog  (13059): thumb: 70702 exact 1
+12-31 19:33:28.126 I/AppLog  (13059): thumb: 80702 exact 17
+12-31 19:33:28.402 I/AppLog  (13059): thumb: 90702 exact 1
+12-31 19:33:28.606 I/AppLog  (13059): thumb: 100702 exact 9
+12-31 19:33:28.835 I/AppLog  (13059): thumb: 110702 exact 22
+12-31 19:33:29.003 I/AppLog  (13059): thumb: 120702 exact 24
+12-31 19:33:29.275 I/AppLog  (13059): thumb: 130702 exact 50
+12-31 19:33:29.545 I/AppLog  (13059): thumb: 140702 exact 53
+12-31 19:33:29.769 I/AppLog  (13059): thumb: 150702 exact 8
+12-31 19:33:30.066 I/AppLog  (13059): thumb: 160702 exact 1
+12-31 19:33:30.346 I/AppLog  (13059): thumb: 170702 exact 2
+12-31 19:33:30.634 I/AppLog  (13059): thumb: 180702 exact 52
+12-31 19:33:30.881 I/AppLog  (13059): thumb: 190702 exact 10
+12-31 19:33:31.172 I/AppLog  (13059): thumb: 200702 exact 4
+12-31 19:33:31.527 I/AppLog  (13059): thumb: 210702 exact 16
+12-31 19:33:40.592 I/AppLog  (13059): W net: GET aniliberty.top/api/v1/anime/releases/latest: UnknownHostException Unable to resolve host "aniliberty.top": No address associated with hostname
+12-31 19:33:40.668 I/AppLog  (13059): W net: GET anilibria.top/api/v1/anime/releases/latest: UnknownHostException Unable to resolve host "anilibria.top": No address associated with hostname
+12-31 19:33:40.679 I/AppLog  (13059): W load: нет интернета: UnknownHostException
+12-31 19:33:40.860 I/AppLog  (13059): thumb: 34584 exact 3
+12-31 19:33:41.109 I/AppLog  (13059): thumb: 44584 exact 70
+12-31 19:33:41.325 I/AppLog  (13059): thumb: 54584 exact 4
+12-31 19:33:41.515 I/AppLog  (13059): thumb: 64584 exact 8
+12-31 19:33:41.825 I/AppLog  (13059): thumb: 74584 exact 48
+12-31 19:33:42.074 I/AppLog  (13059): thumb: 84584 exact 24
+12-31 19:33:42.255 I/AppLog  (13059): thumb: 94584 exact 8
+12-31 19:33:42.510 I/AppLog  (13059): thumb: 104584 exact 7
+12-31 19:33:42.792 I/AppLog  (13059): thumb: 114584 exact 105
+12-31 19:33:42.994 I/AppLog  (13059): thumb: 124584 exact 1
+12-31 19:33:43.210 I/AppLog  (13059): thumb: 134584 exact 1
+12-31 19:33:43.375 I/AppLog  (13059): thumb: 144584 exact 21
+12-31 19:33:43.572 I/AppLog  (13059): thumb: 154584 exact 4
+12-31 19:33:43.798 I/AppLog  (13059): thumb: 164584 exact 7
+12-31 19:33:44.043 I/AppLog  (13059): thumb: 174584 exact 3
+12-31 19:33:44.303 I/AppLog  (13059): thumb: 184584 exact 63
+12-31 19:33:44.497 I/AppLog  (13059): thumb: 194584 exact 12
+12-31 19:33:44.698 I/AppLog  (13059): thumb: 204584 exact 2
+12-31 19:33:44.993 I/AppLog  (13059): thumb: 214584 exact 75
+12-31 19:33:45.314 I/AppLog  (13059): thumb: 224584 exact 106
+12-31 19:33:45.489 I/AppLog  (13059): thumb: 234584 exact 0
+12-31 19:33:45.673 I/AppLog  (13059): thumb: 244584 exact 1
+12-31 19:33:45.871 I/AppLog  (13059): thumb: 254584 exact 6
+12-31 19:33:46.165 I/AppLog  (13059): thumb: 264584 exact 118
+12-31 19:33:46.348 I/AppLog  (13059): thumb: 274584 exact 8
+12-31 19:33:46.505 I/AppLog  (13059): thumb: 284584 exact 1
+12-31 19:33:46.735 I/AppLog  (13059): thumb: 294584 exact 5
+12-31 19:33:46.894 I/AppLog  (13059): thumb: 304584 exact 6
+12-31 19:33:47.098 I/AppLog  (13059): thumb: 314584 exact 6
+12-31 19:33:47.322 I/AppLog  (13059): thumb: 324584 exact 2
+12-31 19:33:47.631 I/AppLog  (13059): thumb: 334584 exact 106
+12-31 19:33:47.853 I/AppLog  (13059): thumb: 344584 exact 24
+12-31 19:33:48.139 I/AppLog  (13059): thumb: 354584 exact 75
+12-31 19:33:48.297 I/AppLog  (13059): thumb: 364584 exact 34
+12-31 19:33:48.486 I/AppLog  (13059): thumb: 374584 exact 15
+12-31 19:33:58.232 I/AppLog  (13059): thumb: 31821 exact 8
+12-31 19:33:58.417 I/AppLog  (13059): thumb: 21821 exact 6
+12-31 19:33:58.614 I/AppLog  (13059): thumb: 11821 exact 8
+12-31 19:33:58.764 I/AppLog  (13059): thumb: 1821 exact 1
+12-31 19:33:59.005 I/AppLog  (13059): thumb: 0 exact 0
+12-31 19:34:12.212 I/AppLog  (13059): thumb: 65796 exact 5
+12-31 19:34:12.377 I/AppLog  (13059): thumb: 75796 exact 15
+12-31 19:34:12.577 I/AppLog  (13059): thumb: 85796 exact 3
+12-31 19:34:12.756 I/AppLog  (13059): thumb: 95796 exact 2
+12-31 19:34:12.968 I/AppLog  (13059): thumb: 105796 exact 1
+12-31 19:34:13.200 I/AppLog  (13059): thumb: 115796 exact 4
+12-31 19:34:13.477 I/AppLog  (13059): thumb: 125796 exact 2
+12-31 19:34:13.701 I/AppLog  (13059): thumb: 135796 exact 0
+12-31 19:34:13.938 I/AppLog  (13059): thumb: 145796 exact 29
+12-31 19:34:14.215 I/AppLog  (13059): thumb: 155796 exact 42
+12-31 19:34:14.430 I/AppLog  (13059): thumb: 165796 exact 28
+12-31 19:34:14.593 I/AppLog  (13059): thumb: 175796 exact 0
+12-31 19:34:24.124 I/AppLog  (13059): thumb: 57660 exact 5
+12-31 19:34:24.284 I/AppLog  (13059): thumb: 47660 exact 9
+12-31 19:34:24.618 I/AppLog  (13059): thumb: 37660 exact 127
+12-31 19:34:24.793 I/AppLog  (13059): thumb: 27660 exact 12
+12-31 19:34:25.167 I/AppLog  (13059): thumb: 17660 exact 16
+12-31 19:34:25.414 I/AppLog  (13059): thumb: 7660 exact 33
+12-31 19:34:25.624 I/AppLog  (13059): thumb: 0 exact 2
