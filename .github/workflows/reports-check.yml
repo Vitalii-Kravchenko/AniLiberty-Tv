@@ -16,9 +16,12 @@ on:
       seed:
         description: "Случайный пульт: номер из журнала — повторить те же нажатия"
         default: ""
+      app:
+        description: "Прошлая версия приложения (коммит) — сравнить с ней тот же замер"
+        default: ""
 
 concurrency:
-  group: reports-check-${{ github.ref }}-${{ inputs.only }}
+  group: reports-check-${{ github.ref }}-${{ inputs.only }}-${{ inputs.app }}
   cancel-in-progress: false
 
 permissions:
@@ -125,10 +128,12 @@ jobs:
           sudo udevadm trigger --name-match=kvm
 
       - name: Прошлая версия приложения, проверки — нынешние
-        if: env.RUN == 'true' && matrix.app
+        if: env.RUN == 'true' && (inputs.app || matrix.app)
+        env:
+          APP: ${{ inputs.app || matrix.app }}
         run: |
           git fetch -q --depth 400 origin reports-wip
-          git rm -rq app shared && git checkout ${{ matrix.app }} -- app shared
+          git rm -rq app shared && git checkout "$APP" -- app shared
 
       - name: Сборка заранее (пока эмулятор не запущен)
         if: env.RUN == 'true'
