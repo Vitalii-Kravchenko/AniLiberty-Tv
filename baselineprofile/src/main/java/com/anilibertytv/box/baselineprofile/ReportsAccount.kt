@@ -177,15 +177,16 @@ class ReportsAccount : ReportsVideo() {
         }
         item("43.11", "История: фильтры по периоду и статусу") {
             home(); my("История")
-            // под узким постером остаётся «Эпизод 3»: «просмотрен» не помещается никогда, время «8:03» — как повезёт с цифрами.
-            // Поэтому смотрим, какие аниме на экране (название идёт сразу за подписью), а не только подписи
-            fun marks() = texts().filter { it.startsWith("Эпизод ") }
-            fun names() = texts().zipWithNext().filter { it.first.startsWith("Эпизод ") }.map { it.second }.toSet()
+            // под узким постером у досмотренной — «Эпизод 3» («просмотрен» не помещается), у недосмотренной — «Э3 · 8:03».
+            // Название аниме идёт сразу за подписью
+            fun mark(s: String) = Regex("(Эпизод |Э)\\d.*").matches(s)
+            fun marks() = texts().filter(::mark)
+            fun names() = texts().zipWithNext().filter { mark(it.first) }.map { it.second }.toSet()
             fun hasTime(s: String) = Regex("\\d:\\d\\d").containsMatchIn(s)
             tap(up, 700)
             choose("Все эпизоды"); choose("Не досмотрены"); SystemClock.sleep(3_000)
             val half = server.ask("asked history"); val a = marks(); val open = names(); shot("43.11-unwatched")
-            check("status=unwatched" in half && open.size > 3 && a.none { "просмотрен" in it }) { "$half; $a; $open" }
+            check("status=unwatched" in half && open.size > 3 && a.all(::hasTime)) { "$half; $a; $open" }
             choose("Не досмотрены"); choose("Просмотрены"); SystemClock.sleep(3_000)
             val done = server.ask("asked history"); val b = marks(); val seen = names(); shot("43.11-watched")
             check("status=watched" in done && seen.size > 3 && b.none(::hasTime) && open.none { it in seen }) { "$done; $b; $open; $seen" }
