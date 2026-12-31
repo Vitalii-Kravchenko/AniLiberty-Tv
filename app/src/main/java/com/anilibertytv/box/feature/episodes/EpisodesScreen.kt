@@ -1,5 +1,6 @@
 package com.anilibertytv.box.feature.episodes
 
+import com.anilibertytv.box.feature.seasonal.cardRoom
 import com.anilibertytv.box.feature.seasonal.garlandRoom
 import com.anilibertytv.box.feature.home.airDayText
 import com.anilibertytv.shared.schedule.airDay
@@ -326,7 +327,7 @@ fun EpisodesContent(
         val cols = if (large) 3 else 4
         val inner = maxWidth - side - AppDimens.SafeH
         val cardW = min((inner - gap * (cols - 1)) / cols, 300.dp)
-        EdgeScroll(top = 12.dp, bottom = 48.dp, grid = grid) {
+        EdgeScroll(top = cardRoom(), bottom = 48.dp, grid = grid) {
             LazyVerticalGrid(
                 columns = GridCells.Fixed(cols),
                 state = grid,

@@ -11,6 +11,12 @@ import kotlin.math.sqrt
 internal const val EDGES = 12
 
 /**
+ * Выше кромки карточки на столько поднимается самое высокое украшение. В сетке между рядами 22 dp: фигурка на
+ * карточке в фокусе (×1,06) должна в них поместиться — иначе у верхнего ряда её срезает край сетки ([cardRoom]).
+ */
+internal const val EDGE_TALL = 30f
+
+/**
  * В каком порядке виды достаются карточкам: у соседей украшение в разных углах, а похожие виды (i и i + 6)
  * не стоят рядом. Первые шесть — все непохожие: слабым приставкам хватает их.
  */
@@ -169,10 +175,10 @@ internal fun Pen.snowCard(w: Float, i: Int, newYear: Boolean) {
     when (i) {
         0 -> leaves(9f, 20f, 1.2f, -1.2f)
         1, 4, 8 -> twigs()
-        3 -> leaves(9f, 23f, 1.15f, -1.15f, .1f)
+        3 -> leaves(9f, 20f, 1.15f, -1.15f, .1f)
         6 -> { leaves(8f, 21f, .9f, -.2f); leaves(20f, 18f, -.9f) }
         7 -> leaves(8f, 18f, 1.2f, .3f)
-        11 -> leaves(12f, 22f, .8f, -.05f, -.95f)
+        11 -> leaves(12f, 20.5f, .8f, -.05f, -.95f)
     }
     val g = cap(w, i, c)
     fun berry(u: Float, s: Float) { above(c, g, u, 30f) { berries(c.at(u), g.y(u) - s * .5f, s) }; tuck(c, g, u - s * 1.5f, u + s * 1.9f, s * .55f) }
@@ -180,13 +186,13 @@ internal fun Pen.snowCard(w: Float, i: Int, newYear: Boolean) {
         0 -> { inSnow(c, g, 31f, 10f, r() * TAU); inSnow(c, g, 9f, 15f, r() * TAU) }
         1 -> berry(10f, 4.2f)
         2 -> if (newYear) sit(c, g, 32f, .5f, 22f) { at(sx = .5f) { daruma(0f, 2f, 1f) } } else sit(c, g, 32f, .66f, 23f, 1.6f) { usagi(0f, 0f, 1f) }
-        3 -> inSnow(c, g, 9f, 17f, r() * TAU)
+        3 -> inSnow(c, g, 9f, 15f, r() * TAU)
         4 -> if (newYear) sit(c, g, 28f, .72f, 10f) { mikanFruit() } else sit(c, g, 27f, .95f, 6f) { at(0f, -17f) { cone(0f, 0f, 1f) } }
         5 -> sit(c, g, 36f, .66f, 12f) { bird("#ffffff", "#dfe6ee", "#2b2f36") }
         6 -> { berry(23f, 3.4f); berry(9f, 4.2f) }
         7 -> { inSnow(c, g, 41f, 7f, r() * TAU); inSnow(c, g, 25f, 9f, r() * TAU); inSnow(c, g, 7f, 12f, r() * TAU) }
         8 -> inSnow(c, g, 10f, 12f, r() * TAU)
-        9 -> if (newYear) sit(c, g, 30f, .62f, 17f) { mochi() } else { sit(c, g, 53f, .42f, 23f, 1.4f) { usagi(0f, 0f, 1f, -1f) }; sit(c, g, 21f, .62f, 23f, 1.6f) { usagi(0f, 0f, 1f) } }
+        9 -> if (newYear) sit(c, g, 30f, .58f, 17f) { mochi() } else { sit(c, g, 53f, .42f, 23f, 1.4f) { usagi(0f, 0f, 1f, -1f) }; sit(c, g, 21f, .62f, 23f, 1.6f) { usagi(0f, 0f, 1f) } }
         10 -> { sit(c, g, 40f, .5f, 12f) { bird("#ffffff", "#dfe6ee", "#2b2f36") }; sit(c, g, 20f, .6f, 12f) { bird("#ffffff", "#dfe6ee", "#2b2f36") } }
         else -> berry(12f, 4.6f)
     }
@@ -370,7 +376,7 @@ internal fun Pen.fallen(w: Float, i: Int) {
             4 -> { strew(6, .14f, .97f); maple(3f, -4f, 21f, 2, c.m * .4f) }
             5 -> { gold(40f, -2f, 11f, .4f); maple(23f, -1f, 13f, 1); maple(2f, 0f, 16f, 3, c.m * .9f); strew(1, .6f, .8f) }
             6 -> { inLeaves(24f, 20f) { persimmon(-9f, 11f); persimmon(11f, 8f) }; strew(2, .4f, .8f) }
-            7 -> { maple(2f, 1f, 15f, 0, c.m * .7f); flat(w * .55f, -3.5f, 15f, .3f); dragonfly(c.at(w * .55f), -13f, c.m); strew(1, .8f, .95f) }
+            7 -> { maple(2f, 1f, 15f, 0, c.m * .7f); flat(w * .55f, -3.5f, 15f, .3f); dragonfly(c.at(w * .55f), -11f, c.m); strew(1, .8f, .95f) }
             8 -> { for (k in 5 downTo 1) flat(6f + k * 15, -3f, 17 - k * 1.2f, k * .137f); maple(1f, -1f, 16f, 0) }
             9 -> { inLeaves(28f, 13f) { at(sx = .62f) { bird("#e08a4a", "#a9552a", "#5a2c18") } }; gold(0f, 2f, 13f, .8f); strew(3, .4f, .9f) }
             10 -> { inLeaves(24f, 13f) { at(sx = .6f) { chestnut() } }; maple(-1f, 2f, 13f, 2, c.m); flat(w * .5f, -3f, 13f, .9f) }
@@ -380,7 +386,7 @@ internal fun Pen.fallen(w: Float, i: Int) {
 }
 
 /** Красная стрекоза акатомбо — примета японской осени. Сидит на листе лапками в (0, 9), крылья подняты и отведены к хвосту. */
-private fun Pen.dragonfly(x: Float, y: Float, d: Float) = at(x, y, -.1f * d, d, 1f) {
+private fun Pen.dragonfly(x: Float, y: Float, d: Float) = at(x, y, -.1f * d, .78f * d, .78f) {
     fun wing(root: Float, a: Float, l: Float, c: String) = at(root, -2f, a) {
         fill(c); begin(); move(0f, 0f); curve(-4.6f, -l * .35f, -4.4f, -l * .95f, 0f, -l); curve(3.4f, -l * .9f, 2.4f, -l * .3f, 0f, 0f); close(); fill()
         fill("#b8432f"); ellipse(-1.2f, -l * .88f, 1.1f, 1.7f)

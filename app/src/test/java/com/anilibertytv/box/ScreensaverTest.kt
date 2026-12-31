@@ -13,6 +13,9 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshots.Snapshot
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.semantics.SemanticsProperties
+import androidx.compose.ui.semantics.getOrNull
+import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.graphics.asAndroidBitmap
@@ -99,6 +102,8 @@ class ScreensaverTest {
     )
 
     private val items = (1..14).map { item(it, if (it == 1) "Голубая шкатулка 2" else "Аниме $it", if (it < 4) SaverSource.Watching else SaverSource.Season) }
+    /** Столько приходит с сайта: «Стене» нужно больше, чем «Постерам». */
+    private val many = (1..50).map { item(it, "Аниме $it", SaverSource.Season) }
     private val longItems = listOf(item(1, longTitle)) + items.drop(1)
     private val fool = listOf(item(1, "Ночь дурака", SaverSource.Season)) + items.drop(1)
 
@@ -132,12 +137,14 @@ class ScreensaverTest {
         res = resolution
         shot("posters") { saver(ScreensaverStyle.Posters, items)() }
         shot("posters-long-font130", 1.3f) { saver(ScreensaverStyle.Posters, longItems)() }
-        shot("wall") { saver(ScreensaverStyle.Wall, items)() }
+        shot("wall") { saver(ScreensaverStyle.Wall, many)() }
         shot("frames") { saver(ScreensaverStyle.Frames, fool)() }
         if (full) {
             shot("posters-long") { saver(ScreensaverStyle.Posters, longItems)() }
             shot("frames-long-font130", 1.3f) { saver(ScreensaverStyle.Frames, longItems)() }
-            shot("wall-font130", 1.3f) { saver(ScreensaverStyle.Wall, items)() }
+            shot("wall-font130", 1.3f) { saver(ScreensaverStyle.Wall, many)() }
+            shot("wall-24") { saver(ScreensaverStyle.Wall, many.take(24))() }
+            shot("wall-few") { saver(ScreensaverStyle.Wall, items)() }
             shot("empty") { saver(ScreensaverStyle.Posters, emptyList())() }
         }
     }
@@ -199,6 +206,47 @@ class ScreensaverTest {
         // фон слева от даты: темнее половины, иначе светлый текст на нём теряется
         val c = png.getPixel(((date.left.value - 6) * k).toInt(), ((date.top + date.bottom).value / 2 * k).toInt())
         assertTrue("фон под датой: ${Integer.toHexString(c)}", android.graphics.Color.red(c) < 100)
+    }
+
+    /**
+     * «Стена»: одинаковых постеров на экране нет ни в покое, ни пока ряды едут; все постеры на местах;
+     * углы экрана затемнены так же, как середина (жалобы с приставки, 1.0.1-beta).
+     */
+    @Test fun wallHasNoRepeats() {
+        compose.mainClock.autoAdvance = false
+        compose.setContent { AniLibertyTheme { Screensaver(ScreensaverStyle.Wall, many, clock = clock) } }
+        compose.mainClock.advanceTimeBy(2_000)
+        fun shown() = compose.onAllNodes(SemanticsMatcher("постер стены") { it.config.getOrNull(SemanticsProperties.TestTag)?.startsWith("wall:") == true })
+            .fetchSemanticsNodes().map { it.config[SemanticsProperties.TestTag] }
+        val first = shown()
+        assertTrue("постеров ${first.size}", first.size >= 28)
+        val seen = mutableSetOf(first)
+        repeat(26) { minute ->
+            // посреди переезда и после него
+            for (ms in listOf(59_000L, 1_000L)) {
+                compose.mainClock.advanceTimeBy(ms)
+                val now = shown()
+                assertEquals("минута $minute: повторы", now.toSet().size, now.size)
+                assertEquals(first.size, now.size)
+                seen += now
+            }
+        }
+        assertTrue("ряды не едут", seen.size > 20)
+    }
+
+    @Test fun wallIsDarkInCorners() {
+        val white = many.map { it.copy(poster = "https://x/light${it.releaseId}.jpg", posterSmall = "https://x/light${it.releaseId}.jpg") }
+        compose.mainClock.autoAdvance = false
+        compose.setContent { AniLibertyTheme { Screensaver(ScreensaverStyle.Wall, white, clock = clock, ticking = false) } }
+        compose.mainClock.advanceTimeBy(2_000)
+        val png = compose.onRoot().captureToImage().asAndroidBitmap()
+        var bright = 0
+        for (x in 0 until png.width step 3) for (y in 0 until png.height step 3) {
+            // часы в середине и подсказка внизу слева — белые
+            if (x in 600..1320 && y in 280..800 || x < 700 && y > 900) continue
+            if (android.graphics.Color.red(png.getPixel(x, y)) > 150) bright++
+        }
+        assertEquals("светлых точек", 0, bright)
     }
 
     /** Ни одной картинки — логотип и часы, а не пустой экран с названием; OK ничего не открывает. */

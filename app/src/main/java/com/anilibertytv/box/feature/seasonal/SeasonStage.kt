@@ -43,6 +43,7 @@ import androidx.compose.ui.graphics.nativeCanvas
 import androidx.compose.ui.input.key.onPreviewKeyEvent
 import androidx.compose.ui.layout.LayoutCoordinates
 import androidx.compose.ui.layout.findRootCoordinates
+import androidx.compose.ui.layout.layout
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.layout.positionInRoot
@@ -65,6 +66,7 @@ import com.anilibertytv.box.core.datastore.SeasonChoice
 import com.anilibertytv.box.core.designsystem.AnimationMode
 import com.anilibertytv.box.core.designsystem.CardDecor
 import com.anilibertytv.box.core.designsystem.CardDecorHost
+import com.anilibertytv.box.core.designsystem.GridDimens
 import com.anilibertytv.box.core.designsystem.LocalAnimationMode
 import com.anilibertytv.box.core.designsystem.LocalQuietZones
 import com.anilibertytv.box.core.designsystem.QuietZones
@@ -250,6 +252,28 @@ val LocalSeason = staticCompositionLocalOf<SeasonHost?> { null }
  */
 @Composable
 fun garlandRoom(): Dp = if (LocalSeason.current?.season != null) AppDimens.SafeV else 0.dp
+
+/**
+ * Запас над верхним рядом сетки карточек. С оформлением он больше: на карточке стоит фигурка, и у ряда, который
+ * стоит вплотную к верхнему краю сетки, её срезало — в фокусе особенно (жалоба с приставки, 1.0.1-beta). Больше
+ * промежутка между рядами быть не может: над рядом показались бы подписи предыдущего.
+ */
+@Composable
+fun cardRoom(): Dp = if (LocalSeason.current?.season != null) GridDimens.RowGap else GridDimens.FocusRoom
+
+/**
+ * Сам запас берётся не сдвигом карточек, а за счёт пустого места над сеткой: её край поднимается, карточки остаются там
+ * же. Отступ внутри сетки сверху на столько же больше ([cardRaise]).
+ */
+fun Modifier.raised(by: Dp): Modifier = if (by == 0.dp) this else layout { measurable, c ->
+    val e = by.roundToPx()
+    val p = measurable.measure(c.copy(minHeight = if (c.hasFixedHeight) c.maxHeight + e else c.minHeight, maxHeight = if (c.hasBoundedHeight) c.maxHeight + e else c.maxHeight))
+    layout(p.width, (p.height - e).coerceAtLeast(0)) { p.place(0, -e) }
+}
+
+/** На сколько поднят край сетки: [cardRoom] без обычного запаса. */
+@Composable
+fun cardRaise(): Dp = cardRoom() - GridDimens.FocusRoom
 
 private class SeasonCards(private val host: SeasonHost) : CardDecor {
     private val paint = Paint(Paint.FILTER_BITMAP_FLAG)

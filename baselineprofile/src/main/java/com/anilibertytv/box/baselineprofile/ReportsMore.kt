@@ -267,6 +267,23 @@ class ReportsSaver : ReportsBase() {
         }
     }
 
+    /** «Стена»: верхние углы затемнены, как и всё остальное (1.0.1-beta: два угла были без затемнения). Внизу лежит снег. */
+    private fun evenCorners() {
+        val b = checkNotNull(InstrumentationRegistry.getInstrumentation().uiAutomation.takeScreenshot()) { "нет снимка" }.copy(Bitmap.Config.ARGB_8888, false)
+        val n = b.height / 10
+        for (x0 in listOf(0, b.width - n)) {
+            var bright = 0; var all = 0
+            for (x in x0 until x0 + n step 2) for (y in 0 until n step 2) {
+                val c = b.getPixel(x, y)
+                all++
+                // под затемнением 35% даже белый постер не ярче 166; пролетающие снежинки — не больше нескольких процентов
+                if (maxOf(c shr 16 and 255, c shr 8 and 255, c and 255) > 175) bright++
+            }
+            check(bright * 100 <= all * 6) { "верхний угол $x0 без затемнения: светлых точек $bright из $all" }
+        }
+        b.recycle()
+    }
+
     @Test fun savers() {
         home()
         for ((id, style, hint) in listOf(
@@ -281,6 +298,7 @@ class ReportsSaver : ReportsBase() {
             SystemClock.sleep(5 * 60_000L + 8_000)
             need(By.textContains(hint), "заставка", 30_000)
             shot("$id-1")
+            if (id == "44.4a") evenCorners()
             val w = device.displayWidth; val h = device.displayHeight
             val out = device.findObjects(By.pkg(PACKAGE).text(Pattern.compile(".+"))).filter {
                 val r = it.visibleBounds; r.left < w / 20 - 2 || r.top < h / 20 - 2 || r.right > w * 19 / 20 + 2 || r.bottom > h * 19 / 20 + 2

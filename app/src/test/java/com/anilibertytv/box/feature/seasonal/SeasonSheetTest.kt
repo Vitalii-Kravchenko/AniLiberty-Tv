@@ -43,6 +43,10 @@ class SeasonSheetTest {
             val rows = (0 until b.width).count { Color.alpha(b.getPixel(it, 0)) > 40 }
             val sides = (0 until b.height).count { Color.alpha(b.getPixel(0, it)) > 40 || Color.alpha(b.getPixel(b.width - 1, it)) > 40 }
             assertTrue("$s-$i срезано сверху: $rows", rows == 0)
+            // и не выше, чем помещается в сетке над карточкой в фокусе
+            val spare = (EDGE_UP - EDGE_TALL).toInt()
+            val high = (0 until spare).firstOrNull { y -> (0 until b.width).any { Color.alpha(b.getPixel(it, y)) > 40 } }
+            assertTrue("$s-$i выше $EDGE_TALL: ${EDGE_UP - (high ?: 0)}", high == null)
             assertTrue("$s-$i срезано сбоку: $sides", sides == 0)
         }
     }

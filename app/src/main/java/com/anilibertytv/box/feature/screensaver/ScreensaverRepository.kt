@@ -12,6 +12,7 @@ import com.anilibertytv.box.feature.home.HomeViewModel
 import com.anilibertytv.shared.account.AccountApi
 import com.anilibertytv.shared.account.CollectionType
 import com.anilibertytv.shared.api.AniLibertyApi
+import com.anilibertytv.shared.catalog.CatalogFilter
 import com.anilibertytv.shared.catalog.seasonOngoing
 import com.anilibertytv.shared.image.ImageUrlResolver
 import com.anilibertytv.shared.model.ReleaseDto
@@ -102,16 +103,17 @@ class ScreensaverRepository @Inject constructor(
         val today = LocalDate.now()
         fun safe(block: suspend () -> List<ReleaseDto>) = async { runCatching { block() }.getOrDefault(emptyList()) }
         val season = safe { api.seasonOngoing(today.year, today.monthValue, limit = 12) }
+        // новые релизы — последними: с ними аниме хватает на «Стену» без повторов
+        val fresh = safe { api.catalog(CatalogFilter(), page = 1, limit = FRESH).data.ifEmpty { api.latestReleases(12) } }
         val groups = if (user) {
             val watching = safe { account.collection(CollectionType.Watching, page = 1, limit = 12).data }
             val favorites = safe { account.favorites(page = 1, limit = 12).data }
             val planned = safe { account.collection(CollectionType.Planned, page = 1, limit = 8).data }
             listOf(
                 SaverSource.Watching to watching.await(), SaverSource.Favorite to favorites.await(),
-                SaverSource.Planned to planned.await(), SaverSource.Season to season.await(),
+                SaverSource.Planned to planned.await(), SaverSource.Season to season.await(), SaverSource.Fresh to fresh.await(),
             )
         } else {
-            val fresh = safe { api.latestReleases(12) }
             listOf(SaverSource.Season to season.await(), SaverSource.Fresh to fresh.await())
         }
         val items = SaverPlan.mix(groups, lastEpisode)
@@ -126,6 +128,8 @@ class ScreensaverRepository @Inject constructor(
     private companion object {
         /** Эпизоды тяжёлые: берём кадры только для первых аниме списка. */
         const val FRAME_RELEASES = 12
+        /** Больше за раз сервер не отдаёт. */
+        const val FRESH = 50
         val Saved = ListSerializer(SaverItem.serializer())
     }
 }

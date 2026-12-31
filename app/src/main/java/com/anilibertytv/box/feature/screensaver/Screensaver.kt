@@ -28,8 +28,6 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
-import androidx.compose.foundation.layout.wrapContentSize
-import androidx.compose.foundation.layout.wrapContentWidth
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
@@ -37,6 +35,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.Stable
 import androidx.compose.runtime.State
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -51,6 +50,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
@@ -129,12 +129,15 @@ class SaverState(start: Int = 0, ready: Boolean = false) {
 fun frameSlides(items: List<SaverItem>): List<Pair<SaverItem, SaverFrame>> =
     items.filter { it.frames.isNotEmpty() }.map { it to it.frames.first() }
 
+/** «Постеры» — первые из списка: остальные нужны только «Стене», чтобы на ней ничего не повторялось. */
+private fun posterSlides(items: List<SaverItem>): List<SaverItem> = items.take(SaverPlan.MAX_ITEMS)
+
 /** Аниме, которое сейчас на экране (для OK); у «Стены» его нет, у часов без картинки — тоже. */
 fun SaverState.current(style: ScreensaverStyle, items: List<SaverItem>): SaverItem? = when {
     !ready || (shown ?: style) == ScreensaverStyle.Wall || style == ScreensaverStyle.Off -> null
     (shown ?: style) == ScreensaverStyle.Frames -> frameSlides(items).takeIf { it.isNotEmpty() }?.let { it[index % it.size].first }
-        ?: items.getOrNull(index % items.size.coerceAtLeast(1))
-    else -> items.getOrNull(index % items.size.coerceAtLeast(1))
+        ?: posterSlides(items).let { it.getOrNull(index % it.size.coerceAtLeast(1)) }
+    else -> posterSlides(items).let { it.getOrNull(index % it.size.coerceAtLeast(1)) }
 }
 
 /**
@@ -154,24 +157,26 @@ fun Screensaver(
 ) {
     val mode = LocalAnimationMode.current
     val slides = remember(items) { frameSlides(items) }
+    val posters = remember(items) { posterSlides(items) }
+    val wall = remember(items) { SaverPlan.different(items) }
     val context = LocalPlatformContext.current
     if (ticking && items.isNotEmpty()) {
         LaunchedEffect(items, style, mode) {
             val step = if (mode == AnimationMode.Off) SaverPlan.SWITCH_STILL_MS else SaverPlan.SWITCH_MS
             if (style != ScreensaverStyle.Rotate) {
-                state.show(wanted(style, slides), items, slides, step, null, context)
+                state.show(wanted(style, wall, slides), posters, slides, step, null, context)
                 return@LaunchedEffect
             }
-            // «Кадров» нет ни одного — в очереди два стиля
-            val queue = SaverStyles.filter { wanted(it, slides) == it }
+            // «Кадров» нет ни одного или на «Стену» не хватает аниме — в очереди стилей меньше
+            val queue = SaverStyles.filter { wanted(it, wall, slides) == it }
             if (state.shown == null) turn++
             while (true) {
-                state.show(queue[Math.floorMod(turn, queue.size)], items, slides, step, SaverPlan.STYLE_MS, context)
+                state.show(queue[Math.floorMod(turn, queue.size)], posters, slides, step, SaverPlan.STYLE_MS, context)
                 turn++
             }
         }
     }
-    val shown = state.shown ?: wanted(style, slides)
+    val shown = state.shown ?: wanted(style, wall, slides)
     val waiting = ticking && (state.shown == null || !state.ready && shown != ScreensaverStyle.Wall)
     val now = rememberClock(clock, ticking)
     SeasonStage(SeasonLook.Saver, modifier.fillMaxSize().background(AppColors.Bg)) {
@@ -184,15 +189,15 @@ fun Screensaver(
             Box(Modifier.fillMaxSize()) {
                 when {
                     layer == null || items.isEmpty() || layer == ScreensaverStyle.Frames && slides.isEmpty() -> ClockOnly(now, state, hint)
-                    layer == ScreensaverStyle.Wall -> PosterWall(items, now, state, ticking, hint)
+                    layer == ScreensaverStyle.Wall -> PosterWall(wall, now, state, ticking, hint)
                     layer == ScreensaverStyle.Frames -> {
                         val (item, frame) = slides[index % slides.size]
                         Slides(item to frame, mode) { (i, f) -> FrameSlide(i, f, mode, state) }
                         Chrome(now, state, hint, dots = slides.size, index)
                     }
                     else -> {
-                        Slides(items[index % items.size], mode) { PosterSlide(it, mode, state) }
-                        Chrome(now, state, hint, dots = items.size, index)
+                        Slides(posters[index % posters.size], mode) { PosterSlide(it, mode, state) }
+                        Chrome(now, state, hint, dots = posters.size, index)
                     }
                 }
             }
@@ -200,9 +205,9 @@ fun Screensaver(
     }
 }
 
-/** Что показать вместо [style]: «Кадры» без единого безопасного кадра и «Выключена» — «Постеры». */
-private fun wanted(style: ScreensaverStyle, slides: List<Pair<SaverItem, SaverFrame>>): ScreensaverStyle = when (style) {
-    ScreensaverStyle.Wall -> style
+/** Что показать вместо [style]: «Кадры» без единого безопасного кадра, «Стена» из нескольких аниме и «Выключена» — «Постеры». */
+private fun wanted(style: ScreensaverStyle, wall: List<SaverItem>, slides: List<Pair<SaverItem, SaverFrame>>): ScreensaverStyle = when (style) {
+    ScreensaverStyle.Wall -> if (wall.size < SaverWall.LEAST) ScreensaverStyle.Posters else style
     ScreensaverStyle.Frames -> if (slides.isEmpty()) ScreensaverStyle.Posters else style
     else -> ScreensaverStyle.Posters
 }
@@ -484,9 +489,6 @@ private fun SteppedTitle(title: String) {
 
 private val TitleSteps = listOf(38, 32, 27, 23)
 
-/** Рядов на «Стене»: экран закрыт целиком и при наклоне. */
-private const val WallRows = 4
-
 // ── «Кадры без спойлеров» ──
 
 @Composable
@@ -520,6 +522,7 @@ private fun FrameSlide(item: SaverItem, frame: SaverFrame, mode: AnimationMode, 
 /**
  * Наклонённые ряды постеров плывут в разные стороны: переезд на один постер раз в 60 с
  * за 2 с, между переездами кадры не рисуются (§10.1). «Упрощённые» и «Выключены» — без движения.
+ * Два одинаковых постера на экране не встречаются, и пока ряды едут, — тоже ([SaverWall]).
  */
 @Composable
 private fun PosterWall(items: List<SaverItem>, now: LocalDateTime, state: SaverState, ticking: Boolean, hint: String?) {
@@ -535,7 +538,7 @@ private fun PosterWall(items: List<SaverItem>, now: LocalDateTime, state: SaverS
                 delay(60_000)
                 if (mode == AnimationMode.Full) {
                     move.animateTo(1f, tween(2000))
-                    base++
+                    Snapshot.withMutableSnapshot { base++ }
                     move.snapTo(0f)
                 }
                 state.shift = SaverPlan.oledShift()
@@ -543,31 +546,28 @@ private fun PosterWall(items: List<SaverItem>, now: LocalDateTime, state: SaverS
         }
     }
     BoxWithConstraints(Modifier.fillMaxSize()) {
-        val posterH = maxHeight * 0.3f
-        val posterW = posterH / 1.42f
-        val gap = 12.dp
-        val stride = posterW + gap
-        val stridePx = with(density) { stride.toPx() }
-        // ряды шире экрана с запасом: наклон, переезд на постер и широкие экраны (21:9, DCI)
-        val cols = ((maxWidth * 1.6f) / stride).toInt() + 4
-        val n = items.size
-        Box(Modifier.fillMaxSize().graphicsLayer { rotationZ = -10f; scaleX = 1.2f; scaleY = 1.2f }.dim(0.35f), contentAlignment = Alignment.Center) {
-            Column(Modifier.wrapContentSize(Alignment.Center, unbounded = true), verticalArrangement = Arrangement.spacedBy(gap)) {
-                repeat(WallRows) { row ->
-                    val dir = if (row % 2 == 0) 1 else -1
-                    Row(
-                        Modifier.wrapContentWidth(Alignment.CenterHorizontally, unbounded = true)
-                            .graphicsLayer { translationX = move.value * stridePx * dir },
-                        horizontalArrangement = Arrangement.spacedBy(gap),
-                    ) {
-                        repeat(cols) { c ->
-                            val item = items[Math.floorMod(row * 5 + c - base * dir, n)]
+        val wall = remember(maxWidth, maxHeight, items.size) { SaverWall.of(maxWidth.value, maxHeight.value, items.size) }
+        val stridePx = with(density) { wall.stride.dp.toPx() }
+        // затемнение — поверх всей стены, а не на ней самой: вместе с ней оно наклонялось, и два угла экрана
+        // оставались светлыми (жалоба с приставки, 1.0.1-beta)
+        Box(Modifier.fillMaxSize().dim(0.35f).graphicsLayer { rotationZ = SaverWall.TURN; scaleX = SaverWall.ZOOM; scaleY = SaverWall.ZOOM }) {
+            repeat(wall.rows) { row ->
+                val dir = SaverWall.dir(row)
+                Box(Modifier.fillMaxSize().graphicsLayer { translationX = move.value * stridePx * dir }, contentAlignment = Alignment.Center) {
+                    for (cell in wall.cells[row]) {
+                        val item = items[wall.item(row, cell, base, items.size) ?: continue]
+                        // после переезда постер остаётся тем же, меняется только его клетка: картинка не загружается заново
+                        key(item.releaseId) {
                             // маленькой картинки нет (без сети) — берём большую: она могла остаться в кеше
                             var small by remember(item) { mutableStateOf(item.posterSmall != null) }
                             val req = remember(item, small) {
                                 ImageRequest.Builder(context).data(if (small) item.posterSmall else item.poster).allowRgb565(true).crossfade(false).build()
                             }
-                            AsyncImage(req, null, onError = { small = false }, modifier = Modifier.size(posterW, posterH).clip(RoundedCornerShape(8.dp)).background(AppColors.Card), contentScale = ContentScale.Crop)
+                            AsyncImage(
+                                req, null, onError = { small = false }, contentScale = ContentScale.Crop,
+                                modifier = Modifier.testTag("wall:${item.releaseId}").offset((cell * wall.stride).dp, wall.rowY(row).dp)
+                                    .size(wall.posterW.dp, wall.posterH.dp).clip(RoundedCornerShape(8.dp)).background(AppColors.Card),
+                            )
                         }
                     }
                 }

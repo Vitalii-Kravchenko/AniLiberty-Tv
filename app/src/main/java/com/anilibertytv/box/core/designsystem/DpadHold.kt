@@ -262,6 +262,7 @@ fun EdgeScroll(
     val density = LocalDensity.current
     val topPx = with(density) { top.toPx() }
     val bottomPx = with(density) { bottom.toPx() }
+    val lowPx = with(density) { GridDimens.FocusRoom.toPx() }
     val isAligned by rememberUpdatedState(aligned)
     val spec = remember(hold, topPx, bottomPx, alignRows, grid) {
         object : BringIntoViewSpec {
@@ -275,10 +276,10 @@ fun EdgeScroll(
             override fun calculateScrollDistance(offset: Float, size: Float, containerSize: Float): Float {
                 if (alignRows) {
                     // по раскладке сетки: весь элемент целиком (постер, год и название), без
-                    // увеличения и рамки фокуса. Снизу — тот же запас, что сверху: название
+                    // увеличения и рамки фокуса. Снизу — обычный запас, как сверху без фигурок: название
                     // больше не обрезается, сколько бы строк оно ни заняло (#9)
                     val cell = grid?.let { exactCell(it, offset + size / 2) }
-                    if (cell != null) return rowDistance(cell.first, cell.second, containerSize, topPx, topPx, isAligned())
+                    if (cell != null) return rowDistance(cell.first, cell.second, containerSize, topPx, minOf(topPx, lowPx), isAligned())
                     return rowDistance(offset, size, containerSize, topPx, bottomPx, isAligned(), plain.of(size))
                 }
                 // есть раскладка сетки — считаем по ней, без допуска: из-за него ↓ останавливалась, чуть не

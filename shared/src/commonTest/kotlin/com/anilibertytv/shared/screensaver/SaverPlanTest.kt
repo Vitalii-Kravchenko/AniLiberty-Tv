@@ -48,8 +48,18 @@ class SaverPlanTest {
     }
 
     @Test fun mixStopsAtMax() {
-        val items = SaverPlan.mix(listOf(SaverSource.Season to (1..40).map { r(it) }))
-        assertEquals(SaverPlan.MAX_ITEMS, items.size)
+        val items = SaverPlan.mix(listOf(SaverSource.Season to (1..90).map { r(it) }))
+        assertEquals(SaverPlan.WALL_ITEMS, items.size)
+    }
+
+    /** «Стена»: части одного аниме бывают с одним и тем же постером — остаётся первая. */
+    @Test fun differentForWall() {
+        fun i(id: Int, title: String, poster: String = "p$id") = SaverItem(id, "a$id", title, poster = poster)
+        val out = SaverPlan.different(listOf(
+            i(1, "История о перекуре за супермаркетом"), i(2, "История о перекуре за супермаркетом. Мини-сериал"),
+            i(3, "Аниме 1"), i(4, "Аниме 10"), i(5, "Другое", poster = "p3"), i(6, "Звучи, эуфониум! Будни"), i(7, "звучи, эуфониум!"), i(1, "Ещё раз"),
+        ))
+        assertEquals(listOf(1, 3, 4, 6), out.map { it.releaseId })
     }
 
     @Test fun framesOnlyFirstAndWatched() {

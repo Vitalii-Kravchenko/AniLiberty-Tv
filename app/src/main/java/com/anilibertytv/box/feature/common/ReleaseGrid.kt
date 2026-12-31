@@ -78,6 +78,9 @@ import com.anilibertytv.box.core.designsystem.GridPoster
 import com.anilibertytv.box.core.designsystem.Skeleton
 import com.anilibertytv.box.core.designsystem.gridLayout
 import com.anilibertytv.box.core.designsystem.yearAndType
+import com.anilibertytv.box.feature.seasonal.cardRaise
+import com.anilibertytv.box.feature.seasonal.cardRoom
+import com.anilibertytv.box.feature.seasonal.raised
 import com.anilibertytv.shared.image.ImageUrlResolver
 import com.anilibertytv.shared.model.ReleaseDto
 import kotlinx.coroutines.flow.distinctUntilChanged
@@ -169,6 +172,7 @@ fun ReleaseGrid(
             modifier = if (enterFirst && items.isNotEmpty()) Modifier.focusRestorer(back ?: first).focusGroup() else Modifier,
             entry = entry,
             tail = tail.takeIf { moreError },
+            raise = if (header == null) cardRaise() else 0.dp,
         ) { cell ->
             header?.invoke(this, cols)
             // contentType: ленивая сетка переиспользует карточку только для карточки, а скелет — для скелета
@@ -200,6 +204,7 @@ fun ReleaseGrid(
  * карточка с номером i ставит её на свой внешний блок. До карточек может идти шапка.
  * [entry] — номер карточки, на которую ведёт вход в сетку, если его перехватывает [modifier].
  * [tail] — под карточками есть кнопка («Повторить»); в нём — на ней ли фокус. Нет кнопки — null.
+ * [raise] — на сколько край сетки выше отведённого ей места ([raised]); 0 — сетка начинается у самого верха страницы.
  */
 @Composable
 fun EdgeGrid(
@@ -210,6 +215,7 @@ fun EdgeGrid(
     modifier: Modifier = Modifier,
     entry: MutableIntState? = null,
     tail: State<Boolean>? = null,
+    raise: Dp = cardRaise(),
     content: LazyGridScope.(cell: @Composable (Int) -> Modifier) -> Unit,
 ) {
     // сетка стоит «по краю ряда»: сверху нет наполовину видного ряда
@@ -228,7 +234,9 @@ fun EdgeGrid(
     // или обрезанная карточка, #9) — доводим сетку до края ряда. Почти скрытый ряд прячем,
     // заметную часть — показываем целиком
     val hold = LocalDpadHold.current
-    val roomPx = with(LocalDensity.current) { GridDimens.FocusRoom.toPx() }
+    val room = cardRoom()
+    val roomPx = with(LocalDensity.current) { room.toPx() }
+    val lowPx = with(LocalDensity.current) { GridDimens.FocusRoom.toPx() }
     LaunchedEffect(state, roomPx) {
         // своя докрутка тоже кончается остановкой: после неё не докручиваем ещё раз (у конца
         // списка сетка дальше не едет — иначе попытки шли бы по кругу)
@@ -300,7 +308,7 @@ fun EdgeGrid(
                 if (row != null) {
                     val now = state.layoutInfo
                     val top = (row.offset.y + now.beforeContentPadding).toFloat()
-                    val d = rowDistance(top, rowHeight(row.offset.y).toFloat(), now.viewportSize.height.toFloat(), roomPx, roomPx, aligned())
+                    val d = rowDistance(top, rowHeight(row.offset.y).toFloat(), now.viewportSize.height.toFloat(), roomPx, lowPx, aligned())
                     if (d != 0f) state.scrollBy(d)
                 }
                 // одно нажатие: плавной прокрутке к фокусу нужна карточка, уже поставленная на место
@@ -384,16 +392,23 @@ fun EdgeGrid(
         }
     }
     // запас снизу — под название и «2027 • ТВ» под постером
-    EdgeScroll(top = GridDimens.FocusRoom, bottom = GridDimens.FocusRoom + 64.dp, alignRows = true, aligned = aligned, grid = state) {
+    EdgeScroll(top = room, bottom = GridDimens.FocusRoom + 64.dp, alignRows = true, aligned = aligned, grid = state) {
         LazyVerticalGrid(
             columns = GridCells.Fixed(cols),
             state = state,
-            contentPadding = contentPadding,
+            contentPadding = if (raise == 0.dp) contentPadding else contentPadding.lower(raise),
             horizontalArrangement = Arrangement.spacedBy(GridDimens.Gap, Alignment.Start),
             verticalArrangement = Arrangement.spacedBy(GridDimens.RowGap),
-            modifier = Modifier.onFocusChanged { inside[0] = it.hasFocus }.then(rowKeys).then(modifier),
+            modifier = Modifier.raised(raise).onFocusChanged { inside[0] = it.hasFocus }.then(rowKeys).then(modifier),
         ) { content(cell) }
     }
+}
+
+/** Отступ сверху больше на [by]. */
+@Composable
+private fun PaddingValues.lower(by: Dp): PaddingValues {
+    val dir = LocalLayoutDirection.current
+    return remember(this, by, dir) { PaddingValues(calculateStartPadding(dir), calculateTopPadding() + by, calculateEndPadding(dir), calculateBottomPadding()) }
 }
 
 /** Обычная карточка релиза в сетке: постер, рейтинг, «2027 • ТВ» и название. */

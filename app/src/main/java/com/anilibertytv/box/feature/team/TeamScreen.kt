@@ -73,6 +73,7 @@ import com.anilibertytv.box.core.designsystem.AppIcons
 import com.anilibertytv.box.core.designsystem.AppType
 import com.anilibertytv.box.core.designsystem.FilterChip
 import com.anilibertytv.box.core.designsystem.FocusScale
+import com.anilibertytv.box.core.designsystem.EdgeScroll
 import com.anilibertytv.box.core.designsystem.GridDimens
 import com.anilibertytv.box.core.designsystem.InitialAvatar
 import com.anilibertytv.box.core.designsystem.Skeleton
@@ -83,6 +84,9 @@ import com.anilibertytv.box.core.designsystem.rememberInteractions
 import com.anilibertytv.box.core.util.UiState
 import com.anilibertytv.box.feature.common.ErrorState
 import com.anilibertytv.box.feature.common.SideSheet
+import com.anilibertytv.box.feature.seasonal.cardRaise
+import com.anilibertytv.box.feature.seasonal.cardRoom
+import com.anilibertytv.box.feature.seasonal.raised
 import com.anilibertytv.shared.model.MemberDto
 import com.anilibertytv.shared.model.TeamUserDto
 import com.anilibertytv.shared.team.TeamDirectory
@@ -190,15 +194,20 @@ fun TeamContent(state: UiState<TeamDirectory>, onRetry: () -> Unit) {
                     Text(stringResource(R.string.team_empty), style = AppType.BodyL, color = AppColors.Muted, modifier = Modifier.padding(start = 40.dp, top = 32.dp))
                 } else {
                     val large = LocalDensity.current.fontScale > 1.15f
-                    LazyVerticalGrid(
-                        columns = GridCells.Fixed(if (large) 5 else 6),
-                        state = grid,
-                        contentPadding = PaddingValues(start = 40.dp, end = AppDimens.SafeH, top = GridDimens.FocusRoom, bottom = AppDimens.SafeV + 24.dp),
-                        // фокус увеличивает плитку на 6%: при зазоре 16 dp до соседа остаётся ≥12 dp
-                        horizontalArrangement = Arrangement.spacedBy(16.dp),
-                        verticalArrangement = Arrangement.spacedBy(16.dp),
-                    ) {
-                        items(users, key = { it.id }) { u -> TeamTile(u, onClick = {}) }
+                    // целыми рядами, как все сетки: наверху нет полплитки под вкладками, а над плиткой — место под фигурку
+                    EdgeScroll(top = cardRoom(), bottom = GridDimens.FocusRoom, alignRows = true, grid = grid) {
+                        LazyVerticalGrid(
+                            columns = GridCells.Fixed(if (large) 5 else 6),
+                            state = grid,
+                            contentPadding = PaddingValues(start = 40.dp, end = AppDimens.SafeH, top = cardRoom(), bottom = AppDimens.SafeV + 24.dp),
+                            // фокус увеличивает плитку на 6%: при зазоре 16 dp до соседа остаётся ≥12 dp
+                            horizontalArrangement = Arrangement.spacedBy(16.dp),
+                            // и фигурке на плитке — место до ряда выше
+                            verticalArrangement = Arrangement.spacedBy(maxOf(16.dp, cardRoom())),
+                            modifier = Modifier.raised(cardRaise()),
+                        ) {
+                            items(users, key = { it.id }) { u -> TeamTile(u, onClick = {}) }
+                        }
                     }
                 }
             }
