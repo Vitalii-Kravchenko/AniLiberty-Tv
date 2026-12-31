@@ -271,7 +271,8 @@ class HomeViewModel @Inject constructor(
                 val snap = if (fresh.anotherDay()) saved.value.copy(today = emptyList()) else saved.value
                 _state.value = UiState.Content(build(snap).copy(offline = offline))
                 completeFranchises()
-                if (!force && saved.fresh(DiskCache.HOME_TTL_MS) && !offline) return@launch
+                // между закрытием и запуском наступила полночь: сохранённому и минуты нет, но день уже другой
+                if (!force && saved.fresh(DiskCache.HOME_TTL_MS) && !fresh.anotherDay() && !offline) return@launch
             }
             try {
                 // статус API выбирает зеркало; дальше ряды грузятся параллельно

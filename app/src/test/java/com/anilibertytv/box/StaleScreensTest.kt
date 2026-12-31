@@ -160,6 +160,21 @@ class StaleScreensTest {
         assertTrue("другой день — другие франшизы", vm.data?.franchises != shown)
     }
 
+    /** Закрыли без пяти полночь, открыли в пять минут первого: сохранённому 10 минут, но «Сегодня» в нём вчерашнее. */
+    @Test fun homeSavedJustBeforeMidnight() {
+        val caps = org.robolectric.shadows.ShadowNetworkCapabilities.newInstance()
+        shadowOf(caps).addCapability(android.net.NetworkCapabilities.NET_CAPABILITY_INTERNET)
+        val cm = context.getSystemService(android.net.ConnectivityManager::class.java)
+        shadowOf(cm).setNetworkCapabilities(cm.activeNetwork, caps)
+        now = System.currentTimeMillis() // сохранение отмечает время по часам приставки
+        val before = home()
+        until("главная") { before.data?.today?.map { it.release.id } == listOf(1) }; idle()
+        release = 2
+        now += 24 * 3_600_000L
+        val vm = home()
+        until("новое «Сегодня»") { vm.data?.today?.map { it.release.id } == listOf(2) }
+    }
+
     /** Подпись ряда сезона — по самим аниме, а не по календарю: в начале сезона показан ещё прошлый. */
     @Test fun seasonRowIsNamedByItsAnime() {
         val vm = home()
