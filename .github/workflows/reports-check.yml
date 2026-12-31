@@ -60,6 +60,8 @@ jobs:
           - { name: "Зеркала, медленный интернет", class: ReportsNetwork, profile: tv_1080p, scale: "1.0", disk: "24G" }
           - { name: "Окно обновления", class: ReportsUpdate, profile: tv_1080p, scale: "1.0" }
           - { name: "Обновление, обрыв питания", class: ReportsUpgrade, profile: tv_1080p, scale: "1.0", disk: "24G" }
+          # с последней тестовой на первую стабильную: вопрос о сезонном оформлении; только по просьбе
+          - { name: "Обновление 0.9.15 → 1.0.0", class: ReportsUpgrade, profile: tv_1080p, scale: "1.0", disk: "24G", from: "0.9.15", to: "1.0.0" }
           # вход, «Моё», ♥ и прогресс — с подставным сервером (fake_account.py), без настоящего аккаунта
           - { name: "Аккаунт", class: ReportsAccount, profile: tv_1080p, scale: "1.0" }
           - { name: "Случайный пульт, аккаунт", class: ReportsAccountWalk, profile: tv_1080p, scale: "1.0" }
@@ -95,7 +97,7 @@ jobs:
           - { name: "Вид 1080p, текст 130%", class: ReportsLook, profile: tv_1080p, scale: "1.3" }
     env:
       ORG_GRADLE_PROJECT_oldTv: ${{ matrix.api == 26 }}
-      RUN: ${{ (inputs.only == '' && matrix.class != 'ReportsFps' && matrix.class != 'ReportsSpeed' && matrix.class != 'ReportsMidnight' && matrix.class != 'ReleaseCheck' && !startsWith(matrix.class, 'ReportsGpu')) || contains(format(',{0},', inputs.only), format(',{0},', matrix.class)) }}
+      RUN: ${{ (inputs.only == '' && !matrix.from && matrix.class != 'ReportsFps' && matrix.class != 'ReportsSpeed' && matrix.class != 'ReportsMidnight' && matrix.class != 'ReleaseCheck' && !startsWith(matrix.class, 'ReportsGpu')) || contains(format(',{0},', inputs.only), format(',{0},', matrix.class)) }}
     steps:
       - uses: actions/checkout@v7
         if: env.RUN == 'true'
@@ -136,13 +138,15 @@ jobs:
       - name: Прошлая версия
         if: env.RUN == 'true' && matrix.class == 'ReportsUpgrade'
         run: |
-          last=$(curl -sL https://github.com/$GITHUB_REPOSITORY/releases/latest/download/version.json | jq -r .versionName)
+          last=${{ matrix.from }}
+          [ -n "$last" ] || last=$(curl -sL https://github.com/$GITHUB_REPOSITORY/releases/latest/download/version.json | jq -r .versionName)
           git fetch -q --depth 1 origin "refs/tags/v$last:refs/tags/v$last"
           git worktree add -q ../old "v$last"
           mkdir -p apk
           (cd ../old && "$GITHUB_WORKSPACE/gradlew" -p . :app:assembleBenchmarkRelease -Paniliberty.x86=true -PappVersion="$last")
           cp ../old/app/build/outputs/apk/benchmarkRelease/*.apk apk/old.apk
-          next=$(echo "$last" | awk -F. '{print $1"."$2"."$3+1}')
+          next=${{ matrix.to }}
+          [ -n "$next" ] || next=$(echo "$last" | awk -F. '{print $1"."$2"."$3+1}')
           ./gradlew :app:assembleBenchmarkRelease -Paniliberty.x86=true -PappVersion="$next"
           cp app/build/outputs/apk/benchmarkRelease/*.apk apk/new.apk
           cp baselineprofile/build/outputs/apk/benchmarkRelease/*.apk apk/test.apk
